@@ -160,8 +160,11 @@ App facts (from Pocketry's help and calibration docs):
   enlargement, then zoom in while keeping the markers sharp.
 - **Measurement aids** (50, 100 or 200 mm, paper or two-color 3MF) correct for
   tool height: lay one flat on the raised surface near the dimension that
-  matters, inside the silhouette, not covering an edge being traced, both aid
-  markers visible, one aid per photo.
+  matters, inside the silhouette, both aid markers visible, one aid per photo.
+- **Keep the aid off every outline edge** (treat this as a rule): leave a few
+  millimeters of tool showing between the aid and each edge. Where an aid
+  covers or touches an edge, Pocketry can't see that edge and estimates it
+  (amber), and the estimate can come out lumpy.
 - No sheet? Pocketry can find plain paper corners (confirm A4 or US Letter) or
   you can **Set scale** from any known distance in the photo.
 - Open the **original** PNG, JPEG or WebP file, not a screenshot or a copy
@@ -208,8 +211,10 @@ Pocketry's **Trace** workspace (at the site root):
    **Color contrast**, or **Automatic · match background**. Turn on **Include
    interior holes** for openings through the tool (needs **Color contrast**).
 6. Review against the photo: tips, thin parts, shadows, reflections, and
-   **amber estimated edges**. **Detected outline** compares with the original
-   detection; **Use detected outline** restores it.
+   **amber estimated edges**. When the aid hid an edge, Pocketry says "An
+   edge hidden by the measurement aid is estimated" with a **Show estimated
+   area** button. **Detected outline** compares with the original detection;
+   **Use detected outline** restores it.
 7. **Edit outline**: click an edge to add a point, drag to move, right-click
    (or touch and hold) to remove. **Select multiple**, **Erase points** and
    **Editable curves** handle bigger fixes. **Add manual contour** starts a
@@ -232,6 +237,19 @@ That is already some fit room.
 
 *Rec. for outline cleanup:*
 
+- Before **Add to Bin**, compare the outline with the real tool edge by edge.
+  Know the tool's shape: a tape measure's case sides are smooth and nearly
+  straight. Bumps, steps, notches or spikes the tool doesn't have are trace
+  errors, not features, even when the rest of the trace looks clean. (A blind
+  trial kept an 82-point tape trace whose right side had been estimated under
+  the aid; the pocket came out with bumps, a step and a corner spike.)
+- Treat every amber estimated edge, and any edge under or next to the aid or
+  in shadow, as wrong until you've checked it. Best fix: retake the photo
+  with the aid moved off that edge. Otherwise rebuild the stretch: **Erase
+  points** across the bad section, then click a few points along the true
+  edge (turn on **Editable curves** for a curved side). After **Add to Bin**,
+  **Edit contour → Select a section** or **Auto-fit contour** can also smooth
+  it. Then check the dimension across that edge with calipers.
 - Trim shadow "skirts" so the outline follows the tool's true edge.
 - Point count isn't a goal. Keep the detected trace unless it has spurs,
   wiggles or notches where the tool is smooth; those become bumps in the
@@ -609,6 +627,11 @@ It tests openings only, not depth, insertion angle or baseplate fit. A
 per-pocket **Tool fit template** is also available. **Inspect inside** cuts the
 3D preview open to check depths and floors.
 
+**Look before you export (Rec.):** in **3D** and **Layout**, look along every
+pocket wall. A wall should follow the tool's real shape; lumps, steps or
+spikes it doesn't have go back to the outline (section 5), not to
+clearance.
+
 **Reading the fit check (Rec.):** too tight anywhere → raise **Extra pocket
 clearance** 0.25–0.5 mm or fix the outline there; loose all round → check
 the scale (section 7), then lower clearance; one spot off → edit the outline,
@@ -642,6 +665,7 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
 | Markers not detected | Cropped, blurry, glare, scaled print | Reprint at 100%, show all four, retake, or **Select corners manually** / **Set scale** |
 | Outline includes shadow | Hard light | Soften light, edit points, retrace region |
 | Missing chrome edges | Glare | Diffuse light, **Color contrast** on darker paper, edit points; check amber edges |
+| Lumpy or stepped pocket wall | Edge estimated under the aid (amber), shadow or glare | Retake with the aid off that edge, or rebuild the stretch in **Edit outline** (section 5) |
 | Holes not found | Wrong detector | **Include interior holes** with **Color contrast** |
 | "Choose a pocket depth" | Depth not set | Set **Depth** for each pocket |
 | "cuts into the bin wall" / "fouls the stacking lip" | Too close to edge | Move inward, enlarge bin, or **Flush rim** |

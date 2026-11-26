@@ -82,6 +82,8 @@ colors) and get a yes.
   optional calibration aids**.
 - Thick tools: shoot from farther away and zoom; lay a 50/100/200 mm
   measurement aid on the tool's top surface near the critical dimension.
+- Keep the aid off every outline edge, with tool showing all round it. A
+  covered edge is estimated (amber) and can trace lumpy.
   Without one, thick tools trace a few percent large; with one on a rounded
   or tapered case, slightly small. Check length and width with calipers.
 - Soft even light, no flash, no hard shadows; diffuse light on chrome.
@@ -102,14 +104,22 @@ colors) and get a yes.
    (click edge to add, drag, right-click to remove; **Select multiple**,
    **Erase points**, **Editable curves**). **Symmetry & straighten** cleans up
    symmetric tools and straightens the photo.
-5. Clean up, don't chase point count: delete spurs and wiggles by hand
+5. Compare the outline with the real tool edge by edge before **Add to Bin**.
+   Bumps, steps or spikes the tool doesn't have (a tape case side is smooth)
+   are trace errors. Treat amber estimated edges (Pocketry offers **Show
+   estimated area**) and edges under or next to the aid or in shadow as wrong
+   until checked. Best fix: retake with the aid off that edge. Otherwise
+   **Erase points** across the bad stretch and click a few points along the
+   true edge (**Editable curves** for a curved side), then check that
+   dimension with calipers.
+6. Clean up, don't chase point count: delete spurs and wiggles by hand
    (right-click a point, or **Erase points**), and drag points across jaw gaps
    and hooks so the tool drops in. Keep the outline outside the tool. In Bin,
    a pocket's **Edit contour** has **Auto-fit contour** and **Select a
    section** to simplify with a preview.
-6. Leave **Margin** at 0; the tracer already sits about 0.35–0.7 mm outside
+7. Leave **Margin** at 0; the tracer already sits about 0.35–0.7 mm outside
    the edge. Set fit later with **Extra pocket clearance** in Bin.
-7. **Contours**: **Pocket** cuts, **Hole** keeps material. **Add to Bin**,
+8. **Contours**: **Pocket** cuts, **Hole** keeps material. **Add to Bin**,
    then **New photo** for the next tool.
 
 ## 5. Build the shadow box
@@ -187,15 +197,17 @@ upright bits, coin cells and strips on edge, families of tools).
 
 ## 8. Fit check, export, print
 
-1. **Check fit → Export fit check**: **Full surface** or **Tool outlines**,
+1. Look along every pocket wall in **3D** and **Layout**. Lumps, steps or
+   spikes the tool doesn't have go back to the outline, not to clearance.
+2. **Check fit → Export fit check**: **Full surface** or **Tool outlines**,
    0.6–0.8 mm thick, print at 100%. It tests openings only.
-2. Tight → +0.25–0.5 mm clearance or fix the outline locally; loose → check
+3. Tight → +0.25–0.5 mm clearance or fix the outline locally; loose → check
    scale first, then reduce.
-3. Review warnings, then **Export → Save 3MF** (Single-color, Multi-color,
+4. Review warnings, then **Export → Save 3MF** (Single-color, Multi-color,
    Bambu, Prusa color preview) or **Save STL**. Slicer at 100% scale.
-4. General print advice: PLA/PETG, 0.2 mm layers, 2–3 walls, 10–15% infill,
+5. General print advice: PLA/PETG, 0.2 mm layers, 2–3 walls, 10–15% infill,
    no supports, elephant-foot compensation if feet bind.
-5. Save: **Save this draft to Library** and **Project → Export project**
+6. Save: **Save this draft to Library** and **Project → Export project**
    (`.pocketry.json`); keep the original photo.
 
 ## When things go wrong
