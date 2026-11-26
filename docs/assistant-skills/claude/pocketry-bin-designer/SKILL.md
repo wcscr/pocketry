@@ -59,7 +59,9 @@ colors) and get a yes.
 ## 2. Key numbers
 
 - Pitch: **Full · 42 mm**, **Half · 21 mm**, **Quarter · 10.5 mm**. Outer size
-  = cells × pitch − 0.5 mm. Write footprints as X (width) × Y (depth).
+  = cells × pitch − 0.5 mm. Write footprints as X (width) × Y (depth). Try
+  Half pitch whenever full cells leave more than ~10 mm spare on a side (an
+  88 mm tape measure fits 5 × 5 half, 104.5 mm); magnets and screws need full.
 - Height: 1u = 7 mm, 0.5u steps, body height includes the 7 mm base.
   **Stacking lip** adds ≈3.55 mm; with it the solid fill top is u × 7 − 1.2 mm.
 - Usable pocket depth to the default 7 mm floor (Gridfinity feet, 100% fill):
@@ -80,7 +82,8 @@ colors) and get a yes.
   optional calibration aids**.
 - Thick tools: shoot from farther away and zoom; lay a 50/100/200 mm
   measurement aid on the tool's top surface near the critical dimension.
-  Without one, thick tools trace a few percent large.
+  Without one, thick tools trace a few percent large; with one on a rounded
+  or tapered case, slightly small. Check length and width with calipers.
 - Soft even light, no flash, no hard shadows; diffuse light on chrome.
 - Lay each tool as it will sit. If a clip or bulge stops it lying flat that
   way, shoot it the other way up and **Mirror** the pocket in Bin.
@@ -99,8 +102,11 @@ colors) and get a yes.
    (click edge to add, drag, right-click to remove; **Select multiple**,
    **Erase points**, **Editable curves**). **Symmetry & straighten** cleans up
    symmetric tools and straightens the photo.
-5. Simplify: fill jaw gaps and hooks, make thin blades straight channels. A
-   clean outline of a few dozen points drops in easier.
+5. Clean up, don't chase point count: delete spurs and wiggles by hand
+   (right-click a point, or **Erase points**), and drag points across jaw gaps
+   and hooks so the tool drops in. Keep the outline outside the tool. In Bin,
+   a pocket's **Edit contour** has **Auto-fit contour** and **Select a
+   section** to simplify with a preview.
 6. Leave **Margin** at 0; the tracer already sits about 0.35–0.7 mm outside
    the edge. Set fit later with **Extra pocket clearance** in Bin.
 7. **Contours**: **Pocket** cuts, **Hole** keeps material. **Add to Bin**,
@@ -128,8 +134,13 @@ colors) and get a yes.
 5. Edges on traced pockets: **Outline corner rounding** 1 mm, **Top edge
    rounding** 1 mm, **Bottom edge fillet** 2.8 mm (reduce for square-bottomed
    tools). Basic shapes start at 0.
-6. Raised features (a belt clip): draw an overlapping deeper pocket; the
-   "Their cuts will be combined" warning is expected.
+6. Raised features (a belt clip): draw a relief over the feature with **Add
+   manual contour** in Trace (or a **Rectangle** in Bin), depth ≈ main depth +
+   feature height + 1 mm, about 0.4 mm rounding. If you **Mirror** the main
+   pocket, mirror the relief and move it back over the clip. The "Their cuts
+   will be combined" warning is expected (reference section 7).
+   Scaling a pocket up also adds fit room (one sample: 102% with 0 clearance);
+   prefer clearance, and count both when comparing with a sample.
 7. **Add finger access**: a new one is a **Slot** 18 × 36 mm at the bin
    center. Move it to the grip point. One shared slot across a row of tools
    (22–32 mm wide, **Flat** ends for drivers) looks best. In a 1-cell-wide bin
@@ -143,7 +154,10 @@ colors) and get a yes.
 - Traced tools keep the photo's angle: type exact angles in **Position &
   rotation**. The canvas snaps to 15° when close; Alt turns that off.
 - **Arrange** to align edges/centers and distribute equal gaps.
-- 4–8 mm wall margins (symmetric), ≥3 mm webs (≥5 mm for heavy tools).
+- 4–8 mm wall margins (symmetric) as a guide; a pocket may sit closer to one
+  wall to leave a label strip, if Pocketry shows no lip warning. ≥3 mm webs
+  (≥5 mm for heavy tools). Bulky tools look best with a long straight edge
+  parallel to a wall.
 - Group families, sort by size, most-used at the front.
 - **Fit bin to contents**, then add a cell if tight; drop empty cells with
   **Edit footprint** and put the label there.
@@ -151,8 +165,9 @@ colors) and get a yes.
   on, then recheck usable depth.
 - Two filaments: neutral body, accent pocket floors, rim band and text
   (**Materials & Colors**, **Pocket color → Floor only**).
-- Labels via **Add → Surface text** (or **Symbol**): short, 5–7.5 mm bold,
-  about 0.8 mm raised, beyond the tool tips.
+- Labels via **Add → Surface text** (or **Symbol**): short, 5–7.5 mm,
+  regular or bold, about 0.8 mm raised, beyond the tool tips or in a strip
+  along the back wall.
 
 ## 7. Compartment bins
 

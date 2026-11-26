@@ -139,8 +139,11 @@ stacking loaded bins) keeps every tool below the fill top.
 
 **Choosing footprint (Rec.):** arrange the pockets first, use **Fit bin to
 contents** to get the smallest grid, then add a cell if margins look cramped.
-Use **Half · 21 mm** pitch when full cells waste a lot of space; magnets and
-screws need full pitch. Write footprints as X (width) × Y (depth).
+Try **Half · 21 mm** pitch whenever full cells leave more than about 10 mm
+of spare margin on a side: a single tape measure about 88 mm across fits a
+5 × 5 half-pitch bin (104.5 mm) with room for a label strip, where full pitch
+would need 3 × 3 (125.5 mm) and 44% more footprint. Magnets and screws need
+full pitch. Write footprints as X (width) × Y (depth).
 
 ## 4. Photograph the tools
 
@@ -173,7 +176,9 @@ App facts (from Pocketry's help and calibration docs):
   light, tilt it away, or try **Color contrast** on a darker background.
 - Thick tools traced without a measurement aid usually come out a few percent
   too large (samples were scaled 0.87–0.975). Use an aid, or correct the size
-  in Bin (section 7).
+  in Bin (section 7). With an aid laid on top of a rounded or tapered case,
+  the trace can instead come out slightly small (the tape measure sample was
+  scaled up 2%). Either way, check length *and* width with calipers.
 - Lay each tool as it will sit in the bin. If it can't lie flat that way (a
   clip or bulge on the side that faces down), photograph it the other way up
   and **Mirror** the pocket in Bin afterwards.
@@ -228,16 +233,25 @@ That is already some fit room.
 *Rec. for outline cleanup:*
 
 - Trim shadow "skirts" so the outline follows the tool's true edge.
-- Simplify what the pocket doesn't need. The samples fill jaw gaps and
-  hooks, turn thin blades into straight channels, and keep outlines to a few
-  dozen points. A simpler pocket is easier to drop a tool into.
-- Smooth the outline where the tool is smooth; small notches in the trace
-  become notches in the print.
+- Point count isn't a goal. Keep the detected trace unless it has spurs,
+  wiggles or notches where the tool is smooth; those become bumps in the
+  print. Delete the stray points by hand in **Edit outline** (right-click a
+  point, or **Erase points** for a run of them).
+- Fill what the pocket doesn't need to follow, so the tool drops in easily.
+  The samples fill the gap between plier or caliper jaws and the inside of
+  hooks, and turn thin hooked blades into straight channels. Drag or erase
+  points across the gap in **Edit outline**; the outline must stay outside
+  the tool everywhere.
+- After **Add to Bin**, a pocket's **Edit contour** offers **Auto-fit
+  contour** (fits lines and arcs to the whole contour, keeping corners) and
+  **Select a section** (simplifies just the stretch you pick). Both preview
+  before you apply. With **Enable experimental features**, Trace also offers
+  **Smooth outline** and a **Simplification** slider.
 - For a tool with a thin section (blade, shaft) and a thick section (handle),
   trace the whole silhouette once and use **Split pocket** in Bin.
 - For a raised feature that needs a deeper spot (a belt clip, a button),
   draw it with **Add manual contour** as a separate pocket that overlaps the
-  main one (section 7).
+  main one (steps in section 7).
 - If tracing keeps failing after cleanup and **Restart outline detection**,
   offer the **Report tracing problem** route (see Ground rules) or manual
   editing.
@@ -348,7 +362,11 @@ and is shown in the pocket's properties; the two add up.
 | Easy | 1.0–1.5 mm | Gloved hands, rubber grips, one outline reused for several similar round handles |
 
 Most printed samples use 0–0.5 mm per side; only the Wiha driver bins, which
-reuse one handle outline for several drivers, use 1.25–1.5 mm. For basic
+reuse one handle outline for several drivers, use 1.25–1.5 mm. Some samples
+add fit room by scaling the pocket up instead (the tape measure pocket is at
+102% with 0 clearance, about 0.9 mm per side; its clip relief is at 106%).
+Prefer clearance, which stays exact as you edit; when comparing with a
+sample, count both. For basic
 shapes sized from calipers, add 0.15–0.3 mm per side. The opening grows by
 twice the per-side value. Tune from the fit check, not by eye.
 
@@ -362,10 +380,23 @@ reduce bottom fillet for tools with square bottom edges that must sit flat;
 keep sharp corners where they locate the tool or a kit insert.
 
 **Overlapping pockets** (app fact): Pocketry warns "Their cuts will be
-combined", and that is how you make a deeper relief inside a pocket. Example:
-a tape measure's belt clip is a second, deeper pocket drawn over the clip
-area (samples: 16 mm main pocket, 22 mm clip relief, 0.4 mm fillets). The
+combined", and that is how you make a deeper relief inside a pocket. The
 warning is expected there.
+
+**Clip or button relief (Rec.):**
+
+1. Trace the tool's body as usual. For the relief, draw a second contour over
+   the feature with **Add manual contour** in Trace, or add a **Rectangle** in
+   Bin, a little larger than the feature.
+2. Depth: about the main pocket depth + the feature's height + 1 mm.
+3. Rounding: small (about 0.4 mm) so the relief keeps its shape.
+4. If you **Mirror** the main pocket, mirror the relief too, then move it back
+   over the clip, because each pocket mirrors around its own center.
+5. Check the 3D preview; the combined-cuts warning is expected.
+
+Example, the tape measure sample: 16 mm body pocket with 1.4 mm top and
+1.8 mm bottom rounding, and a 22 mm-deep clip relief drawn in Trace with
+**Add manual contour**, 0.4 mm rounding.
 
 **Placement and shape** (app facts): **Size & scale** (aspect lock,
 **Dimensions** in mm), **Position & rotation** (including X/Y tilt and
@@ -428,8 +459,12 @@ pocket, so one slot can cross several pockets.
 - **Align and space evenly**: **Arrange** aligns edges or centers and
   distributes centers or equal gaps (three or more objects). Equal gaps beat
   equal centers when tools differ in size.
-- **Margins**: about 4–8 mm from pocket edge to the outer wall, more on the
-  lip side if the lip is on; keep side margins symmetric.
+- **Margins**: about 4–8 mm from pocket edge to the outer wall is a guide,
+  more on the lip side if the lip is on; keep side margins symmetric. A
+  pocket may sit closer to one wall to leave a label strip along the other
+  (the tape measure sample is 3.75 mm from the front), as long as Pocketry
+  shows no wall or lip warning.
+- *Taste:* put a bulky tool's longest straight edge parallel to a wall.
 - **Webs**: at least 3 mm between pockets, 5 mm or more for heavy tools.
   Pocketry warns below 1.2 mm, or when clearance and rounding make pockets
   merge (overlaps you intend are fine, section 7).
@@ -461,9 +496,10 @@ App facts:
 - Colors print only through multi-color exports (section 13).
 
 *Rec.*, from the samples: short text (tool name, size or set name), 5–7.5 mm
-high and bold, about 0.8 mm raised, in the rim/accent color. Place it in a
-clear margin beyond the tool tips or in a trimmed-footprint leftover, away
-from pocket openings. One or two lines; one font per bin.
+high, regular or bold weight (10 of 12 labeled samples use regular), about
+0.8 mm raised, in the rim/accent color. Place it in a clear margin beyond the
+tool tips, in a strip along the back wall, or in a trimmed-footprint leftover,
+away from pocket openings. One or two lines; one font per bin.
 
 ## 11. Compartment bins (hollow interior)
 
