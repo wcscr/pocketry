@@ -19,7 +19,7 @@ and 22 to 35 mm wide finger access, often one slot shared across a row of tools.
 | --- | --- |
 | `core/pocketry-bin-design-guide.md` | Single source of truth: full workflow, controls, defaults, recommendations and troubleshooting. Edit this first. |
 | `claude/pocketry-bin-designer/` | Claude skill: `SKILL.md` plus `references/`, a copy of the core guide. |
-| `chatgpt/gpt-instructions.md` | Custom GPT instructions, 7,960 characters (limit 8,000). |
+| `chatgpt/gpt-instructions.md` | Custom GPT instructions, 7,976 characters (limit 8,000). |
 | `chatgpt/gpt-config.md` | GPT name, description, conversation starters, knowledge and capabilities. |
 | `gemini/gem-instructions.md` | Gem instructions (Persona / Context / Task / Format). |
 | `review-2026-11-26.md` | Historical record: adversarial review of these files against the samples. |

@@ -83,7 +83,7 @@ colors) and get a yes.
 - Thick tools: shoot from farther away and zoom; lay a 50/100/200 mm
   measurement aid on the tool's top surface near the critical dimension.
 - Keep the aid off every outline edge, with tool showing all round it. A
-  covered edge is estimated (amber) and can trace lumpy.
+  covered edge has to be estimated (amber).
   Without one, thick tools trace a few percent large; with one on a rounded
   or tapered case, slightly small. Check length and width with calipers.
 - Soft even light, no flash, no hard shadows; diffuse light on chrome.
@@ -104,14 +104,19 @@ colors) and get a yes.
    (click edge to add, drag, right-click to remove; **Select multiple**,
    **Erase points**, **Editable curves**). **Symmetry & straighten** cleans up
    symmetric tools and straightens the photo.
-5. Compare the outline with the real tool edge by edge before **Add to Bin**.
-   Bumps, steps or spikes the tool doesn't have (a tape case side is smooth)
-   are trace errors. Treat amber estimated edges (Pocketry offers **Show
-   estimated area**) and edges under or next to the aid or in shadow as wrong
-   until checked. Best fix: retake with the aid off that edge. Otherwise
-   **Erase points** across the bad stretch and click a few points along the
-   true edge (**Editable curves** for a curved side), then check that
-   dimension with calipers.
+5. Before **Add to Bin**, review zoomed in: **Zoom in (+)** and pan along
+   the whole outline. Glitches are invisible at full view. Errors, never
+   features: the line crossing or folding back on itself (a Z or loop), a
+   sharp reversal, a stretch dipping inside the tool's edge, a step, notch
+   or bump the tool doesn't have. Look hardest at dark or rubber parts,
+   shadow lines, screws and glare. Fix: **Erase points** across the whole
+   bad stretch, from good edge to good edge, then click a few points on or
+   just outside the true edge (**Editable curves** for a curved side), zoom
+   in again, and check that dimension with calipers. If a whole edge is
+   poor, try **Color contrast**, more even light, or a retake. With
+   screenshots, ask for a zoomed one of each edge; otherwise say exactly
+   what to look for. For edges the aid hid, use **Show estimated area** and
+   **Edit this edge**.
 6. Clean up, don't chase point count: delete spurs and wiggles by hand
    (right-click a point, or **Erase points**), and drag points across jaw gaps
    and hooks so the tool drops in. Keep the outline outside the tool. In Bin,
