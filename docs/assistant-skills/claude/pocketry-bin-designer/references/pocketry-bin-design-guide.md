@@ -75,7 +75,11 @@ numbers, know:
    thickness varies along the tool (blade vs. handle, handle vs. shaft).
 5. **Orientation**: how each tool should lie. Pen-style tools with a pocket
    clip often sit best on their side, so the clip's profile keys the pocket
-   and the tool can't roll.
+   and the tool can't roll. If the photo shows a clip or bulge facing up,
+   ask which way it should sit: that way up (flat side on the floor, no
+   relief needed) or flipped (**Mirror** the pocket and add a relief for the
+   clip, section 7). A clip-up photo may only mean the tool wouldn't lie flat
+   the other way.
 6. **Grip**: how they pick each tool up, and whether they wear gloves.
 7. **Existing inserts**: if a kit (socket set, bit set) came with a foam or
    plastic insert they like, a bin that holds the insert is far simpler than
@@ -140,9 +144,11 @@ stacking loaded bins) keeps every tool below the fill top.
 **Choosing footprint (Rec.):** arrange the pockets first, use **Fit bin to
 contents** to get the smallest grid, then add a cell if margins look cramped.
 Try **Half · 21 mm** pitch whenever full cells leave more than about 10 mm
-of spare margin on a side: a single tape measure about 88 mm across fits a
-5 × 5 half-pitch bin (104.5 mm) with room for a label strip, where full pitch
-would need 3 × 3 (125.5 mm) and 44% more footprint. Magnets and screws need
+of spare margin on a side: a tool about 50 mm across fits a 3 × 3 half-pitch
+bin (62.5 mm) where full pitch would need 2 × 2 (83.5 mm). **Bin size**
+counts standard 42 mm cells at every pitch, so enter half-pitch sizes in
+halves: 3 × 3 half cells is 1.5 × 1.5 (the summary shows 1.5 × 1.5), and
+typing 3 × 3 gives 6 × 6 half cells (125.5 mm). Magnets and screws need
 full pitch. Write footprints as X (width) × Y (depth).
 
 ## 4. Photograph the tools
@@ -180,11 +186,13 @@ App facts (from Pocketry's help and calibration docs):
 - Thick tools traced without a measurement aid usually come out a few percent
   too large (samples were scaled 0.87–0.975). Use an aid, or correct the size
   in Bin (section 7). With an aid laid on top of a rounded or tapered case,
-  the trace can instead come out slightly small (the tape measure sample was
-  scaled up 2%). Either way, check length *and* width with calipers.
+  the trace can instead come out slightly small, because the case's widest
+  edge sits below the aid. Either way, check length *and* width with
+  calipers.
 - Lay each tool as it will sit in the bin. If it can't lie flat that way (a
   clip or bulge on the side that faces down), photograph it the other way up
-  and **Mirror** the pocket in Bin afterwards.
+  and **Mirror** the pocket in Bin afterwards. A clip-up photo doesn't say
+  which way they want it to sit; ask (section 2).
 - One photo can serve a family of near-identical tools (a driver set): trace
   one, then duplicate and resize in Bin (section 12).
 - Dark tools on white paper and light tools on dark paper both trace well;
@@ -203,9 +211,17 @@ Pocketry's **Trace** workspace (at the site root):
    For detected paper corners, confirm **A4** / **US Letter** and drag any
    numbered handle that is off. Fallbacks: **Select corners manually** under
    **Scale → Perspective correction**, or **Set scale**, mark two points a
-   known distance apart, enter millimeters, **Confirm scale**.
+   known distance apart, enter millimeters, **Confirm scale**. If Pocketry
+   shows "Scale detected — review carefully" (the aid's marker edges differ
+   by more than 2%, from small markers or camera tilt), don't rely on that
+   scale alone: check a length and a width in step 3, and if either is off,
+   retake with the aid flatter, larger in the frame and shot straight down.
 3. **Verify one real dimension** before going on (*Rec.:* the longest one;
-   aim for within about 0.5 mm, or 1% on long tools).
+   aim for within about 0.5 mm, or 1% on long tools). With aid scale,
+   anything at paper level measures short, including the sheet's "Scale
+   check: 100 mm" bar; that's expected, not a failed calibration. No
+   calipers? Measure the widest points with a ruler. Never type a guessed
+   length into Bin's **Size & scale**.
 4. **Region → Set region**: box one tool with some background around it.
 5. Pick **Find the outline using**: **Tool edges · white sheet** (default),
    **Color contrast**, or **Automatic · match background**. Turn on **Include
@@ -239,26 +255,27 @@ That is already some fit room.
 
 - **Review the outline zoomed in, every time, before Add to Bin.** Use
   **Zoom in (+)** and pan along the whole outline, edge by edge. A glitch a
-  few millimeters across is invisible at full view. (A blind tape trial
-  kept an 82-point trace that looked clean at full view; zoomed in, the top
-  edge beside a screw folded back on itself in two Z shapes and dipped
-  inside the case, and there was a notch where the bumper starts. In Bin it
-  showed as bumps down one side of the pocket.)
+  few millimeters across is invisible at full view. (A trace that looks
+  clean can hide a Z-shaped fold-back beside a screw, a dip inside the edge
+  where a colored surface meets its shadow, or a notch where two materials
+  meet. In Bin these show as bumps along the pocket wall.)
 - Each of these is an error, never a feature: the line crossing itself or
   folding back (a Z or a loop); a sharp reversal; a stretch that dips inside
   the tool's visible edge; a step, notch, bump or spike the tool doesn't
-  have. Know the tool's shape: a tape measure's case top is smooth.
+  have. Know the tool's shape: a smooth case edge should trace smooth.
 - Glitches gather where the edge is hard to see: dark or rubber parts
   against white paper, the line where a colored surface meets its own
   shadow, shadow under an overhang or a rounded edge, screws or other
   features on the edge, and glare.
 - Fix: **Erase points** across the whole bad stretch, starting and ending on
   good edge, then click a few points along the true edge, on it or just
-  outside it (turn on **Editable curves** for a curved side). Zoom in again
-  to check. After **Add to Bin**, **Edit contour → Select a section** or
-  **Auto-fit contour** can also smooth a stretch. If a whole edge is poor,
-  retrace with **Color contrast** or more even light, or retake. Then check
-  the dimension across that edge with calipers.
+  outside it (turn on **Editable curves** for a curved side). Erasing joins
+  the remaining points with a straight line, which cuts inside any curve or
+  bowed edge; add points unless it sits on or outside the edge all the way
+  along. Zoom in again to check. After **Add to Bin**, **Edit contour → Select
+  a section** or **Auto-fit contour** can also smooth a stretch. If a whole
+  edge is poor, retrace with **Color contrast** or more even light, or retake.
+  Then check the dimension across that edge with calipers.
 - If you can see their screen or screenshots, ask for a zoomed-in
   screenshot of each edge before **Add to Bin**. If you can't, tell them
   exactly what to look for: crossings, fold-backs, dips inside the edge, and
@@ -292,9 +309,12 @@ That is already some fit room.
 Pocketry's **Bin** workspace (/bin). Main groups: **Bin size**,
 **Construction**, **Materials & Colors**, the **Layout** view, and **3D**.
 
-**Bin size:** cells in X and Y, **Grid pitch**, height in units. **Keep bin
+**Bin size:** cells in X and Y (counted in standard 42 mm cells at every
+pitch, section 3), **Grid pitch**, height in units. **Keep bin
 size fixed** stops added tools from growing the bin. **Fit bin to contents**
-resizes to the current pockets. **Edit footprint** (in Layout) adds or removes
+resizes to the current pockets and re-centers them and any finger access,
+so set a deliberate off-center offset (room for a label strip) again
+afterward. **Edit footprint** (in Layout) adds or removes
 cells for an L-shape or other custom outline; **Reset to rectangle** undoes it.
 
 **Construction:**
@@ -335,9 +355,12 @@ Select a pocket on the canvas or in **Pockets** to open its properties.
 
 **Check the size first.** After **Add to Bin**, compare the pocket's length
 and width in **Size & scale → Dimensions** with the caliper measurements.
-If it is off by more than about 0.5 mm, keep the aspect lock on and type the
-measured length (several samples were corrected 3–13% this way), or retake
-the photo with a measurement aid. Fix scale before setting any clearance.
+**Dimensions** includes **Extra pocket clearance** ("Includes extra clearance;
+top edge rounding widens the opening further"), so compare with clearance at
+0, or subtract twice the clearance. If it is off by more than about 0.5 mm,
+keep the aspect lock on and type the measured length (several samples were
+corrected 3–13% this way), or retake the photo with a measurement aid. Fix
+scale before setting any clearance.
 For soft items whose traced shape is arbitrary (a coiled cable), unlock the
 aspect or use a basic **Rectangle**.
 
@@ -394,8 +417,8 @@ and is shown in the pocket's properties; the two add up.
 
 Most printed samples use 0–0.5 mm per side; only the Wiha driver bins, which
 reuse one handle outline for several drivers, use 1.25–1.5 mm. Some samples
-add fit room by scaling the pocket up instead (the tape measure pocket is at
-102% with 0 clearance, about 0.9 mm per side; its clip relief is at 106%).
+add fit room by scaling the pocket up a few percent instead, with 0
+clearance.
 Prefer clearance, which stays exact as you edit; when comparing with a
 sample, count both. For basic
 shapes sized from calipers, add 0.15–0.3 mm per side. The opening grows by
@@ -414,7 +437,8 @@ keep sharp corners where they locate the tool or a kit insert.
 combined", and that is how you make a deeper relief inside a pocket. The
 warning is expected there.
 
-**Clip or button relief (Rec.):**
+**Clip or button relief (Rec.):** only needed when the feature faces down;
+ask which way the tool sits (section 2).
 
 1. Trace the tool's body as usual. For the relief, draw a second contour over
    the feature with **Add manual contour** in Trace, or add a **Rectangle** in
@@ -424,10 +448,6 @@ warning is expected there.
 4. If you **Mirror** the main pocket, mirror the relief too, then move it back
    over the clip, because each pocket mirrors around its own center.
 5. Check the 3D preview; the combined-cuts warning is expected.
-
-Example, the tape measure sample: 16 mm body pocket with 1.4 mm top and
-1.8 mm bottom rounding, and a 22 mm-deep clip relief drawn in Trace with
-**Add manual contour**, 0.4 mm rounding.
 
 **Placement and shape** (app facts): **Size & scale** (aspect lock,
 **Dimensions** in mm), **Position & rotation** (including X/Y tilt and
@@ -492,9 +512,9 @@ pocket, so one slot can cross several pockets.
   equal centers when tools differ in size.
 - **Margins**: about 4–8 mm from pocket edge to the outer wall is a guide,
   more on the lip side if the lip is on; keep side margins symmetric. A
-  pocket may sit closer to one wall to leave a label strip along the other
-  (the tape measure sample is 3.75 mm from the front), as long as Pocketry
-  shows no wall or lip warning.
+  pocket may sit closer to one wall to leave a label strip along the other,
+  as long as Pocketry shows no wall or lip warning. **Fit bin to contents**
+  re-centers pockets, so set that offset after fitting.
 - *Taste:* put a bulky tool's longest straight edge parallel to a wall.
 - **Webs**: at least 3 mm between pockets, 5 mm or more for heavy tools.
   Pocketry warns below 1.2 mm, or when clearance and rounding make pockets

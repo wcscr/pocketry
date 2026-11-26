@@ -45,7 +45,9 @@ what you can infer):
 3. Measured length, width, thickness of each tool, raised parts (clips,
    buttons), and whether thickness varies (blade vs. handle, handle vs. shaft).
 4. How each tool should lie, and how they grip it (gloves?). Pen-style tools
-   with a clip often sit best on their side.
+   with a clip often sit best on their side. If the photo shows a clip or
+   bulge facing up, ask whether it sits that way (no relief) or flipped
+   (**Mirror** plus a relief, 5.6).
 5. Does a kit already have an insert they like? Holding the insert beats
    tracing every piece.
 6. Look: contrasting pocket floors, labels, flush or recessed tray look.
@@ -60,8 +62,10 @@ colors) and get a yes.
 
 - Pitch: **Full · 42 mm**, **Half · 21 mm**, **Quarter · 10.5 mm**. Outer size
   = cells × pitch − 0.5 mm. Write footprints as X (width) × Y (depth). Try
-  Half pitch whenever full cells leave more than ~10 mm spare on a side (an
-  88 mm tape measure fits 5 × 5 half, 104.5 mm); magnets and screws need full.
+  Half pitch whenever full cells leave more than ~10 mm spare on a side;
+  magnets and screws need full. **Bin size** counts standard 42 mm cells at
+  every pitch: enter 3 × 3 half cells as 1.5 × 1.5 (typing 3 × 3 gives 6 × 6
+  half cells).
 - Height: 1u = 7 mm, 0.5u steps, body height includes the 7 mm base.
   **Stacking lip** adds ≈3.55 mm; with it the solid fill top is u × 7 − 1.2 mm.
 - Usable pocket depth to the default 7 mm floor (Gridfinity feet, 100% fill):
@@ -88,7 +92,8 @@ colors) and get a yes.
   or tapered case, slightly small. Check length and width with calipers.
 - Soft even light, no flash, no hard shadows; diffuse light on chrome.
 - Lay each tool as it will sit. If a clip or bulge stops it lying flat that
-  way, shoot it the other way up and **Mirror** the pocket in Bin.
+  way, shoot it the other way up and **Mirror** the pocket in Bin. A clip-up
+  photo doesn't say which way it should sit; ask.
 - One photo can serve a family of near-identical tools; duplicate in Bin.
 - If they share the photo, check markers, angle, shadows and glare. Don't
   measure from it.
@@ -97,7 +102,11 @@ colors) and get a yes.
 
 1. **Choose a photo** → accept **Correct perspective & use scale** (or aid
    scale), confirm detected paper size, or **Set scale** from a known distance.
-2. Verify one real dimension against calipers.
+   "Scale detected — review carefully" (aid markers differ by over 2%): check
+   a length and a width before going on; retake flatter and closer if off.
+2. Verify one real dimension against calipers. With aid scale, paper-level
+   things (the sheet's 100 mm check bar) read short; that's expected. No
+   calipers: a ruler across the widest points. Never type a guessed length.
 3. **Region → Set region** around one tool; **Tool edges · white sheet**
    (default) or **Color contrast** (needed for **Include interior holes**).
 4. Review tips, shadows and amber estimated edges; fix with **Edit outline**
@@ -111,12 +120,13 @@ colors) and get a yes.
    or bump the tool doesn't have. Look hardest at dark or rubber parts,
    shadow lines, screws and glare. Fix: **Erase points** across the whole
    bad stretch, from good edge to good edge, then click a few points on or
-   just outside the true edge (**Editable curves** for a curved side), zoom
-   in again, and check that dimension with calipers. If a whole edge is
-   poor, try **Color contrast**, more even light, or a retake. With
-   screenshots, ask for a zoomed one of each edge; otherwise say exactly
-   what to look for. For edges the aid hid, use **Show estimated area** and
-   **Edit this edge**.
+   just outside the true edge (**Editable curves** for a curved side). The
+   straight line left after erasing cuts inside curves and bowed edges; add
+   points unless it stays on or outside the edge. Zoom in again, and check
+   that dimension with calipers. If a whole edge is poor, try **Color
+   contrast**, more even light, or a retake. With screenshots, ask for a
+   zoomed one of each edge; otherwise say exactly what to look for. For
+   edges the aid hid, use **Show estimated area** and **Edit this edge**.
 6. Clean up, don't chase point count: delete spurs and wiggles by hand
    (right-click a point, or **Erase points**), and drag points across jaw gaps
    and hooks so the tool drops in. Keep the outline outside the tool. In Bin,
@@ -134,7 +144,8 @@ colors) and get a yes.
    **Flush rim** for drawer inserts or pockets near walls.
 2. **Check scale**: compare each pocket's **Size & scale → Dimensions** with
    calipers; with the aspect lock on, type the measured length if it's off by
-   more than ~0.5 mm. Do this before clearance.
+   more than ~0.5 mm. Do this with clearance at 0: **Dimensions** includes
+   **Extra pocket clearance**.
 3. Each pocket's **Depth** (**Fixed depth**, **Keep floor thickness**, or
    **Through**). Starting points (reference section 7):
    - Most hand tools: 85–100% of thickness, plus finger access.
@@ -149,13 +160,14 @@ colors) and get a yes.
 5. Edges on traced pockets: **Outline corner rounding** 1 mm, **Top edge
    rounding** 1 mm, **Bottom edge fillet** 2.8 mm (reduce for square-bottomed
    tools). Basic shapes start at 0.
-6. Raised features (a belt clip): draw a relief over the feature with **Add
-   manual contour** in Trace (or a **Rectangle** in Bin), depth ≈ main depth +
-   feature height + 1 mm, about 0.4 mm rounding. If you **Mirror** the main
-   pocket, mirror the relief and move it back over the clip. The "Their cuts
-   will be combined" warning is expected (reference section 7).
-   Scaling a pocket up also adds fit room (one sample: 102% with 0 clearance);
-   prefer clearance, and count both when comparing with a sample.
+6. Raised features facing down (a belt clip): draw a relief over the
+   feature with **Add manual contour** in Trace (or a **Rectangle** in Bin),
+   depth ≈ main depth + feature height + 1 mm, about 0.4 mm rounding. If you
+   **Mirror** the main pocket, mirror the relief and move it back over the
+   clip. The "Their cuts will be combined" warning is expected (reference
+   section 7).
+   Scaling a pocket up also adds fit room (some samples are a few percent up
+   with 0 clearance); prefer clearance, and count both when comparing.
 7. **Add finger access**: a new one is a **Slot** 18 × 36 mm at the bin
    center. Move it to the grip point. One shared slot across a row of tools
    (22–32 mm wide, **Flat** ends for drivers) looks best. In a 1-cell-wide bin
@@ -175,7 +187,8 @@ colors) and get a yes.
   parallel to a wall.
 - Group families, sort by size, most-used at the front.
 - **Fit bin to contents**, then add a cell if tight; drop empty cells with
-  **Edit footprint** and put the label there.
+  **Edit footprint** and put the label there. Fitting re-centers pockets and
+  finger access, so set any label-strip offset afterward.
 - Recessed tray look: **Fill height** 69–80% with **Keep fixed pocket depths**
   on, then recheck usable depth.
 - Two filaments: neutral body, accent pocket floors, rim band and text
