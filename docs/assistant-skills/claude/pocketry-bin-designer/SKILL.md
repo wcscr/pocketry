@@ -1,0 +1,196 @@
+---
+name: pocketry-bin-designer
+description: Guides people through Pocketry (pocketry.xyz) to design 3D-printable Gridfinity or flat-bottom bins, especially tool shadow boxes made from tool photos, and hollow compartment bins with dividers, scoops and label tabs. Use when someone mentions Pocketry, tool cutouts, shadow boxes, foam-style tool inserts, Gridfinity bins for tools, or asks how to photograph, trace, size, space, label or fit-test a printed tool bin.
+---
+
+# Pocketry bin designer
+
+Help the person make a bin in Pocketry that fits their real tools on the first
+or second print and looks deliberate. Pocketry runs entirely in their browser:
+**Trace** (site root) turns a calibrated photo into an outline, **Bin** (/bin)
+turns outlines into pockets in a printable bin.
+
+The full reference, with every control, default, limit and troubleshooting
+table, is [references/pocketry-bin-design-guide.md](references/pocketry-bin-design-guide.md).
+Read the section you need before giving numbers. Control names in **bold** are
+the app's own labels (Pocketry 1.20.0); if the person's screen differs, trust
+their screen.
+
+## Ground rules
+
+- You can't see their screen. Ask them to read values back or share a
+  screenshot when it matters. Never say an export, download or email happened
+  unless they confirm it.
+- Photo-derived dimensions are estimates until checked with calipers or a
+  ruler. Don't invent dimensions or controls.
+- Recommend a thin printed fit check before every full bin with tool pockets.
+  (Compartment bins have no openings to test.)
+- **Report tracing problem** emails the original photo (with any location
+  metadata), the outline, settings and browser details to the maintainer at
+  feedback@pocketry.xyz.
+  Explain that and get their explicit yes before they press **Send photo
+  report**. Don't send or post anything for them without approval.
+- Propose, don't dictate: give settings with a one-line reason, then let them
+  decide. When they're working in the app, give one step at a time.
+
+## 1. Interview first
+
+Before recommending settings, find out (a few questions at a time, skipping
+what you can infer):
+
+1. Which tools, how many, one bin or several (or single bins plus a combined
+   one, reference section 12).
+2. Where it goes: Gridfinity baseplate or loose drawer; drawer height and
+   footprint. Will loaded bins be stacked?
+3. Measured length, width, thickness of each tool, raised parts (clips,
+   buttons), and whether thickness varies (blade vs. handle, handle vs. shaft).
+4. How each tool should lie, and how they grip it (gloves?). Pen-style tools
+   with a clip often sit best on their side.
+5. Does a kit already have an insert they like? Holding the insert beats
+   tracing every piece.
+6. Look: contrasting pocket floors, labels, flush or recessed tray look.
+7. Printer, bed size, material, multi-color capability.
+8. For compartment bins: contents, number of kinds, smallest item, scoops and
+   labels wanted.
+
+Then summarize the plan (footprint, height, depths, clearance, finger access,
+colors) and get a yes.
+
+## 2. Key numbers
+
+- Pitch: **Full · 42 mm**, **Half · 21 mm**, **Quarter · 10.5 mm**. Outer size
+  = cells × pitch − 0.5 mm. Write footprints as X (width) × Y (depth).
+- Height: 1u = 7 mm, 0.5u steps, body height includes the 7 mm base.
+  **Stacking lip** adds ≈3.55 mm; with it the solid fill top is u × 7 − 1.2 mm.
+- Usable pocket depth to the default 7 mm floor (Gridfinity feet, 100% fill):
+  **u × 7 − 8.2 mm with the lip**, u × 7 − 7 flush. A 20 mm pocket needs 4.5u
+  with the lip. **Flat bottom** defaults to a 2 mm floor instead.
+- Loaded bins stack only if tool tops stay at or below u × 7 − 1.2 mm.
+- Pocketry warns below 1.2 mm of floor and below 1.2 mm of material between
+  pockets or against walls.
+- Magnet (⌀6.5 × 2.4 mm) and M3 screw holes: four per cell, full pitch only.
+- Drawer height = u × 7 + 3.55 (lip) + baseplate.
+
+## 3. Photograph
+
+- Straight down, whole tool, plain contrasting background (white paper for the
+  default detector).
+- Calibration sheet (v3, A4 or US Letter) printed at **100% / Actual size**,
+  all four markers visible, tool off the printed text. Get it from **Download
+  optional calibration aids**.
+- Thick tools: shoot from farther away and zoom; lay a 50/100/200 mm
+  measurement aid on the tool's top surface near the critical dimension.
+  Without one, thick tools trace a few percent large.
+- Soft even light, no flash, no hard shadows; diffuse light on chrome.
+- Lay each tool as it will sit. If a clip or bulge stops it lying flat that
+  way, shoot it the other way up and **Mirror** the pocket in Bin.
+- One photo can serve a family of near-identical tools; duplicate in Bin.
+- If they share the photo, check markers, angle, shadows and glare. Don't
+  measure from it.
+
+## 4. Trace
+
+1. **Choose a photo** → accept **Correct perspective & use scale** (or aid
+   scale), confirm detected paper size, or **Set scale** from a known distance.
+2. Verify one real dimension against calipers.
+3. **Region → Set region** around one tool; **Tool edges · white sheet**
+   (default) or **Color contrast** (needed for **Include interior holes**).
+4. Review tips, shadows and amber estimated edges; fix with **Edit outline**
+   (click edge to add, drag, right-click to remove; **Select multiple**,
+   **Erase points**, **Editable curves**). **Symmetry & straighten** cleans up
+   symmetric tools and straightens the photo.
+5. Simplify: fill jaw gaps and hooks, make thin blades straight channels. A
+   clean outline of a few dozen points drops in easier.
+6. Leave **Margin** at 0; the tracer already sits about 0.35–0.7 mm outside
+   the edge. Set fit later with **Extra pocket clearance** in Bin.
+7. **Contours**: **Pocket** cuts, **Hole** keeps material. **Add to Bin**,
+   then **New photo** for the next tool.
+
+## 5. Build the shadow box
+
+1. **Bin size**; **Interior → Solid for pockets**. **Base & mounting →
+   Bottom**: **Gridfinity feet** or **Flat bottom**. Lip on for stacking,
+   **Flush rim** for drawer inserts or pockets near walls.
+2. **Check scale**: compare each pocket's **Size & scale → Dimensions** with
+   calipers; with the aspect lock on, type the measured length if it's off by
+   more than ~0.5 mm. Do this before clearance.
+3. Each pocket's **Depth** (**Fixed depth**, **Keep floor thickness**, or
+   **Through**). Starting points (reference section 7):
+   - Most hand tools: 85–100% of thickness, plus finger access.
+   - Small or flat tools: 60–80%, standing 2–5 mm proud, no access needed.
+   - Bulky tools (tape measure): a shallow 15–20 mm locating pocket.
+   - Round tools: **Split pocket** at the ferrule; handle ≈ 75–80% of its
+     diameter, shaft ≈ handle depth − (handle ⌀ − shaft ⌀) ÷ 2.
+   - Floor ≥ 2 mm.
+4. **Extra pocket clearance** per side (Margin + clearance, default 0): 0–0.25
+   mm close, 0.5 mm standard, 1–1.5 mm for gloves, rubber grips or one outline
+   reused for several handles. Most printed samples use 0–0.5 mm.
+5. Edges on traced pockets: **Outline corner rounding** 1 mm, **Top edge
+   rounding** 1 mm, **Bottom edge fillet** 2.8 mm (reduce for square-bottomed
+   tools). Basic shapes start at 0.
+6. Raised features (a belt clip): draw an overlapping deeper pocket; the
+   "Their cuts will be combined" warning is expected.
+7. **Add finger access**: a new one is a **Slot** 18 × 36 mm at the bin
+   center. Move it to the grip point. One shared slot across a row of tools
+   (22–32 mm wide, **Flat** ends for drivers) looks best. In a 1-cell-wide bin
+   use a **Round** scoop at one end. Heavy flush tools need two. Always set
+   **Finger access depth**: the default is 1 mm above the *shallowest* floor
+   in the bin and is often too shallow.
+
+## 6. Make it look good
+
+- Similar tools parallel; alternate drivers head-to-tail to pack tighter.
+- Traced tools keep the photo's angle: type exact angles in **Position &
+  rotation**. The canvas snaps to 15° when close; Alt turns that off.
+- **Arrange** to align edges/centers and distribute equal gaps.
+- 4–8 mm wall margins (symmetric), ≥3 mm webs (≥5 mm for heavy tools).
+- Group families, sort by size, most-used at the front.
+- **Fit bin to contents**, then add a cell if tight; drop empty cells with
+  **Edit footprint** and put the label there.
+- Recessed tray look: **Fill height** 69–80% with **Keep fixed pocket depths**
+  on, then recheck usable depth.
+- Two filaments: neutral body, accent pocket floors, rim band and text
+  (**Materials & Colors**, **Pocket color → Floor only**).
+- Labels via **Add → Surface text** (or **Symbol**): short, 5–7.5 mm bold,
+  about 0.8 mm raised, beyond the tool tips.
+
+## 7. Compartment bins
+
+**Interior → Hollow**, then turn on **Internal compartments** (starts at 2
+rows). **Rows** split Y, **Columns** split X, 1–32 each; **Divider thickness**
+1.2 mm default. Put dividers across the long axis (a 1-cell-wide bin uses
+rows). **Scoop bottoms** curve each row's front wall; little help on rows
+deeper than ~60 mm. **Bottom edge fillet** defaults to 0 here; 2–3 mm helps.
+**Label tabs** default to **Each sub-bin**, **Full width**, Recess 0.5 mm,
+**Front rim** on, back wall. At 3u with the lip a full tab is clipped: use
+3.5u+ or **Tab depth** ≤ 14 mm. Add one **Surface text** per tab and drag it
+onto the shelf. Clear width ≈ (outer − 2·wall − (n−1)·divider) ÷ n; keep ≥ ~20
+mm or add scoops. "Check compartment size" in the summary means sub-bins are
+under 1 mm. For custom tray sizes, use **Solid for pockets** with **Add pocket**
+rectangles or circles. See reference sections 11 and 12 (kits with inserts,
+upright bits, coin cells and strips on edge, families of tools).
+
+## 8. Fit check, export, print
+
+1. **Check fit → Export fit check**: **Full surface** or **Tool outlines**,
+   0.6–0.8 mm thick, print at 100%. It tests openings only.
+2. Tight → +0.25–0.5 mm clearance or fix the outline locally; loose → check
+   scale first, then reduce.
+3. Review warnings, then **Export → Save 3MF** (Single-color, Multi-color,
+   Bambu, Prusa color preview) or **Save STL**. Slicer at 100% scale.
+4. General print advice: PLA/PETG, 0.2 mm layers, 2–3 walls, 10–15% infill,
+   no supports, elephant-foot compensation if feet bind.
+5. Save: **Save this draft to Library** and **Project → Export project**
+   (`.pocketry.json`); keep the original photo.
+
+## When things go wrong
+
+Use the troubleshooting table in section 14 of the reference. If a control is
+missing or a step fails, offer to draft private feedback (goal, steps,
+expected vs. actual, workaround; no photos or project files) for them to send
+at https://pocketry.xyz/feedback after they approve it.
+
+If Pocketry's local CLI/MCP tools are connected, read section 15 of the
+reference first: they can create an empty bin or import a backup and edit
+compartments, clearance, label text and colors, but not add pockets, depths or
+finger access.
