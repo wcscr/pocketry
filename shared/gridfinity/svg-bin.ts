@@ -127,6 +127,22 @@ function rotate(point: Point, degrees: number): Point {
   return { x: point.x * Math.cos(radians) - point.y * Math.sin(radians), y: point.x * Math.sin(radians) + point.y * Math.cos(radians) };
 }
 
+function rotatedBounds(points: readonly Point[], degrees: number): Bounds {
+  const radians = degrees * Math.PI / 180;
+  const cos = Math.cos(radians), sin = Math.sin(radians);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const point of points) {
+    const x = point.x * cos - point.y * sin;
+    const y = point.x * sin + point.y * cos;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (!Number.isFinite(minX)) throw new Error("The SVG silhouette has no area.");
+  return { minX, minY, maxX, maxY };
+}
+
 function rotateOutline(outline: Outline, degrees: number): Outline {
   return outline.map(part => ({ outer: part.outer.map(point => rotate(point, degrees)), holes: part.holes.map(ring => ring.map(point => rotate(point, degrees))) }));
 }
@@ -261,8 +277,7 @@ export function planSvgBin(inputShape: TracedShape, inputOptions: unknown): SvgB
   const lipIntrusion = options.lip === "standard" ? STACKING_LIP_DEPTH - D_WALL : 0;
 
   for (const rotationDeg of angles) {
-    const rotatedOutline = rotateOutline(shape.outlineMm, rotationDeg);
-    const outlineBox = outlineBounds(rotatedOutline);
+    const outlineBox = rotatedBounds(points, rotationDeg);
     let centers = options.fingerAccess.placement === "custom" ? options.fingerAccess.centers!
       : rawCenters.map(center => rotate(center, rotationDeg - obb.angleDeg));
     const envelope = {
@@ -275,6 +290,17 @@ export function planSvgBin(inputShape: TracedShape, inputOptions: unknown): SvgB
     const position = { x: -(custom ? outlineBox.minX + outlineBox.maxX : envelope.minX + envelope.maxX) / 2,
       y: -(custom ? outlineBox.minY + outlineBox.maxY : envelope.minY + envelope.maxY) / 2 };
     if (!custom) centers = centers.map(center => ({ x: center.x + position.x, y: center.y + position.y }));
+    const spanX = 2 * Math.max(Math.abs(outlineBox.minX + position.x) + options.clearanceMm, Math.abs(outlineBox.maxX + position.x) + options.clearanceMm,
+      ...centers.map(center => Math.abs(center.x) + radius));
+    const spanY = 2 * Math.max(Math.abs(outlineBox.minY + position.y) + options.clearanceMm, Math.abs(outlineBox.maxY + position.y) + options.clearanceMm,
+      ...centers.map(center => Math.abs(center.y) + radius));
+    const requiredX = Math.max(1, Math.ceil((spanX + 2 * margin + BASE_GAP_MM - EPSILON) / GRID_DIMENSIONS_MM));
+    const requiredY = Math.max(1, Math.ceil((spanY + 2 * margin + BASE_GAP_MM - EPSILON) / GRID_DIMENSIONS_MM));
+    // One extra cell per axis covers a rounded-corner rejection of the bounding box.
+    const xs = options.gridX === undefined ? [requiredX, requiredX + 1].filter(value => value <= MAX_GRID) : [options.gridX];
+    const ys = options.gridY === undefined ? [requiredY, requiredY + 1].filter(value => value <= MAX_GRID) : [options.gridY];
+    if (!xs.length || !ys.length) continue;
+    if (best && xs[0] * ys[0] > best.spec.gridX * best.spec.gridY) continue;
     const placement = parseCutoutPlacement({ id: "svg-pocket", shapeId: shape.id, name: options.name ?? shape.name,
       position, rotationDeg, depth: { mode: "mm", value: pocketDepth }, clearanceMm: options.clearanceMm,
       cornerRoundMm: 0, topFilletMm: 0, bottomFilletMm: 0 });
@@ -282,16 +308,6 @@ export function planSvgBin(inputShape: TracedShape, inputOptions: unknown): SvgB
     if (centers.some(center => !connectedToPocket(placedOutline, center, radius + options.clearanceMm))) continue;
     const holes = centers.map((center, index) => fingerHoleSchema.parse({ id: `svg-finger-${index + 1}`, center,
       diameterMm: diameter, kind: "straight", depthMm: requestedDepth, topFilletMm: 0, bottomFilletMm: 0 }));
-    const finalBox = outlineBounds(placedOutline);
-    const spanX = 2 * Math.max(Math.abs(finalBox.minX) + options.clearanceMm, Math.abs(finalBox.maxX) + options.clearanceMm,
-      ...centers.map(center => Math.abs(center.x) + radius));
-    const spanY = 2 * Math.max(Math.abs(finalBox.minY) + options.clearanceMm, Math.abs(finalBox.maxY) + options.clearanceMm,
-      ...centers.map(center => Math.abs(center.y) + radius));
-    const requiredX = Math.max(1, Math.ceil((spanX + 2 * margin + BASE_GAP_MM - EPSILON) / GRID_DIMENSIONS_MM));
-    const requiredY = Math.max(1, Math.ceil((spanY + 2 * margin + BASE_GAP_MM - EPSILON) / GRID_DIMENSIONS_MM));
-    // One extra cell per axis covers a rounded-corner rejection of the bounding box.
-    const xs = options.gridX === undefined ? [requiredX, requiredX + 1].filter(value => value <= MAX_GRID) : [options.gridX];
-    const ys = options.gridY === undefined ? [requiredY, requiredY + 1].filter(value => value <= MAX_GRID) : [options.gridY];
     for (const gridX of xs) for (const gridY of ys) {
       if (best && gridX * gridY > best.spec.gridX * best.spec.gridY) continue;
       const spec = parseBinSpec({ gridX, gridY, heightUnits: vertical.heightUnits, lip: options.lip,

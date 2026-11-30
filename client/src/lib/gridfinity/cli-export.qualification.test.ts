@@ -6,7 +6,7 @@ import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
 import { writeBinarySTL } from "../export/stl-writer";
 import { extractPrintableMeshData } from "../mesh/mesh-data";
 import { DEFAULT_PEG_BOTTOM, pegBottomExtensionMm } from "../../../../shared/gridfinity/peg-bottom";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
@@ -73,4 +73,33 @@ describe("current project export compatibility", () => {
     const model = strFromU8(unzipSync(await readFile(join(directory, "bin-2x3x6.3mf")))["3D/3dmodel.model"]);
     expect(model.match(/<mesh>/g)).toHaveLength(1);
   }, 25_000);
+
+  it("uses input-derived names, prevents silent overwrites, and supports --preview in SVG CLI mode", async () => {
+    const directory = await temporaryDirectory();
+    const outDir = join(directory, "out");
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
+    const first = join(directory, "alpha.svg");
+    const second = join(directory, "beta.svg");
+    await writeFile(first, svg);
+    await writeFile(second, svg);
+    const run = promisify(execFile);
+    const cwd = fileURLToPath(new URL("../../../../", import.meta.url));
+
+    const preview = await run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", first, "--object-depth", "8", "--preview"], {
+      cwd, timeout: 20_000,
+    });
+    const planned = JSON.parse(preview.stdout);
+    expect(planned.summary).toMatchObject({ gridX: 1, gridY: 1 });
+    expect(planned.project.cutouts).toHaveLength(1);
+    expect((await readdir(directory)).sort()).toEqual(["alpha.svg", "beta.svg"]);
+
+    await run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", first, "--object-depth", "8", "--out", outDir], { cwd, timeout: 20_000 });
+    await run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", second, "--object-depth", "8", "--out", outDir], { cwd, timeout: 20_000 });
+    expect((await readdir(outDir)).sort()).toEqual([
+      "alpha.3mf", "alpha.pocketry.json", "alpha.stl",
+      "beta.3mf", "beta.pocketry.json", "beta.stl",
+    ]);
+    await expect(run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", first, "--object-depth", "8", "--out", outDir], { cwd, timeout: 20_000 }))
+      .rejects.toMatchObject({ stderr: expect.stringContaining("Refusing to overwrite existing file") });
+  }, 45_000);
 });

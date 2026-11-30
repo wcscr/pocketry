@@ -1,23 +1,23 @@
-import { mkdir, open, writeFile } from "node:fs/promises";
+import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { basename, join, resolve } from "node:path";
-import Module, { type Manifold, type ManifoldToplevel } from "manifold-3d";
+import Module, { type ManifoldToplevel } from "manifold-3d";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import { planSvgBin, type SvgBinPlan } from "../../shared/gridfinity/svg-bin";
 import { parseProjectDoc, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
 import { validateBinSpec, validateLayout, type ValidationIssue } from "../../shared/gridfinity/validate";
-import { binDimensionsMm, buildBinWithCutouts, EXPORT_QUALITY } from "../../client/src/lib/gridfinity/bin";
-import { writeBinarySTL } from "../../client/src/lib/export/stl-writer";
-import { Arena } from "../../client/src/lib/manifold/arena";
+import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
+import { createBinWorkerHandlers } from "../../client/src/lib/gridfinity/bin-worker-handlers";
+import { BUILD_BIN_METHOD, type BuildBinRequest, type BuildBinResult } from "../../client/src/lib/gridfinity/worker-api";
+import type { HandlerContext, TransferableResult } from "../../client/src/lib/worker/host";
+import { prepareModelExport } from "../../client/src/lib/project/model-export";
 import { PROJECT_FILE_MAX_BYTES } from "../../shared/gridfinity/import-limits";
-import { pegBottomExtensionMm } from "../../shared/gridfinity/peg-bottom";
-import { surfaceTextName } from "../../shared/gridfinity/surface-text";
 import { DEFAULT_BIN_MATERIALS } from "../../shared/gridfinity/materials";
-import type { Kernel } from "../../client/src/lib/manifold/runtime";
-import { extractPrintableMeshData } from "../../client/src/lib/mesh/mesh-data";
-import { writeThreeMf, type ThreeMfObject } from "../../client/src/lib/mesh/threemf";
-import { binSizeLabel } from "../../client/src/lib/project/export";
+import { hasColorablePocketSurfaces } from "../../shared/gridfinity/pocket-color";
+
+export const MAX_SVG_BYTES = 2 * 1024 * 1024;
+export const MAX_DIAGNOSTIC_CHARS = 300;
 
 export interface ExportResult {
   paths: { stl: string; threeMf: string; project?: string };
@@ -61,7 +61,7 @@ async function readBoundedFile(path: string, maximumBytes: number): Promise<stri
 
 /** Shared CLI/MCP boundary: SVGs remain local, with a bounded input size. */
 export function readSvgFile(path: string): Promise<string> {
-  return readBoundedFile(path, 2 * 1024 * 1024);
+  return readBoundedFile(path, MAX_SVG_BYTES);
 }
 
 /** Read existing versioned Pocketry projects through their normal migration gate. */
@@ -71,14 +71,13 @@ export async function readProjectFile(path: string): Promise<ProjectDoc> {
   return project;
 }
 
-/** Import and plan without building a mesh or creating any files. */
-export async function readSvgBin(
-  svgPath: string,
+/** Plan an editable single-pocket Gridfinity bin from closed SVG markup. */
+export function planSvgTextBin(
+  svgText: string,
   options: unknown,
   importOptions: { widthMm?: number; name?: string } = {},
-): Promise<SvgBinPlan> {
-  const svgText = await readSvgFile(svgPath);
-  const name = importOptions.name ?? basename(svgPath).replace(/\.svg$/i, "");
+): SvgBinPlan {
+  const name = importOptions.name?.trim() || "SVG pocket";
   // Shapes are immutable by id in Pocketry. Different SVGs or calibrations
   // must never share the preview cache/library key when projects are switched.
   const id = `svg-${createHash("sha256").update(svgText)
@@ -90,6 +89,45 @@ export async function readSvgBin(
   return planSvgBin(shape, options);
 }
 
+/** Import and plan without building a mesh or creating any files. */
+export async function readSvgBin(
+  svgPath: string,
+  options: unknown,
+  importOptions: { widthMm?: number; name?: string } = {},
+): Promise<SvgBinPlan> {
+  const svgText = await readSvgFile(svgPath);
+  const name = importOptions.name ?? basename(svgPath).replace(/\.svg$/i, "");
+  return planSvgTextBin(svgText, options, { ...importOptions, name });
+}
+
+/** Derive a safe, deterministic filename stem from an input SVG or project path. */
+export function deriveExportStem(inputPath: string, fallback = "pocketry-export"): string {
+  const stripped = basename(inputPath).replace(/(?:\.pocketry\.json|\.json|\.svg)$/i, "");
+  const cleaned = stripped
+    .replace(/[^a-zA-Z0-9_.-]+/g, "-")
+    .replace(/\.{2,}/g, ".")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[._-]+|[._-]+$/g, "")
+    .slice(0, 100)
+    .replace(/[._-]+$/g, "");
+  return cleaned && /^[a-zA-Z0-9]/.test(cleaned) ? cleaned : fallback;
+}
+
+/** Escape terminal control characters and bound length before printing CLI diagnostics. */
+export function sanitizeDiagnostic(text: string, maxLength = MAX_DIAGNOSTIC_CHARS): string {
+  const singleLine = text
+    // Strip ANSI/OSC terminal escape sequences before escaping remaining controls.
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, " ")
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, " ")
+    .replace(/\x1b[@-Z\\-_]/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\x00-\x1f\x7f-\x9f]/g, ch => `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`)
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (singleLine.length <= maxLength) return singleLine;
+  return `${singleLine.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
+}
+
 function exportName(project: ProjectDoc, requested?: string): string {
   const name = requested ?? `gridfinity-bin-${project.spec.gridX}x${project.spec.gridY}x${project.spec.heightUnits}`;
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,100}$/.test(name) || name.includes("..")) {
@@ -98,17 +136,42 @@ function exportName(project: ProjectDoc, requested?: string): string {
   return name;
 }
 
+async function writeOutputs(entries: readonly { path: string; data: Uint8Array | string }[], overwrite: boolean): Promise<void> {
+  const opened: { path: string; handle: FileHandle; data: Uint8Array | string }[] = [];
+  const created: string[] = [];
+  try {
+    for (const entry of entries) {
+      const handle = await open(entry.path, overwrite ? "w" : "wx");
+      opened.push({ ...entry, handle });
+      if (!overwrite) created.push(entry.path);
+    }
+    for (const entry of opened) {
+      await entry.handle.writeFile(entry.data);
+    }
+  } catch (cause) {
+    await Promise.allSettled(opened.map(entry => entry.handle.close()));
+    await Promise.allSettled(created.map(path => unlink(path)));
+    if (!overwrite && cause && typeof cause === "object" && "code" in cause && cause.code === "EEXIST") {
+      const target = "path" in cause && typeof cause.path === "string" ? cause.path : "the output path";
+      throw new Error(`Refusing to overwrite existing file: ${target}. Choose --name or a different --out directory.`);
+    }
+    throw cause;
+  }
+  await Promise.all(opened.map(entry => entry.handle.close()));
+}
+
 /**
- * Build, validate and serialize before writing; every WASM handle is scoped.
+ * Build, validate and serialize before writing using the shared model exporter.
  * Writes STL and 3MF; `saveProject` also writes an editable `.pocketry.json`,
  * which only new workflows (SVG planning) request so legacy exports keep their
- * two-file output.
+ * two-file output. Non-legacy exports refuse to overwrite existing files unless
+ * `overwrite: true` is explicitly passed.
  */
 export async function exportProject(
   input: ProjectDoc,
   outDir: string,
   requestedName?: string,
-  { saveProject = false }: { saveProject?: boolean } = {},
+  { saveProject = false, overwrite = false }: { saveProject?: boolean; overwrite?: boolean } = {},
 ): Promise<ExportResult> {
   const project = parseProjectDoc(input);
   if (!project) throw new Error("Invalid or unsupported Pocketry project.");
@@ -126,69 +189,52 @@ export async function exportProject(
     if (errors.length) throw new Error(errors.map(issue => issue.message).join("\n"));
   };
   assertValid(issues);
-  const wasm = await loadNodeRuntime();
-  const arena = new Arena();
-  try {
-    const kernel: Kernel = { CrossSection: wasm.CrossSection, Manifold: wasm.Manifold, triangulate: wasm.triangulate, arena };
-    const materials = project.materials ?? DEFAULT_BIN_MATERIALS;
-    const edgeBandColor = materials?.colorStackingRim ? materials.stackingRimColor : materials?.binColor;
-    const built = buildBinWithCutouts(kernel, project.spec, {
-      shapesById, cutouts: project.cutouts, fingerHoles: project.fingerHoles,
-    }, EXPORT_QUALITY, {
-      floorInsertThicknessMm: materials?.colorPocketFloors ? materials.pocketFloorThicknessMm : undefined,
-      rimInsertThicknessMm: materials?.colorStackingRim ? materials.stackingRimThicknessMm : undefined,
-      borderWidthMm: materials.colorStackingRim && project.spec.lip === "none" ? materials.borderWidthMm : undefined,
-      colorDividerTops: materials.colorStackingRim && materials.colorDividerTops,
-    });
-    assertValid(built.validationIssues);
-    const solid = built.solid;
-    if (solid.isEmpty() || solid.status() !== "NoError" || solid.volume() <= 0) {
-      throw new Error("The bin did not produce a valid, nonempty printable solid.");
-    }
-    const pegsUp = project.spec.pegBottom?.underside === "flat";
-    const lift = pegsUp ? solid.boundingBox().max[2] : pegBottomExtensionMm(project.spec);
-    const printablePart = (part: Manifold) => {
-      const rotated = pegsUp ? arena.track(part.rotate([180, 0, 0])) : part;
-      return lift ? arena.track(rotated.translate([0, 0, lift])) : rotated;
-    };
-    const mesh = extractPrintableMeshData(kernel, printablePart(solid));
-    const objects: ThreeMfObject[] = [];
-    const addPart = (partName: string, part: Manifold | null, color?: string, materialName = partName) => {
-      if (!part || part.isEmpty()) return;
-      objects.push({ name: partName, mesh: extractPrintableMeshData(kernel, printablePart(part)),
-        ...(color ? { material: { name: materialName, displayColor: color as `#${string}` } } : {}),
-      });
-    };
-    // Match the editor's single-color export names and titles.
-    const label = binSizeLabel(project.spec);
-    if (built.materialParts) {
-      addPart("Bin body", built.materialParts.body, materials?.binColor);
-      addPart("Pocket floors", built.materialParts.pocketFloors, materials?.pocketFloorColor);
-      addPart("Stacking rim", built.materialParts.stackingRim, materials?.stackingRimColor);
-    } else {
-      addPart(`Gridfinity bin ${label}`, built.bodySolid, materials?.binColor, "Bin body");
-    }
-    for (const part of built.textParts) {
-      addPart(part.label.name ?? surfaceTextName(part.label), part.solid, project.spec.textColor ?? edgeBandColor);
-    }
-    const threeMf = writeThreeMf(objects, { title: `Pocketry ${built.materialParts ? "multi-color " : ""}Gridfinity bin ${label}`, assemble: objects.length > 1 });
-    const stl = new Uint8Array(writeBinarySTL(mesh, `Pocketry Gridfinity bin ${label}`));
-    const projectJson = JSON.stringify(serializeProjectDoc(project), null, 2) + "\n";
-    const directory = resolve(outDir);
-    const paths: ExportResult["paths"] = { stl: join(directory, `${name}.stl`), threeMf: join(directory, `${name}.3mf`) };
-    await mkdir(directory, { recursive: true });
-    await writeFile(paths.stl, stl);
-    await writeFile(paths.threeMf, threeMf);
-    if (saveProject) {
-      paths.project = join(directory, `${name}.pocketry.json`);
-      await writeFile(paths.project, projectJson);
-    }
-    return {
-      paths, dimensions: binDimensionsMm(project.spec), volumeCm3: solid.volume() / 1000,
-      triangles: mesh.indices.length / 3,
-      warnings: [...issues, ...built.validationIssues].filter(issue => issue.severity === "warning"),
-    };
-  } finally {
-    arena.dispose();
+
+  const materials = project.materials ?? DEFAULT_BIN_MATERIALS;
+  const wantsMulticolor = Boolean(
+    (materials.colorPocketFloors && (project.spec.fill === "none" || project.cutouts.some(hasColorablePocketSurfaces)))
+    || (materials.labelBackgroundColor !== null && project.spec.labelTab)
+    || materials.colorStackingRim
+    || (project.spec.surfaceTexts.length > 0 && project.spec.textColor !== null),
+  );
+  const buildModel = prepareModelExport(project, wantsMulticolor ? "3mf-multicolor" : "3mf");
+  const handlers = createBinWorkerHandlers(loadNodeRuntime);
+  const build = handlers[BUILD_BIN_METHOD] as (
+    request: BuildBinRequest, context: HandlerContext,
+  ) => Promise<TransferableResult<BuildBinResult>>;
+  const built = await build(buildModel.buildRequest, { signal: new AbortController().signal, progress: () => {} });
+  if (built.value.stats.volumeMm3 <= 0 || built.value.stats.triangles <= 0) {
+    throw new Error("The bin did not produce a valid, nonempty printable solid.");
   }
+
+  const stl = prepareModelExport(project, "stl").serialize(built.value);
+  const hasExtraColorParts = Boolean(
+    built.value.materialMeshes?.pocketFloors?.indices.length
+    || built.value.materialMeshes?.stackingRim?.indices.length
+    || built.value.materialMeshes?.labelBackground?.indices.length
+    || (built.value.textMeshes?.length && project.spec.textColor !== null),
+  );
+  const threeMf = prepareModelExport(project, wantsMulticolor && hasExtraColorParts ? "3mf-multicolor" : "3mf").serialize(built.value);
+  const projectJson = JSON.stringify(serializeProjectDoc(project), null, 2) + "\n";
+
+  const directory = resolve(outDir);
+  const paths: ExportResult["paths"] = { stl: join(directory, `${name}.stl`), threeMf: join(directory, `${name}.3mf`) };
+  const outputs: { path: string; data: Uint8Array | string }[] = [
+    { path: paths.stl, data: stl },
+    { path: paths.threeMf, data: threeMf },
+  ];
+  if (saveProject) {
+    paths.project = join(directory, `${name}.pocketry.json`);
+    outputs.push({ path: paths.project, data: projectJson });
+  }
+  await mkdir(directory, { recursive: true });
+  await writeOutputs(outputs, overwrite);
+
+  return {
+    paths,
+    dimensions: binDimensionsMm(project.spec),
+    volumeCm3: built.value.stats.volumeMm3 / 1000,
+    triangles: built.value.stats.triangles,
+    warnings: [...issues, ...(built.value.validationIssues ?? [])].filter(issue => issue.severity === "warning"),
+  };
 }

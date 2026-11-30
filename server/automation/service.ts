@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { INITIAL_BIN_SPEC, applyProjectEditBatch } from "../../client/src/state/bin-store";
 import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
+import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import { MODEL_FORMATS, type ModelFormat } from "../../client/src/lib/project/model-export";
 import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_PROJECT_EDITS, projectEditSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
+import { planSvgBin, svgBinOptionsSchema } from "../../shared/gridfinity/svg-bin";
 import { binSpecSchema, parseBinSpec } from "../../shared/gridfinity/types";
 import {
   assignedProjectId, digest, encode, FOLDER_FORMAT_VERSION, FOLDER_LIMITS, inputFingerprint, LibraryError,
@@ -15,6 +17,7 @@ import { ProjectBusyError, type ProjectEditLocks } from "./project-locks";
 
 export const AUTOMATION_VERSION = 1;
 export const MAX_DETAIL_BYTES = 4 * 1024 * 1024;
+export const MAX_SVG_BYTES = 2 * 1024 * 1024;
 export const ARTIFACT_MAX_BYTES = 192 * 1024 * 1024;
 export const EXPORT_TIMEOUT_MS = 120_000;
 const MAX_LAYOUT_OBJECTS = 256;
@@ -61,6 +64,11 @@ const targetRef = projectRef.extend({ revision: revisionIdSchema.optional() });
 const editList = z.array(projectEditSchema).min(1).max(MAX_PROJECT_EDITS);
 const exportFormat = z.enum([...MODEL_FORMATS, "backup"]);
 const editTokenSchema = z.uuid().describe("Edit token from begin_edit in this MCP connection.");
+const previewSvgBinInput = z.strictObject({
+  svg: z.string().min(1).max(MAX_SVG_BYTES).describe("Closed SVG outline document in UTF-8 text."),
+  widthMm: z.number().finite().positive().optional().describe("Real artwork width in millimeters when the SVG lacks physical units."),
+  options: svgBinOptionsSchema.describe("Pocket depth, optional seated height, clearance, finger access, and Gridfinity sizing options."),
+});
 
 function checkLayoutSize(project: ProjectDoc) {
   if (project.cutouts.length + project.fingerHoles.length + project.spec.surfaceTexts.length > MAX_LAYOUT_OBJECTS) {
@@ -126,7 +134,7 @@ export class AutomationService {
       edits: projectEditSchema.options.map(option => option.shape.type.value),
       editing: { lock: "per-project", sessionTools: ["begin_edit", "end_edit"], sessionTransport: "mcp" },
       exportFormats: exportFormat.options,
-      limits: { ...FOLDER_LIMITS, edits: MAX_PROJECT_EDITS, page: 100, detailBytes: MAX_DETAIL_BYTES, exportTimeoutMs: EXPORT_TIMEOUT_MS, layoutObjects: MAX_LAYOUT_OBJECTS },
+      limits: { ...FOLDER_LIMITS, edits: MAX_PROJECT_EDITS, page: 100, detailBytes: MAX_DETAIL_BYTES, svgBytes: MAX_SVG_BYTES, exportTimeoutMs: EXPORT_TIMEOUT_MS, layoutObjects: MAX_LAYOUT_OBJECTS },
     })),
     list_projects: tool(z.strictObject({
       after: projectIdSchema.optional(),
@@ -176,6 +184,31 @@ export class AutomationService {
         const saved = await this.library.read(projectId, revision);
         const result = await this.edit(saved.doc, edits);
         return { projectId, baseRevision: revision, summary: summarize(result.project), validation: result.validation };
+      }),
+    preview_svg_bin: tool(previewSvgBinInput,
+      "Plan an editable single-pocket Gridfinity bin from a closed SVG outline without writing to the folder. Pass the returned project to import_project to save it.",
+      true,
+      async ({ svg, widthMm, options }, signal) => {
+        if (encode(svg).byteLength > MAX_SVG_BYTES) {
+          throw new LibraryError("resource-limit", "The SVG outline exceeds the 2 MiB size limit.");
+        }
+        const name = options.name ?? "SVG pocket";
+        const id = `svg-${await digest(encode(`${svg}${JSON.stringify({ widthMm, name })}`))}`;
+        checkCancellation(signal);
+        let planned;
+        try {
+          const shape = importSvgShape(svg, { widthMm, name, id });
+          planned = planSvgBin(shape, options);
+        } catch (cause) {
+          if (cause instanceof LibraryError || cause instanceof CommandError) throw cause;
+          throw new LibraryError("validation", cause instanceof Error ? cause.message : "Could not plan a Gridfinity bin from this SVG.");
+        }
+        const project = serializeProjectDoc(planned.project);
+        const response = { summary: planned.summary, project };
+        if (encode(JSON.stringify(response)).byteLength > MAX_DETAIL_BYTES) {
+          throw new LibraryError("resource-limit", "The planned project exceeds the response size limit. Simplify the SVG outline first.");
+        }
+        return response;
       }),
     create_project: tool(z.strictObject({
       name: projectNameSchema, requestId: requestIdSchema,

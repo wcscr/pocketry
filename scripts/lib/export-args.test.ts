@@ -9,9 +9,9 @@ describe("export CLI arguments", () => {
   });
 
   it("keeps SVG sizing automatic and distinguishes body depth from total height", () => {
-    const args = parseExportArgs(["--svg", "tool.svg", "--object-depth", "9", "--object-height", "15", "--plan"]);
+    const args = parseExportArgs(["--svg", "tool.svg", "--object-depth", "9", "--object-height", "15", "--preview"]);
     expect(args.svgOptions).toEqual({ objectDepthMm: 9, objectHeightMm: 15 });
-    expect(args.planOnly).toBe(true);
+    expect(args.previewOnly).toBe(true);
     expect(args.svgPath).toBe("tool.svg");
   });
 
@@ -35,6 +35,7 @@ describe("export CLI arguments", () => {
     ["--out"], ["--out", "--json"], ["--json", "--json"],
     ["2x1x4", "3x1x4", "--svg", "tool.svg", "--object-depth", "9"],
     ["--project", "tool.json", "--no-lip"], ["--svg", "tool.svg", "--object-depth", "10", "--finger-center", "1"],
+    ["--svg", "tool.svg", "--object-depth", "10", "--plan"],
   ])("rejects contradictory or malformed syntax before exporting: %j", (...args) => {
     expect(() => parseExportArgs(args)).toThrow();
   });

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PROJECT_SCHEMA_VERSION, parseProjectDoc, projectDocSchema, serializeProjectDoc } from "../../shared/gridfinity/project";
 import { parseBinSpec } from "../../shared/gridfinity/types";
 import { DEFAULT_BIN_MATERIALS } from "../../shared/gridfinity/materials";
-import { exportProject, readProjectFile, readSvgBin, readSvgFile } from "./export-bin";
+import { deriveExportStem, exportProject, readProjectFile, readSvgBin, readSvgFile, sanitizeDiagnostic } from "./export-bin";
 
 const directories: string[] = [];
 async function temporaryDirectory() {
@@ -132,11 +132,47 @@ describe("shared headless export", () => {
         binColor: "#ffffff", stackingRimColor: "#000000", colorPocketFloors: false, colorStackingRim: false } });
     const result = await exportProject(project, directory, "body-colored-text", { saveProject: true });
     const model = strFromU8(unzipSync(await readFile(result.paths.threeMf))["3D/3dmodel.model"]);
-    expect(model.includes('name="A"')).toBe(true);
+    expect(model.includes('name="Text: A"')).toBe(true);
     const colors = Array.from(model.matchAll(/<m:color color="(#[^"]+)"\/>/g), match => match[1]);
     expect(colors).toEqual(["#FFFFFFFF"]);
     expect(await readProjectFile(result.paths.project!)).toEqual(project);
   }, 20_000);
+
+  it("preserves label background color through the shared model exporter", async () => {
+    const directory = await temporaryDirectory();
+    const project = projectDocSchema.parse({ schemaVersion: PROJECT_SCHEMA_VERSION,
+      spec: parseBinSpec({ gridX: 1, gridY: 1, heightUnits: 3, fill: "none", labelTab: { wall: "north" } }),
+      shapes: [], cutouts: [], fingerHoles: [],
+      materials: { ...DEFAULT_BIN_MATERIALS, binColor: "#ffffff", colorPocketFloors: false, colorStackingRim: false,
+        labelBackgroundColor: "#0055ff" } });
+    const result = await exportProject(project, directory, "label-bg");
+    const model = strFromU8(unzipSync(await readFile(result.paths.threeMf))["3D/3dmodel.model"]);
+    expect(model).toContain("#0055FF");
+    expect(model).toContain("label backgrounds");
+  }, 20_000);
+
+  it("refuses silent overwrites unless overwrite is enabled, and derives collision-safe input stems", async () => {
+    expect(deriveExportStem("/tmp/My Calipers (v2).svg", "svg-bin")).toBe("My-Calipers-v2");
+    expect(deriveExportStem("/tmp/Driver Set.pocketry.json", "project-bin")).toBe("Driver-Set");
+    expect(deriveExportStem("/tmp/....svg", "svg-bin")).toBe("svg-bin");
+
+    const directory = await temporaryDirectory();
+    const project = projectDocSchema.parse({ schemaVersion: PROJECT_SCHEMA_VERSION,
+      spec: parseBinSpec({ gridX: 1, gridY: 1, heightUnits: 2, fill: "none" }), shapes: [], cutouts: [], fingerHoles: [],
+      materials: { ...DEFAULT_BIN_MATERIALS, colorPocketFloors: false, colorStackingRim: false } });
+    const first = await exportProject(project, directory, "existing");
+    const originalStl = await readFile(first.paths.stl);
+    await expect(exportProject(project, directory, "existing")).rejects.toThrow("Refusing to overwrite existing file");
+    expect(await readFile(first.paths.stl)).toEqual(originalStl);
+    await expect(exportProject(project, directory, "existing", { overwrite: true })).resolves.toMatchObject({ paths: first.paths });
+  }, 20_000);
+
+  it("sanitizes control characters, ANSI escapes, and excessive length in CLI diagnostics", () => {
+    expect(sanitizeDiagnostic("Pocket \x1b[31mred\x1b[0m\nline two\r\t\x07end")).toBe("Pocket red line two \\x07end");
+    const capped = sanitizeDiagnostic("x".repeat(500), 40);
+    expect(capped.length).toBeLessThanOrEqual(40);
+    expect(capped.endsWith("…")).toBe(true);
+  });
 });
 
 
@@ -158,5 +194,5 @@ it("round-trips portable local-font sources and saved divider colors through dis
   expect(JSON.parse(await readFile(result.paths.project!, "utf8")).fontSources)
     .toEqual({ "font-1": { data: "YWJjZA==", byteLength: 4 } });
   expect(strFromU8(unzipSync(await readFile(result.paths.threeMf))["3D/3dmodel.model"]))
-    .toContain('name="A"');
+    .toContain('name="Text: A"');
 }, 20_000);

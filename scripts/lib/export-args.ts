@@ -11,7 +11,7 @@ SVG options: --svg-width MM, --clearance MM, --depth-clearance MM,
   --finger-diameter MM, --finger-extension MM, --finger-depth MM,
   --finger-center X,Y (repeat for custom positions in bin-local mm, y-up).
 Supply GRIDXxGRIDYxUNITS to fix all dimensions; otherwise SVG bins auto-size.
-Use --plan to inspect an SVG design without writing files, --json for JSON,
+Use --preview to inspect an SVG design without writing files, --json for JSON,
   --name STEM to name artifacts. --help shows this message.`;
 
 export interface ExportArgs {
@@ -22,7 +22,7 @@ export interface ExportArgs {
   spec: BinSpecInput;
   outDir: string;
   name?: string;
-  planOnly: boolean;
+  previewOnly: boolean;
   json: boolean;
 }
 
@@ -31,7 +31,7 @@ export function parseExportArgs(argv: readonly string[]): ExportArgs {
   const options: ExportArgs = {
     svgOptions: { objectDepthMm: 0 },
     spec: { gridX: 2, gridY: 3, heightUnits: 6, fill: "none", lip: "standard" },
-    outDir: "exports", planOnly: false, json: false,
+    outDir: "exports", previewOnly: false, json: false,
   };
   const svgOnly = new Set<string>();
   let depthProvided = false;
@@ -65,7 +65,7 @@ export function parseExportArgs(argv: readonly string[]): ExportArgs {
     else if (arg === "--out") options.outDir = value();
     else if (arg === "--name") options.name = value();
     else if (arg === "--json") options.json = true;
-    else if (arg === "--plan") { options.planOnly = true; svgOnly.add(arg); }
+    else if (arg === "--preview") { options.previewOnly = true; svgOnly.add(arg); }
     else if (arg === "--svg-width") { options.svgWidthMm = numberValue(value(), arg); svgOnly.add(arg); }
     else if (arg === "--fill") {
       const fill = value();
