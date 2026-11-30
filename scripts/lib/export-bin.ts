@@ -1,4 +1,4 @@
-import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";
+import { mkdir, mkdtemp, open, rename, rm, unlink, writeFile, type FileHandle } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { basename, join, resolve } from "node:path";
@@ -136,22 +136,41 @@ function exportName(project: ProjectDoc, requested?: string): string {
   return name;
 }
 
-async function writeOutputs(entries: readonly { path: string; data: Uint8Array | string }[], overwrite: boolean): Promise<void> {
-  const opened: { path: string; handle: FileHandle; data: Uint8Array | string }[] = [];
-  const created: string[] = [];
+interface ExportOutput {
+  path: string;
+  data: Uint8Array | string;
+}
+
+async function replaceOutputs(directory: string, entries: readonly ExportOutput[]): Promise<void> {
+  // Stage on the same filesystem so each replacement is an atomic rename.
+  const staging = await mkdtemp(join(directory, ".pocketry-export-"));
+  try {
+    const staged = entries.map(entry => ({ ...entry, temporaryPath: join(staging, basename(entry.path)) }));
+    for (const entry of staged) {
+      await writeFile(entry.temporaryPath, entry.data);
+    }
+    for (const entry of staged) {
+      await rename(entry.temporaryPath, entry.path);
+    }
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
+async function writeNewOutputs(entries: readonly ExportOutput[]): Promise<void> {
+  const opened: (ExportOutput & { handle: FileHandle })[] = [];
   try {
     for (const entry of entries) {
-      const handle = await open(entry.path, overwrite ? "w" : "wx");
+      const handle = await open(entry.path, "wx");
       opened.push({ ...entry, handle });
-      if (!overwrite) created.push(entry.path);
     }
     for (const entry of opened) {
       await entry.handle.writeFile(entry.data);
     }
   } catch (cause) {
     await Promise.allSettled(opened.map(entry => entry.handle.close()));
-    await Promise.allSettled(created.map(path => unlink(path)));
-    if (!overwrite && cause && typeof cause === "object" && "code" in cause && cause.code === "EEXIST") {
+    await Promise.allSettled(opened.map(entry => unlink(entry.path)));
+    if (cause && typeof cause === "object" && "code" in cause && cause.code === "EEXIST") {
       const target = "path" in cause && typeof cause.path === "string" ? cause.path : "the output path";
       throw new Error(`Refusing to overwrite existing file: ${target}. Choose --name or a different --out directory.`);
     }
@@ -219,16 +238,17 @@ export async function exportProject(
 
   const directory = resolve(outDir);
   const paths: ExportResult["paths"] = { stl: join(directory, `${name}.stl`), threeMf: join(directory, `${name}.3mf`) };
-  const outputs: { path: string; data: Uint8Array | string }[] = [
-    { path: paths.stl, data: stl },
-    { path: paths.threeMf, data: threeMf },
-  ];
+  const stlOutput = { path: paths.stl, data: stl };
+  const threeMfOutput = { path: paths.threeMf, data: threeMf };
+  // A legacy 3MF replacement must succeed before the existing STL is replaced.
+  const outputs: ExportOutput[] = overwrite ? [threeMfOutput, stlOutput] : [stlOutput, threeMfOutput];
   if (saveProject) {
     paths.project = join(directory, `${name}.pocketry.json`);
     outputs.push({ path: paths.project, data: projectJson });
   }
   await mkdir(directory, { recursive: true });
-  await writeOutputs(outputs, overwrite);
+  if (overwrite) await replaceOutputs(directory, outputs);
+  else await writeNewOutputs(outputs);
 
   return {
     paths,

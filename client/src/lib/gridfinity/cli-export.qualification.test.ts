@@ -6,7 +6,7 @@ import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
 import { writeBinarySTL } from "../export/stl-writer";
 import { extractPrintableMeshData } from "../mesh/mesh-data";
 import { DEFAULT_PEG_BOTTOM, pegBottomExtensionMm } from "../../../../shared/gridfinity/peg-bottom";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
@@ -72,6 +72,26 @@ describe("current project export compatibility", () => {
     });
     const model = strFromU8(unzipSync(await readFile(join(directory, "bin-2x3x6.3mf")))["3D/3dmodel.model"]);
     expect(model.match(/<mesh>/g)).toHaveLength(1);
+  }, 25_000);
+
+  it("preserves an existing legacy STL when the 3MF destination cannot be written", async () => {
+    const directory = await temporaryDirectory();
+    const run = promisify(execFile);
+    const args = ["--import", "tsx", "scripts/export-bin.ts", "1x1x2", "--out", directory];
+    const options = { cwd: fileURLToPath(new URL("../../../../", import.meta.url)), timeout: 20_000 };
+    await run(process.execPath, args, options);
+
+    const stlPath = join(directory, "bin-1x1x2.stl");
+    const threeMfPath = join(directory, "bin-1x1x2.3mf");
+    const originalStl = await readFile(stlPath);
+    await rm(threeMfPath);
+    await mkdir(threeMfPath);
+
+    await expect(run(process.execPath, args, options)).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining("bin-1x1x2.3mf"),
+    });
+    expect((await readFile(stlPath)).equals(originalStl)).toBe(true);
+    expect((await readdir(directory)).sort()).toEqual(["bin-1x1x2.3mf", "bin-1x1x2.stl"]);
   }, 25_000);
 
   it("uses input-derived names, prevents silent overwrites, and supports --preview in SVG CLI mode", async () => {
