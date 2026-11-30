@@ -17,11 +17,17 @@ const pickDirectory = () => (window as Window & {
 const KEY = "pocketry:connected-project-library-directory";
 const RECOVERED_DIRECTORY = "pocketry-recovered";
 export const MAX_SVG_IMPORT_BYTES = 2 * 1024 * 1024;
-const MAX_SVG_IMPORT_SUFFIX = 99;
+const MAX_SVG_IMPORT_ATTEMPTS = 8;
 
 const WINDOWS_RESERVED_STEM = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
-/** Sanitize a photo/tool name into a single-segment stem compatible with NodeLibraryFolder's imports/ rules. */
+function svgImportSuffix(): string {
+  const random = new Uint8Array(8);
+  crypto.getRandomValues(random);
+  return Array.from(random, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Sanitize a photo/tool name into a single-segment stem compatible with NodeLibraryFolder's SVG import naming rules. */
 export function sanitizeSvgImportStem(raw: string): string {
   const stripped = raw.replace(/\.(?:svg|png|jpe?g|webp)$/i, "");
   const cleaned = stripped
@@ -244,8 +250,10 @@ export class BrowserLibraryFolder implements LibraryFolder {
     const base = sanitizeSvgImportStem(stem);
     try {
       let filename: string | null = null;
-      for (let index = 1; index <= MAX_SVG_IMPORT_SUFFIX; index++) {
-        const candidate = index === 1 ? `${base}.svg` : `${base}-${index}.svg`;
+      // File System Access getFileHandle({ create: true }) has no O_EXCL mode, so every save
+      // uses a collision-resistant random suffix to prevent concurrent tabs from clobbering one another.
+      for (let attempt = 0; attempt < MAX_SVG_IMPORT_ATTEMPTS; attempt++) {
+        const candidate = `${base}-${svgImportSuffix()}.svg`;
         const exists = await this.directory.getFileHandle(candidate, { create: false }).then(() => true, (cause: unknown) => {
           if (cause instanceof DOMException && cause.name === "NotFoundError") return false;
           if (cause instanceof DOMException && cause.name === "TypeMismatchError") return true;
@@ -254,7 +262,7 @@ export class BrowserLibraryFolder implements LibraryFolder {
         if (!exists) { filename = candidate; break; }
       }
       if (!filename) {
-        throw new LibraryError("conflict", `Too many ${base}.svg files already exist in the connected folder. Rename or remove older files first.`);
+        throw new LibraryError("conflict", `Could not allocate a unique filename for ${base}.svg in the connected folder.`);
       }
       const handle = await this.directory.getFileHandle(filename, { create: true });
       const writer = await handle.createWritable();
