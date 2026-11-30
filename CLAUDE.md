@@ -337,8 +337,9 @@ No linter is configured yet (prefer ESLint when one lands).
   photo-derived measurements as estimates until checked against the tool.
 - Prefer an editable handoff: outline the tool, design the bin and its settings,
   then open the saved design in Pocketry for the human to inspect and adjust.
-  A connected local folder lets the CLI/MCP create or import a saved project;
-  the human refreshes the folder and opens it in Bin. See
+  A connected local folder lets the CLI/MCP preview a single-pocket SVG bin
+  (`preview_svg_bin`) and create or import a saved project; the human refreshes
+  the folder and opens it in Bin. See
   [connected folders](docs/library-folder.md) and
   [local automation](docs/local-automation.md) for setup and command limits.
 - Encourage a physical fit check before the full bin. A thin surface fit check

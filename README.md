@@ -180,10 +180,10 @@ If you self-host Pocketry, email issues or recommendations to the maintainer at
 Help the person make an editable bin design: confirm real tool measurements,
 outline the tools, set the footprint, pocket depths, finger access, and clearance,
 then open the saved design in Pocketry so they can adjust it. Use the connected
-local folder and [CLI/MCP](docs/local-automation.md) when available; the commands
-can create an empty project or import a complete editable backup, but cannot add
-pockets or finger access to an existing project. Encourage a printed fit check
-with the real tools before the full bin.
+local folder and [CLI/MCP](docs/local-automation.md) when available; `preview_svg_bin`
+plans a single-pocket Gridfinity bin from a closed SVG for `import_project`, while
+multi-pocket layouts or further pocket/finger-access edits remain in the editor.
+Encourage a printed fit check with the real tools before the full bin.
 
 If a step fails or a control is hard to find while you’re helping someone use
 Pocketry, offer to draft private feedback. Include the goal, what you tried,
@@ -280,9 +280,10 @@ npm run export:bin -- --project design.pocketry.json --out exports
 ```
 
 SVG mode sizes the smallest bin that fits the outline and also writes an editable
-`.pocketry.json`; `--plan` prints the plan without writing files. Run
-`npm run export:bin -- --help` for all options. To work with saved projects in a
-connected library folder, see [local automation](docs/local-automation.md).
+`.pocketry.json`; `--preview` prints the plan without writing files. SVG and saved-project
+exports use input-derived filenames and refuse to overwrite existing files (use `--name` or
+another `--out` directory). Run `npm run export:bin -- --help` for all options. To work with
+saved projects in a connected library folder, see [local automation](docs/local-automation.md).
 
 ## Verify and build
 
@@ -341,7 +342,7 @@ then **Symbol** to pair one with wording or use it alone. See
 
 Pocketry is developed and maintained by Sugarcreek Research, LLC.
 
-[Arucious](https://github.com/Arucious) contributed SVG pocket import.
+[Arucious](https://github.com/Arucious) contributed SVG pocket import and command-line SVG-to-bin planning and export, and provided recommendations and early design work toward Pocketry’s CLI and MCP access.
 
 [OpenAI Codex](https://openai.com/codex/) and
 [Anthropic Claude](https://claude.com/claude-code) are AI contributors to the project,
