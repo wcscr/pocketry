@@ -38,6 +38,7 @@ describe("stdio automation", () => {
           detail: expect.objectContaining({ enum: expect.arrayContaining(["summary", "layout", "geometry", "history"]) }),
         }) }) }),
         expect.objectContaining({ name: "preview_svg_bin", annotations: expect.objectContaining({ readOnlyHint: true }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
+        expect.objectContaining({ name: "stage_svg_bin", annotations: expect.objectContaining({ readOnlyHint: false }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
         expect.objectContaining({ name: "import_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({ planId: expect.any(Object), document: expect.any(Object) }) }) }),
       ]) } }),
       expect.objectContaining({ id: 4, result: expect.objectContaining({
@@ -48,7 +49,7 @@ describe("stdio automation", () => {
     const previewFrames = [
       request(1, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }),
       { jsonrpc: "2.0", method: "notifications/initialized" },
-      request(2, "tools/call", { name: "preview_svg_bin", arguments: {
+      request(2, "tools/call", { name: "stage_svg_bin", arguments: {
         svg: '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>',
         options: { objectDepthMm: 8 },
       } }),

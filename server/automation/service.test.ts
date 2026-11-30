@@ -121,21 +121,38 @@ describe("local automation commands", () => {
     })).rejects.toMatchObject({ code: "validation" });
   });
 
-  it("stages SVG previews by planId without echoing geometry and survives restarts", async () => {
+  it("preserves read-only v1 preview_svg_bin and stages compact plans via explicit stage_svg_bin", async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="72mm" height="32mm" viewBox="0 0 72 32"><rect x="4" y="4" width="64" height="24" rx="2"/></svg>';
-    const planned = await service.commands.preview_svg_bin.execute({
-      svg,
-      options: { objectDepthMm: 9, objectHeightMm: 16, name: "Driver", fingerAccess: { placement: "sides", diameterMm: 12 } },
+    const options = { objectDepthMm: 9, objectHeightMm: 16, name: "Driver", fingerAccess: { placement: "sides" as const, diameterMm: 12 } };
+
+    // API v1 default: preview_svg_bin is strictly read-only (creates no staged files) and returns project JSON for import_project.
+    const v1Preview = await service.commands.preview_svg_bin.execute({ svg, options }, new AbortController().signal);
+    expect(v1Preview.summary).toMatchObject({ gridX: 2, gridY: 1, heightUnits: 4, fingerPlacement: "sides" });
+    expect("project" in v1Preview && v1Preview.project).toBeTruthy();
+    expect("planId" in v1Preview).toBe(false);
+    expect(await readdir(root)).toEqual([]);
+    const v1Imported = await service.commands.import_project.execute({
+      name: "Driver v1", requestId: "import-svg-v1", expectedBase: null, document: (v1Preview as { project: Record<string, unknown> }).project,
     }, new AbortController().signal);
-    expect(planned.planId).toMatch(/^plan-[0-9a-f]{64}$/);
-    expect(planned.summary).toMatchObject({ gridX: 2, gridY: 1, heightUnits: 4, fingerPlacement: "sides" });
-    expect("project" in planned).toBe(false);
-    expect((await readdir(root)).filter(name => name.startsWith("pocketry-r"))).toHaveLength(0);
+    expect(v1Imported.outcome).toMatchObject({ status: "published" });
+
+    // Read-only compact sizing preview (includeProject: false) also writes nothing.
+    const compactPreview = await service.commands.preview_svg_bin.execute({
+      svg, options, includeProject: false,
+    }, new AbortController().signal);
+    expect(compactPreview).toEqual({ summary: v1Preview.summary });
+    expect((await readdir(root)).includes(STAGED_PLANS_DIR)).toBe(false);
+
+    // Explicit mutating stage_svg_bin stages a content-addressed planId without echoing geometry.
+    const staged = await service.commands.stage_svg_bin.execute({ svg, options }, new AbortController().signal);
+    expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    expect(staged.summary).toMatchObject({ gridX: 2, gridY: 1, heightUnits: 4, fingerPlacement: "sides" });
+    expect("project" in staged).toBe(false);
 
     // A fresh service instance (CLI invocation or restarted MCP server) imports via planId with zero vertex echo.
     const restartedFolder = await NodeLibraryFolder.connect(root);
     const restarted = makeService(new ConnectedLibrary(restartedFolder), restartedFolder);
-    const importArgs = { name: "Driver bin", requestId: "import-svg-preview", expectedBase: null, planId: planned.planId };
+    const importArgs = { name: "Driver bin", requestId: "import-svg-staged", expectedBase: null, planId: staged.planId };
     const imported = await restarted.commands.import_project.execute(importArgs, new AbortController().signal);
     expect(imported.outcome).toMatchObject({ status: "published" });
     if (!("publications" in imported.outcome)) throw new Error("Missing publication");
@@ -146,40 +163,17 @@ describe("local automation commands", () => {
     expect(readFolderProject(JSON.parse(await readFile(exported.artifact.path, "utf8"))).cutouts).toHaveLength(1);
 
     // Tampered staged plan is rejected by content hash verification.
-    await writeFile(join(root, STAGED_PLANS_DIR, `${planned.planId}.json`), '{"tampered":true}');
+    await writeFile(join(root, STAGED_PLANS_DIR, `${staged.planId}.json`), '{"tampered":true}');
     await expect(restarted.execute("import_project", {
-      name: "Tampered plan", requestId: "tampered-plan", expectedBase: null, planId: planned.planId,
+      name: "Tampered plan", requestId: "tampered-plan", expectedBase: null, planId: staged.planId,
     })).rejects.toMatchObject({ code: "corrupt" });
 
     // Replay stays idempotent even if staged plans are later cleared.
     await rm(join(root, STAGED_PLANS_DIR), { recursive: true, force: true });
     expect(await restarted.execute("import_project", importArgs)).toEqual({ outcome: imported.outcome });
     await expect(restarted.execute("import_project", {
-      name: "Missing plan", requestId: "missing-plan", expectedBase: null, planId: planned.planId,
+      name: "Missing plan", requestId: "missing-plan", expectedBase: null, planId: staged.planId,
     })).rejects.toMatchObject({ code: "not-found" });
-
-    // Read-only library mounts still allow read-only preview_svg_bin via in-memory fallback.
-    const readOnlyService = new AutomationService(library, {
-      write: () => { throw new Error("read-only"); },
-      model: () => { throw new Error("read-only"); },
-    }, nodeProjectEditLocks(folder), {
-      listSvgImports: async () => ({ imports: [], truncated: false }),
-      readSvgImport: () => folder.readSvgImport("missing.svg", 1024),
-      savePlan: async () => { throw new (await import("../../shared/project-library/format")).LibraryError("permission", "Read-only."); },
-      readPlan: async () => null,
-    });
-    const readOnlyPreview = await readOnlyService.commands.preview_svg_bin.execute({
-      svg, options: { objectDepthMm: 9, objectHeightMm: 16, name: "Driver", fingerAccess: { placement: "sides", diameterMm: 12 } },
-    }, new AbortController().signal);
-    expect(readOnlyPreview.planId).toBe(planned.planId);
-
-    // Explicit includeProject still returns the full editable document when requested.
-    const withProject = await service.commands.preview_svg_bin.execute({
-      svg, includeProject: true,
-      options: { objectDepthMm: 9, objectHeightMm: 16, name: "Driver", fingerAccess: { placement: "sides", diameterMm: 12 } },
-    }, new AbortController().signal);
-    expect(withProject.planId).toBe(planned.planId);
-    expect(withProject).toHaveProperty("project");
 
     await expect(service.execute("preview_svg_bin", {
       svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"><path d="M 0 0 L 10 10"/></svg>',
@@ -189,15 +183,15 @@ describe("local automation commands", () => {
       svg: "x".repeat(2 * 1024 * 1024 + 1),
       options: { objectDepthMm: 5 },
     })).rejects.toMatchObject({ code: "validation" });
-    await expect(service.execute("preview_svg_bin", {
+    await expect(service.execute("stage_svg_bin", {
       svg, svgRef: "tool.svg", options: { objectDepthMm: 5 },
     })).rejects.toMatchObject({ code: "validation" });
     await expect(service.execute("import_project", {
-      name: "Both", requestId: "both", expectedBase: null, planId: planned.planId, document: {},
+      name: "Both", requestId: "both", expectedBase: null, planId: staged.planId, document: {},
     })).rejects.toMatchObject({ code: "validation" });
   });
 
-  it("lists and reads confined SVG files from imports/ and rejects symlinks or paths", async () => {
+  it("lists and reads confined SVG files from imports/ and rejects symlinked directories or files", async () => {
     expect(await service.commands.list_imports.execute({}, new AbortController().signal)).toEqual({ imports: [], truncated: false });
     const importsDir = join(root, SVG_IMPORTS_DIR);
     await mkdir(importsDir);
@@ -211,29 +205,49 @@ describe("local automation commands", () => {
     expect(listed.truncated).toBe(false);
     expect(listed.imports.map(entry => entry.name)).toEqual(["calipers.svg", "pliers.svg"]);
 
-    const planned = await service.commands.preview_svg_bin.execute({
+    const staged = await service.commands.stage_svg_bin.execute({
       svgRef: "calipers.svg", options: { objectDepthMm: 8 },
     }, new AbortController().signal);
-    expect(planned.summary).toMatchObject({ gridX: 1, gridY: 1 });
+    expect(staged.summary).toMatchObject({ gridX: 1, gridY: 1 });
     const imported = await service.commands.import_project.execute({
-      name: "Calipers", requestId: "import-calipers", expectedBase: null, planId: planned.planId,
+      name: "Calipers", requestId: "import-calipers", expectedBase: null, planId: staged.planId,
     }, new AbortController().signal);
     if (!("publications" in imported.outcome)) throw new Error("Missing publication");
     const saved = await library.read(imported.outcome.publications[0].projectIds[0]);
     expect(saved.doc.shapes[0].name).toBe("calipers");
 
-    await expect(service.execute("preview_svg_bin", { svgRef: "../escape.svg", options: { objectDepthMm: 8 } }))
+    await expect(service.execute("stage_svg_bin", { svgRef: "../escape.svg", options: { objectDepthMm: 8 } }))
       .rejects.toMatchObject({ code: "validation" });
-    await expect(service.execute("preview_svg_bin", { svgRef: "linked.svg", options: { objectDepthMm: 8 } }))
+    await expect(service.execute("stage_svg_bin", { svgRef: "linked.svg", options: { objectDepthMm: 8 } }))
       .rejects.toMatchObject({ code: "corrupt" });
-    await expect(service.execute("preview_svg_bin", { svgRef: "missing.svg", options: { objectDepthMm: 8 } }))
+    await expect(service.execute("stage_svg_bin", { svgRef: "missing.svg", options: { objectDepthMm: 8 } }))
       .rejects.toMatchObject({ code: "not-found" });
+
+    // Symlinked imports/ or .pocketry-plans/ directories are rejected and outside files stay untouched.
+    const outside = await mkdtemp(join(tmpdir(), "pocketry-outside-"));
+    try {
+      await writeFile(join(outside, "secret.svg"), svg);
+      await rm(importsDir, { recursive: true, force: true });
+      await symlink(outside, importsDir);
+      await expect(service.execute("list_imports", {})).rejects.toMatchObject({ code: "corrupt" });
+      await expect(service.execute("preview_svg_bin", { svgRef: "secret.svg", options: { objectDepthMm: 8 } }))
+        .rejects.toMatchObject({ code: "corrupt" });
+
+      const plansDir = join(root, STAGED_PLANS_DIR);
+      await rm(plansDir, { recursive: true, force: true });
+      await symlink(outside, plansDir);
+      await expect(service.execute("stage_svg_bin", { svg, options: { objectDepthMm: 8 } }))
+        .rejects.toMatchObject({ code: "corrupt" });
+      expect(await readdir(outside)).toEqual(["secret.svg"]);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 
   it("prunes staged plans to the configured bound", async () => {
     for (let i = 0; i < MAX_STAGED_PLANS + 4; i++) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${20 + i}mm" height="12mm" viewBox="0 0 ${20 + i} 12"><rect x="1" y="1" width="${18 + i}" height="10"/></svg>`;
-      await service.commands.preview_svg_bin.execute({
+      await service.commands.stage_svg_bin.execute({
         svg, options: { objectDepthMm: 5, fingerAccess: { placement: "none" } },
       }, new AbortController().signal);
     }
@@ -241,14 +255,27 @@ describe("local automation commands", () => {
     expect(stagedFiles.length).toBeLessThanOrEqual(MAX_STAGED_PLANS);
   });
 
-  it("returns a compact vertex-free layout view in read_project", async () => {
+  it("returns a compact vertex-free layout view with accurate split depths and bounded OBB cost", async () => {
     const ryobi = readFolderProject(JSON.parse(await readFile("samples/ryobi-cutter/ryobi-cutter.pocketry.json", "utf8")));
     const wiha = readFolderProject(JSON.parse(await readFile("samples/wiha-60mm-drivers/wiha-60mm-drivers.pocketry.json", "utf8")));
+    // Also build a 2,500-vertex circle outline (exceeds MAX_LAYOUT_OBB_SHAPE_POINTS) to verify OBB work stays bounded.
+    const ring = Array.from({ length: 2_500 }, (_, i) => {
+      const theta = (2 * Math.PI * i) / 2_500;
+      return { x: Math.cos(theta) * 10, y: Math.sin(theta) * 10 };
+    });
+    const denseDoc = readFolderProject({
+      ...wiha,
+      name: "Dense circle",
+      shapes: [{ id: "dense-shape", name: "Dense circle", outlineMm: [{ outer: ring, holes: [] }], bboxMm: { minX: -10, minY: -10, maxX: 10, maxY: 10 }, pointCount: ring.length, sourceMmPerPx: 1 }],
+      cutouts: [],
+      fingerHoles: [],
+    });
     await library.commit({
       requestId: "seed-layout-samples",
       changes: [
         { projectId: "ryobi", parents: [], name: ryobi.name!, doc: ryobi },
         { projectId: "wiha", parents: [], name: wiha.name!, doc: wiha },
+        { projectId: "dense", parents: [], name: "Dense circle", doc: denseDoc },
       ],
     });
     const ryobiLayout = await service.commands.read_project.execute({ projectId: "ryobi", detail: "layout" }, new AbortController().signal);
@@ -258,6 +285,18 @@ describe("local automation commands", () => {
     expect(layoutJson).not.toContain("outlineMm");
     expect(layoutJson).not.toContain("curvesMm");
     expect(layoutJson.length).toBeLessThan(geometryJson.length / 4);
+    const ryobiPocket = (ryobiLayout as unknown as { layout: { pockets: Record<string, unknown>[] } }).layout.pockets[0];
+    expect(ryobiPocket).not.toHaveProperty("resolvedDepthMm");
+    expect(ryobiPocket).not.toHaveProperty("floorZMm");
+    expect(ryobiPocket).toMatchObject({
+      id: ryobi.cutouts[0].id,
+      shapeId: ryobi.cutouts[0].shapeId,
+      clearanceMm: ryobi.cutouts[0].clearanceMm,
+      splitSections: [
+        expect.objectContaining({ resolvedDepthMm: expect.any(Number), floorZMm: expect.any(Number) }),
+        expect.objectContaining({ resolvedDepthMm: expect.any(Number), floorZMm: expect.any(Number) }),
+      ],
+    });
     expect(ryobiLayout).toMatchObject({
       projectId: "ryobi",
       layout: {
@@ -270,11 +309,15 @@ describe("local automation commands", () => {
           infillTopZMm: expect.any(Number),
         },
         shapes: [expect.objectContaining({ id: ryobi.shapes[0].id, pointCount: ryobi.shapes[0].pointCount, obbMm: expect.any(Object) })],
-        pockets: [expect.objectContaining({ id: ryobi.cutouts[0].id, shapeId: ryobi.cutouts[0].shapeId, clearanceMm: ryobi.cutouts[0].clearanceMm })],
       },
     });
 
     const wihaLayout = await service.commands.read_project.execute({ projectId: "wiha", detail: "layout" }, new AbortController().signal);
+    const wihaPockets = (wihaLayout as unknown as { layout: { pockets: Record<string, unknown>[] } }).layout.pockets;
+    const splitWiha = wihaPockets.find(pocket => "splitSections" in pocket) as { splitSections: { resolvedDepthMm: number }[] } | undefined;
+    expect(splitWiha).toBeDefined();
+    expect(splitWiha).not.toHaveProperty("resolvedDepthMm");
+    expect(splitWiha!.splitSections.map(s => s.resolvedDepthMm)).toEqual([5.5, 10.25]);
     expect(wihaLayout).toMatchObject({
       projectId: "wiha",
       layout: {
@@ -282,9 +325,13 @@ describe("local automation commands", () => {
           footprintKind: "rectangle",
           interiorMm: { widthMm: expect.any(Number), lengthMm: expect.any(Number) },
         },
-        pockets: expect.arrayContaining([expect.objectContaining({ id: wiha.cutouts[0].id })]),
         labels: expect.arrayContaining([expect.objectContaining({ id: wiha.spec.surfaceTexts[0].id })]),
       },
     });
+
+    const denseLayout = await service.commands.read_project.execute({ projectId: "dense", detail: "layout" }, new AbortController().signal);
+    const denseShape = (denseLayout as unknown as { layout: { shapes: Record<string, unknown>[] } }).layout.shapes[0];
+    expect(denseShape).toMatchObject({ id: "dense-shape", sizeMm: { width: 20, length: 20 }, pointCount: 2_500 });
+    expect(denseShape).not.toHaveProperty("obbMm");
   });
 });

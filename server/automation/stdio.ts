@@ -10,8 +10,9 @@ export const CLI_INPUT_BYTES = 65 * 1024 * 1024;
 export const MCP_INSTRUCTIONS =
   "Pocketry local bin automation. Coordinates are mm, y-up, centered on the bin; Gridfinity height units are 7 mm. " +
   "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"). " +
-  "To create a single-pocket Gridfinity bin from an SVG, call list_imports and pass svgRef (from imports/) or inline svg to preview_svg_bin, " +
-  "then pass the returned planId directly to import_project. Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
+  "To create a single-pocket Gridfinity bin from an SVG without echoing geometry, call list_imports and pass svgRef (from imports/) or inline svg to stage_svg_bin, " +
+  "then pass the returned planId directly to import_project (preview_svg_bin is read-only and returns project JSON by default; pass includeProject:false for a sizing-only preview). " +
+  "Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
   "open the saved project in Pocketry for review, and recommend a thin surface fit-check print before printing the full bin.";
 
 export async function readCliInput(stream: Readable) {

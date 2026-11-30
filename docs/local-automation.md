@@ -112,15 +112,16 @@ Example structured content for an empty folder.
 | --- | --- |
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
-| `list_imports` | List single-segment `.svg` outlines inside `<pocketry-library>/imports/` for `preview_svg_bin` (`svgRef`). |
+| `list_imports` | List single-segment `.svg` outlines inside `<pocketry-library>/imports/` for `preview_svg_bin` or `stage_svg_bin` (`svgRef`). |
 | `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
 | `end_edit` | Release the edit session held by this MCP connection |
 | `apply_edits` | Preview a batch against a pinned revision and return validation findings |
-| `preview_svg_bin` | Plan an editable single-pocket Gridfinity bin from `svgRef` (in `imports/`) or inline `svg`. Returns a sizing summary and staged `planId` for `import_project` (set `includeProject: true` only when full JSON is needed). |
+| `preview_svg_bin` | Read-only preview of an editable single-pocket Gridfinity bin from `svgRef` (in `imports/`) or inline `svg`. Writes nothing; returns `summary` and `project` by default (set `includeProject: false` for a sizing-only preview). |
+| `stage_svg_bin` | Plan and stage a single-pocket Gridfinity bin from `svgRef` (in `imports/`) or inline `svg` under `.pocketry-plans/`. Returns compact `summary` and `planId` for `import_project` without echoing geometry. |
 | `create_project` | Commit a new named Gridfinity project |
-| `import_project` | Commit a staged `planId` (from `preview_svg_bin`) or an editable backup `document` as a named project, preserving internal object IDs |
+| `import_project` | Commit a staged `planId` (from `stage_svg_bin`) or an editable backup `document` as a named project, preserving internal object IDs |
 | `copy_project` | Copy a pinned source with fresh project identity. Apply optional edits before publishing the copy. |
 | `commit_project` | Apply a batch to an existing project with its expected head token |
 | `inspect_request` | Retrieve durable publication evidence after a lost reply. Optionally pass the candidate `revision` when the full folder scan fails. |
