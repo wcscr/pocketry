@@ -17,6 +17,15 @@ import { DEFAULT_BIN_MATERIALS } from "../../../../shared/gridfinity/materials";
 import { exportProject } from "../../../../scripts/lib/export-bin";
 
 const directories: string[] = [];
+const rectangleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
+const exec = promisify(execFile);
+
+function runExportCli(args: string[]) {
+  return exec(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", ...args], {
+    cwd: fileURLToPath(new URL("../../../../", import.meta.url)), timeout: 20_000,
+  });
+}
+
 async function temporaryDirectory() {
   const directory = await mkdtemp(join(tmpdir(), "pocketry-export-"));
   directories.push(directory);
@@ -57,10 +66,7 @@ describe("current project export compatibility", () => {
 
   it("runs the legacy CLI with its original defaults through the current builder", async () => {
     const directory = await temporaryDirectory();
-    const run = promisify(execFile);
-    await run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--out", directory], {
-      cwd: fileURLToPath(new URL("../../../../", import.meta.url)), timeout: 20_000,
-    });
+    await runExportCli(["--out", directory]);
     // Legacy exports write only the two printable files.
     expect((await readdir(directory)).sort()).toEqual(["bin-2x3x6.3mf", "bin-2x3x6.stl"]);
     const spec = parseBinSpec({ gridX: 2, gridY: 3, heightUnits: 6, fill: "none", lip: "standard" });
@@ -76,10 +82,8 @@ describe("current project export compatibility", () => {
 
   it("preserves an existing legacy STL when the 3MF destination cannot be written", async () => {
     const directory = await temporaryDirectory();
-    const run = promisify(execFile);
-    const args = ["--import", "tsx", "scripts/export-bin.ts", "1x1x2", "--out", directory];
-    const options = { cwd: fileURLToPath(new URL("../../../../", import.meta.url)), timeout: 20_000 };
-    await run(process.execPath, args, options);
+    const args = ["1x1x2", "--out", directory];
+    await runExportCli(args);
 
     const stlPath = join(directory, "bin-1x1x2.stl");
     const threeMfPath = join(directory, "bin-1x1x2.3mf");
@@ -87,39 +91,84 @@ describe("current project export compatibility", () => {
     await rm(threeMfPath);
     await mkdir(threeMfPath);
 
-    await expect(run(process.execPath, args, options)).rejects.toMatchObject({
+    await expect(runExportCli(args)).rejects.toMatchObject({
       code: 1, stderr: expect.stringContaining("bin-1x1x2.3mf"),
     });
     expect((await readFile(stlPath)).equals(originalStl)).toBe(true);
     expect((await readdir(directory)).sort()).toEqual(["bin-1x1x2.3mf", "bin-1x1x2.stl"]);
   }, 25_000);
 
+  it("refuses an explicitly named empty bin that would overwrite an SVG export", async () => {
+    const directory = await temporaryDirectory();
+    const input = join(directory, "tool.svg");
+    await writeFile(input, rectangleSvg);
+    await runExportCli(["--svg", input, "--object-depth", "8", "--out", directory]);
+    const artifacts = ["tool.stl", "tool.3mf", "tool.pocketry.json"].map(file => join(directory, file));
+    const original = await Promise.all(artifacts.map(file => readFile(file)));
+
+    await expect(runExportCli(["--name", "tool", "--out", directory])).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining("Refusing to overwrite existing file"),
+    });
+    const after = await Promise.all(artifacts.map(file => readFile(file)));
+    expect(after.every((bytes, index) => bytes.equals(original[index]))).toBe(true);
+  }, 25_000);
+
+  it("keeps generated legacy stems available when deriving SVG and saved-project names", async () => {
+    const directory = await temporaryDirectory();
+    const input = join(directory, "bin-1x1x2.svg");
+    const svgOut = join(directory, "svg-output");
+    const projectOut = join(directory, "project-output");
+    await writeFile(input, rectangleSvg);
+    await runExportCli(["--svg", input, "--object-depth", "8", "--out", svgOut]);
+    expect((await readdir(svgOut)).sort()).toEqual([
+      "bin-1x1x2-export.3mf", "bin-1x1x2-export.pocketry.json", "bin-1x1x2-export.stl",
+    ]);
+
+    const project = join(directory, "bin-1x1x2.pocketry.json");
+    await writeFile(project, await readFile(join(svgOut, "bin-1x1x2-export.pocketry.json")));
+    await runExportCli(["--project", project, "--out", projectOut]);
+    expect((await readdir(projectOut)).sort()).toEqual(["bin-1x1x2-export.3mf", "bin-1x1x2-export.stl"]);
+
+    for (const out of [svgOut, projectOut]) {
+      const artifacts = (await readdir(out)).map(file => join(out, file));
+      const original = await Promise.all(artifacts.map(file => readFile(file)));
+      await runExportCli(["1x1x2", "--out", out]);
+      await runExportCli(["1x1x2", "--out", out]);
+      const after = await Promise.all(artifacts.map(file => readFile(file)));
+      expect(after.every((bytes, index) => bytes.equals(original[index]))).toBe(true);
+      expect(await readdir(out)).toEqual(expect.arrayContaining(["bin-1x1x2.3mf", "bin-1x1x2.stl"]));
+    }
+  }, 30_000);
+
+  it("reserves legacy stems case-insensitively for unnamed exports", async () => {
+    const directory = await temporaryDirectory();
+    await expect(runExportCli(["--name", "BIN-1X1X2.5-SOLID-NOLIP", "--out", directory])).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining("reserved for unnamed empty-bin exports"),
+    });
+    expect(await readdir(directory)).toEqual([]);
+  }, 25_000);
+
   it("uses input-derived names, prevents silent overwrites, and supports --preview in SVG CLI mode", async () => {
     const directory = await temporaryDirectory();
     const outDir = join(directory, "out");
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
     const first = join(directory, "alpha.svg");
     const second = join(directory, "beta.svg");
-    await writeFile(first, svg);
-    await writeFile(second, svg);
-    const run = promisify(execFile);
-    const cwd = fileURLToPath(new URL("../../../../", import.meta.url));
+    await writeFile(first, rectangleSvg);
+    await writeFile(second, rectangleSvg);
 
-    const preview = await run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", first, "--object-depth", "8", "--preview"], {
-      cwd, timeout: 20_000,
-    });
+    const preview = await runExportCli(["--svg", first, "--object-depth", "8", "--preview"]);
     const planned = JSON.parse(preview.stdout);
     expect(planned.summary).toMatchObject({ gridX: 1, gridY: 1 });
     expect(planned.project.cutouts).toHaveLength(1);
     expect((await readdir(directory)).sort()).toEqual(["alpha.svg", "beta.svg"]);
 
-    await run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", first, "--object-depth", "8", "--out", outDir], { cwd, timeout: 20_000 });
-    await run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", second, "--object-depth", "8", "--out", outDir], { cwd, timeout: 20_000 });
+    await runExportCli(["--svg", first, "--object-depth", "8", "--out", outDir]);
+    await runExportCli(["--svg", second, "--object-depth", "8", "--out", outDir]);
     expect((await readdir(outDir)).sort()).toEqual([
       "alpha.3mf", "alpha.pocketry.json", "alpha.stl",
       "beta.3mf", "beta.pocketry.json", "beta.stl",
     ]);
-    await expect(run(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", "--svg", first, "--object-depth", "8", "--out", outDir], { cwd, timeout: 20_000 }))
+    await expect(runExportCli(["--svg", first, "--object-depth", "8", "--out", outDir]))
       .rejects.toMatchObject({ stderr: expect.stringContaining("Refusing to overwrite existing file") });
   }, 45_000);
 });

@@ -18,6 +18,7 @@ import { hasColorablePocketSurfaces } from "../../shared/gridfinity/pocket-color
 
 export const MAX_SVG_BYTES = 2 * 1024 * 1024;
 export const MAX_DIAGNOSTIC_CHARS = 300;
+const MAX_DERIVED_STEM_LENGTH = 100;
 
 export interface ExportResult {
   paths: { stl: string; threeMf: string; project?: string };
@@ -100,7 +101,12 @@ export async function readSvgBin(
   return planSvgTextBin(svgText, options, { ...importOptions, name });
 }
 
-/** Derive a safe, deterministic filename stem from an input SVG or project path. */
+/** Unnamed empty bins can replace files in this namespace on case-insensitive filesystems too. */
+export function isLegacyExportStem(stem: string): boolean {
+  return /^bin-[1-9]\d*x[1-9]\d*x[1-9]\d*(?:\.5)?(?:-solid)?(?:-nolip)?$/i.test(stem);
+}
+
+/** Derive a safe filename stem for an input SVG or project, outside the legacy namespace. */
 export function deriveExportStem(inputPath: string, fallback = "pocketry-export"): string {
   const stripped = basename(inputPath).replace(/(?:\.pocketry\.json|\.json|\.svg)$/i, "");
   const cleaned = stripped
@@ -108,9 +114,12 @@ export function deriveExportStem(inputPath: string, fallback = "pocketry-export"
     .replace(/\.{2,}/g, ".")
     .replace(/-{2,}/g, "-")
     .replace(/^[._-]+|[._-]+$/g, "")
-    .slice(0, 100)
+    .slice(0, MAX_DERIVED_STEM_LENGTH)
     .replace(/[._-]+$/g, "");
-  return cleaned && /^[a-zA-Z0-9]/.test(cleaned) ? cleaned : fallback;
+  const stem = cleaned && /^[a-zA-Z0-9]/.test(cleaned) ? cleaned : fallback;
+  if (!isLegacyExportStem(stem)) return stem;
+  const suffix = "-export";
+  return `${stem.slice(0, MAX_DERIVED_STEM_LENGTH - suffix.length)}${suffix}`;
 }
 
 /** Escape terminal control characters and bound length before printing CLI diagnostics. */

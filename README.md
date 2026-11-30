@@ -280,10 +280,14 @@ npm run export:bin -- --project design.pocketry.json --out exports
 ```
 
 SVG mode sizes the smallest bin that fits the outline and also writes an editable
-`.pocketry.json`; `--preview` prints the plan without writing files. SVG and saved-project
-exports use input-derived filenames and refuse to overwrite existing files (use `--name` or
-another `--out` directory). Run `npm run export:bin -- --help` for all options. To work with
-saved projects in a connected library folder, see [local automation](docs/local-automation.md).
+`.pocketry.json`. Use `--preview` to print the plan without writing files. SVG and
+saved-project exports derive names from the input, adding `-export` if the stem
+matches an unnamed empty-bin name such as `bin-2x3x6`. SVG, saved-project, and
+explicitly named exports refuse to overwrite files. Choose a different `--name`
+or `--out` directory to resolve a collision. Unnamed empty-bin exports can still
+replace their two generated files. Run `npm run export:bin -- --help` for all
+options. To work with saved projects in a connected library folder, see
+[local automation](docs/local-automation.md).
 
 ## Verify and build
 

@@ -10,9 +10,10 @@ SVG options: --svg-width MM, --clearance MM, --depth-clearance MM,
   --stacking-clearance MM, --floor MM, --rotation DEGREES, --no-auto-rotate,
   --finger-diameter MM, --finger-extension MM, --finger-depth MM,
   --finger-center X,Y (repeat for custom positions in bin-local mm, y-up).
-Supply GRIDXxGRIDYxUNITS to fix all dimensions; otherwise SVG bins auto-size.
-Use --preview to inspect an SVG design without writing files, --json for JSON,
-  --name STEM to name artifacts. --help shows this message.`;
+Supply GRIDXxGRIDYxUNITS to set fixed dimensions for an SVG bin.
+Use --preview for a read-only SVG plan and --json for machine-readable output.
+Use --name STEM to name artifacts without overwriting. Stems like bin-2x3x6
+  are reserved for unnamed empty-bin exports. --help shows this message.`;
 
 export interface ExportArgs {
   svgPath?: string;
