@@ -5,6 +5,26 @@ import { isAbsolute, join } from "node:path";
 import { assertRevisionBasename, PublicationRejected, type FolderEntry, type LibraryFolder } from "../../shared/project-library/adapter";
 import { digest, encode, LibraryError } from "../../shared/project-library/format";
 
+export const SVG_IMPORTS_DIR = "imports";
+export const STAGED_PLANS_DIR = ".pocketry-plans";
+export const MAX_STAGED_PLANS = 32;
+export const MAX_STAGED_PLANS_TOTAL_BYTES = 32 * 1024 * 1024;
+export const MAX_IMPORT_ENTRIES = 500;
+const SVG_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.svg$/i;
+const STAGED_PLAN_ID = /^plan-[0-9a-f]{64}$/;
+
+export function assertSvgImportName(name: string): void {
+  if (!SVG_IMPORT_NAME.test(name) || name.includes("..")) {
+    throw new LibraryError("validation", "SVG import reference must be a single .svg filename without paths.");
+  }
+}
+
+export function assertStagedPlanId(planId: string): void {
+  if (!STAGED_PLAN_ID.test(planId)) {
+    throw new LibraryError("validation", "Invalid staged plan ID.");
+  }
+}
+
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
@@ -50,32 +70,7 @@ export class NodeLibraryFolder implements LibraryFolder {
 
   private async readEntry(name: string, maxBytes: number) {
     await this.assertRoot();
-    const path = join(this.root, name);
-    const entry = await lstat(path).catch(error => {
-      if (hasCode(error, "ENOENT")) return null;
-      throw error;
-    });
-    if (!entry) return null;
-    if (!entry.isFile() || entry.nlink !== 1) {
-      throw new LibraryError("corrupt", "Library entries must be regular files without links.", { file: name });
-    }
-    if (entry.size > maxBytes) throw new LibraryError("resource-limit", "A folder entry exceeds the byte limit.", { file: name });
-    const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-    try {
-      const actual = await file.stat();
-      if (!actual.isFile() || actual.nlink !== 1 || actual.ino !== entry.ino || actual.dev !== entry.dev) {
-        throw new LibraryError("storage", "A folder entry changed while being opened.", { file: name });
-      }
-      if (actual.size > maxBytes) throw new LibraryError("resource-limit", "A folder entry exceeds the byte limit.", { file: name });
-      const bytes = Buffer.alloc(actual.size);
-      let offset = 0;
-      while (offset < bytes.length) {
-        const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
-        if (!bytesRead) throw new LibraryError("storage", "A folder entry changed while being read.", { file: name });
-        offset += bytesRead;
-      }
-      return { bytes, modifiedAt: actual.mtimeMs };
-    } finally { await file.close(); }
+    return this.readConfinedFile(this.root, name, maxBytes);
   }
 
   async read(name: string, maxBytes: number) {
@@ -130,6 +125,154 @@ export class NodeLibraryFolder implements LibraryFolder {
       throw error instanceof PublicationRejected ? error.cause : error;
     });
     return join(this.root, name);
+  }
+
+  private async confinedSubdir(subdir: string, create: boolean): Promise<string | null> {
+    await this.assertRoot();
+    const directory = join(this.root, subdir);
+    if (create) {
+      await mkdir(directory, { mode: 0o700 }).catch(error => {
+        if (!hasCode(error, "EEXIST")) throw error;
+      });
+    }
+    const info = await lstat(directory).catch(error => {
+      if (hasCode(error, "ENOENT")) return null;
+      throw error;
+    });
+    if (!info) return null;
+    if (!info.isDirectory() || await realpath(directory) !== directory) {
+      throw new LibraryError("corrupt", `The ${subdir} directory must be a regular directory inside the library root.`);
+    }
+    return directory;
+  }
+
+  private async readConfinedFile(directory: string, name: string, maxBytes: number) {
+    const path = join(directory, name);
+    const entry = await lstat(path).catch(error => {
+      if (hasCode(error, "ENOENT")) return null;
+      throw error;
+    });
+    if (!entry) return null;
+    if (!entry.isFile() || entry.nlink !== 1) {
+      throw new LibraryError("corrupt", "Library entries must be regular files without links.", { file: name });
+    }
+    if (entry.size > maxBytes) throw new LibraryError("resource-limit", "A folder entry exceeds the byte limit.", { file: name });
+    const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      const actual = await file.stat();
+      if (!actual.isFile() || actual.nlink !== 1 || actual.ino !== entry.ino || actual.dev !== entry.dev) {
+        throw new LibraryError("storage", "A folder entry changed while being opened.", { file: name });
+      }
+      if (actual.size > maxBytes) throw new LibraryError("resource-limit", "A folder entry exceeds the byte limit.", { file: name });
+      const bytes = Buffer.alloc(actual.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) throw new LibraryError("storage", "A folder entry changed while being read.", { file: name });
+        offset += bytesRead;
+      }
+      return { bytes, modifiedAt: actual.mtimeMs };
+    } finally { await file.close(); }
+  }
+
+  /** List single-segment .svg files inside `<root>/imports/`. */
+  async listSvgImports(): Promise<{ imports: { name: string; bytes: number }[]; truncated: boolean }> {
+    try {
+      const directory = await this.confinedSubdir(SVG_IMPORTS_DIR, false);
+      if (!directory) return { imports: [], truncated: false };
+      const found: { name: string; bytes: number }[] = [];
+      let scanned = 0;
+      let truncated = false;
+      for await (const entry of await opendir(directory)) {
+        if (++scanned > MAX_IMPORT_ENTRIES) { truncated = true; break; }
+        if (!SVG_IMPORT_NAME.test(entry.name) || entry.name.includes("..")) continue;
+        const info = await lstat(join(directory, entry.name)).catch(() => null);
+        if (!info || !info.isFile() || info.nlink !== 1) continue;
+        found.push({ name: entry.name, bytes: info.size });
+      }
+      return { imports: found.sort((a, b) => a.name.localeCompare(b.name)), truncated };
+    } catch (error) { throw storageError(error); }
+  }
+
+  /** Read one confined .svg file from `<root>/imports/`. */
+  async readSvgImport(name: string, maxBytes: number): Promise<string> {
+    assertSvgImportName(name);
+    try {
+      const directory = await this.confinedSubdir(SVG_IMPORTS_DIR, false);
+      if (!directory) throw new LibraryError("not-found", "SVG import not found.", { svgRef: name });
+      const loaded = await this.readConfinedFile(directory, name, maxBytes);
+      if (!loaded) throw new LibraryError("not-found", "SVG import not found.", { svgRef: name });
+      return loaded.bytes.toString("utf8");
+    } catch (error) { throw storageError(error); }
+  }
+
+  /** Persist a content-addressed staged plan for zero-echo `import_project` handoff. */
+  async savePlan(planId: string, bytes: Uint8Array): Promise<void> {
+    assertStagedPlanId(planId);
+    const filename = `${planId}.json`;
+    try {
+      const directory = (await this.confinedSubdir(STAGED_PLANS_DIR, true))!;
+      const destination = join(directory, filename);
+      const existing = await this.readConfinedFile(directory, filename, bytes.byteLength);
+      if (existing) {
+        if (existing.bytes.equals(bytes)) return;
+        throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
+      }
+      const staging = join(directory, `.incomplete-${randomUUID()}`);
+      let staged = false;
+      try {
+        const file = await open(staging, "wx", 0o600);
+        staged = true;
+        try { await file.writeFile(bytes); }
+        finally { await file.close(); }
+        await this.assertRoot();
+        await rename(staging, destination);
+        staged = false;
+      } finally {
+        if (staged) await rm(staging, { force: true }).catch(() => {});
+      }
+      await this.pruneStagedPlans(directory, filename);
+    } catch (error) { throw storageError(error); }
+  }
+
+  /** Read and integrity-check a previously staged plan by content-addressed `planId`. */
+  async readPlan(planId: string, maxBytes: number): Promise<Uint8Array | null> {
+    assertStagedPlanId(planId);
+    try {
+      const directory = await this.confinedSubdir(STAGED_PLANS_DIR, false);
+      if (!directory) return null;
+      const loaded = await this.readConfinedFile(directory, `${planId}.json`, maxBytes);
+      if (!loaded) return null;
+      const bytes = new Uint8Array(loaded.bytes);
+      if (`plan-${await digest(bytes)}` !== planId) {
+        throw new LibraryError("corrupt", "Staged plan content does not match its planId.", { planId });
+      }
+      return bytes;
+    } catch (error) { throw storageError(error); }
+  }
+
+  private async pruneStagedPlans(directory: string, keepFilename: string): Promise<void> {
+    const entries: { name: string; mtimeMs: number; size: number }[] = [];
+    for await (const entry of await opendir(directory)) {
+      if (!entry.name.endsWith(".json") || !STAGED_PLAN_ID.test(entry.name.slice(0, -5))) continue;
+      const info = await lstat(join(directory, entry.name)).catch(() => null);
+      if (!info || !info.isFile()) continue;
+      entries.push({ name: entry.name, mtimeMs: info.mtimeMs, size: info.size });
+    }
+    entries.sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
+    let retainedCount = 0;
+    let retainedBytes = 0;
+    const victims: string[] = [];
+    for (const entry of entries) {
+      const mustKeep = entry.name === keepFilename;
+      if (mustKeep || (retainedCount < MAX_STAGED_PLANS && retainedBytes + entry.size <= MAX_STAGED_PLANS_TOTAL_BYTES)) {
+        retainedCount++;
+        retainedBytes += entry.size;
+      } else {
+        victims.push(entry.name);
+      }
+    }
+    await Promise.allSettled(victims.map(name => rm(join(directory, name), { force: true })));
   }
 
   private async publishEntry(name: string, bytes: Uint8Array): Promise<void> {
