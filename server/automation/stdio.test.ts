@@ -33,9 +33,30 @@ describe("stdio automation", () => {
       expect.objectContaining({ id: 2, result: expect.objectContaining({ protocolVersion: MCP_VERSION }) }),
       expect.objectContaining({ id: 3, result: { tools: expect.arrayContaining([
         expect.objectContaining({ name: "commit_project", inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["expectedBase", "edits"]) }) }),
+        expect.objectContaining({ name: "preview_svg_bin", annotations: expect.objectContaining({ readOnlyHint: true }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["svg", "options"]) }) }),
       ]) } }),
       expect.objectContaining({ id: 4, result: expect.objectContaining({
         isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({ apiVersion: 1 }) }),
+      }) }),
+    ]);
+
+    const previewFrames = [
+      request(1, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }),
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      request(2, "tools/call", { name: "preview_svg_bin", arguments: {
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>',
+        options: { objectDepthMm: 8 },
+      } }),
+    ];
+    const previewReplies: unknown[] = [];
+    const previewOutput = new Writable({ write(chunk, _encoding, callback) { previewReplies.push(JSON.parse(chunk.toString())); callback(); } });
+    await serveMcp(service, Readable.from(previewFrames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), previewOutput);
+    expect(previewReplies).toEqual([
+      expect.objectContaining({ id: 1, result: expect.objectContaining({ protocolVersion: MCP_VERSION }) }),
+      expect.objectContaining({ id: 2, result: expect.objectContaining({
+        isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({
+          summary: expect.objectContaining({ gridX: 1, gridY: 1 }),
+        }) }),
       }) }),
     ]);
   });

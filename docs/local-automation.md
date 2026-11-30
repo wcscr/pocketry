@@ -12,13 +12,15 @@ and clearance before publishing a design. Outline tools from calibrated photos
 or measured SVGs, and show the proposed footprint, layout, depths, and grip
 access for review. Treat photo-derived dimensions as estimates.
 
-`create_project` publishes an **empty** Gridfinity bin with basic size and fill
-settings. It cannot add a tool outline, pocket, depth, or finger access.
-`import_project` can publish a complete, schema-valid editable Pocketry backup;
-the editor can also create and save the full design to the connected folder.
+`preview_svg_bin` plans a single-pocket Gridfinity bin from a closed SVG outline
+and returns its sizing summary and editable Pocketry project JSON without writing
+to the folder. `create_project` publishes an **empty** Gridfinity bin with basic
+size and fill settings. `import_project` publishes a complete, schema-valid editable
+Pocketry project (including one returned by `preview_svg_bin`); the editor can also
+create and save full multi-pocket designs to the connected folder.
 The edit commands cover only the settings listed below, including clearance
-on an existing pocket in millimeters per side. Use Pocketry for other design
-changes rather than assuming an unsupported command exists.
+on an existing pocket in millimeters per side. Use Pocketry for multi-pocket layouts
+or other design changes rather than assuming an unsupported command exists.
 
 After a successful publication, check its outcome and validation findings.
 In Pocketry, refresh the connected folder and open the named project in Bin
@@ -110,6 +112,7 @@ Example structured content for an empty folder.
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
 | `end_edit` | Release the edit session held by this MCP connection |
 | `apply_edits` | Preview a batch against a pinned revision and return validation findings |
+| `preview_svg_bin` | Plan an editable single-pocket Gridfinity bin from inline SVG text without writing to the folder. Pass the returned `project` to `import_project` to save it. |
 | `create_project` | Commit a new named Gridfinity project |
 | `import_project` | Commit an editable backup as a named project, preserving the design’s internal object IDs |
 | `copy_project` | Copy a pinned source with fresh project identity. Apply optional edits before publishing the copy. |
@@ -179,8 +182,9 @@ local path, size, digest, and exact input revision. Exporting twice can
 create two artifacts. It does not create another project revision.
 
 The CLI accepts 65 MiB of JSON input. MCP accepts 8 MiB per newline-delimited
-message and one active tool call per server. Explicit read detail is capped at
-4 MiB. Automated layout checks cap placed objects and labels at 256. Model
+message and one active tool call per server. Explicit read detail and SVG
+preview responses are capped at 4 MiB, and `preview_svg_bin` accepts inline SVG
+text up to 2 MiB. Automated layout checks cap placed objects and labels at 256. Model
 exports run in a worker with a two-minute timer and a 512 MiB JavaScript
 old-generation limit. WASM and external buffers are outside that heap cap.
 Model artifacts are limited to 192 MiB. Editable backups use the editor’s

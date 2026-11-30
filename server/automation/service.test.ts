@@ -120,4 +120,35 @@ describe("local automation commands", () => {
       edits: [{ type: "set_compartments", settings: { columns: 3 }, arbitrary: "gridX" }],
     })).rejects.toMatchObject({ code: "validation" });
   });
+
+  it("previews an SVG bin without writing and hands its editable project to import_project", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="72mm" height="32mm" viewBox="0 0 72 32"><rect x="4" y="4" width="64" height="24" rx="2"/></svg>';
+    const planned = await service.commands.preview_svg_bin.execute({
+      svg,
+      options: { objectDepthMm: 9, objectHeightMm: 16, name: "Driver", fingerAccess: { placement: "sides", diameterMm: 12 } },
+    }, new AbortController().signal);
+    expect(planned.summary).toMatchObject({ gridX: 2, gridY: 1, heightUnits: 4, fingerPlacement: "sides" });
+    expect((await readdir(root)).filter(name => name.startsWith("pocketry-r"))).toHaveLength(0);
+
+    const imported = await service.commands.import_project.execute({
+      name: "Driver bin", requestId: "import-svg-preview", expectedBase: null,
+      document: planned.project as unknown as Record<string, unknown>,
+    }, new AbortController().signal);
+    expect(imported.outcome).toMatchObject({ status: "published" });
+    if (!("publications" in imported.outcome)) throw new Error("Missing publication");
+    const { projectIds: [projectId], revision } = imported.outcome.publications[0];
+    const validation = await service.commands.validate_project.execute({ projectId, revision }, new AbortController().signal);
+    expect(validation.validation.ok).toBe(true);
+    const exported = await service.commands.export_revision.execute({ projectId, revision, format: "backup" }, new AbortController().signal);
+    expect(readFolderProject(JSON.parse(await readFile(exported.artifact.path, "utf8"))).cutouts).toHaveLength(1);
+
+    await expect(service.execute("preview_svg_bin", {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"><path d="M 0 0 L 10 10"/></svg>',
+      options: { objectDepthMm: 5 },
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("preview_svg_bin", {
+      svg: "x".repeat(2 * 1024 * 1024 + 1),
+      options: { objectDepthMm: 5 },
+    })).rejects.toMatchObject({ code: "validation" });
+  });
 });

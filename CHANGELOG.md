@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.21.0 — 2026-11-30
+
+- Plan and export single-pocket SVG Gridfinity bins and saved projects from the command line with `npm run export:bin` (`--svg`, `--preview`, `--project`), using input-derived filenames without silent overwrites.
+- Add `preview_svg_bin` to the local CLI and MCP server to size a single-pocket Gridfinity bin from a closed SVG outline and return an editable project ready for `import_project`.
+
 ## 1.20.0 — 2026-11-25
 
 - Open an editable design from a public HTTPS JSON link or a Google Drive file link on sites with Drive enabled. Choose a project from a shared library or link directly to it.

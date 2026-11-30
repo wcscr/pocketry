@@ -180,10 +180,10 @@ If you self-host Pocketry, email issues or recommendations to the maintainer at
 Help the person make an editable bin design: confirm real tool measurements,
 outline the tools, set the footprint, pocket depths, finger access, and clearance,
 then open the saved design in Pocketry so they can adjust it. Use the connected
-local folder and [CLI/MCP](docs/local-automation.md) when available; the commands
-can create an empty project or import a complete editable backup, but cannot add
-pockets or finger access to an existing project. Encourage a printed fit check
-with the real tools before the full bin.
+local folder and [CLI/MCP](docs/local-automation.md) when available; `preview_svg_bin`
+plans a single-pocket Gridfinity bin from a closed SVG for `import_project`, while
+multi-pocket layouts or further pocket/finger-access edits remain in the editor.
+Encourage a printed fit check with the real tools before the full bin.
 
 If a step fails or a control is hard to find while you’re helping someone use
 Pocketry, offer to draft private feedback. Include the goal, what you tried,
@@ -269,18 +269,25 @@ HTTPS, static hosting, upgrades, and backup/restore instructions. Projects remai
 in each user's browser. Use **Export project** and **Export library** for
 backups—copying the server or container does not back up your designs.
 
-### Command-line bin export
+### Command-line export
 
-With Node 26 and dependencies installed, `npm run export:bin` writes an empty
-2 × 3 × 6u bin as STL and 3MF under `exports/`. For example:
+`npm run export:bin` writes STL and 3MF files without opening the editor:
 
 ```sh
-npm run export:bin -- 4x2x3 --fill solid --no-lip --out /tmp/pocketry-exports
+npm run export:bin -- 2x3x6 --out exports
+npm run export:bin -- --svg tool.svg --object-depth 9 --out exports
+npm run export:bin -- --project design.pocketry.json --out exports
 ```
 
-This helper accepts bin dimensions, fill, lip, and output directory; it does not
-load a saved project. Use the browser's Export controls for designed pockets and
-colors.
+SVG mode sizes the smallest bin that fits the outline and also writes an editable
+`.pocketry.json`. Use `--preview` to print the plan without writing files. SVG and
+saved-project exports derive names from the input, adding `-export` if the stem
+matches an unnamed empty-bin name such as `bin-2x3x6`. SVG, saved-project, and
+explicitly named exports refuse to overwrite files. Choose a different `--name`
+or `--out` directory to resolve a collision. Unnamed empty-bin exports can still
+replace their two generated files. Run `npm run export:bin -- --help` for all
+options. To work with saved projects in a connected library folder, see
+[local automation](docs/local-automation.md).
 
 ## Verify and build
 
@@ -339,7 +346,7 @@ then **Symbol** to pair one with wording or use it alone. See
 
 Pocketry is developed and maintained by Sugarcreek Research, LLC.
 
-[Arucious](https://github.com/Arucious) contributed SVG pocket import.
+[Arucious](https://github.com/Arucious) contributed SVG pocket import and command-line SVG-to-bin planning and export, and provided recommendations and early design work toward Pocketry’s CLI and MCP access.
 
 [OpenAI Codex](https://openai.com/codex/) and
 [Anthropic Claude](https://claude.com/claude-code) are AI contributors to the project,
