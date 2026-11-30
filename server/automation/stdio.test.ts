@@ -5,7 +5,7 @@ import { ConnectedLibrary } from "../../shared/project-library/library";
 import { folderFixture, raceFolders } from "../project-library/folder.test-support";
 import { AutomationService } from "./service";
 import { ProjectEditLocks } from "./project-locks";
-import { MCP_INSTRUCTIONS, MCP_VERSION, readCliInput, serveMcp } from "./stdio";
+import { MCP_INSTRUCTIONS, MCP_VERSION, mcpToolDefinitions, readCliInput, serveMcp } from "./stdio";
 
 const artifacts = {
   async write() { throw new Error("Unexpected artifact"); },
@@ -32,7 +32,13 @@ describe("stdio automation", () => {
       expect.objectContaining({ id: 1, error: { code: -32601, message: "Method not found." } }),
       expect.objectContaining({ id: 2, result: expect.objectContaining({ protocolVersion: MCP_VERSION, instructions: MCP_INSTRUCTIONS }) }),
       expect.objectContaining({ id: 3, result: { tools: expect.arrayContaining([
-        expect.objectContaining({ name: "commit_project", inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["expectedBase", "edits"]) }) }),
+        expect.objectContaining({ name: "commit_project", inputSchema: expect.objectContaining({
+          type: "object",
+          required: expect.arrayContaining(["requestId", "projectId", "expectedBase"]),
+          properties: expect.objectContaining({ planId: expect.any(Object), edits: expect.any(Object) }),
+        }) }),
+        expect.objectContaining({ name: "apply_edits", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.objectContaining({ name: "stage_edits", annotations: expect.objectContaining({ readOnlyHint: false }) }),
         expect.objectContaining({ name: "list_imports", annotations: expect.objectContaining({ readOnlyHint: true }) }),
         expect.objectContaining({ name: "read_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({
           detail: expect.objectContaining({ enum: expect.arrayContaining(["summary", "layout", "geometry", "history"]) }),
@@ -68,6 +74,32 @@ describe("stdio automation", () => {
       }) }),
     ]);
     expect(JSON.stringify(previewReplies[1])).not.toContain("outlineMm");
+  });
+
+  it("compacts MCP tools/list schemas without duplicating edit or SVG option schemas", () => {
+    const tools = mcpToolDefinitions(service);
+    const byName = new Map(tools.map(tool => [tool.name, tool]));
+    const serialized = JSON.stringify(tools);
+    expect(serialized).not.toContain('"$schema"');
+    expect(serialized).not.toContain("00000000-0000-0000-0000-000000000000");
+
+    const applyEdits = JSON.stringify(byName.get("apply_edits")!.inputSchema);
+    const stageEdits = JSON.stringify(byName.get("stage_edits")!.inputSchema);
+    const commitProject = JSON.stringify(byName.get("commit_project")!.inputSchema);
+    const copyProject = JSON.stringify(byName.get("copy_project")!.inputSchema);
+    const stageSvg = JSON.stringify(byName.get("stage_svg_bin")!.inputSchema);
+    const previewSvg = JSON.stringify(byName.get("preview_svg_bin")!.inputSchema);
+
+    expect(applyEdits).toContain("set_compartments");
+    expect(applyEdits).toContain("set_pocket_clearance");
+    expect(stageEdits).not.toContain("set_compartments");
+    expect(commitProject).not.toContain("set_compartments");
+    expect(copyProject).not.toContain("set_compartments");
+    expect(commitProject).toContain('"planId"');
+    expect(copyProject).toContain('"planId"');
+    expect(stageSvg).toContain("objectDepthMm");
+    expect(previewSvg).not.toContain("objectDepthMm");
+    expect(Buffer.byteLength(serialized)).toBeLessThan(16_000);
   });
 
   it("reads a single CLI JSON object and rejects malformed input", async () => {

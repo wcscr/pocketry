@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stage validated edit batches through `stage_edits` (`planId` handoff to `commit_project` and `copy_project`) while keeping `apply_edits` read-only, and compact MCP `tools/list` schemas.
+
 ## 1.23.0 — 2026-11-30
 
 - Export thin surface fit-check STLs for saved bin revisions through the local CLI or MCP. Choose tool outlines or a full plate and set the thickness.

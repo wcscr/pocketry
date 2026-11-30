@@ -429,4 +429,124 @@ describe("local automation commands", () => {
       projectId: pub.projectIds[0], revision: pub.revision, format: "stl", thicknessMm: 0.8,
     })).rejects.toMatchObject({ code: "validation" });
   });
+
+  it("keeps apply_edits strictly read-only and stages validated batches via explicit stage_edits", async () => {
+    const first = await service.commands.create_project.execute({
+      name: "Organizer", requestId: "create-edit-plan-1", expectedBase: null, gridX: 2, gridY: 2, heightUnits: 4, fill: "none",
+    }, new AbortController().signal);
+    const second = await service.commands.create_project.execute({
+      name: "Other", requestId: "create-edit-plan-2", expectedBase: null, gridX: 2, gridY: 2, heightUnits: 4, fill: "none",
+    }, new AbortController().signal);
+    if (!("publications" in first.outcome) || !("publications" in second.outcome)) throw new Error("Missing publications");
+    const projectId = first.outcome.publications[0].projectIds[0];
+    const baseRevision = first.outcome.publications[0].revision;
+    const otherProjectId = second.outcome.publications[0].projectIds[0];
+    const otherRevision = second.outcome.publications[0].revision;
+
+    // apply_edits is strictly read-only: writes no staged plan files and returns no planId.
+    const readOnlyPreview = await service.commands.apply_edits.execute({
+      projectId,
+      revision: baseRevision,
+      edits: [{ type: "set_compartments", settings: { enabled: true, rows: 2, columns: 3 } }],
+    }, new AbortController().signal);
+    expect(readOnlyPreview.validation.ok).toBe(true);
+    expect("planId" in readOnlyPreview).toBe(false);
+    expect((await readdir(root)).filter(name => name.startsWith("pocketry-plan-"))).toEqual([]);
+
+    // stage_edits previews and stages a content-addressed planId bound to (projectId, baseRevision).
+    const staged = await service.commands.stage_edits.execute({
+      projectId,
+      revision: baseRevision,
+      edits: [{ type: "set_compartments", settings: { enabled: true, rows: 2, columns: 3 } }],
+    }, new AbortController().signal);
+    expect(staged.validation.ok).toBe(true);
+    expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+
+    // Invalid edit previews return planId: null without staging a file.
+    const tightSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="34mm" height="16mm" viewBox="0 0 34 16"><rect x="1" y="1" width="32" height="14"/></svg>';
+    const tightPlan = await service.commands.stage_svg_bin.execute({
+      svg: tightSvg, options: { objectDepthMm: 8 },
+    }, new AbortController().signal);
+    const tightImported = await service.commands.import_project.execute({
+      name: "Tight", requestId: "create-tight-bin", expectedBase: null, planId: tightPlan.planId,
+    }, new AbortController().signal);
+    if (!("publications" in tightImported.outcome)) throw new Error("Missing tight publication");
+    const tightId = tightImported.outcome.publications[0].projectIds[0];
+    const tightSaved = await library.read(tightId);
+    const invalidStaged = await service.commands.stage_edits.execute({
+      projectId: tightId,
+      revision: tightSaved.revision,
+      edits: [{ type: "set_pocket_clearance", pocketId: tightSaved.doc.cutouts[0].id, clearanceMm: 5 }],
+    }, new AbortController().signal);
+    expect(invalidStaged.validation.ok).toBe(false);
+    expect(invalidStaged.planId).toBeNull();
+
+    // Cross-kind and cross-project replays are rejected clearly.
+    await expect(service.execute("import_project", {
+      name: "Wrong Kind", requestId: "wrong-kind-import", expectedBase: null, planId: staged.planId,
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("commit_project", {
+      requestId: "svg-plan-in-commit", projectId, expectedBase: baseRevision, planId: tightPlan.planId,
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("commit_project", {
+      requestId: "cross-project-commit", projectId: otherProjectId, expectedBase: otherRevision, planId: staged.planId,
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("copy_project", {
+      requestId: "cross-project-copy", name: "Bad Copy", expectedBase: null, projectId: otherProjectId, revision: otherRevision, planId: staged.planId,
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("commit_project", {
+      requestId: "both-commit", projectId, expectedBase: baseRevision, planId: staged.planId,
+      edits: [{ type: "set_compartments", settings: { enabled: true, rows: 2, columns: 3 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // copy_project and commit_project apply the staged edit batch cleanly, including across separate processes.
+    const copied = await service.commands.copy_project.execute({
+      requestId: "copy-via-plan", name: "Organizer Copy", expectedBase: null,
+      projectId, revision: baseRevision, planId: staged.planId!,
+    }, new AbortController().signal);
+    if (!("publications" in copied.outcome)) throw new Error("Missing copy publication");
+    const copiedDoc = await library.read(copied.outcome.publications[0].projectIds[0]);
+    expect(copiedDoc.doc.spec.compartments).toMatchObject({ enabled: true, rows: 2, columns: 3 });
+
+    const peerService = makeService(library, folder);
+    let committedHead;
+    try {
+      const committed = await peerService.commands.commit_project.execute({
+        requestId: "commit-via-plan", projectId, expectedBase: baseRevision, planId: staged.planId!,
+      }, new AbortController().signal);
+      if (!("publications" in committed.outcome)) throw new Error("Missing commit publication");
+      committedHead = await library.read(projectId);
+      expect(committedHead.doc.spec.compartments).toMatchObject({ enabled: true, rows: 2, columns: 3 });
+
+      // Idempotent retry still succeeds even after the staged plan file is removed from disk on a fresh process.
+      await rm(join(root, stagedPlanFilename(staged.planId!)));
+      const replayed = await peerService.commands.commit_project.execute({
+        requestId: "commit-via-plan", projectId, expectedBase: baseRevision, planId: staged.planId!,
+      }, new AbortController().signal);
+      expect(replayed.outcome).toEqual(committed.outcome);
+
+      // A new requestId against a pruned plan fails cleanly with not-found.
+      await expect(peerService.execute("commit_project", {
+        requestId: "commit-pruned-plan", projectId, expectedBase: baseRevision, planId: staged.planId!,
+      })).rejects.toMatchObject({ code: "not-found" });
+    } finally {
+      peerService.close();
+    }
+
+    // Wrong base revision and tampered staged edit plan are rejected.
+    const secondStaged = await service.commands.stage_edits.execute({
+      projectId, revision: committedHead.revision,
+      edits: [{ type: "set_compartments", settings: { rows: 3 } }],
+    }, new AbortController().signal);
+    await expect(service.execute("commit_project", {
+      requestId: "stale-plan-rev", projectId, expectedBase: baseRevision, planId: secondStaged.planId,
+    })).rejects.toMatchObject({ code: "validation" });
+
+    const planPath = join(root, stagedPlanFilename(secondStaged.planId!));
+    const tampered = (await readFile(planPath, "utf8")).replace('"rows":3', '"rows":4');
+    await writeFile(planPath, tampered);
+    await expect(service.execute("commit_project", {
+      requestId: "tampered-edit-plan", projectId, expectedBase: committedHead.revision, planId: secondStaged.planId,
+    })).rejects.toMatchObject({ code: "corrupt" });
+  });
 });
