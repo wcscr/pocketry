@@ -1,14 +1,19 @@
 import { Worker } from "node:worker_threads";
 import type { NodeLibraryFolder } from "../project-library/node-folder";
 import type { ProjectDoc } from "../../shared/gridfinity/project";
-import type { ModelFormat } from "../../client/src/lib/project/model-export";
+import type { AutomationModelFormat, FitCheckExportOptions } from "./export-worker";
 import { EXPORT_TIMEOUT_MS, CommandError, type AutomationArtifacts } from "./service";
 import { LibraryError } from "../../shared/project-library/format";
 
-export async function buildNodeModel(project: ProjectDoc, format: ModelFormat, signal: AbortSignal): Promise<Uint8Array> {
+export async function buildNodeModel(
+  project: ProjectDoc,
+  format: AutomationModelFormat,
+  signal: AbortSignal,
+  fitCheck?: FitCheckExportOptions,
+): Promise<Uint8Array> {
   if (signal.aborted) throw new CommandError("cancelled", "Export was cancelled before geometry started.");
   const worker = new Worker(new URL("export-worker.js", import.meta.url), {
-    workerData: { project, format },
+    workerData: { project, format, ...(fitCheck ? { fitCheck } : {}) },
     resourceLimits: { maxOldGenerationSizeMb: 512 },
     stdout: true,
     stderr: true,

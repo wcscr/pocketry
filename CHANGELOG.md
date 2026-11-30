@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.23.0 — 2026-11-30
+
+- Export thin surface fit-check STLs for saved bin revisions through the local CLI or MCP. Choose tool outlines or a full plate and set the thickness.
+- Save calibrated SVG outlines from Trace directly to a connected local folder for import through the CLI or MCP.
+
 ## 1.22.0 — 2026-11-30
 
 - Inspect saved bin dimensions, pocket depths, and layouts through the local CLI and MCP without loading polygon vertices.

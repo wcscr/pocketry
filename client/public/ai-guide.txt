@@ -28,8 +28,9 @@ portable copy of a bin design. Keep the source photo separately.
    desktop browser after enabling experimental features in App settings. Use
    the CLI or MCP against that folder's `pocketry-library` subdirectory to
    plan a single-pocket Gridfinity bin from an `.svg` file in the library folder
-   (`list_imports` and `stage_svg_bin` with `svgRef`, or inline `svg`), then
-   pass the returned `planId` to `import_project` without echoing geometry
+   (saved from Trace via **Save SVG to local folder**, then read via
+   `list_imports` and `stage_svg_bin` with `svgRef`, or inline `svg`), then pass
+   the returned `planId` to `import_project` without echoing geometry
    (`preview_svg_bin` is read-only and returns `project` JSON by default). Prefer `read_project`
    with `detail: "layout"` to inspect IDs, dimensions, and pockets without
    loading raw polygon vertices. `create_project` makes an empty Gridfinity bin,
@@ -43,7 +44,8 @@ portable copy of a bin design. Keep the source photo separately.
    them adjust outlines, depths, clearance, finger access, and other settings.
    A CLI or MCP publication does not itself open the design in their browser.
 6. Encourage a thin **Check fit** print at 100% scale with the real tools before
-   printing the full bin. Adjust the design from that result. A surface fit
+   printing the full bin (available in Bin or via `export_revision` with
+   `format: "fit-check-stl"`). Adjust the design from that result. A surface fit
    check tests openings, not full pocket depth, insertion, baseplate fit, or
    every grip motion; inspect those separately. Export the final STL or 3MF
    only after the person reviews the revised design.

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Crop,
   Download,
+  FolderDown,
   Image as ImageIcon,
   Scaling,
   RotateCcw,
@@ -93,6 +94,10 @@ export interface TraceControlsPanelProps {
   onStartOver: () => void;
   onRotateImage: (direction: ImageRotationDirection) => void;
   onExport: () => void;
+  /** Optional connected-folder handoff: save calibrated SVG directly into `<pocketry-library>/`. */
+  onSaveSvgToFolder?: () => void;
+  saveSvgToFolderBusy?: boolean;
+  connectedFolderName?: string;
   onReprocess: (settings?: DetectionSettings) => void;
   /** Re-run ArUco marker detection on the full frame, with feedback. */
   onDetectMarkers: () => void;
@@ -121,6 +126,9 @@ export function TraceControlsPanel({
   onStartOver,
   onRotateImage,
   onExport,
+  onSaveSvgToFolder,
+  saveSvgToFolderBusy = false,
+  connectedFolderName,
   onReprocess,
   onSmoothOutline,
   onCorrectOutline,
@@ -962,6 +970,31 @@ export function TraceControlsPanel({
               Export Tool Outline
             </Button>
           </div>
+          {onSaveSvgToFolder && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="block w-full">
+                  <Button
+                    variant="outline"
+                    className="w-full gap-1.5"
+                    onClick={onSaveSvgToFolder}
+                    disabled={!hasOutline || !scale.mmPerPx || reviewingScale || processing || saveSvgToFolderBusy}
+                    data-testid="button-save-svg-folder"
+                  >
+                    <FolderDown className="h-4 w-4 shrink-0" />
+                    {saveSvgToFolderBusy ? "Saving SVG…" : "Save SVG to local folder"}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                {!hasOutline
+                  ? "Trace an image first."
+                  : !scale.mmPerPx
+                    ? "Set a scale first — local SVG imports need real-world millimeters."
+                    : `Save this calibrated SVG into ${connectedFolderName ? `${connectedFolderName}’s` : "your connected"} library folder for CLI/MCP use.`}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <TraceHandoffOptions handoff={handoff} />
           {shapeLibrary.pendingIds.length > 0 && <Button variant="secondary" className="w-full" onClick={() => navigate("/bin")}>
             Arrange {shapeLibrary.pendingIds.length} queued tool{shapeLibrary.pendingIds.length === 1 ? "" : "s"}

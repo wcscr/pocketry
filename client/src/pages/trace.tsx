@@ -14,6 +14,7 @@ import { TraceEditingWorkspace } from "@/components/trace/trace-editing-workspac
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { TraceHandoffOptions, useTraceHandoff } from "@/components/trace/trace-handoff";
 import { MobileTraceActions } from "@/components/trace/mobile-trace-actions";
+import { useFolderLibrary } from "@/hooks/use-folder-library";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TraceCanvas, type OutlineToolRequest } from "@/components/trace/trace-canvas";
 import { TracePhotoBoundsControl } from "@/components/trace/trace-photo-bounds-control";
@@ -119,6 +120,7 @@ function TraceWorkspace(): JSX.Element {
   const { panelOpen, setPanelOpen, setSampleLibraryRequested } = usePanelState();
   const isMobile = useIsMobile();
   const { enabled: advancedEditing, inspectorEnabled, straightRunTolerance } = useExperimentalFeatures();
+  const folderLibrary = useFolderLibrary(advancedEditing);
   const workflowLayout = inspectorEnabled && !isMobile;
   const editingOutline = store.outline.length > 0 && (store.mode === "edit" || store.mode === "remove");
   useEffect(() => {
@@ -755,6 +757,55 @@ function TraceWorkspace(): JSX.Element {
     }, [source, store.processing, dispatch, workingImageMax],
   );
 
+  const buildOutlineSvgText = async () => {
+    const { outline, imageSize, calibration } = store;
+    const scale = exportScale(calibration, imageSize.height);
+    const sampled = store.curves ? sampleCurves(store.curves, CURVE_TOLERANCE_MM / (scale.mmPerPx ?? 0.1)) : outline;
+    const exportOutline = sampled.some(part => part.holes.length)
+      ? await withKernel(kernel => traceMaterialOutline(kernel, sampled)) : sampled;
+    return generateOutlineSVG(exportOutline, {
+      curves: outline.some(part => part.holes.length) ? undefined : store.curves,
+      width: imageSize.width,
+      height: imageSize.height,
+      mmPerPx: scale.mmPerPx,
+      calibration,
+    });
+  };
+
+  const handleSaveSvgToFolder = async () => {
+    if (hasPendingManualCalibration(store) || store.pendingAutoCalibration) {
+      openSettings("trace-settings-scale");
+      return;
+    }
+    const { outline, fileName, calibration } = store;
+    if (outline.length === 0) {
+      toast({ title: "Nothing to save", description: "Trace an image first.", variant: "destructive" });
+      return;
+    }
+    if (mmPerPixel(calibration) === null) {
+      toast({ title: "Set scale before saving", description: "Local folder SVG imports need real-world millimeters.", variant: "destructive" });
+      openSettings("trace-settings-scale");
+      return;
+    }
+    try {
+      const result = await folderLibrary.saveSvgImport(exportFilePart(fileName) || "outline", buildOutlineSvgText);
+      if (result.ok) {
+        toast({
+          title: "Saved to local folder",
+          description: `Saved ${result.filename} to ${result.folderName}. Ready for local CLI/MCP (svgRef: "${result.filename}").`,
+        });
+      } else {
+        toast({ title: "Could not save SVG to folder", description: result.error, variant: "destructive" });
+      }
+    } catch (error) {
+      toast({
+        title: "Could not save SVG to folder",
+        description: error instanceof Error ? error.message : String(error),
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleExport = async (includeProject: boolean) => {
     if (hasPendingManualCalibration(store) || store.pendingAutoCalibration) {
       openSettings("trace-settings-scale");
@@ -909,6 +960,9 @@ function TraceWorkspace(): JSX.Element {
             onStartOver={startOver}
             onRotateImage={handleRotateImage}
             onExport={requestExport}
+            onSaveSvgToFolder={advancedEditing && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
+            saveSvgToFolderBusy={folderLibrary.busy}
+            connectedFolderName={folderLibrary.folder?.name}
             onReprocess={(settings) => void runDetection(settings)}
             onDetectMarkers={() => void detectMarkers(true)}
             onDetectPaperCorners={() => void findPageCorners()}

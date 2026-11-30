@@ -326,6 +326,33 @@ export function useFolderLibrary(enabled = true) {
       await apply(selected, { kind: "keep-both", requestId: crypto.randomUUID(), projectId: project.projectId,
         expected: project.heads.map(head => head.revision), keep });
     }),
+    saveSvgImport: async (
+      stem: string,
+      svgTextOrProducer: string | (() => string | Promise<string>),
+    ): Promise<{ ok: true; filename: string; folderName: string } | { ok: false; error: string }> => {
+      let failure = "";
+      const saved = await run(async () => {
+        try {
+          if (!folder) throw new LibraryError("permission", "Connect a local folder in Library first.");
+          if (legacyFolder) throw new LegacyFolderError();
+          // Renew folder permission first while the click's transient user activation is still active.
+          const hadAccess = await folder.canWrite();
+          const hasAccess = hadAccess || (await folder.renew());
+          if (!hasAccess) throw new LibraryError("permission", "Folder write access was not granted.");
+          if (!canWrite) await new ConnectedLibrary(folder).browse();
+          setCanWrite(true);
+          const svgText = typeof svgTextOrProducer === "function" ? await svgTextOrProducer() : svgTextOrProducer;
+          const result = await folder.saveSvgImport(stem, svgText);
+          setMessage(`Saved ${result.filename} to ${folder.name}.`);
+          return { filename: result.filename, folderName: folder.name };
+        } catch (cause) {
+          failure = cause instanceof Error ? cause.message : "Could not save the SVG to the connected folder.";
+          throw cause;
+        }
+      });
+      if (saved) return { ok: true, ...saved };
+      return { ok: false, error: failure || "Another folder operation is already in progress." };
+    },
   };
 }
 
