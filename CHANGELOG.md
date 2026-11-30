@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Add `fit-check-stl` surface fit-check export (default 5 mm `outline` or `full` plate, configurable thickness) to `export_revision` in the local CLI and MCP server.
-- Add **Save SVG to local folder** in Trace when a local project folder is connected, writing calibrated `.svg` outlines directly to the connected `pocketry-library` folder without overwriting existing files.
+## 1.23.0 — 2026-11-30
+
+- Export thin surface fit-check STLs for saved bin revisions through the local CLI or MCP. Choose tool outlines or a full plate and set the thickness.
+- Save calibrated SVG outlines from Trace directly to a connected local folder for import through the CLI or MCP.
 
 ## 1.22.0 — 2026-11-30
 
