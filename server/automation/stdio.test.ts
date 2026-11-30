@@ -5,7 +5,7 @@ import { ConnectedLibrary } from "../../shared/project-library/library";
 import { folderFixture, raceFolders } from "../project-library/folder.test-support";
 import { AutomationService } from "./service";
 import { ProjectEditLocks } from "./project-locks";
-import { MCP_VERSION, readCliInput, serveMcp } from "./stdio";
+import { MCP_INSTRUCTIONS, MCP_VERSION, readCliInput, serveMcp } from "./stdio";
 
 const artifacts = {
   async write() { throw new Error("Unexpected artifact"); },
@@ -30,20 +30,26 @@ describe("stdio automation", () => {
     await serveMcp(service, Readable.from(frames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), output);
     expect(received).toEqual([
       expect.objectContaining({ id: 1, error: { code: -32601, message: "Method not found." } }),
-      expect.objectContaining({ id: 2, result: expect.objectContaining({ protocolVersion: MCP_VERSION }) }),
+      expect.objectContaining({ id: 2, result: expect.objectContaining({ protocolVersion: MCP_VERSION, instructions: MCP_INSTRUCTIONS }) }),
       expect.objectContaining({ id: 3, result: { tools: expect.arrayContaining([
         expect.objectContaining({ name: "commit_project", inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["expectedBase", "edits"]) }) }),
-        expect.objectContaining({ name: "preview_svg_bin", annotations: expect.objectContaining({ readOnlyHint: true }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["svg", "options"]) }) }),
+        expect.objectContaining({ name: "list_imports", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.objectContaining({ name: "read_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({
+          detail: expect.objectContaining({ enum: expect.arrayContaining(["summary", "layout", "geometry", "history"]) }),
+        }) }) }),
+        expect.objectContaining({ name: "preview_svg_bin", annotations: expect.objectContaining({ readOnlyHint: true }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
+        expect.objectContaining({ name: "stage_svg_bin", annotations: expect.objectContaining({ readOnlyHint: false }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
+        expect.objectContaining({ name: "import_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({ planId: expect.any(Object), document: expect.any(Object) }) }) }),
       ]) } }),
       expect.objectContaining({ id: 4, result: expect.objectContaining({
-        isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({ apiVersion: 1 }) }),
+        isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({ apiVersion: 1, readDetails: ["summary", "layout", "geometry", "history"] }) }),
       }) }),
     ]);
 
     const previewFrames = [
       request(1, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }),
       { jsonrpc: "2.0", method: "notifications/initialized" },
-      request(2, "tools/call", { name: "preview_svg_bin", arguments: {
+      request(2, "tools/call", { name: "stage_svg_bin", arguments: {
         svg: '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>',
         options: { objectDepthMm: 8 },
       } }),
@@ -52,13 +58,15 @@ describe("stdio automation", () => {
     const previewOutput = new Writable({ write(chunk, _encoding, callback) { previewReplies.push(JSON.parse(chunk.toString())); callback(); } });
     await serveMcp(service, Readable.from(previewFrames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), previewOutput);
     expect(previewReplies).toEqual([
-      expect.objectContaining({ id: 1, result: expect.objectContaining({ protocolVersion: MCP_VERSION }) }),
+      expect.objectContaining({ id: 1, result: expect.objectContaining({ protocolVersion: MCP_VERSION, instructions: MCP_INSTRUCTIONS }) }),
       expect.objectContaining({ id: 2, result: expect.objectContaining({
         isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({
+          planId: expect.stringMatching(/^plan-[0-9a-f]{64}$/),
           summary: expect.objectContaining({ gridX: 1, gridY: 1 }),
         }) }),
       }) }),
     ]);
+    expect(JSON.stringify(previewReplies[1])).not.toContain("outlineMm");
   });
 
   it("reads a single CLI JSON object and rejects malformed input", async () => {

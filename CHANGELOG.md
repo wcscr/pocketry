@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.22.0 — 2026-11-30
+
+- Inspect saved bin dimensions, pocket depths, and layouts through the local CLI and MCP without loading polygon vertices.
+- Stage a single-pocket bin from an SVG in the connected library folder or from inline SVG and import it with a plan ID. Read-only previews still return an editable project.
+
 ## 1.21.0 — 2026-11-30
 
 - Plan and export single-pocket SVG Gridfinity bins and saved projects from the command line with `npm run export:bin` (`--svg`, `--preview`, `--project`), using input-derived filenames without silent overwrites.
