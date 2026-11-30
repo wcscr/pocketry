@@ -1085,5 +1085,72 @@ it("keeps the export format prompt reachable after clearing scale", async () => 
   const exportButton = host.querySelector<HTMLButtonElement>('[data-testid="button-export-outline"]')!;
   expect(exportButton.disabled).toBe(false);
   expect(host.querySelector<HTMLButtonElement>('[data-testid="button-add-to-bin"]')!.disabled).toBe(true);
+  expect(host.querySelector('[data-testid="button-save-svg-folder"]')).toBeNull();
   expect(sectionTrigger("output")?.disabled).toBe(false);
+});
+
+it("shows and gates Save SVG to local folder when a folder handoff is provided", async () => {
+  const saveSvg = vi.fn();
+  const folderHost = document.createElement("div");
+  document.body.appendChild(folderHost);
+  const folderRoot = createRoot(folderHost);
+  let localTrace!: ReturnType<typeof useTrace>;
+  function FolderHarness() {
+    localTrace = useTrace();
+    const handoff = useTraceHandoff();
+    return (
+      <TraceControlsPanel
+        handoff={handoff}
+        onReplaceImage={() => {}}
+        onStartOver={() => {}}
+        onRotateImage={() => {}}
+        onExport={() => {}}
+        onSaveSvgToFolder={saveSvg}
+        connectedFolderName="ShopBins"
+        onReprocess={() => {}}
+        onDetectMarkers={() => {}}
+        onDetectPaperCorners={() => {}}
+        onApplyPerspective={() => {}}
+      />
+    );
+  }
+  try {
+    await React.act(async () => {
+      folderRoot.render(
+        <TooltipProvider delayDuration={0}>
+          <ExperimentalFeaturesProvider>
+            <ShapeLibraryProvider>
+              <TraceProvider><FolderHarness /></TraceProvider>
+            </ShapeLibraryProvider>
+          </ExperimentalFeaturesProvider>
+        </TooltipProvider>,
+      );
+    });
+    const ring = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }];
+    await React.act(async () => {
+      localTrace.dispatch({ type: "SOURCE_LOADED", imageUrl: "blob:test", fileName: "pliers.jpg" });
+      localTrace.dispatch({ type: "SOURCE_READY", imageSize: { width: 800, height: 600 } });
+      localTrace.dispatch({
+        type: "DETECTED",
+        imageUrl: "blob:test",
+        outline: [{ outer: ring, holes: [] }],
+        rawOutline: [{ outer: ring, holes: [] }],
+        svg: "",
+        region: null,
+      });
+    });
+    const saveButton = folderHost.querySelector<HTMLButtonElement>('[data-testid="button-save-svg-folder"]')!;
+    expect(saveButton).not.toBeNull();
+    expect(saveButton.disabled).toBe(true);
+
+    await React.act(async () => {
+      localTrace.dispatch({ type: "SET_CALIBRATION", calibration: CALIBRATION });
+    });
+    expect(saveButton.disabled).toBe(false);
+    await React.act(async () => saveButton.click());
+    expect(saveSvg).toHaveBeenCalledOnce();
+  } finally {
+    await React.act(async () => folderRoot.unmount());
+    folderHost.remove();
+  }
 });

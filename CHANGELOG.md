@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `fit-check-stl` surface fit-check export (default 5 mm `outline` or `full` plate, configurable thickness) to `export_revision` in the local CLI and MCP server.
+- Add **Save SVG to local folder** in Trace when a local project folder is connected, writing calibrated `.svg` outlines directly to the connected `pocketry-library` folder without overwriting existing files.
+
 ## 1.22.0 — 2026-11-30
 
 - Inspect saved bin dimensions, pocket depths, and layouts through the local CLI and MCP without loading polygon vertices.

@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { withKernel } from "../manifold/runtime";
 import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
+import { buildSurfaceFitCheckSolid } from "./fit-check";
 import { writeBinarySTL } from "../export/stl-writer";
 import { extractPrintableMeshData } from "../mesh/mesh-data";
 import { DEFAULT_PEG_BOTTOM, pegBottomExtensionMm } from "../../../../shared/gridfinity/peg-bottom";
@@ -12,6 +13,7 @@ import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROJECT_SCHEMA_VERSION, projectDocSchema } from "../../../../shared/gridfinity/project";
+import { parseCutoutPlacement, type TracedShape } from "../../../../shared/gridfinity/cutout";
 import { parseBinSpec } from "../../../../shared/gridfinity/types";
 import { DEFAULT_BIN_MATERIALS } from "../../../../shared/gridfinity/materials";
 import { exportProject } from "../../../../scripts/lib/export-bin";
@@ -171,4 +173,49 @@ describe("current project export compatibility", () => {
     await expect(runExportCli(["--svg", first, "--object-depth", "8", "--out", outDir]))
       .rejects.toMatchObject({ stderr: expect.stringContaining("Refusing to overwrite existing file") });
   }, 45_000);
+
+  it.each([
+    { style: "full" as const, thicknessMm: 0.6 },
+    { style: "outline" as const, thicknessMm: 0.8 },
+  ])("serializes %s surface fit-check geometry to a binary STL resting on z = 0", async ({ style, thicknessMm }) => {
+    const spec = parseBinSpec({ gridX: 2, gridY: 1, heightUnits: 3, fill: "solid", lip: "standard" });
+    const shape: TracedShape = {
+      id: "rect",
+      name: "Wrench",
+      outlineMm: [{ outer: [{ x: -15, y: -6 }, { x: 15, y: -6 }, { x: 15, y: 6 }, { x: -15, y: 6 }], holes: [] }],
+      bboxMm: { minX: -15, minY: -6, maxX: 15, maxY: 6 },
+      pointCount: 4,
+      sourceMmPerPx: 1,
+    };
+    const cutout = parseCutoutPlacement({
+      id: "cut-1",
+      shapeId: "rect",
+      position: { x: 0, y: 0 },
+      depth: { mode: "mm", value: 10 },
+      clearanceMm: 0.5,
+    });
+    await withKernel(kernel => {
+      const solid = buildSurfaceFitCheckSolid(
+        kernel,
+        spec,
+        { shapesById: new Map([[shape.id, shape]]), cutouts: [cutout], fingerHoles: [] },
+        thicknessMm,
+        EXPORT_QUALITY,
+        style,
+      );
+      const stl = Buffer.from(writeBinarySTL(extractPrintableMeshData(kernel, solid), `Pocketry fit check ${style}`));
+      const triangles = stl.readUInt32LE(80);
+      expect(triangles).toBeGreaterThan(20);
+      expect(stl.byteLength).toBe(84 + triangles * 50);
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < triangles; i++) for (let v = 0; v < 3; v++) {
+        const z = stl.readFloatLE(84 + i * 50 + 12 + v * 12 + 8);
+        minZ = Math.min(minZ, z);
+        maxZ = Math.max(maxZ, z);
+      }
+      expect(minZ).toBeCloseTo(0, 5);
+      expect(maxZ).toBeCloseTo(thicknessMm, 4);
+    });
+  }, 20_000);
 });

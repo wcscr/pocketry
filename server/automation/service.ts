@@ -2,11 +2,18 @@ import { z } from "zod";
 import { INITIAL_BIN_SPEC, applyProjectEditBatch } from "../../client/src/state/bin-store";
 import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
-import { MODEL_FORMATS, type ModelFormat } from "../../client/src/lib/project/model-export";
+import {
+  SURFACE_FIT_CHECK_DEFAULT_THICKNESS_MM,
+  SURFACE_FIT_CHECK_MAX_THICKNESS_MM,
+  SURFACE_FIT_CHECK_MIN_THICKNESS_MM,
+} from "../../client/src/lib/gridfinity/worker-api";
+import { MODEL_FORMATS } from "../../client/src/lib/project/model-export";
 import { minAreaObb } from "../../shared/geometry/obb";
 import { binLengthMm, binWidthMm } from "../../shared/gridfinity/bin-size";
 import { pocketDepths, resolvePlacedPocketDepth } from "../../shared/gridfinity/cutout";
 import { infillTopZ } from "../../shared/gridfinity/fill";
+import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
+import type { AutomationModelFormat, FitCheckExportOptions } from "./export-worker";
 import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_PROJECT_EDITS, projectEditSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
@@ -34,7 +41,7 @@ const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 type ArtifactExtension = "3mf" | "stl" | "pocketry.json";
 export interface AutomationArtifacts {
   write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
-  model(project: ProjectDoc, format: ModelFormat, signal: AbortSignal): Promise<Uint8Array>;
+  model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
 }
 
 /** Confined auxiliary folder operations (SVG imports inbox and staged plans). */
@@ -100,7 +107,17 @@ const projectRef = z.strictObject({ projectId: projectIdSchema, revision: revisi
 const targetRef = projectRef.extend({ revision: revisionIdSchema.optional() });
 const readDetails = ["summary", "layout", "geometry", "history"] as const;
 const editList = z.array(projectEditSchema).min(1).max(MAX_PROJECT_EDITS);
-const exportFormat = z.enum([...MODEL_FORMATS, "backup"]);
+const exportFormat = z.enum([...MODEL_FORMATS, "fit-check-stl", "backup"]);
+const exportRevisionInput = projectRef.extend({
+  format: exportFormat,
+  thicknessMm: z.number().finite().min(SURFACE_FIT_CHECK_MIN_THICKNESS_MM).max(SURFACE_FIT_CHECK_MAX_THICKNESS_MM).optional()
+    .describe(`Surface fit-check thickness in millimeters (${SURFACE_FIT_CHECK_MIN_THICKNESS_MM} to ${SURFACE_FIT_CHECK_MAX_THICKNESS_MM}, default ${SURFACE_FIT_CHECK_DEFAULT_THICKNESS_MM}). Only for fit-check-stl.`),
+  fitCheckStyle: surfaceFitCheckStyleSchema.optional()
+    .describe("Surface fit-check style: 5 mm tool-outline rings (default outline) or full bin plate (full). Only for fit-check-stl."),
+}).refine(
+  input => input.format === "fit-check-stl" || (input.thicknessMm === undefined && input.fitCheckStyle === undefined),
+  "thicknessMm and fitCheckStyle apply only to fit-check-stl.",
+);
 const editTokenSchema = z.uuid().describe("Edit token from begin_edit in this MCP connection.");
 const planIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId returned by stage_svg_bin.")
   .describe("Content-addressed plan ID from stage_svg_bin.");
@@ -500,19 +517,38 @@ export class AutomationService {
           return this.library.keepBoth(requestId, projectId, expectedHeads, keep, () => checkCancellation(signal));
         });
       }),
-    export_revision: tool(projectRef.extend({ format: exportFormat }),
-      "Export an exact saved revision to a local artifact. Formats include STL, 3MF, multicolor 3MF, and editable backup.", false,
-      async ({ projectId, revision, format }, signal) => {
+    export_revision: tool(exportRevisionInput,
+      "Export an exact saved revision to a local artifact. Formats include STL, 3MF, multicolor 3MF, surface fit-check STL (fit-check-stl), and editable backup.", false,
+      async ({ projectId, revision, format, thicknessMm, fitCheckStyle }, signal) => {
         const saved = await this.library.read(projectId, revision);
         checkCancellation(signal);
         if (format !== "backup") checkLayoutSize(saved.doc);
+        const fitCheck = format === "fit-check-stl"
+          ? { thicknessMm: thicknessMm ?? SURFACE_FIT_CHECK_DEFAULT_THICKNESS_MM, style: fitCheckStyle ?? "outline" as const }
+          : undefined;
+        if (fitCheck) {
+          if (saved.doc.spec.fill === "none") {
+            throw new LibraryError("validation", "Surface fit-check export requires a solid-fill bin.");
+          }
+          if (fitCheck.style === "outline" && saved.doc.cutouts.length === 0) {
+            throw new LibraryError("validation", "Surface fit-check outline export requires at least one pocket.");
+          }
+          if (fitCheck.style === "full" && saved.doc.cutouts.length === 0 && saved.doc.fingerHoles.length === 0) {
+            throw new LibraryError("validation", "Surface fit-check export requires at least one pocket or finger access.");
+          }
+          // Match Bin's surface fit-check gating: non-text layout errors block export, while misplaced labels do not.
+          const blocking = projectLayoutIssues(saved.doc).filter(issue => issue.severity === "error" && !issue.surfaceTextIds?.length);
+          if (blocking.length) {
+            throw new LibraryError("validation", blocking.map(issue => issue.message).join("\n"));
+          }
+        }
         const bytes = format === "backup"
           ? encode(JSON.stringify(serializeProjectDoc(saved.doc)))
-          : await this.artifacts.model(saved.doc, format, signal);
+          : await this.artifacts.model(saved.doc, format, signal, fitCheck);
         checkCancellation(signal);
         const limit = format === "backup" ? FOLDER_LIMITS.projectBytes : ARTIFACT_MAX_BYTES;
         if (bytes.byteLength > limit) throw new LibraryError("resource-limit", "The generated artifact is too large.");
-        const extension = format === "backup" ? "pocketry.json" : format === "stl" ? "stl" : "3mf";
+        const extension = format === "backup" ? "pocketry.json" : format === "stl" || format === "fit-check-stl" ? "stl" : "3mf";
         const sha256 = await digest(bytes);
         checkCancellation(signal);
         const path = await this.artifacts.write(extension, bytes);

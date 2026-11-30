@@ -16,6 +16,27 @@ const pickDirectory = () => (window as Window & {
 
 const KEY = "pocketry:connected-project-library-directory";
 const RECOVERED_DIRECTORY = "pocketry-recovered";
+export const MAX_SVG_IMPORT_BYTES = 2 * 1024 * 1024;
+const MAX_SVG_IMPORT_SUFFIX = 99;
+
+const WINDOWS_RESERVED_STEM = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+
+/** Sanitize a photo/tool name into a single-segment stem compatible with NodeLibraryFolder's imports/ rules. */
+export function sanitizeSvgImportStem(raw: string): string {
+  const stripped = raw.replace(/\.(?:svg|png|jpe?g|webp)$/i, "");
+  const cleaned = stripped
+    .replace(/[^a-zA-Z0-9 _.-]+/g, "-")
+    .replace(/\.{2,}/g, ".")
+    .replace(/-{2,}/g, "-")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[ ._-]+|[ ._-]+$/g, "")
+    .slice(0, 90)
+    .replace(/[ ._-]+$/g, "");
+  if (!cleaned || !/^[a-zA-Z0-9]/.test(cleaned)) return "outline";
+  return WINDOWS_RESERVED_STEM.test(cleaned)
+    ? `outline-${cleaned}`.slice(0, 90).replace(/[ ._-]+$/g, "")
+    : cleaned;
+}
 export type FolderSaveIntent = { candidateRevision?: string } & (
   | { kind: "commit"; mutation: Mutation; draftBase?: FolderDraft; workingDraft?: true }
   | { kind: "keep-both"; requestId: string; projectId: string; expected: string[]; keep: string }
@@ -208,6 +229,45 @@ export class BrowserLibraryFolder implements LibraryFolder {
     } catch (error) {
       const cause = browserError(error);
       throw publishing ? cause : new PublicationRejected(cause);
+    }
+  }
+
+  /** Save a calibrated SVG outline directly into `<pocketry-library>/` without overwriting existing files. */
+  async saveSvgImport(stem: string, svgText: string): Promise<{ filename: string }> {
+    const bytes = new TextEncoder().encode(svgText);
+    if (bytes.byteLength === 0) {
+      throw new LibraryError("validation", "SVG outline is empty.");
+    }
+    if (bytes.byteLength > MAX_SVG_IMPORT_BYTES) {
+      throw new LibraryError("resource-limit", "SVG outline exceeds the 2 MiB local import limit.");
+    }
+    const base = sanitizeSvgImportStem(stem);
+    try {
+      let filename: string | null = null;
+      for (let index = 1; index <= MAX_SVG_IMPORT_SUFFIX; index++) {
+        const candidate = index === 1 ? `${base}.svg` : `${base}-${index}.svg`;
+        const exists = await this.directory.getFileHandle(candidate, { create: false }).then(() => true, (cause: unknown) => {
+          if (cause instanceof DOMException && cause.name === "NotFoundError") return false;
+          if (cause instanceof DOMException && cause.name === "TypeMismatchError") return true;
+          throw cause;
+        });
+        if (!exists) { filename = candidate; break; }
+      }
+      if (!filename) {
+        throw new LibraryError("conflict", `Too many ${base}.svg files already exist in the connected folder. Rename or remove older files first.`);
+      }
+      const handle = await this.directory.getFileHandle(filename, { create: true });
+      const writer = await handle.createWritable();
+      try {
+        await writer.write(bytes);
+        await writer.close();
+      } catch (error) {
+        await writer.abort().catch(() => {});
+        throw error;
+      }
+      return { filename };
+    } catch (error) {
+      throw browserError(error);
     }
   }
 }

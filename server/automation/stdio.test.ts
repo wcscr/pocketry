@@ -40,9 +40,10 @@ describe("stdio automation", () => {
         expect.objectContaining({ name: "preview_svg_bin", annotations: expect.objectContaining({ readOnlyHint: true }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
         expect.objectContaining({ name: "stage_svg_bin", annotations: expect.objectContaining({ readOnlyHint: false }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
         expect.objectContaining({ name: "import_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({ planId: expect.any(Object), document: expect.any(Object) }) }) }),
+        expect.objectContaining({ name: "export_revision", inputSchema: expect.objectContaining({ properties: expect.objectContaining({ thicknessMm: expect.any(Object), fitCheckStyle: expect.any(Object) }) }) }),
       ]) } }),
       expect.objectContaining({ id: 4, result: expect.objectContaining({
-        isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({ apiVersion: 1, readDetails: ["summary", "layout", "geometry", "history"] }) }),
+        isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({ apiVersion: 1, readDetails: ["summary", "layout", "geometry", "history"], exportFormats: expect.arrayContaining(["fit-check-stl"]) }) }),
       }) }),
     ]);
 

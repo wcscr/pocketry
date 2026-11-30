@@ -332,4 +332,101 @@ describe("local automation commands", () => {
     expect(denseShape).toMatchObject({ id: "dense-shape", sizeMm: { width: 20, length: 20 }, pointCount: 2_500 });
     expect(denseShape).not.toHaveProperty("obbMm");
   });
+
+  it("validates and routes fit-check-stl exports with thickness and style options", async () => {
+    const calls: { format: string; fitCheck?: { thicknessMm?: number; style?: string } }[] = [];
+    const fitService = new AutomationService(library, {
+      write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+      model: async (_project, format, _signal, fitCheck) => {
+        calls.push({ format, fitCheck });
+        return new Uint8Array([1, 2, 3, 4]);
+      },
+    }, nodeProjectEditLocks(folder), folder);
+
+    const empty = await fitService.commands.create_project.execute({
+      name: "Empty", requestId: "empty-fit", expectedBase: null,
+    }, new AbortController().signal);
+    if (!("publications" in empty.outcome)) throw new Error("Missing publication");
+    const emptyPub = empty.outcome.publications[0];
+    await expect(fitService.execute("export_revision", {
+      projectId: emptyPub.projectIds[0], revision: emptyPub.revision, format: "fit-check-stl",
+    })).rejects.toMatchObject({ code: "validation" });
+
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="2" y="2" width="36" height="16"/></svg>';
+    const planned = await fitService.commands.stage_svg_bin.execute({
+      svg, options: { objectDepthMm: 8 },
+    }, new AbortController().signal);
+    const imported = await fitService.commands.import_project.execute({
+      name: "Pocketed", requestId: "pocketed-fit", expectedBase: null, planId: planned.planId,
+    }, new AbortController().signal);
+    if (!("publications" in imported.outcome)) throw new Error("Missing publication");
+    const pub = imported.outcome.publications[0];
+
+    const defaultFit = await fitService.commands.export_revision.execute({
+      projectId: pub.projectIds[0], revision: pub.revision, format: "fit-check-stl",
+    }, new AbortController().signal);
+    expect(defaultFit.artifact.path.endsWith(".stl")).toBe(true);
+    expect(defaultFit.artifact.format).toBe("fit-check-stl");
+
+    await fitService.commands.export_revision.execute({
+      projectId: pub.projectIds[0], revision: pub.revision, format: "fit-check-stl", thicknessMm: 0.8, fitCheckStyle: "full",
+    }, new AbortController().signal);
+    expect(calls).toEqual([
+      { format: "fit-check-stl", fitCheck: { thicknessMm: 0.6, style: "outline" } },
+      { format: "fit-check-stl", fitCheck: { thicknessMm: 0.8, style: "full" } },
+    ]);
+
+    // Unfinished pocket depths, hollow bins, and non-text layout errors fail fast with validation before spawning the worker.
+    const savedDoc = (await library.read(pub.projectIds[0], pub.revision)).doc;
+    const pendingDoc = {
+      ...savedDoc,
+      cutouts: [{ ...savedDoc.cutouts[0], depthPending: true }],
+    };
+    const hollowDoc = {
+      ...savedDoc,
+      spec: { ...savedDoc.spec, fill: "none" as const },
+    };
+    const oversizedPocketDoc = {
+      ...savedDoc,
+      cutouts: [{ ...savedDoc.cutouts[0], position: { x: 200, y: 0 } }],
+    };
+    const fingerOnlyDoc = {
+      ...savedDoc,
+      cutouts: [],
+      fingerHoles: [{ id: "fh-1", kind: "straight" as const, center: { x: 0, y: 0 }, diameterMm: 16, depthMm: 10, topFilletMm: 0, bottomFilletMm: 0, rotationDeg: 0 }],
+    };
+    const extraCommit = await library.commit({
+      requestId: "fit-check-gating-cases",
+      changes: [
+        { projectId: "pending-fit", parents: [], name: "Pending Fit", doc: pendingDoc },
+        { projectId: "hollow-fit", parents: [], name: "Hollow Fit", doc: hollowDoc },
+        { projectId: "invalid-fit", parents: [], name: "Invalid Fit", doc: oversizedPocketDoc },
+        { projectId: "finger-fit", parents: [], name: "Finger Fit", doc: fingerOnlyDoc },
+      ],
+    });
+    if (!("publications" in extraCommit)) throw new Error("Missing gating publication");
+    const extraRev = extraCommit.publications[0].revision;
+
+    await expect(fitService.execute("export_revision", {
+      projectId: "pending-fit", revision: extraRev, format: "fit-check-stl",
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(fitService.execute("export_revision", {
+      projectId: "hollow-fit", revision: extraRev, format: "fit-check-stl",
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(fitService.execute("export_revision", {
+      projectId: "invalid-fit", revision: extraRev, format: "fit-check-stl",
+    })).rejects.toMatchObject({ code: "validation" });
+    // Finger-access-only solid bin is rejected for outline style, but allowed for full style (matching Bin UI).
+    await expect(fitService.execute("export_revision", {
+      projectId: "finger-fit", revision: extraRev, format: "fit-check-stl", fitCheckStyle: "outline",
+    })).rejects.toMatchObject({ code: "validation" });
+    await fitService.commands.export_revision.execute({
+      projectId: "finger-fit", revision: extraRev, format: "fit-check-stl", fitCheckStyle: "full",
+    }, new AbortController().signal);
+    expect(calls).toHaveLength(3);
+
+    await expect(fitService.execute("export_revision", {
+      projectId: pub.projectIds[0], revision: pub.revision, format: "stl", thicknessMm: 0.8,
+    })).rejects.toMatchObject({ code: "validation" });
+  });
 });

@@ -69,7 +69,12 @@ browser library.
 The root is the actual `pocketry-library` directory. Managed files are named
 `pocketry-r2-<request-key>-<revision>.json` with lowercase hexadecimal SHA-256
 digests. `request-key` hashes the UTF-8 request ID. `revision` hashes the exact
-UTF-8 file bytes. A version 2 file has these strict fields.
+UTF-8 file bytes. Non-revision files directly in `pocketry-library` are ignored
+by revision scans: single-segment `.svg` outlines saved from Trace (or placed
+locally for `list_imports` / `stage_svg_bin` / `preview_svg_bin`), up to 32
+content-addressed staged plan files (`pocketry-plan-<sha256>.json`, max 32 MiB
+total), and exported artifacts (`pocketry-export-*`). `.pocketry-locks/` holds
+SQLite per-project edit locks. A version 2 file has these strict fields.
 
 | Field | Value |
 | --- | --- |
