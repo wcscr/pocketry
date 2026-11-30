@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Make local CLI/MCP automation token-efficient: add `read_project(detail: "layout")` for vertex-free object/envelope inspection, `list_imports` + `svgRef` for single-segment `.svg` outlines directly in the library folder, explicit `stage_svg_bin` + `import_project(planId)` handoff (preserving read-only API v1 `preview_svg_bin`), and MCP `initialize` instructions.
+## 1.22.0 — 2026-11-30
+
+- Inspect saved bin dimensions, pocket depths, and layouts through the local CLI and MCP without loading polygon vertices.
+- Stage a single-pocket bin from an SVG in the connected library folder or from inline SVG and import it with a plan ID. Read-only previews still return an editable project.
 
 ## 1.21.0 — 2026-11-30
 
