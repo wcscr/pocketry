@@ -1,17 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, opendir, realpath, rename, rm, stat, unlink, type FileHandle } from "node:fs/promises";
+import { lstat, mkdir, open, opendir, realpath, rename, rm, stat, unlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { assertRevisionBasename, PublicationRejected, type FolderEntry, type LibraryFolder } from "../../shared/project-library/adapter";
-import { digest, encode, LibraryError } from "../../shared/project-library/format";
+import { digest, encode, FOLDER_LIMITS, LibraryError } from "../../shared/project-library/format";
 
-export const SVG_IMPORTS_DIR = "imports";
-export const STAGED_PLANS_DIR = ".pocketry-plans";
+export const STAGED_PLAN_PREFIX = "pocketry-";
 export const MAX_STAGED_PLANS = 32;
 export const MAX_STAGED_PLANS_TOTAL_BYTES = 32 * 1024 * 1024;
 export const MAX_IMPORT_ENTRIES = 500;
 const SVG_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.svg$/i;
 const STAGED_PLAN_ID = /^plan-[0-9a-f]{64}$/;
+const STAGED_PLAN_FILE = /^pocketry-plan-[0-9a-f]{64}\.json$/;
+
+export function stagedPlanFilename(planId: string): string {
+  assertStagedPlanId(planId);
+  return `${STAGED_PLAN_PREFIX}${planId}.json`;
+}
 
 export function assertSvgImportName(name: string): void {
   if (!SVG_IMPORT_NAME.test(name) || name.includes("..")) {
@@ -69,8 +74,7 @@ export class NodeLibraryFolder implements LibraryFolder {
   }
 
   private async readEntry(name: string, maxBytes: number) {
-    await this.assertRoot();
-    return this.readConfinedFile(this.root, this.root, name, maxBytes, () => this.assertRoot());
+    return this.readRootFile(name, maxBytes);
   }
 
   async read(name: string, maxBytes: number) {
@@ -127,87 +131,10 @@ export class NodeLibraryFolder implements LibraryFolder {
     return join(this.root, name);
   }
 
-  private async withVerifiedSubdir<T>(
-    subdir: string,
-    create: boolean,
-    run: (dir: { path: string; basePath: string; assert(): Promise<void> } | null) => Promise<T>,
-  ): Promise<T> {
+  /** Read one single-segment regular file directly inside `this.root` with no intermediate subdirectory. */
+  private async readRootFile(name: string, maxBytes: number) {
     await this.assertRoot();
-    const directory = join(this.root, subdir);
-    if (create) {
-      await mkdir(directory, { mode: 0o700 }).catch(error => {
-        if (!hasCode(error, "EEXIST")) throw error;
-      });
-    }
-    let handle: FileHandle | null = null;
-    try {
-      let identity: { dev: bigint; ino: bigint };
-      if (process.platform !== "win32") {
-        try {
-          handle = await open(directory, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0));
-        } catch (error) {
-          if (!create && hasCode(error, "ENOENT")) return await run(null);
-          if (hasCode(error, "ELOOP") || hasCode(error, "ENOTDIR")) {
-            throw new LibraryError("corrupt", `The ${subdir} directory must be a regular directory inside the library root.`);
-          }
-          throw error;
-        }
-        const opened = await handle.stat({ bigint: true });
-        if (!opened.isDirectory()) {
-          throw new LibraryError("corrupt", `The ${subdir} directory must be a regular directory inside the library root.`);
-        }
-        identity = { dev: opened.dev, ino: opened.ino };
-      } else {
-        const info = await lstat(directory, { bigint: true }).catch(error => {
-          if (!create && hasCode(error, "ENOENT")) return null;
-          throw error;
-        });
-        if (!info) return await run(null);
-        if (!info.isDirectory()) {
-          throw new LibraryError("corrupt", `The ${subdir} directory must be a regular directory inside the library root.`);
-        }
-        identity = { dev: info.dev, ino: info.ino };
-      }
-
-      const assert = async () => {
-        await this.assertRoot();
-        const current = await lstat(directory, { bigint: true }).catch(error => {
-          if (hasCode(error, "ENOENT")) {
-            throw new LibraryError("permission", `The ${subdir} directory changed while being accessed.`);
-          }
-          throw error;
-        });
-        if (!current.isDirectory() || current.dev !== identity.dev || current.ino !== identity.ino ||
-            await realpath(directory) !== directory) {
-          throw new LibraryError("corrupt", `The ${subdir} directory must be a regular directory inside the library root.`);
-        }
-      };
-      await assert();
-
-      let basePath = directory;
-      if (handle && process.platform === "linux") {
-        const fdPath = `/proc/self/fd/${handle.fd}`;
-        const fdStat = await stat(fdPath, { bigint: true }).catch(() => null);
-        if (fdStat && fdStat.isDirectory() && fdStat.dev === identity.dev && fdStat.ino === identity.ino) {
-          basePath = fdPath;
-        }
-      }
-      return await run({ path: directory, basePath, assert });
-    } finally {
-      await handle?.close().catch(() => {});
-    }
-  }
-
-  private async readConfinedFile(
-    basePath: string,
-    logicalDirectory: string,
-    name: string,
-    maxBytes: number,
-    assertDir: () => Promise<void>,
-  ) {
-    await assertDir();
-    const path = join(basePath, name);
-    const logicalPath = join(logicalDirectory, name);
+    const path = join(this.root, name);
     const entry = await lstat(path).catch(error => {
       if (hasCode(error, "ENOENT")) return null;
       throw error;
@@ -219,13 +146,10 @@ export class NodeLibraryFolder implements LibraryFolder {
     if (entry.size > maxBytes) throw new LibraryError("resource-limit", "A folder entry exceeds the byte limit.", { file: name });
     const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
-      await assertDir();
+      await this.assertRoot();
       const actual = await file.stat();
       if (!actual.isFile() || actual.nlink !== 1 || actual.ino !== entry.ino || actual.dev !== entry.dev) {
         throw new LibraryError("storage", "A folder entry changed while being opened.", { file: name });
-      }
-      if (await realpath(logicalPath) !== logicalPath) {
-        throw new LibraryError("corrupt", "Library entries must reside directly inside the verified directory.", { file: name });
       }
       if (actual.size > maxBytes) throw new LibraryError("resource-limit", "A folder entry exceeds the byte limit.", { file: name });
       const bytes = Buffer.alloc(actual.size);
@@ -239,100 +163,90 @@ export class NodeLibraryFolder implements LibraryFolder {
     } finally { await file.close(); }
   }
 
-  /** List single-segment .svg files inside `<root>/imports/`. */
+  /** List single-segment `.svg` files directly inside the verified library root. */
   async listSvgImports(): Promise<{ imports: { name: string; bytes: number }[]; truncated: boolean }> {
     try {
-      return await this.withVerifiedSubdir(SVG_IMPORTS_DIR, false, async dir => {
-        if (!dir) return { imports: [], truncated: false };
-        const found: { name: string; bytes: number }[] = [];
-        let scanned = 0;
-        let truncated = false;
-        for await (const entry of await opendir(dir.basePath)) {
-          if (++scanned > MAX_IMPORT_ENTRIES) { truncated = true; break; }
-          if (!SVG_IMPORT_NAME.test(entry.name) || entry.name.includes("..")) continue;
-          await dir.assert();
-          const info = await lstat(join(dir.basePath, entry.name)).catch(() => null);
-          if (!info || !info.isFile() || info.nlink !== 1) continue;
-          found.push({ name: entry.name, bytes: info.size });
-        }
-        return { imports: found.sort((a, b) => a.name.localeCompare(b.name)), truncated };
-      });
+      await this.assertRoot();
+      const found: { name: string; bytes: number }[] = [];
+      let scanned = 0;
+      let truncated = false;
+      for await (const entry of await opendir(this.root)) {
+        if (++scanned > FOLDER_LIMITS.entries) { truncated = true; break; }
+        if (!SVG_IMPORT_NAME.test(entry.name) || entry.name.includes("..")) continue;
+        if (found.length >= MAX_IMPORT_ENTRIES) { truncated = true; break; }
+        await this.assertRoot();
+        const info = await lstat(join(this.root, entry.name)).catch(() => null);
+        if (!info || !info.isFile() || info.nlink !== 1) continue;
+        found.push({ name: entry.name, bytes: info.size });
+      }
+      return { imports: found.sort((a, b) => a.name.localeCompare(b.name)), truncated };
     } catch (error) { throw storageError(error); }
   }
 
-  /** Read one confined .svg file from `<root>/imports/`. */
+  /** Read one single-segment `.svg` file directly inside the verified library root. */
   async readSvgImport(name: string, maxBytes: number): Promise<string> {
     assertSvgImportName(name);
     try {
-      return await this.withVerifiedSubdir(SVG_IMPORTS_DIR, false, async dir => {
-        if (!dir) throw new LibraryError("not-found", "SVG import not found.", { svgRef: name });
-        const loaded = await this.readConfinedFile(dir.basePath, dir.path, name, maxBytes, dir.assert);
-        if (!loaded) throw new LibraryError("not-found", "SVG import not found.", { svgRef: name });
-        return loaded.bytes.toString("utf8");
-      });
+      const loaded = await this.readRootFile(name, maxBytes);
+      if (!loaded) throw new LibraryError("not-found", "SVG import not found.", { svgRef: name });
+      return loaded.bytes.toString("utf8");
     } catch (error) { throw storageError(error); }
   }
 
-  /** Persist a content-addressed staged plan for zero-echo `import_project` handoff. */
+  /** Persist a content-addressed staged plan directly in the verified library root (`pocketry-plan-<sha256>.json`). */
   async savePlan(planId: string, bytes: Uint8Array): Promise<void> {
-    assertStagedPlanId(planId);
-    const filename = `${planId}.json`;
+    const filename = stagedPlanFilename(planId);
+    const destination = join(this.root, filename);
+    const staging = join(this.root, `.pocketry-plan-incomplete-${randomUUID()}`);
+    let staged = false;
     try {
-      await this.withVerifiedSubdir(STAGED_PLANS_DIR, true, async dir => {
-        const verified = dir!;
-        const destination = join(verified.basePath, filename);
-        const existing = await this.readConfinedFile(verified.basePath, verified.path, filename, bytes.byteLength, verified.assert);
-        if (existing) {
-          if (existing.bytes.equals(bytes)) return;
-          throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
-        }
-        const stagingName = `.incomplete-${randomUUID()}`;
-        const staging = join(verified.basePath, stagingName);
-        let staged = false;
-        try {
-          await verified.assert();
-          const file = await open(staging, "wx", 0o600);
-          staged = true;
-          try { await file.writeFile(bytes); }
-          finally { await file.close(); }
-          await verified.assert();
-          await rename(staging, destination);
-          staged = false;
-        } finally {
-          if (staged) await verified.assert().then(() => unlink(staging)).catch(() => {});
-        }
-        await this.pruneStagedPlans(verified, filename);
-      });
+      const existing = await this.readRootFile(filename, bytes.byteLength);
+      if (existing) {
+        if (existing.bytes.equals(bytes)) return;
+        throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
+      }
+      await this.assertRoot();
+      const file = await open(
+        staging,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+        0o600,
+      );
+      staged = true;
+      try { await file.writeFile(bytes); }
+      finally { await file.close(); }
+      await this.assertRoot();
+      await rename(staging, destination);
+      staged = false;
+      await this.pruneStagedPlans(filename);
     } catch (error) { throw storageError(error); }
+    finally {
+      if (staged) await this.assertRoot().then(() => unlink(staging)).catch(() => {});
+    }
   }
 
-  /** Read and integrity-check a previously staged plan by content-addressed `planId`. */
+  /** Read and integrity-check a previously staged plan directly from the verified library root. */
   async readPlan(planId: string, maxBytes: number): Promise<Uint8Array | null> {
-    assertStagedPlanId(planId);
+    const filename = stagedPlanFilename(planId);
     try {
-      return await this.withVerifiedSubdir(STAGED_PLANS_DIR, false, async dir => {
-        if (!dir) return null;
-        const loaded = await this.readConfinedFile(dir.basePath, dir.path, `${planId}.json`, maxBytes, dir.assert);
-        if (!loaded) return null;
-        const bytes = new Uint8Array(loaded.bytes);
-        if (`plan-${await digest(bytes)}` !== planId) {
-          throw new LibraryError("corrupt", "Staged plan content does not match its planId.", { planId });
-        }
-        return bytes;
-      });
+      const loaded = await this.readRootFile(filename, maxBytes);
+      if (!loaded) return null;
+      const bytes = new Uint8Array(loaded.bytes);
+      if (`plan-${await digest(bytes)}` !== planId) {
+        throw new LibraryError("corrupt", "Staged plan content does not match its planId.", { planId });
+      }
+      return bytes;
     } catch (error) { throw storageError(error); }
   }
 
-  private async pruneStagedPlans(
-    dir: { path: string; basePath: string; assert(): Promise<void> },
-    keepFilename: string,
-  ): Promise<void> {
-    await dir.assert();
+  private async pruneStagedPlans(keepFilename: string): Promise<void> {
+    await this.assertRoot();
     const entries: { name: string; mtimeMs: number; size: number }[] = [];
-    for await (const entry of await opendir(dir.basePath)) {
-      if (!entry.name.endsWith(".json") || !STAGED_PLAN_ID.test(entry.name.slice(0, -5))) continue;
-      await dir.assert();
-      const info = await lstat(join(dir.basePath, entry.name)).catch(() => null);
+    let scanned = 0;
+    for await (const entry of await opendir(this.root)) {
+      if (++scanned > FOLDER_LIMITS.entries) break;
+      if (!STAGED_PLAN_FILE.test(entry.name)) continue;
+      await this.assertRoot();
+      const info = await lstat(join(this.root, entry.name)).catch(() => null);
       if (!info || !info.isFile() || info.nlink !== 1) continue;
       entries.push({ name: entry.name, mtimeMs: info.mtimeMs, size: info.size });
     }
@@ -350,8 +264,8 @@ export class NodeLibraryFolder implements LibraryFolder {
       }
     }
     for (const name of victims) {
-      await dir.assert();
-      const victimPath = join(dir.basePath, name);
+      await this.assertRoot();
+      const victimPath = join(this.root, name);
       const info = await lstat(victimPath).catch(() => null);
       if (!info || !info.isFile() || info.nlink !== 1) continue;
       await unlink(victimPath).catch(error => {

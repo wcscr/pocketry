@@ -19,7 +19,7 @@ import {
   projectIdSchema, projectNameSchema, readFolderProject, requestIdSchema, revisionIdSchema,
 } from "../../shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
-import { MAX_STAGED_PLANS, SVG_IMPORTS_DIR } from "../project-library/node-folder";
+import { MAX_STAGED_PLANS } from "../project-library/node-folder";
 import { ProjectBusyError, type ProjectEditLocks } from "./project-locks";
 
 export const AUTOMATION_VERSION = 1;
@@ -106,11 +106,11 @@ const planIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId 
   .describe("Content-addressed plan ID from stage_svg_bin.");
 const svgRefSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.svg$/i, "Expected a single .svg filename without paths.")
   .refine(value => !value.includes(".."), "Paths are not allowed.")
-  .describe(`Single-segment .svg filename inside the library's ${SVG_IMPORTS_DIR}/ folder.`);
+  .describe("Single-segment .svg filename directly inside the connected library folder.");
 
 const svgBinSourceFields = {
   svg: z.string().min(1).max(MAX_SVG_BYTES).optional()
-    .describe("Closed SVG outline document in UTF-8 text. Prefer svgRef when the file is already in imports/."),
+    .describe("Closed SVG outline document in UTF-8 text. Prefer svgRef when the file is already in the library folder."),
   svgRef: svgRefSchema.optional(),
   widthMm: z.number().finite().positive().optional()
     .describe("Real artwork width in millimeters when the SVG lacks physical units."),
@@ -322,7 +322,6 @@ export class AutomationService {
       projectSchemaVersion: PROJECT_SCHEMA_VERSION,
       reads: "completed named folder revisions",
       readDetails: [...readDetails],
-      importsDir: SVG_IMPORTS_DIR,
       edits: projectEditSchema.options.map(option => option.shape.type.value),
       editing: { lock: "per-project", sessionTools: ["begin_edit", "end_edit"], sessionTransport: "mcp" },
       exportFormats: exportFormat.options,
@@ -341,7 +340,7 @@ export class AutomationService {
       return { projects: page, nextAfter: projects.length > limit ? page.at(-1)!.projectId : null };
     }),
     list_imports: tool(z.strictObject({}),
-      `List .svg outlines in the library's ${SVG_IMPORTS_DIR}/ folder for use with preview_svg_bin or stage_svg_bin (svgRef).`,
+      "List single-segment .svg outlines directly inside the connected library folder for use with preview_svg_bin or stage_svg_bin (svgRef).",
       true, async () => await this.workspace.listSvgImports()),
     read_project: tool(targetRef.extend({
       detail: z.enum(readDetails).default("summary"),
@@ -394,7 +393,7 @@ export class AutomationService {
         return { projectId, baseRevision: revision, summary: summarize(result.project), validation: result.validation };
       }),
     preview_svg_bin: tool(previewSvgBinInput,
-      "Read-only preview of a single-pocket Gridfinity bin from svgRef (in imports/) or inline svg. Writes nothing. Returns summary and project by default (includeProject: false omits project). Use stage_svg_bin for compact planId handoff to import_project.",
+      "Read-only preview of a single-pocket Gridfinity bin from svgRef (in the library folder) or inline svg. Writes nothing. Returns summary and project by default (includeProject: false omits project). Use stage_svg_bin for compact planId handoff to import_project.",
       true,
       async ({ svg, svgRef, widthMm, options, includeProject }, signal) => {
         const { summary, project } = await this.planSvgFromInput({ svg, svgRef, widthMm, options }, signal);
@@ -405,7 +404,7 @@ export class AutomationService {
         return response;
       }),
     stage_svg_bin: tool(stageSvgBinInput,
-      "Plan and stage a single-pocket Gridfinity bin from svgRef (in imports/) or inline svg into .pocketry-plans/. Returns compact summary and content-addressed planId for import_project without echoing geometry.",
+      "Plan and stage a single-pocket Gridfinity bin from svgRef (in the library folder) or inline svg as a content-addressed plan file in the library folder. Returns compact summary and planId for import_project without echoing geometry.",
       false,
       async ({ svg, svgRef, widthMm, options }, signal) => {
         const { summary, project } = await this.planSvgFromInput({ svg, svgRef, widthMm, options }, signal);

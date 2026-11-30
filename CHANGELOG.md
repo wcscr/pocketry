@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Make local CLI/MCP automation token-efficient: add `read_project(detail: "layout")` for vertex-free object/envelope inspection, `list_imports` + `svgRef` for confined `imports/*.svg` outlines, explicit `stage_svg_bin` + `import_project(planId)` handoff (preserving read-only API v1 `preview_svg_bin`), and MCP `initialize` instructions.
+- Make local CLI/MCP automation token-efficient: add `read_project(detail: "layout")` for vertex-free object/envelope inspection, `list_imports` + `svgRef` for single-segment `.svg` outlines directly in the library folder, explicit `stage_svg_bin` + `import_project(planId)` handoff (preserving read-only API v1 `preview_svg_bin`), and MCP `initialize` instructions.
 
 ## 1.21.0 — 2026-11-30
 

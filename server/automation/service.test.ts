@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import { readFolderProject } from "../../shared/project-library/format";
 import { serializeProjectDoc } from "../../shared/gridfinity/project";
-import { MAX_STAGED_PLANS, NodeLibraryFolder, STAGED_PLANS_DIR, SVG_IMPORTS_DIR } from "../project-library/node-folder";
+import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../project-library/node-folder";
 import { folderFixture, modelBrowserFolder } from "../project-library/folder.test-support";
 import { AutomationService } from "./service";
 import { nodeProjectEditLocks } from "./project-locks";
@@ -141,13 +141,14 @@ describe("local automation commands", () => {
       svg, options, includeProject: false,
     }, new AbortController().signal);
     expect(compactPreview).toEqual({ summary: v1Preview.summary });
-    expect((await readdir(root)).includes(STAGED_PLANS_DIR)).toBe(false);
+    expect((await readdir(root)).filter(name => name.startsWith("pocketry-plan-"))).toEqual([]);
 
     // Explicit mutating stage_svg_bin stages a content-addressed planId without echoing geometry.
     const staged = await service.commands.stage_svg_bin.execute({ svg, options }, new AbortController().signal);
     expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
     expect(staged.summary).toMatchObject({ gridX: 2, gridY: 1, heightUnits: 4, fingerPlacement: "sides" });
     expect("project" in staged).toBe(false);
+    const planFile = join(root, stagedPlanFilename(staged.planId));
 
     // A fresh service instance (CLI invocation or restarted MCP server) imports via planId with zero vertex echo.
     const restartedFolder = await NodeLibraryFolder.connect(root);
@@ -163,13 +164,13 @@ describe("local automation commands", () => {
     expect(readFolderProject(JSON.parse(await readFile(exported.artifact.path, "utf8"))).cutouts).toHaveLength(1);
 
     // Tampered staged plan is rejected by content hash verification.
-    await writeFile(join(root, STAGED_PLANS_DIR, `${staged.planId}.json`), '{"tampered":true}');
+    await writeFile(planFile, '{"tampered":true}');
     await expect(restarted.execute("import_project", {
       name: "Tampered plan", requestId: "tampered-plan", expectedBase: null, planId: staged.planId,
     })).rejects.toMatchObject({ code: "corrupt" });
 
     // Replay stays idempotent even if staged plans are later cleared.
-    await rm(join(root, STAGED_PLANS_DIR), { recursive: true, force: true });
+    await rm(planFile, { force: true });
     expect(await restarted.execute("import_project", importArgs)).toEqual({ outcome: imported.outcome });
     await expect(restarted.execute("import_project", {
       name: "Missing plan", requestId: "missing-plan", expectedBase: null, planId: staged.planId,
@@ -191,54 +192,51 @@ describe("local automation commands", () => {
     })).rejects.toMatchObject({ code: "validation" });
   });
 
-  it("lists and reads confined SVG files from imports/ and rejects symlinked directories or files", async () => {
+  it("lists and reads root-confined SVG files and rejects symlinks, hardlinks, and paths", async () => {
     expect(await service.commands.list_imports.execute({}, new AbortController().signal)).toEqual({ imports: [], truncated: false });
-    const importsDir = join(root, SVG_IMPORTS_DIR);
-    await mkdir(importsDir);
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
-    await writeFile(join(importsDir, "pliers.svg"), svg);
-    await writeFile(join(importsDir, "calipers.svg"), svg);
-    await writeFile(join(importsDir, "notes.txt"), "ignored");
-    await symlink(join(importsDir, "pliers.svg"), join(importsDir, "linked.svg"));
+    await writeFile(join(root, "pliers.svg"), svg);
+    await writeFile(join(root, "calipers.svg"), svg);
+    await writeFile(join(root, "notes.txt"), "ignored");
+    await symlink(join(root, "pliers.svg"), join(root, "linked.svg"));
 
-    const listed = await service.commands.list_imports.execute({}, new AbortController().signal);
-    expect(listed.truncated).toBe(false);
-    expect(listed.imports.map(entry => entry.name)).toEqual(["calipers.svg", "pliers.svg"]);
-
-    const staged = await service.commands.stage_svg_bin.execute({
-      svgRef: "calipers.svg", options: { objectDepthMm: 8 },
-    }, new AbortController().signal);
-    expect(staged.summary).toMatchObject({ gridX: 1, gridY: 1 });
-    const imported = await service.commands.import_project.execute({
-      name: "Calipers", requestId: "import-calipers", expectedBase: null, planId: staged.planId,
-    }, new AbortController().signal);
-    if (!("publications" in imported.outcome)) throw new Error("Missing publication");
-    const saved = await library.read(imported.outcome.publications[0].projectIds[0]);
-    expect(saved.doc.shapes[0].name).toBe("calipers");
-
-    await expect(service.execute("stage_svg_bin", { svgRef: "../escape.svg", options: { objectDepthMm: 8 } }))
-      .rejects.toMatchObject({ code: "validation" });
-    await expect(service.execute("stage_svg_bin", { svgRef: "linked.svg", options: { objectDepthMm: 8 } }))
-      .rejects.toMatchObject({ code: "corrupt" });
-    await expect(service.execute("stage_svg_bin", { svgRef: "missing.svg", options: { objectDepthMm: 8 } }))
-      .rejects.toMatchObject({ code: "not-found" });
-
-    // Symlinked imports/ or .pocketry-plans/ directories are rejected and outside files stay untouched.
     const outside = await mkdtemp(join(tmpdir(), "pocketry-outside-"));
     try {
-      await writeFile(join(outside, "secret.svg"), svg);
-      await rm(importsDir, { recursive: true, force: true });
-      await symlink(outside, importsDir);
-      await expect(service.execute("list_imports", {})).rejects.toMatchObject({ code: "corrupt" });
-      await expect(service.execute("preview_svg_bin", { svgRef: "secret.svg", options: { objectDepthMm: 8 } }))
-        .rejects.toMatchObject({ code: "corrupt" });
+      const outsideSvg = join(outside, "secret.svg");
+      await writeFile(outsideSvg, svg);
+      await link(outsideSvg, join(root, "hardlinked.svg"));
 
-      const plansDir = join(root, STAGED_PLANS_DIR);
-      await rm(plansDir, { recursive: true, force: true });
-      await symlink(outside, plansDir);
-      await expect(service.execute("stage_svg_bin", { svg, options: { objectDepthMm: 8 } }))
+      const listed = await service.commands.list_imports.execute({}, new AbortController().signal);
+      expect(listed.truncated).toBe(false);
+      expect(listed.imports.map(entry => entry.name)).toEqual(["calipers.svg", "pliers.svg"]);
+
+      const staged = await service.commands.stage_svg_bin.execute({
+        svgRef: "calipers.svg", options: { objectDepthMm: 8 },
+      }, new AbortController().signal);
+      expect(staged.summary).toMatchObject({ gridX: 1, gridY: 1 });
+      const imported = await service.commands.import_project.execute({
+        name: "Calipers", requestId: "import-calipers", expectedBase: null, planId: staged.planId,
+      }, new AbortController().signal);
+      if (!("publications" in imported.outcome)) throw new Error("Missing publication");
+      const saved = await library.read(imported.outcome.publications[0].projectIds[0]);
+      expect(saved.doc.shapes[0].name).toBe("calipers");
+
+      await expect(service.execute("stage_svg_bin", { svgRef: "../escape.svg", options: { objectDepthMm: 8 } }))
+        .rejects.toMatchObject({ code: "validation" });
+      await expect(service.execute("stage_svg_bin", { svgRef: "linked.svg", options: { objectDepthMm: 8 } }))
         .rejects.toMatchObject({ code: "corrupt" });
-      expect(await readdir(outside)).toEqual(["secret.svg"]);
+      await expect(service.execute("stage_svg_bin", { svgRef: "hardlinked.svg", options: { objectDepthMm: 8 } }))
+        .rejects.toMatchObject({ code: "corrupt" });
+      await expect(service.execute("stage_svg_bin", { svgRef: "missing.svg", options: { objectDepthMm: 8 } }))
+        .rejects.toMatchObject({ code: "not-found" });
+
+      // A symlink placed at a staged plan filename is rejected and leaves the outside target untouched.
+      const planPath = join(root, stagedPlanFilename(staged.planId));
+      await rm(planPath, { force: true });
+      await symlink(outsideSvg, planPath);
+      await expect(service.execute("stage_svg_bin", { svgRef: "calipers.svg", options: { objectDepthMm: 8 } }))
+        .rejects.toMatchObject({ code: "corrupt" });
+      expect(await readFile(outsideSvg, "utf8")).toBe(svg);
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
@@ -251,7 +249,7 @@ describe("local automation commands", () => {
         svg, options: { objectDepthMm: 5, fingerAccess: { placement: "none" } },
       }, new AbortController().signal);
     }
-    const stagedFiles = (await readdir(join(root, STAGED_PLANS_DIR))).filter(name => name.endsWith(".json"));
+    const stagedFiles = (await readdir(root)).filter(name => /^pocketry-plan-[0-9a-f]{64}\.json$/.test(name));
     expect(stagedFiles.length).toBeLessThanOrEqual(MAX_STAGED_PLANS);
   });
 

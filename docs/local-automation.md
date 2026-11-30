@@ -12,17 +12,21 @@ and clearance before publishing a design. Outline tools from calibrated photos
 or measured SVGs, and show the proposed footprint, layout, depths, and grip
 access for review. Treat photo-derived dimensions as estimates.
 
-`preview_svg_bin` plans a single-pocket Gridfinity bin from a closed SVG outline
-(either an `svgRef` filename in the connected folder's `imports/` subdirectory or
-inline `svg` text) and returns a compact sizing summary and a content-addressed
+`stage_svg_bin` plans a single-pocket Gridfinity bin from a closed SVG outline
+(either an `svgRef` `.svg` filename directly inside the connected library folder
+or inline `svg` text), writes a content-addressed staged plan file
+(`pocketry-plan-<sha256>.json`), and returns a compact sizing summary and
 `planId` without writing to the project journal. Pass that `planId` directly to
-`import_project` to publish the editable project without echoing polygon geometry.
-`create_project` publishes an **empty** Gridfinity bin with basic size and fill
-settings. `import_project` can also publish a complete, schema-valid editable
-Pocketry backup `document`; the editor can create and save full multi-pocket
-designs to the connected folder. To inspect an existing project's IDs, dimensions,
-pockets, finger access, and labels without dumping polygon vertices, call
-`read_project` with `detail: "layout"`.
+`import_project` to publish the editable project without echoing polygon
+geometry. For a strictly read-only preview (no staged file written), call
+`preview_svg_bin`: it returns `{ summary, project }` by default (pass `project`
+as `document` to `import_project`), or `{ summary }` when `includeProject` is
+`false`. `create_project` publishes an **empty** Gridfinity bin with basic size
+and fill settings. `import_project` can also publish a complete, schema-valid
+editable Pocketry backup `document`; the editor can create and save full
+multi-pocket designs to the connected folder. To inspect an existing project's
+IDs, dimensions, pockets, finger access, and labels without dumping polygon
+vertices, call `read_project` with `detail: "layout"`.
 The edit commands cover only the settings listed below, including clearance
 on an existing pocket in millimeters per side. Use Pocketry for multi-pocket layouts
 or other design changes rather than assuming an unsupported command exists.
@@ -112,14 +116,14 @@ Example structured content for an empty folder.
 | --- | --- |
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
-| `list_imports` | List single-segment `.svg` outlines inside `<pocketry-library>/imports/` for `preview_svg_bin` or `stage_svg_bin` (`svgRef`). |
+| `list_imports` | List single-segment `.svg` outlines directly inside the connected library folder for `preview_svg_bin` or `stage_svg_bin` (`svgRef`). |
 | `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
 | `end_edit` | Release the edit session held by this MCP connection |
 | `apply_edits` | Preview a batch against a pinned revision and return validation findings |
-| `preview_svg_bin` | Read-only preview of an editable single-pocket Gridfinity bin from `svgRef` (in `imports/`) or inline `svg`. Writes nothing; returns `summary` and `project` by default (set `includeProject: false` for a sizing-only preview). |
-| `stage_svg_bin` | Plan and stage a single-pocket Gridfinity bin from `svgRef` (in `imports/`) or inline `svg` under `.pocketry-plans/`. Returns compact `summary` and `planId` for `import_project` without echoing geometry. |
+| `preview_svg_bin` | Read-only preview of an editable single-pocket Gridfinity bin from `svgRef` (an `.svg` file in the library folder) or inline `svg`. Writes nothing; returns `summary` and `project` by default (set `includeProject: false` for a sizing-only preview). |
+| `stage_svg_bin` | Plan and stage a single-pocket Gridfinity bin from `svgRef` or inline `svg` as `pocketry-plan-<sha256>.json` in the library folder. Returns compact `summary` and `planId` for `import_project` without echoing geometry. |
 | `create_project` | Commit a new named Gridfinity project |
 | `import_project` | Commit a staged `planId` (from `stage_svg_bin`) or an editable backup `document` as a named project, preserving internal object IDs |
 | `copy_project` | Copy a pinned source with fresh project identity. Apply optional edits before publishing the copy. |
@@ -191,8 +195,9 @@ create two artifacts. It does not create another project revision.
 The CLI accepts 65 MiB of JSON input. MCP accepts 8 MiB per newline-delimited
 message and one active tool call per server. The MCP `initialize` reply includes
 brief operational `instructions`. Explicit read detail and SVG preview responses
-are capped at 4 MiB, `preview_svg_bin` accepts inline or `imports/` SVG text up
-to 2 MiB, and `.pocketry-plans/` retains up to 32 content-addressed staged plans.
+are capped at 4 MiB, `preview_svg_bin` and `stage_svg_bin` accept inline or
+library-folder `.svg` files up to 2 MiB, and staged plans
+(`pocketry-plan-*.json`) retain up to 32 content-addressed files (32 MiB total).
 Automated layout checks cap placed objects and labels at 256. Model
 exports run in a worker with a two-minute timer and a 512 MiB JavaScript
 old-generation limit. WASM and external buffers are outside that heap cap.

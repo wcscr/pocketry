@@ -27,10 +27,10 @@ portable copy of a bin design. Keep the source photo separately.
    have the person connect **Library → Settings → Local folder** in a supported
    desktop browser after enabling experimental features in App settings. Use
    the CLI or MCP against that folder's `pocketry-library` subdirectory to
-   plan a single-pocket Gridfinity bin from an SVG in `imports/` (`list_imports`
-   and `stage_svg_bin` with `svgRef`, or inline `svg`), then pass the returned
-   `planId` to `import_project` without echoing geometry (`preview_svg_bin` is
-   read-only and returns project JSON by default). Prefer `read_project`
+   plan a single-pocket Gridfinity bin from an `.svg` file in the library folder
+   (`list_imports` and `stage_svg_bin` with `svgRef`, or inline `svg`), then
+   pass the returned `planId` to `import_project` without echoing geometry
+   (`preview_svg_bin` is read-only and returns `project` JSON by default). Prefer `read_project`
    with `detail: "layout"` to inspect IDs, dimensions, and pockets without
    loading raw polygon vertices. `create_project` makes an empty Gridfinity bin,
    and `import_project` can also save a full editable backup. The current edit
