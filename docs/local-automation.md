@@ -131,7 +131,7 @@ Example structured content for an empty folder.
 | `commit_project` | Apply a staged `planId` (from `stage_edits`) or inline `edits` to an existing project with its expected head token |
 | `inspect_request` | Retrieve durable publication evidence after a lost reply. Optionally pass the candidate `revision` when the full folder scan fails. |
 | `keep_both` | Choose a version for the original ID and copy other live heads, given every expected head |
-| `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), or an editable backup from a pinned revision |
+| `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), 2D top-down layout preview SVG (`layout-svg`, no 3D build), or an editable backup from a pinned revision |
 
 Mutations take a library-scoped `requestId`. Create, import, and copy require
 `expectedBase: null` for the new identity. For an existing project,

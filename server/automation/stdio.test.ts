@@ -170,11 +170,13 @@ describe("stdio automation", () => {
       ["preview_svg_bin", { svg: validSvg, options: {} }, false],
       ["preview_svg_bin", { svg: validSvg, options: { objectDepthMm: 10 } }, true],
       ["preview_svg_bin", { svgRef: "calipers.svg", options: { objectDepthMm: 10 }, includeProject: false }, true],
+      ["preview_svg_bin", { svgRef: "CALIPERS.SVG", options: { objectDepthMm: 10 } }, true],
       ["preview_svg_bin", { options: { objectDepthMm: 10 } }, false],
       ["preview_svg_bin", { svg: validSvg, svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, false],
       ["preview_svg_bin", { svgRef: "bad..name.svg", options: { objectDepthMm: 10 } }, false],
       ["stage_svg_bin", { svg: validSvg, options: {} }, false],
       ["stage_svg_bin", { svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, true],
+      ["stage_svg_bin", { svgRef: "Mixed.Svg", options: { objectDepthMm: 10 } }, true],
       ["stage_svg_bin", { svg: validSvg, svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, false],
 
       // stage_edits & apply_edits: full edit union validation, including nonempty settings.
@@ -205,6 +207,8 @@ describe("stdio automation", () => {
 
       // export_revision: thicknessMm / fitCheckStyle only for fit-check-stl.
       ["export_revision", { projectId: "bin-1", revision, format: "fit-check-stl", thicknessMm: 0.8, fitCheckStyle: "outline" }, true],
+      ["export_revision", { projectId: "bin-1", revision, format: "layout-svg" }, true],
+      ["export_revision", { projectId: "bin-1", revision, format: "layout-svg", thicknessMm: 0.8 }, false],
       ["export_revision", { projectId: "bin-1", revision, format: "stl" }, true],
       ["export_revision", { projectId: "bin-1", revision, format: "stl", thicknessMm: 0.8 }, false],
       ["export_revision", { projectId: "bin-1", revision, format: "3mf", fitCheckStyle: "full" }, false],

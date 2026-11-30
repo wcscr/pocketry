@@ -33,7 +33,8 @@ portable copy of a bin design. Keep the source photo separately.
    the returned `planId` to `import_project` without echoing geometry
    (`preview_svg_bin` is read-only and returns `project` JSON by default). Prefer `read_project`
    with `detail: "layout"` to inspect IDs, dimensions, and pockets without
-   loading raw polygon vertices. To preview and stage edits without repeating
+   loading raw polygon vertices, or export a 2D top-down preview with
+   `export_revision` (`format: "layout-svg"`, no 3D build). To preview and stage edits without repeating
    the `edits` array, call `stage_edits` and pass its returned `planId` to
    `commit_project` or `copy_project` (`apply_edits` is read-only). `create_project` makes an empty Gridfinity bin,
    and `import_project` can also save a full editable backup. The current edit

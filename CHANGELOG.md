@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Export fast 2D top-down SVG layout previews (`layout-svg`, no 3D build) from `export_revision`, include `placementGroupId` on grouped pockets and finger access in `read_project(detail: "layout")`, and publish case-explicit `.svg` suffix patterns in MCP `svgRef` schemas.
+
 ## 1.24.0 — 2026-11-30
 
 - Stage validated project edits and use a plan ID to commit or copy them through the local CLI or MCP.

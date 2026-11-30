@@ -13,6 +13,7 @@ import { binLengthMm, binWidthMm } from "../../shared/gridfinity/bin-size";
 import { pocketDepths, resolvePlacedPocketDepth } from "../../shared/gridfinity/cutout";
 import { infillTopZ } from "../../shared/gridfinity/fill";
 import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
+import { renderProjectLayoutSvg } from "../../shared/gridfinity/layout-svg";
 import type { AutomationModelFormat, FitCheckExportOptions } from "./export-worker";
 import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_PROJECT_EDITS, projectEditSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
@@ -38,7 +39,7 @@ const MAX_LAYOUT_OBJECTS = 256;
 const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 
-type ArtifactExtension = "3mf" | "stl" | "pocketry.json";
+type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json";
 export interface AutomationArtifacts {
   write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
@@ -107,7 +108,7 @@ const projectRef = z.strictObject({ projectId: projectIdSchema, revision: revisi
 const targetRef = projectRef.extend({ revision: revisionIdSchema.optional() });
 const readDetails = ["summary", "layout", "geometry", "history"] as const;
 const editList = z.array(projectEditSchema).min(1).max(MAX_PROJECT_EDITS);
-const exportFormat = z.enum([...MODEL_FORMATS, "fit-check-stl", "backup"]);
+const exportFormat = z.enum([...MODEL_FORMATS, "fit-check-stl", "layout-svg", "backup"]);
 const exportRevisionInput = projectRef.extend({
   format: exportFormat,
   thicknessMm: z.number().finite().min(SURFACE_FIT_CHECK_MIN_THICKNESS_MM).max(SURFACE_FIT_CHECK_MAX_THICKNESS_MM).optional()
@@ -136,7 +137,7 @@ const stagedEditPlanSchema = z.strictObject({
   baseRevision: revisionIdSchema,
   edits: editList,
 });
-const svgRefSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.svg$/i, "Expected a single .svg filename without paths.")
+const svgRefSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.[sS][vV][gG]$/, "Expected a single .svg filename without paths.")
   .refine(value => !value.includes(".."), "Paths are not allowed.")
   .meta({ not: { pattern: "\\.\\." } })
   .describe("Single-segment .svg filename directly inside the connected library folder.");
@@ -320,6 +321,7 @@ function summarizeLayout(doc: ProjectDoc) {
         ...(cutout.profileBottom ? { hasProfileBottom: true } : {}),
         ...(cutout.tilt && (cutout.tilt.xDeg || cutout.tilt.yDeg) ? { tiltDeg: { x: roundMm(cutout.tilt.xDeg), y: roundMm(cutout.tilt.yDeg) } } : {}),
         ...(cutout.colorCoverage ? { colorCoverage: cutout.colorCoverage } : {}),
+        ...(cutout.placementGroup ? { placementGroupId: cutout.placementGroup.id } : {}),
       };
     }),
     fingerAccess: doc.fingerHoles.map(hole => ({
@@ -331,6 +333,7 @@ function summarizeLayout(doc: ProjectDoc) {
       depthMm: hole.depthMm,
       ...(hole.lengthMm !== undefined ? { lengthMm: hole.lengthMm } : {}),
       ...(hole.rotationDeg ? { rotationDeg: roundMm(hole.rotationDeg) } : {}),
+      ...(hole.placementGroup ? { placementGroupId: hole.placementGroup.id } : {}),
     })),
     labels: spec.surfaceTexts.map(label => ({
       id: label.id,
@@ -577,7 +580,7 @@ export class AutomationService {
         });
       }),
     export_revision: tool(exportRevisionInput,
-      "Export an exact saved revision to a local artifact. Formats include STL, 3MF, multicolor 3MF, surface fit-check STL (fit-check-stl), and editable backup.", false,
+      "Export an exact saved revision to a local artifact. Formats include STL, 3MF, multicolor 3MF, surface fit-check STL (fit-check-stl), 2D top-down layout preview SVG (layout-svg, no 3D build), and editable backup.", false,
       async ({ projectId, revision, format, thicknessMm, fitCheckStyle }, signal) => {
         const saved = await this.library.read(projectId, revision);
         checkCancellation(signal);
@@ -603,11 +606,19 @@ export class AutomationService {
         }
         const bytes = format === "backup"
           ? encode(JSON.stringify(serializeProjectDoc(saved.doc)))
-          : await this.artifacts.model(saved.doc, format, signal, fitCheck);
+          : format === "layout-svg"
+            ? encode(renderProjectLayoutSvg(saved.doc))
+            : await this.artifacts.model(saved.doc, format, signal, fitCheck);
         checkCancellation(signal);
-        const limit = format === "backup" ? FOLDER_LIMITS.projectBytes : ARTIFACT_MAX_BYTES;
+        const limit = format === "backup" ? FOLDER_LIMITS.projectBytes : format === "layout-svg" ? MAX_DETAIL_BYTES : ARTIFACT_MAX_BYTES;
         if (bytes.byteLength > limit) throw new LibraryError("resource-limit", "The generated artifact is too large.");
-        const extension = format === "backup" ? "pocketry.json" : format === "stl" || format === "fit-check-stl" ? "stl" : "3mf";
+        const extension: ArtifactExtension = format === "backup"
+          ? "pocketry.json"
+          : format === "layout-svg"
+            ? "svg"
+            : format === "stl" || format === "fit-check-stl"
+              ? "stl"
+              : "3mf";
         const sha256 = await digest(bytes);
         checkCancellation(signal);
         const path = await this.artifacts.write(extension, bytes);
