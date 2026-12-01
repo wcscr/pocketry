@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Export fast 2D top-down SVG layout previews (`layout-svg`, no 3D build) from `export_revision`, include `placementGroupId` on grouped pockets and finger access in `read_project(detail: "layout")`, and publish case-explicit `.svg` suffix patterns in MCP `svgRef` schemas.
+## 1.25.0 — 2026-12-01
+
+- Preview a saved bin from above with `export_revision` using `layout-svg`. The local CLI and MCP generate the SVG without building a 3D model.
+- Identify grouped pockets and finger access by `placementGroupId` in layout reads. MCP clients can also use uppercase or mixed-case `.svg` filename extensions.
 
 ## 1.24.0 — 2026-11-30
 
