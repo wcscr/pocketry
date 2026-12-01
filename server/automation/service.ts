@@ -117,13 +117,53 @@ const exportRevisionInput = projectRef.extend({
 }).refine(
   input => input.format === "fit-check-stl" || (input.thicknessMm === undefined && input.fitCheckStyle === undefined),
   "thicknessMm and fitCheckStyle apply only to fit-check-stl.",
-);
+).meta({
+  anyOf: [
+    { properties: { format: { const: "fit-check-stl" } } },
+    { not: { anyOf: [{ required: ["thicknessMm"] }, { required: ["fitCheckStyle"] }] } },
+  ],
+});
 const editTokenSchema = z.uuid().describe("Edit token from begin_edit in this MCP connection.");
+const STAGED_EDIT_PLAN_KIND = "edit-batch" as const;
 const planIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId returned by stage_svg_bin.")
   .describe("Content-addressed plan ID from stage_svg_bin.");
+const editPlanIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId returned by stage_edits.")
+  .describe("Content-addressed plan ID from stage_edits (bound to this projectId and base revision).");
+const stagedEditPlanSchema = z.strictObject({
+  kind: z.literal(STAGED_EDIT_PLAN_KIND),
+  version: z.literal(1),
+  projectId: projectIdSchema,
+  baseRevision: revisionIdSchema,
+  edits: editList,
+});
 const svgRefSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.svg$/i, "Expected a single .svg filename without paths.")
   .refine(value => !value.includes(".."), "Paths are not allowed.")
+  .meta({ not: { pattern: "\\.\\." } })
   .describe("Single-segment .svg filename directly inside the connected library folder.");
+
+const copyProjectInput = projectRef.extend({
+  requestId: requestIdSchema,
+  name: projectNameSchema,
+  expectedBase: z.null(),
+  planId: editPlanIdSchema.optional(),
+  edits: editList.optional(),
+}).refine(input => !(input.planId && input.edits), "Provide either planId or edits, not both.").meta({
+  not: { required: ["planId", "edits"] },
+});
+
+const commitProjectInput = z.strictObject({
+  requestId: requestIdSchema,
+  projectId: projectIdSchema,
+  expectedBase: revisionIdSchema,
+  planId: editPlanIdSchema.optional(),
+  edits: editList.optional(),
+  editToken: editTokenSchema.optional(),
+}).refine(
+  input => Boolean(input.planId) !== Boolean(input.edits),
+  "Provide either planId (from stage_edits) or edits, not both.",
+).meta({
+  oneOf: [{ required: ["planId"] }, { required: ["edits"] }],
+});
 
 const svgBinSourceFields = {
   svg: z.string().min(1).max(MAX_SVG_BYTES).optional()
@@ -136,13 +176,15 @@ const svgBinSourceFields = {
 };
 
 const stageSvgBinInput = z.strictObject(svgBinSourceFields)
-  .refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.");
+  .refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.")
+  .meta({ oneOf: [{ required: ["svg"] }, { required: ["svgRef"] }] });
 
 const previewSvgBinInput = z.strictObject({
   ...svgBinSourceFields,
   includeProject: z.boolean().default(true)
     .describe("Include full editable project JSON in the reply (default true for API v1 compatibility). Set false for a read-only sizing summary, or use stage_svg_bin for compact planId handoff."),
-}).refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.");
+}).refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.")
+  .meta({ oneOf: [{ required: ["svg"] }, { required: ["svgRef"] }] });
 
 const importProjectInput = z.strictObject({
   name: projectNameSchema,
@@ -151,7 +193,8 @@ const importProjectInput = z.strictObject({
   document: z.record(z.string(), z.unknown()).optional()
     .describe("Contents of an editable Pocketry project backup."),
   planId: planIdSchema.optional(),
-}).refine(input => Boolean(input.document) !== Boolean(input.planId), "Provide either document or planId, not both.");
+}).refine(input => Boolean(input.document) !== Boolean(input.planId), "Provide either document or planId, not both.")
+  .meta({ oneOf: [{ required: ["document"] }, { required: ["planId"] }] });
 
 function checkLayoutSize(project: ProjectDoc) {
   if (project.cutouts.length + project.fingerHoles.length + project.spec.surfaceTexts.length > MAX_LAYOUT_OBJECTS) {
@@ -403,11 +446,29 @@ export class AutomationService {
         this.locks.end(projectId, editToken);
         return { projectId, released: true };
       }),
-    apply_edits: tool(projectRef.extend({ edits: editList }), "Preview a bounded semantic edit batch. Nothing is written. Pass the same base and edits to commit_project or copy_project.", true,
+    apply_edits: tool(projectRef.extend({ edits: editList }), "Read-only preview of a bounded semantic edit batch. Writes nothing. Use stage_edits to stage a reusable planId, or pass edits directly to commit_project or copy_project.", true,
       async ({ projectId, revision, edits }) => {
         const saved = await this.library.read(projectId, revision);
         const result = await this.edit(saved.doc, edits);
         return { projectId, baseRevision: revision, summary: summarize(result.project), validation: result.validation };
+      }),
+    stage_edits: tool(projectRef.extend({ edits: editList }), "Preview and stage a validated semantic edit batch as a content-addressed plan file in the library folder. Returns planId (or null if invalid) to pass to commit_project or copy_project without repeating edits.", false,
+      async ({ projectId, revision, edits }, signal) => {
+        const saved = await this.library.read(projectId, revision);
+        checkCancellation(signal);
+        const result = await this.edit(saved.doc, edits);
+        let planId: string | null = null;
+        if (result.validation.ok) {
+          const planBytes = encode(JSON.stringify({
+            kind: STAGED_EDIT_PLAN_KIND,
+            version: 1,
+            projectId,
+            baseRevision: revision,
+            edits,
+          }));
+          planId = await this.stagePlan(planBytes, signal);
+        }
+        return { projectId, baseRevision: revision, planId, summary: summarize(result.project), validation: result.validation };
       }),
     preview_svg_bin: tool(previewSvgBinInput,
       "Read-only preview of a single-pocket Gridfinity bin from svgRef (in the library folder) or inline svg. Writes nothing. Returns summary and project by default (includeProject: false omits project). Use stage_svg_bin for compact planId handoff to import_project.",
@@ -429,10 +490,7 @@ export class AutomationService {
         if (planBytes.byteLength > MAX_DETAIL_BYTES) {
           throw new LibraryError("resource-limit", "The planned project exceeds the staged plan size limit. Simplify the SVG outline first.");
         }
-        const planId = `plan-${await digest(planBytes)}`;
-        checkCancellation(signal);
-        await this.workspace.savePlan(planId, planBytes);
-        this.rememberPlan(planId, planBytes);
+        const planId = await this.stagePlan(planBytes, signal);
         return { planId, summary };
       }),
     create_project: tool(z.strictObject({
@@ -462,46 +520,47 @@ export class AutomationService {
         const inlineProject = input.document ? readFolderProject(input.document) : null;
         return this.publish("import_project", input, signal, async () => {
           if (inlineProject) return { project: { ...inlineProject, name: input.name }, parents: [] };
-          const planBytes = await this.workspace.readPlan(input.planId!, MAX_DETAIL_BYTES) ?? this.memoryPlans.get(input.planId!) ?? null;
-          if (!planBytes) {
-            throw new LibraryError("not-found", "Staged plan not found. Run stage_svg_bin again.", { planId: input.planId });
+          const parsed = await this.readStagedJson(input.planId!, "Staged plan not found. Run stage_svg_bin again.");
+          if (parsed.kind === STAGED_EDIT_PLAN_KIND) {
+            throw new LibraryError("validation", "This planId is an edit batch from stage_edits; pass it to commit_project or copy_project.", { planId: input.planId });
           }
-          if (`plan-${await digest(planBytes)}` !== input.planId) {
-            throw new LibraryError("corrupt", "Staged plan content does not match its planId.", { planId: input.planId });
-          }
-          let parsed: unknown;
-          try { parsed = JSON.parse(new TextDecoder().decode(planBytes)); }
-          catch { throw new LibraryError("corrupt", "The staged plan could not be parsed.", { planId: input.planId }); }
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw new LibraryError("corrupt", "The staged plan is not a valid project object.", { planId: input.planId });
-          }
-          const project = readFolderProject(parsed as Record<string, unknown>);
+          const project = readFolderProject(parsed);
           return { project: { ...project, name: input.name }, parents: [] };
         });
       }),
-    copy_project: tool(projectRef.extend({
-      requestId: requestIdSchema, name: projectNameSchema, expectedBase: z.null(),
-      edits: editList.optional(),
-    }), "Copy a pinned source revision to a new project. Optional edits are applied before the copy’s single publication.", false,
+    copy_project: tool(copyProjectInput,
+      "Copy a pinned source revision to a new project. Optional planId (from stage_edits) or edits are applied before the copy’s single publication.", false,
       async (input, signal) => this.publish("copy_project", input, signal, async () => {
+        const edits = input.planId
+          ? await this.resolveStagedEdits(input.planId, input.projectId, input.revision)
+          : input.edits;
         const source = await this.library.read(input.projectId, input.revision);
-        const project = input.edits ? (await this.edit(source.doc, input.edits)).project : source.doc;
+        const project = edits ? (await this.edit(source.doc, edits)).project : source.doc;
         return {
           project: { ...project, name: input.name },
-          parents: [], requireValidLayout: !!input.edits,
+          parents: [], requireValidLayout: Boolean(edits),
         };
       })),
-    commit_project: tool(z.strictObject({
-      requestId: requestIdSchema, projectId: projectIdSchema, expectedBase: revisionIdSchema, edits: editList,
-      editToken: editTokenSchema.optional(),
-    }), "Commit a validated batch against the expected single head, retaining one undo step.", false,
-      async ({ editToken, ...input }, signal) => this.publish("commit_project", input, signal, async () => {
-        const source = await this.library.read(input.projectId, input.expectedBase);
-        return {
-          project: (await this.edit(source.doc, input.edits)).project,
-          parents: [input.expectedBase], requireValidLayout: true,
-        };
-      }, { projectId: input.projectId, editToken })),
+    commit_project: tool(commitProjectInput,
+      "Commit a validated batch (via planId from stage_edits or inline edits) against the expected single head, retaining one undo step.", false,
+      async ({ editToken, ...input }, signal) => {
+        let resolvedEdits: ProjectEdit[] | undefined = input.edits;
+        return this.publish("commit_project", input, signal, async () => {
+          const edits = resolvedEdits ?? await this.resolveStagedEdits(input.planId!, input.projectId, input.expectedBase);
+          const source = await this.library.read(input.projectId, input.expectedBase);
+          return {
+            project: (await this.edit(source.doc, edits)).project,
+            parents: [input.expectedBase], requireValidLayout: true,
+          };
+        }, {
+          projectId: input.projectId,
+          editToken,
+          // Verify immutable staged planId after idempotency lookup and before claiming the project lock.
+          preflight: input.planId
+            ? async () => { resolvedEdits = await this.resolveStagedEdits(input.planId!, input.projectId, input.expectedBase); }
+            : undefined,
+        });
+      }),
     inspect_request: tool(z.strictObject({ requestId: requestIdSchema, revision: revisionIdSchema.optional() }), "Find an operation’s durable publication and its current heads after a lost or uncertain reply.", true,
       async ({ requestId, revision }) => this.library.inspect(requestId, revision)),
     keep_both: tool(z.strictObject({
@@ -597,6 +656,54 @@ export class AutomationService {
     }
   }
 
+  private async stagePlan(bytes: Uint8Array, signal: AbortSignal): Promise<string> {
+    if (bytes.byteLength > MAX_DETAIL_BYTES) {
+      throw new LibraryError("resource-limit", "The staged plan exceeds the byte limit.");
+    }
+    const planId = `plan-${await digest(bytes)}`;
+    checkCancellation(signal);
+    await this.workspace.savePlan(planId, bytes);
+    this.rememberPlan(planId, bytes);
+    return planId;
+  }
+
+  private async readStagedJson(planId: string, missingMessage: string): Promise<Record<string, unknown>> {
+    const planBytes = await this.workspace.readPlan(planId, MAX_DETAIL_BYTES) ?? this.memoryPlans.get(planId) ?? null;
+    if (!planBytes) throw new LibraryError("not-found", missingMessage, { planId });
+    if (`plan-${await digest(planBytes)}` !== planId) {
+      throw new LibraryError("corrupt", "Staged plan content does not match its planId.", { planId });
+    }
+    let parsed: unknown;
+    try { parsed = JSON.parse(new TextDecoder().decode(planBytes)); }
+    catch { throw new LibraryError("corrupt", "The staged plan could not be parsed.", { planId }); }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new LibraryError("corrupt", "The staged plan is not a valid JSON object.", { planId });
+    }
+    return parsed as Record<string, unknown>;
+  }
+
+  private async resolveStagedEdits(planId: string, projectId: string, baseRevision: string): Promise<ProjectEdit[]> {
+    const parsed = await this.readStagedJson(planId, "Staged edit plan not found. Run stage_edits again.");
+    if (parsed.kind !== STAGED_EDIT_PLAN_KIND) {
+      if ("schemaVersion" in parsed && "spec" in parsed) {
+        throw new LibraryError("validation", "This planId is a planned project from stage_svg_bin; pass it to import_project.", { planId });
+      }
+      throw new LibraryError("corrupt", "The staged plan is not a valid edit batch.", { planId });
+    }
+    const plan = stagedEditPlanSchema.safeParse(parsed);
+    if (!plan.success) {
+      throw new LibraryError("corrupt", "The staged edit plan is invalid.", { planId });
+    }
+    if (plan.data.projectId !== projectId || plan.data.baseRevision !== baseRevision) {
+      throw new LibraryError(
+        "validation",
+        "This staged edit plan belongs to a different project or base revision. Run stage_edits again.",
+        { planId, projectId, baseRevision },
+      );
+    }
+    return plan.data.edits;
+  }
+
   private async edit(project: ProjectDoc, edits: readonly ProjectEdit[]) {
     checkLayoutSize(project);
     const result = await applyProjectEditBatch(project, edits);
@@ -610,7 +717,7 @@ export class AutomationService {
     input: { requestId: string },
     signal: AbortSignal,
     prepare: () => Promise<{ project: ProjectDoc; parents: string[]; requireValidLayout?: boolean }>,
-    target?: { projectId: string; editToken?: string },
+    target?: { projectId: string; editToken?: string; preflight?: () => Promise<void> },
   ): Promise<{ outcome: RequestOutcome; validation?: ReturnType<typeof validationFor> }> {
     const fingerprint = await inputFingerprint({ apiVersion: AUTOMATION_VERSION, command, input });
     const previous = await this.library.inspect(input.requestId);
@@ -630,7 +737,10 @@ export class AutomationService {
     };
     // Check known targets before creating a sidecar. For new projects, validate
     // the input (including a copy's pinned source) before locking the new ID.
-    if (target) await this.library.assertProjectExists(projectId);
+    if (target) {
+      await this.library.assertProjectExists(projectId);
+      await target.preflight?.();
+    }
     const prepared = target ? undefined : await preparePublication();
     checkCancellation(signal);
     return this.locks.run(projectId, target?.editToken, async () => {

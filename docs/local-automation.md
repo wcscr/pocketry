@@ -121,13 +121,14 @@ Example structured content for an empty folder.
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
 | `end_edit` | Release the edit session held by this MCP connection |
-| `apply_edits` | Preview a batch against a pinned revision and return validation findings |
+| `apply_edits` | Read-only preview of a batch against a pinned revision; writes nothing and returns validation findings |
+| `stage_edits` | Preview and stage a validated batch as `pocketry-plan-<sha256>.json` in the library folder, returning a content-addressed `planId` (bound to `projectId` and base revision) for `commit_project` or `copy_project` |
 | `preview_svg_bin` | Read-only preview of an editable single-pocket Gridfinity bin from `svgRef` (an `.svg` file in the library folder) or inline `svg`. Writes nothing; returns `summary` and `project` by default (set `includeProject: false` for a sizing-only preview). |
 | `stage_svg_bin` | Plan and stage a single-pocket Gridfinity bin from `svgRef` or inline `svg` as `pocketry-plan-<sha256>.json` in the library folder. Returns compact `summary` and `planId` for `import_project` without echoing geometry. |
 | `create_project` | Commit a new named Gridfinity project |
 | `import_project` | Commit a staged `planId` (from `stage_svg_bin`) or an editable backup `document` as a named project, preserving internal object IDs |
-| `copy_project` | Copy a pinned source with fresh project identity. Apply optional edits before publishing the copy. |
-| `commit_project` | Apply a batch to an existing project with its expected head token |
+| `copy_project` | Copy a pinned source with fresh project identity. Optionally pass a staged `planId` (from `stage_edits`) or inline `edits` before publishing the copy. |
+| `commit_project` | Apply a staged `planId` (from `stage_edits`) or inline `edits` to an existing project with its expected head token |
 | `inspect_request` | Retrieve durable publication evidence after a lost reply. Optionally pass the candidate `revision` when the full folder scan fails. |
 | `keep_both` | Choose a version for the original ID and copy other live heads, given every expected head |
 | `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), or an editable backup from a pinned revision |
@@ -139,7 +140,13 @@ Copy also takes the source `projectId` and `revision`, which deliberately
 pin the source even if later edits have been saved. Inspect a lost reply
 before retrying with the same ID and arguments. The
 [folder publication contract](library-folder.md#publication-and-recovery)
-defines the status fields and concurrent reuse behavior.
+defines the status fields and concurrent reuse behavior. Staged `planId`
+handoffs (`stage_svg_bin` → `import_project` and `stage_edits` →
+`commit_project` / `copy_project`) persist verified `pocketry-plan-<sha256>.json`
+files directly in the connected library folder; the folder must be writable for
+staging and cross-process CLI handoff. If a plan is later pruned, re-run the
+staging command (`not-found`); already-published retries with the same
+`requestId` still replay idempotently.
 
 ### Exclusive edit sessions
 

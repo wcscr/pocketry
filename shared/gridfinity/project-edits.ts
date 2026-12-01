@@ -16,7 +16,7 @@ export const projectEditSchema = z.discriminatedUnion("type", [
       columns: compartments.columns.removeDefault().optional(),
       dividerThicknessMm: compartments.dividerThicknessMm.removeDefault().optional().describe("Divider thickness in millimeters."),
       scoop: compartments.scoop.removeDefault().optional(),
-    }).refine(nonempty, "Provide at least one compartment setting."),
+    }).refine(nonempty, "Provide at least one compartment setting.").meta({ minProperties: 1 }),
   }),
   z.strictObject({
     type: z.literal("set_pocket_clearance"),
@@ -39,7 +39,7 @@ export const projectEditSchema = z.discriminatedUnion("type", [
       colorPocketFloors: materials.colorPocketFloors.optional(),
       colorStackingRim: materials.colorStackingRim.optional(),
       colorDividerTops: materials.colorDividerTops.removeDefault().optional(),
-    }).refine(nonempty, "Provide at least one material setting."),
+    }).refine(nonempty, "Provide at least one material setting.").meta({ minProperties: 1 }),
   }),
 ]);
 

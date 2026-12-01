@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.24.0 — 2026-11-30
+
+- Stage validated project edits and use a plan ID to commit or copy them through the local CLI or MCP.
+- Discover the exact arguments for edit and SVG tools from the MCP tool catalog.
+
 ## 1.23.0 — 2026-11-30
 
 - Export thin surface fit-check STLs for saved bin revisions through the local CLI or MCP. Choose tool outlines or a full plate and set the thickness.

@@ -33,7 +33,9 @@ portable copy of a bin design. Keep the source photo separately.
    the returned `planId` to `import_project` without echoing geometry
    (`preview_svg_bin` is read-only and returns `project` JSON by default). Prefer `read_project`
    with `detail: "layout"` to inspect IDs, dimensions, and pockets without
-   loading raw polygon vertices. `create_project` makes an empty Gridfinity bin,
+   loading raw polygon vertices. To preview and stage edits without repeating
+   the `edits` array, call `stage_edits` and pass its returned `planId` to
+   `commit_project` or `copy_project` (`apply_edits` is read-only). `create_project` makes an empty Gridfinity bin,
    and `import_project` can also save a full editable backup. The current edit
    commands can change an existing pocket's clearance, but cannot add outlines
    or pockets, set pocket depths, or add finger access on an existing project.

@@ -12,8 +12,30 @@ export const MCP_INSTRUCTIONS =
   "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"). " +
   "To create a single-pocket Gridfinity bin from an SVG without echoing geometry, call list_imports and pass svgRef (an .svg file in the library folder) or inline svg to stage_svg_bin, " +
   "then pass the returned planId directly to import_project (preview_svg_bin is read-only and returns project JSON by default for import_project document; pass includeProject:false for a sizing-only preview). " +
+  "To preview and stage edits without repeating the edits array, call stage_edits and pass its returned planId to commit_project or copy_project (apply_edits is strictly read-only). " +
   "Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
   "open the saved project in Pocketry for review, and recommend a thin surface fit-check print (export_revision format:\"fit-check-stl\") before printing the full bin.";
+
+function stripDraftHeader(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripDraftHeader);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    if (key === "$schema") continue;
+    out[key] = stripDraftHeader(value);
+  }
+  return out;
+}
+
+/** Build self-contained MCP tool definitions whose advertised JSON Schemas match runtime Zod validation. */
+export function mcpToolDefinitions(service: AutomationService) {
+  return Object.entries(service.commands).map(([name, command]) => ({
+    name,
+    description: command.description,
+    inputSchema: stripDraftHeader(z.toJSONSchema(command.schema, { io: "input" })) as Record<string, unknown>,
+    annotations: { readOnlyHint: command.readOnly, openWorldHint: false },
+  }));
+}
 
 export async function readCliInput(stream: Readable) {
   const chunks: Buffer[] = [];
@@ -69,11 +91,7 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
     output.write(JSON.stringify({ jsonrpc: "2.0", id, ...body }) + "\n");
   };
   const error = (id: string | number | null, code: number, message: string) => reply(id, { error: { code, message } });
-  const tools = Object.entries(service.commands).map(([name, command]) => ({
-    name, description: command.description,
-    inputSchema: z.toJSONSchema(command.schema, { io: "input" }),
-    annotations: { readOnlyHint: command.readOnly, openWorldHint: false },
-  }));
+  const tools = mcpToolDefinitions(service);
 
   try {
     for await (const line of lines(input)) {
