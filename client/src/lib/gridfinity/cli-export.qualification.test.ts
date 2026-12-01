@@ -16,6 +16,8 @@ import { PROJECT_SCHEMA_VERSION, projectDocSchema } from "../../../../shared/gri
 import { parseCutoutPlacement, type TracedShape } from "../../../../shared/gridfinity/cutout";
 import { parseBinSpec } from "../../../../shared/gridfinity/types";
 import { DEFAULT_BIN_MATERIALS } from "../../../../shared/gridfinity/materials";
+import { renderProjectLayoutSvg } from "../../../../shared/gridfinity/layout-svg";
+import { projectLayoutIssues } from "../../../../shared/gridfinity/project-validation";
 import { exportProject } from "../../../../scripts/lib/export-bin";
 
 const directories: string[] = [];
@@ -216,6 +218,60 @@ describe("current project export compatibility", () => {
       }
       expect(minZ).toBeCloseTo(0, 5);
       expect(maxZ).toBeCloseTo(thicknessMm, 4);
+    });
+  }, 20_000);
+
+  it("aligns layout-svg rigid 30° axial-insertion opening with the surface fit-check STL", async () => {
+    const spec = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, fill: "solid", lip: "none" });
+    const shape: TracedShape = {
+      id: "rigid-rect",
+      name: "Block",
+      outlineMm: [{ outer: [{ x: -10, y: -5 }, { x: 10, y: -5 }, { x: 10, y: 5 }, { x: -10, y: 5 }], holes: [] }],
+      bboxMm: { minX: -10, minY: -5, maxX: 10, maxY: 5 },
+      pointCount: 4,
+      sourceMmPerPx: 1,
+    };
+    const cutout = parseCutoutPlacement({
+      id: "axial-30",
+      shapeId: "rigid-rect",
+      position: { x: 0, y: 0 },
+      elevationMm: 14,
+      tilt: { xDeg: 30, yDeg: 0 },
+      insertionMode: "axis",
+      depth: { mode: "mm", value: 12 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+    const project = { name: "Axial 30", spec, shapes: [shape], cutouts: [cutout], fingerHoles: [] };
+    expect(projectLayoutIssues(project).filter(issue => issue.severity === "error")).toEqual([]);
+
+    const svg = renderProjectLayoutSvg(project);
+    const openingD = svg.match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
+    const svgYs = [...openingD.matchAll(/[ML](-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g)].map(m => -Number(m[2]));
+    const svgMinY = Math.min(...svgYs);
+    const svgMaxY = Math.max(...svgYs);
+
+    await withKernel(kernel => {
+      const solid = buildSurfaceFitCheckSolid(
+        kernel,
+        spec,
+        { shapesById: new Map([[shape.id, shape]]), cutouts: [cutout], fingerHoles: [] },
+        0.6,
+        EXPORT_QUALITY,
+        "outline",
+      );
+      const mesh = extractPrintableMeshData(kernel, solid);
+      let meshMinY = Infinity;
+      let meshMaxY = -Infinity;
+      for (let i = 1; i < mesh.positions.length; i += 3) {
+        meshMinY = Math.min(meshMinY, mesh.positions[i]);
+        meshMaxY = Math.max(meshMaxY, mesh.positions[i]);
+      }
+      // Outline fit-check offsets the surface opening outward by 5 mm on every side.
+      expect(svgMinY).toBeCloseTo(meshMinY + 5, 1);
+      expect(svgMaxY).toBeCloseTo(meshMaxY - 5, 1);
     });
   }, 20_000);
 });

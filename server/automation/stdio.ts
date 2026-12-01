@@ -9,7 +9,7 @@ export const MCP_LINE_BYTES = 8 * 1024 * 1024;
 export const CLI_INPUT_BYTES = 65 * 1024 * 1024;
 export const MCP_INSTRUCTIONS =
   "Pocketry local bin automation. Coordinates are mm, y-up, centered on the bin; Gridfinity height units are 7 mm. " +
-  "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"). " +
+  "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"), or export a fast 2D top-down preview via export_revision format:\"layout-svg\". " +
   "To create a single-pocket Gridfinity bin from an SVG without echoing geometry, call list_imports and pass svgRef (an .svg file in the library folder) or inline svg to stage_svg_bin, " +
   "then pass the returned planId directly to import_project (preview_svg_bin is read-only and returns project JSON by default for import_project document; pass includeProject:false for a sizing-only preview). " +
   "To preview and stage edits without repeating the edits array, call stage_edits and pass its returned planId to commit_project or copy_project (apply_edits is strictly read-only). " +

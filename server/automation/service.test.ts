@@ -549,4 +549,76 @@ describe("local automation commands", () => {
       requestId: "tampered-edit-plan", projectId, expectedBase: committedHead.revision, planId: secondStaged.planId,
     })).rejects.toMatchObject({ code: "corrupt" });
   });
+
+  it("exports 2D layout-svg without spawning 3D geometry, hides exported SVGs from list_imports, and surfaces placementGroupId", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="2" y="2" width="36" height="16"/></svg>';
+    await writeFile(join(root, "calipers.svg"), svg);
+    const planned = await service.commands.stage_svg_bin.execute({
+      svgRef: "calipers.svg", options: { objectDepthMm: 8 },
+    }, new AbortController().signal);
+    const imported = await service.commands.import_project.execute({
+      name: "Grouped Bin", requestId: "grouped-import", expectedBase: null, planId: planned.planId,
+    }, new AbortController().signal);
+    if (!("publications" in imported.outcome)) throw new Error("Missing publication");
+    const projectId = imported.outcome.publications[0].projectIds[0];
+    const saved = await library.read(projectId);
+    const placementGroup = {
+      id: "grp-1",
+      pivot: { x: 0, y: 0, z: 0 },
+      origin: { x: 0, y: 0, z: 0 },
+      rotation: [0, 0, 0, 1] as [number, number, number, number],
+    };
+    const groupedDoc = {
+      ...saved.doc,
+      cutouts: [{ ...saved.doc.cutouts[0], placementGroup }],
+      fingerHoles: [{
+        id: "fh-grp",
+        kind: "straight" as const,
+        center: { x: 0, y: 0 },
+        diameterMm: 16,
+        depthMm: 10,
+        topFilletMm: 0,
+        bottomFilletMm: 0,
+        rotationDeg: 0,
+        placementGroup,
+      }],
+    };
+    const committed = await library.commit({
+      requestId: "grouped-commit",
+      changes: [{ projectId, parents: [saved.revision], name: "Grouped Bin", doc: groupedDoc }],
+    });
+    if (!("publications" in committed)) throw new Error("Missing grouped commit");
+    const groupedRev = committed.publications[0].revision;
+
+    const layoutRead = await service.commands.read_project.execute({
+      projectId, revision: groupedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: {
+        pockets: Array<{ id: string; placementGroupId?: string }>;
+        fingerAccess: Array<{ id: string; placementGroupId?: string }>;
+      };
+    };
+    expect(layoutRead.layout.pockets[0].placementGroupId).toBe("grp-1");
+    expect(layoutRead.layout.fingerAccess[0].placementGroupId).toBe("grp-1");
+
+    // layout-svg runs purely in 2D without invoking artifacts.model (which throws in this fixture).
+    const exported = await service.commands.export_revision.execute({
+      projectId, revision: groupedRev, format: "layout-svg",
+    }, new AbortController().signal);
+    expect(exported.artifact.format).toBe("layout-svg");
+    expect(exported.artifact.path.endsWith(".svg")).toBe(true);
+    const svgContent = await readFile(exported.artifact.path, "utf8");
+    expect(svgContent).toContain("<svg ");
+    expect(svgContent).toContain('data-finger-id="fh-grp"');
+    expect(svgContent).toContain("Grouped Bin");
+
+    // Exported layout-svg artifacts must not appear as user SVG imports.
+    const listed = await service.commands.list_imports.execute({}, new AbortController().signal);
+    expect(listed.imports.map(entry => entry.name)).toEqual(["calipers.svg"]);
+
+    // Fit-check-only options are rejected on layout-svg.
+    await expect(service.execute("export_revision", {
+      projectId, revision: groupedRev, format: "layout-svg", thicknessMm: 0.8,
+    })).rejects.toMatchObject({ code: "validation" });
+  });
 });

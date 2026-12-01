@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.25.0 — 2026-12-01
+
+- Preview a saved bin from above with `export_revision` using `layout-svg`. The local CLI and MCP generate the SVG without building a 3D model.
+- Identify grouped pockets and finger access by `placementGroupId` in layout reads. MCP clients can also use uppercase or mixed-case `.svg` filename extensions.
+
 ## 1.24.0 — 2026-11-30
 
 - Stage validated project edits and use a plan ID to commit or copy them through the local CLI or MCP.
