@@ -117,7 +117,12 @@ const exportRevisionInput = projectRef.extend({
 }).refine(
   input => input.format === "fit-check-stl" || (input.thicknessMm === undefined && input.fitCheckStyle === undefined),
   "thicknessMm and fitCheckStyle apply only to fit-check-stl.",
-);
+).meta({
+  anyOf: [
+    { properties: { format: { const: "fit-check-stl" } } },
+    { not: { anyOf: [{ required: ["thicknessMm"] }, { required: ["fitCheckStyle"] }] } },
+  ],
+});
 const editTokenSchema = z.uuid().describe("Edit token from begin_edit in this MCP connection.");
 const STAGED_EDIT_PLAN_KIND = "edit-batch" as const;
 const planIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId returned by stage_svg_bin.")
@@ -133,6 +138,7 @@ const stagedEditPlanSchema = z.strictObject({
 });
 const svgRefSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.svg$/i, "Expected a single .svg filename without paths.")
   .refine(value => !value.includes(".."), "Paths are not allowed.")
+  .meta({ not: { pattern: "\\.\\." } })
   .describe("Single-segment .svg filename directly inside the connected library folder.");
 
 const copyProjectInput = projectRef.extend({
@@ -141,7 +147,9 @@ const copyProjectInput = projectRef.extend({
   expectedBase: z.null(),
   planId: editPlanIdSchema.optional(),
   edits: editList.optional(),
-}).refine(input => !(input.planId && input.edits), "Provide either planId or edits, not both.");
+}).refine(input => !(input.planId && input.edits), "Provide either planId or edits, not both.").meta({
+  not: { required: ["planId", "edits"] },
+});
 
 const commitProjectInput = z.strictObject({
   requestId: requestIdSchema,
@@ -153,7 +161,9 @@ const commitProjectInput = z.strictObject({
 }).refine(
   input => Boolean(input.planId) !== Boolean(input.edits),
   "Provide either planId (from stage_edits) or edits, not both.",
-);
+).meta({
+  oneOf: [{ required: ["planId"] }, { required: ["edits"] }],
+});
 
 const svgBinSourceFields = {
   svg: z.string().min(1).max(MAX_SVG_BYTES).optional()
@@ -166,13 +176,15 @@ const svgBinSourceFields = {
 };
 
 const stageSvgBinInput = z.strictObject(svgBinSourceFields)
-  .refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.");
+  .refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.")
+  .meta({ oneOf: [{ required: ["svg"] }, { required: ["svgRef"] }] });
 
 const previewSvgBinInput = z.strictObject({
   ...svgBinSourceFields,
   includeProject: z.boolean().default(true)
     .describe("Include full editable project JSON in the reply (default true for API v1 compatibility). Set false for a read-only sizing summary, or use stage_svg_bin for compact planId handoff."),
-}).refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.");
+}).refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.")
+  .meta({ oneOf: [{ required: ["svg"] }, { required: ["svgRef"] }] });
 
 const importProjectInput = z.strictObject({
   name: projectNameSchema,
@@ -181,7 +193,8 @@ const importProjectInput = z.strictObject({
   document: z.record(z.string(), z.unknown()).optional()
     .describe("Contents of an editable Pocketry project backup."),
   planId: planIdSchema.optional(),
-}).refine(input => Boolean(input.document) !== Boolean(input.planId), "Provide either document or planId, not both.");
+}).refine(input => Boolean(input.document) !== Boolean(input.planId), "Provide either document or planId, not both.")
+  .meta({ oneOf: [{ required: ["document"] }, { required: ["planId"] }] });
 
 function checkLayoutSize(project: ProjectDoc) {
   if (project.cutouts.length + project.fingerHoles.length + project.spec.surfaceTexts.length > MAX_LAYOUT_OBJECTS) {

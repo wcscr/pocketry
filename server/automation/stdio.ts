@@ -1,7 +1,6 @@
 import { once } from "node:events";
 import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
-import { MAX_PROJECT_EDITS } from "../../shared/gridfinity/project-edits";
 import { LibraryError } from "../../shared/project-library/format";
 import { commandFailure, CommandError, type AutomationService } from "./service";
 
@@ -17,53 +16,25 @@ export const MCP_INSTRUCTIONS =
   "Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
   "open the saved project in Pocketry for review, and recommend a thin surface fit-check print (export_revision format:\"fit-check-stl\") before printing the full bin.";
 
-const COMPACT_EDITS_SCHEMA = {
-  type: "array",
-  minItems: 1,
-  maxItems: MAX_PROJECT_EDITS,
-  items: { type: "object", additionalProperties: true },
-  description: "Same edit schema as apply_edits. Prefer planId from stage_edits on commit_project/copy_project to avoid repeating edits.",
-};
-
-const COMPACT_SVG_OPTIONS_SCHEMA = {
-  type: "object",
-  additionalProperties: true,
-  description: "Same pocket depth, seated height, clearance, finger access, and Gridfinity sizing options schema as stage_svg_bin.",
-};
-
-function compactSchemaNode(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(compactSchemaNode);
+function stripDraftHeader(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripDraftHeader);
   if (!node || typeof node !== "object") return node;
-  const record = node as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
     if (key === "$schema") continue;
-    if (key === "pattern" && record.format === "uuid") continue;
-    out[key] = compactSchemaNode(value);
+    out[key] = stripDraftHeader(value);
   }
   return out;
 }
 
-/** Build token-efficient MCP tool definitions while keeping full runtime Zod validation in AutomationService. */
+/** Build self-contained MCP tool definitions whose advertised JSON Schemas match runtime Zod validation. */
 export function mcpToolDefinitions(service: AutomationService) {
-  return Object.entries(service.commands).map(([name, command]) => {
-    const inputSchema = compactSchemaNode(z.toJSONSchema(command.schema, { io: "input" })) as Record<string, unknown>;
-    if (inputSchema.properties && typeof inputSchema.properties === "object") {
-      const props = inputSchema.properties as Record<string, unknown>;
-      if ((name === "stage_edits" || name === "commit_project" || name === "copy_project") && "edits" in props) {
-        props.edits = COMPACT_EDITS_SCHEMA;
-      }
-      if (name === "preview_svg_bin" && "options" in props) {
-        props.options = COMPACT_SVG_OPTIONS_SCHEMA;
-      }
-    }
-    return {
-      name,
-      description: command.description,
-      inputSchema,
-      annotations: { readOnlyHint: command.readOnly, openWorldHint: false },
-    };
-  });
+  return Object.entries(service.commands).map(([name, command]) => ({
+    name,
+    description: command.description,
+    inputSchema: stripDraftHeader(z.toJSONSchema(command.schema, { io: "input" })) as Record<string, unknown>,
+    annotations: { readOnlyHint: command.readOnly, openWorldHint: false },
+  }));
 }
 
 export async function readCliInput(stream: Readable) {

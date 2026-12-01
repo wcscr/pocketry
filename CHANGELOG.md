@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Stage validated edit batches through `stage_edits` (`planId` handoff to `commit_project` and `copy_project`) while keeping `apply_edits` read-only, and compact MCP `tools/list` schemas.
+- Stage validated edit batches through `stage_edits` (`planId` handoff to `commit_project` and `copy_project`) while keeping `apply_edits` read-only, and publish explicit `edits`/`planId` input choices in MCP `tools/list` schemas.
 
 ## 1.23.0 — 2026-11-30
 
