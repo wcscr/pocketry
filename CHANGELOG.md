@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Stage validated edit batches through `stage_edits` (`planId` handoff to `commit_project` and `copy_project`) while keeping `apply_edits` read-only, and publish explicit `edits`/`planId` input choices in MCP `tools/list` schemas.
+## 1.24.0 — 2026-11-30
+
+- Stage validated project edits and use a plan ID to commit or copy them through the local CLI or MCP.
+- Discover the exact arguments for edit and SVG tools from the MCP tool catalog.
 
 ## 1.23.0 — 2026-11-30
 
