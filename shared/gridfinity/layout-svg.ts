@@ -1,4 +1,5 @@
-import { ringBounds } from "../geometry/rings";
+import { convexHull } from "../geometry/obb";
+import { ringBounds, signedArea } from "../geometry/rings";
 import type { Outline, Ring } from "../geometry/types";
 import { binLengthMm, binWidthMm } from "./bin-size";
 import { dividerStripRings } from "./compartments";
@@ -8,14 +9,18 @@ import {
   pocketDepths,
   pocketName,
   pocketOccupiedOutline,
+  resolvePocketDepth,
+  type CutoutPlacement,
 } from "./cutout";
 import { footprintInsetRingMm, footprintOuterRingMm } from "./footprint";
 import { hardwareSymbol } from "./hardware-symbols";
+import { sectionObjectCell } from "./object-pose";
 import { pegBottomExtensionMm } from "./peg-bottom";
+import { pocketInsertionAxis } from "./pocket-insertion";
 import { hasPocketTilt } from "./pocket-orientation";
 import type { ProjectDoc } from "./project";
 import { projectLayoutIssues } from "./project-validation";
-import { hasRigidPocket } from "./rigid-pocket";
+import { hasRigidPocket, rigidPocketCells } from "./rigid-pocket";
 import {
   binHeightMm,
   binTotalHeightMm,
@@ -29,8 +34,9 @@ const MAX_RING_POINTS = 256;
 const MAX_TOTAL_POINTS = 16_000;
 const EXTRA_BOUNDS_CAP_MM = 250;
 const MARGIN_MM = 8;
-const HEADER_MM = 8;
 const FOOTER_MM = 9;
+const HEADER_PAD_X_MM = 3;
+const HEADER_CHAR_WIDTH_RATIO = 0.62;
 const IDENTITY_PLACEMENT = { position: { x: 0, y: 0 }, rotationDeg: 0, mirrored: false } as const;
 
 // XML 1.0 forbids control characters outside #x9, #xA, #xD and noncharacters #xFFFE/#xFFFF.
@@ -39,7 +45,7 @@ const XML_FORBIDDEN_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u008
 
 function sanitizeXmlText(value: string): string {
   // Strip forbidden XML 1.0 characters and unpaired UTF-16 surrogates.
-  let clean = value.replace(XML_FORBIDDEN_CHARS, "");
+  const clean = value.replace(XML_FORBIDDEN_CHARS, "");
   let result = "";
   for (let i = 0; i < clean.length; i++) {
     const code = clean.charCodeAt(i);
@@ -93,8 +99,13 @@ function ringToSubpath(ring: Ring, budget: { remaining: number }): { path: strin
   return { path: `${d}Z`, omitted: false };
 }
 
-function outlineToPath(outline: Outline, budget: { remaining: number }): { path: string; omittedRings: number; totalRings: number } {
+function outlineToPath(
+  outline: Outline,
+  budget: { remaining: number },
+  dedupe = false,
+): { path: string; omittedRings: number; totalRings: number } {
   const parts: string[] = [];
+  const seen = dedupe ? new Set<string>() : null;
   let omittedRings = 0;
   let totalRings = 0;
   for (const shape of outline) {
@@ -102,17 +113,45 @@ function outlineToPath(outline: Outline, budget: { remaining: number }): { path:
       totalRings++;
       const outer = ringToSubpath(shape.outer, budget);
       if (outer.omitted) omittedRings++;
-      else if (outer.path) parts.push(outer.path);
+      else if (outer.path && (!seen || !seen.has(outer.path))) {
+        seen?.add(outer.path);
+        parts.push(outer.path);
+      }
     }
     for (const hole of shape.holes) {
       if (hole.length < 3) continue;
       totalRings++;
       const inner = ringToSubpath(hole, budget);
       if (inner.omitted) omittedRings++;
-      else if (inner.path) parts.push(inner.path);
+      else if (inner.path && (!seen || !seen.has(inner.path))) {
+        seen?.add(inner.path);
+        parts.push(inner.path);
+      }
     }
   }
   return { path: parts.join(" "), omittedRings, totalRings };
+}
+
+/**
+ * Compute a rigid pocket's opening at the fill surface (`surfaceZ`), matching
+ * its insertion mode (`vertical`, `axis`, or finite slice) with one hull per
+ * convex cell (never emitting duplicate overlapping rings).
+ */
+function rigidPocketSurfaceOpening(outline: Outline, cutout: CutoutPlacement, surfaceZ: number): Outline {
+  const axis = pocketInsertionAxis(cutout);
+  return rigidPocketCells(outline, cutout, surfaceZ).flatMap(cell => {
+    const points = cutout.insertionMode === "vertical"
+      ? cell.vertices.filter(v => v.z <= surfaceZ).map(({ x, y }) => ({ x, y }))
+        .concat(sectionObjectCell(cell, surfaceZ).map(({ x, y }) => ({ x, y })))
+      : cutout.insertionMode === "axis" && axis.z >= 0.01
+        ? cell.vertices.filter(v => v.z <= surfaceZ).map(v => ({
+            x: v.x + axis.x * (surfaceZ - v.z) / axis.z,
+            y: v.y + axis.y * (surfaceZ - v.z) / axis.z,
+          })).concat(sectionObjectCell(cell, surfaceZ).map(({ x, y }) => ({ x, y })))
+        : sectionObjectCell(cell, surfaceZ).map(({ x, y }) => ({ x, y }));
+    const outer = convexHull(points);
+    return outer.length >= 3 && signedArea(outer) > 1e-8 ? [{ outer, holes: [] }] : [];
+  });
 }
 
 interface Box2D {
@@ -138,6 +177,14 @@ function outlineBounds(outline: Outline): Box2D | null {
   return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
 }
 
+function expandBoundsUnclamped(target: Box2D, box: Box2D | null): void {
+  if (!box) return;
+  target.minX = Math.min(target.minX, box.minX);
+  target.maxX = Math.max(target.maxX, box.maxX);
+  target.minY = Math.min(target.minY, box.minY);
+  target.maxY = Math.max(target.maxY, box.maxY);
+}
+
 function expandBoundsClamped(target: Box2D, limit: Box2D, box: Box2D | null): void {
   if (!box) return;
   target.minX = Math.min(target.minX, Math.max(limit.minX, box.minX));
@@ -158,6 +205,40 @@ function chooseScaleBarMm(binWidthMm: number): number {
   if (binWidthMm >= 160) return 50;
   if (binWidthMm >= 70) return 20;
   return 10;
+}
+
+/** Fit a header block within `maxWidthMm` by scaling down to `minFontSize` and wrapping on spaces if still wider. */
+function layoutHeaderLines(
+  text: string,
+  maxFontSize: number,
+  minFontSize: number,
+  maxWidthMm: number,
+): { fontSize: number; lines: string[] } {
+  const usableWidth = Math.max(20, maxWidthMm);
+  const singleLineSize = usableWidth / Math.max(1, text.length * HEADER_CHAR_WIDTH_RATIO);
+  if (singleLineSize >= minFontSize) {
+    return { fontSize: Math.min(maxFontSize, singleLineSize), lines: [text] };
+  }
+  const fontSize = minFontSize;
+  const maxChars = Math.max(12, Math.floor(usableWidth / (fontSize * HEADER_CHAR_WIDTH_RATIO)));
+  const words = text.split(/\s+/).filter(Boolean);
+  const wrapped: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (!current) {
+      current = word;
+    } else if (current.length + 1 + word.length <= maxChars) {
+      current += ` ${word}`;
+    } else {
+      wrapped.push(current);
+      current = word;
+    }
+  }
+  if (current) wrapped.push(current);
+  // If any unbroken token still exceeds maxWidthMm, shrink fontSize to fit the widest wrapped line.
+  const longest = Math.max(1, ...wrapped.map(line => line.length));
+  const finalSize = Math.min(fontSize, usableWidth / (longest * HEADER_CHAR_WIDTH_RATIO));
+  return { fontSize: finalSize, lines: wrapped };
 }
 
 export interface LayoutSvgOptions {
@@ -220,32 +301,39 @@ export function renderProjectLayoutSvg(
     minY: -dims.lengthMm / 2,
     maxY: dims.lengthMm / 2,
   };
-  const outerBox = (outerRing.length >= 3 ? ringBounds(outerRing) : null) ?? fallbackBox;
-  const bounds: Box2D = { ...outerBox };
-  const boundsLimit: Box2D = {
-    minX: outerBox.minX - EXTRA_BOUNDS_CAP_MM,
-    maxX: outerBox.maxX + EXTRA_BOUNDS_CAP_MM,
-    minY: outerBox.minY - EXTRA_BOUNDS_CAP_MM,
-    maxY: outerBox.maxY + EXTRA_BOUNDS_CAP_MM,
-  };
+  const binEnvelopeBox: Box2D = { ...((outerRing.length >= 3 ? ringBounds(outerRing) : null) ?? fallbackBox) };
+  // Include the bin's full slanted rim before applying the 250 mm cap for misplaced objects.
   if (topOuterRing && topOuterRing.length >= 3) {
-    expandBoundsClamped(bounds, boundsLimit, ringBounds(topOuterRing));
+    expandBoundsUnclamped(binEnvelopeBox, ringBounds(topOuterRing));
   }
+  const bounds: Box2D = { ...binEnvelopeBox };
+  const boundsLimit: Box2D = {
+    minX: binEnvelopeBox.minX - EXTRA_BOUNDS_CAP_MM,
+    maxX: binEnvelopeBox.maxX + EXTRA_BOUNDS_CAP_MM,
+    minY: binEnvelopeBox.minY - EXTRA_BOUNDS_CAP_MM,
+    maxY: binEnvelopeBox.maxY + EXTRA_BOUNDS_CAP_MM,
+  };
+
+  const surfaceZ = resolvePocketDepth(spec, { mode: "through" }).infillTopZ;
 
   // Match the 2D editor: draw normal pockets before hole masks so masks stay visible over enclosing pockets.
   const renderedCutouts = cutouts.flatMap(cutout => {
     const shape = shapesById.get(cutout.shapeId);
     if (!shape) return [];
-    const openingOutline = (hasRigidPocket(cutout) && cutout.insertionMode === "vertical") || cutout.profileBottom
-      ? pocketOccupiedOutline(shape, cutout, spec)
-      : placementFootprint(shape, cutout).outline;
-    const shaftOutline = hasPocketTilt(cutout) && !hasRigidPocket(cutout)
-      ? pocketOccupiedOutline(shape, cutout, spec)
-      : null;
-    const box = outlineBounds(openingOutline);
+    const rigid = hasRigidPocket(cutout);
+    const openingOutline = rigid
+      ? rigidPocketSurfaceOpening(shape.outlineMm, cutout, surfaceZ)
+      : cutout.profileBottom
+        ? pocketOccupiedOutline(shape, cutout, spec)
+        : placementFootprint(shape, cutout).outline;
+    const showShaft = rigid
+      ? (hasPocketTilt(cutout) || cutout.insertionMode === "axis" || openingOutline.length === 0)
+      : hasPocketTilt(cutout);
+    const shaftOutline = showShaft ? pocketOccupiedOutline(shape, cutout, spec) : null;
+    const box = outlineBounds(openingOutline) ?? (shaftOutline ? outlineBounds(shaftOutline) : null);
     expandBoundsClamped(bounds, boundsLimit, box);
     if (shaftOutline) expandBoundsClamped(bounds, boundsLimit, outlineBounds(shaftOutline));
-    return [{ cutout, shape, openingOutline, shaftOutline, box }];
+    return [{ cutout, shape, rigid, openingOutline, shaftOutline, box }];
   }).sort((a, b) => Number(a.cutout.role === "hole") - Number(b.cutout.role === "hole"));
 
   const renderedFingers = fingerHoles.map(hole => {
@@ -264,21 +352,13 @@ export function renderProjectLayoutSvg(
     });
   }
 
-  // Convert y-up bin bounds [minY, maxY] to y-down SVG bounds [-maxY, -minY].
-  const svgLeft = bounds.minX - MARGIN_MM;
-  const svgRight = bounds.maxX + MARGIN_MM;
-  const svgTop = -bounds.maxY - MARGIN_MM - HEADER_MM;
-  const svgBottom = -bounds.minY + MARGIN_MM + FOOTER_MM;
-  const viewWidth = Math.max(40, svgRight - svgLeft);
-  const viewHeight = Math.max(40, svgBottom - svgTop);
-
   const budget = { remaining: Math.max(0, options.maxTotalPoints ?? MAX_TOTAL_POINTS) };
   const outer = ringToSubpath(outerRing, budget);
   const interior = ringToSubpath(interiorRing, budget);
   const topOuter = topOuterRing ? ringToSubpath(topOuterRing, budget) : { path: "", omitted: false };
   const lip = lipRing ? ringToSubpath(lipRing, budget) : { path: "", omitted: false };
 
-  let omittedEnvelopeRings = Number(outer.omitted) + Number(interior.omitted) + Number(topOuter.omitted) + Number(lip.omitted);
+  const omittedEnvelopeRings = Number(outer.omitted) + Number(interior.omitted) + Number(topOuter.omitted) + Number(lip.omitted);
   let omittedDividers = 0;
   let omittedPockets = 0;
   let partialPockets = 0;
@@ -321,7 +401,7 @@ export function renderProjectLayoutSvg(
     if (span < 4) return null;
     const caption = truncateLabel(text, 20);
     const fontSize = Math.max(1.8, Math.min(3.0, span * 0.22));
-    const estWidth = caption.length * fontSize * 0.62;
+    const estWidth = caption.length * fontSize * HEADER_CHAR_WIDTH_RATIO;
     const estHeight = fontSize * 1.2;
     if (estWidth > width * 0.92 || estHeight > height * 0.92) return null;
     const cx = (box.minX + box.maxX) / 2;
@@ -338,9 +418,9 @@ export function renderProjectLayoutSvg(
   };
 
   bodyLines.push(`  <g id="pockets">`);
-  for (const { cutout, shape, openingOutline, shaftOutline, box } of renderedCutouts) {
-    const opening = outlineToPath(openingOutline, budget);
-    const shaft = shaftOutline ? outlineToPath(shaftOutline, budget) : null;
+  for (const { cutout, shape, rigid, openingOutline, shaftOutline, box } of renderedCutouts) {
+    const opening = outlineToPath(openingOutline, budget, rigid);
+    const shaft = shaftOutline ? outlineToPath(shaftOutline, budget, true) : null;
     const omittedForCutout = opening.omittedRings + (shaft?.omittedRings ?? 0);
     const hasError = Boolean(cutout.depthPending) || errorCutoutIds.has(cutout.id);
     const name = pocketName(cutout, shape);
@@ -353,6 +433,22 @@ export function renderProjectLayoutSvg(
           : cutout.depth.mode === "mm"
             ? `${fmt(cutout.depth.value)} mm`
             : `${fmt(cutout.depth.floorThicknessMm)} mm floor`;
+
+    // A finite rigid pocket seated entirely below the fill surface has no surface opening; draw its seated shaft outline.
+    if (!opening.path && opening.totalRings === 0 && shaft?.path) {
+      const partiallyOmitted = (shaft.omittedRings ?? 0) > 0;
+      if (partiallyOmitted) {
+        partialPockets++;
+        omittedPocketRings += shaft.omittedRings;
+      }
+      const tip = `${name} (${cutout.id}) · seated below fill surface · ${depthNote}`;
+      bodyLines.push(`    <g data-pocket-id="${escapeXml(cutout.id)}" data-shape-id="${escapeXml(cutout.shapeId)}" data-role="${cutout.role ?? "pocket"}"${partiallyOmitted ? ' data-truncated="true"' : ""}>`);
+      bodyLines.push(`      <path d="${shaft.path}" data-shaft-envelope="true" fill="none" stroke="${hasError ? "#dc2626" : "#64748b"}" stroke-width="0.45" stroke-dasharray="1.6 1.2"><title>${escapeXml(tip)}</title></path>`);
+      const captionLine = tryPlaceCaption(box, name, hasError ? "#991b1b" : "#475569");
+      if (captionLine) bodyLines.push(captionLine);
+      bodyLines.push(`    </g>`);
+      continue;
+    }
 
     if (!opening.path) {
       omittedPockets++;
@@ -376,13 +472,15 @@ export function renderProjectLayoutSvg(
     const isMask = cutout.role === "hole";
     const fill = hasError ? "#fee2e2" : isMask ? "#f8fafc" : "#dbeafe";
     const stroke = hasError ? "#dc2626" : partiallyOmitted ? "#d97706" : isMask ? "#059669" : "#2563eb";
+    // Rigid pockets emit convex CCW cells whose overlap must union (nonzero); traced outlines use evenodd for interior holes.
+    const fillRule = rigid ? "nonzero" : "evenodd";
     const truncNote = partiallyOmitted ? ` · ${omittedForCutout} ring${omittedForCutout === 1 ? "" : "s"} omitted (point budget)` : "";
     const tip = `${isMask ? "Hole mask: " : ""}${name} (${cutout.id}) · ${depthNote} · clearance ${fmt(cutout.clearanceMm)} mm${truncNote}`;
     bodyLines.push(`    <g data-pocket-id="${escapeXml(cutout.id)}" data-shape-id="${escapeXml(cutout.shapeId)}" data-role="${cutout.role ?? "pocket"}"${partiallyOmitted ? ' data-truncated="true"' : ""}>`);
-    if (shaft?.path) {
+    if (shaft?.path && shaft.path !== opening.path) {
       bodyLines.push(`      <path d="${shaft.path}" data-shaft-envelope="true" fill="none" stroke="#64748b" stroke-width="0.3" stroke-dasharray="1.6 1.2"><title>Conservative shaft extent below the opening and through the rim</title></path>`);
     }
-    bodyLines.push(`      <path d="${opening.path}" fill="${fill}"${isMask ? ' fill-opacity="0.88"' : ""} fill-rule="evenodd" stroke="${stroke}" stroke-width="${hasError ? "0.55" : "0.45"}"${isMask || partiallyOmitted ? ' stroke-dasharray="1.5 1"' : ""}><title>${escapeXml(tip)}</title></path>`);
+    bodyLines.push(`      <path d="${opening.path}" data-pocket-opening="true" fill="${fill}"${isMask ? ' fill-opacity="0.88"' : ""} fill-rule="${fillRule}" stroke="${stroke}" stroke-width="${hasError ? "0.55" : "0.45"}"${isMask || partiallyOmitted ? ' stroke-dasharray="1.5 1"' : ""}><title>${escapeXml(tip)}</title></path>`);
     const captionLine = tryPlaceCaption(box, name, hasError ? "#991b1b" : isMask ? "#065f46" : "#1e3a8a");
     if (captionLine) bodyLines.push(captionLine);
     bodyLines.push(`    </g>`);
@@ -458,6 +556,7 @@ export function renderProjectLayoutSvg(
   const heightSummary = Math.abs(dims.totalHeightMm - dims.heightToRimMm) > 0.01
     ? `${fmt(dims.totalHeightMm)} mm overall (${fmt(dims.heightToRimMm)} mm rim)`
     : `${fmt(dims.totalHeightMm)} mm overall`;
+  const dimsText = `${fmt(dims.widthMm)}×${fmt(dims.lengthMm)}×${heightSummary} · ${gridLabel} · ${spec.fill === "solid" ? "solid" : "hollow"}`;
   const validationStatus = errorCount > 0
     ? `${errorCount} error${errorCount === 1 ? "" : "s"}${warningCount > 0 ? `, ${warningCount} warn` : ""}`
     : warningCount > 0
@@ -466,32 +565,73 @@ export function renderProjectLayoutSvg(
   const statusLabel = truncated
     ? `TRUNCATED: ${omittedParts.join(", ")} omitted (point budget)${errorCount > 0 || warningCount > 0 ? ` · ${validationStatus}` : ""}`
     : validationStatus;
-  const subtitleText = `${fmt(dims.widthMm)}×${fmt(dims.lengthMm)}×${heightSummary} · ${gridLabel} · ${spec.fill === "solid" ? "solid" : "hollow"} · ${statusLabel}`;
+  const descText = `${dimsText} · ${statusLabel}`;
+
+  // Convert y-up bin bounds [minY, maxY] to y-down SVG bounds [-maxY, -minY], sizing header dynamically so status never clips.
+  const svgLeft = bounds.minX - MARGIN_MM;
+  const svgRight = bounds.maxX + MARGIN_MM;
+  const viewWidth = Math.max(40, svgRight - svgLeft);
+  const headerMaxWidth = viewWidth - HEADER_PAD_X_MM * 2;
+  const titleLayout = layoutHeaderLines(truncateLabel(titleText, 48), 3.1, 1.8, headerMaxWidth);
+  const dimsLayout = layoutHeaderLines(dimsText, 2.2, 1.5, headerMaxWidth);
+  const statusLayout = layoutHeaderLines(statusLabel, 2.2, 1.5, headerMaxWidth);
+
+  const lineAdvance = (size: number) => size * 1.35;
+  const headerHeightMm =
+    2.0 +
+    titleLayout.lines.length * lineAdvance(titleLayout.fontSize) +
+    dimsLayout.lines.length * lineAdvance(dimsLayout.fontSize) +
+    statusLayout.lines.length * lineAdvance(statusLayout.fontSize) +
+    1.2;
+
+  const svgTop = -bounds.maxY - MARGIN_MM - headerHeightMm;
+  const svgBottom = -bounds.minY + MARGIN_MM + FOOTER_MM;
+  const viewHeight = Math.max(40, svgBottom - svgTop);
 
   const lines: string[] = [];
   lines.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(viewWidth)}mm" height="${fmt(viewHeight)}mm" viewBox="${fmt(svgLeft)} ${fmt(svgTop)} ${fmt(viewWidth)} ${fmt(viewHeight)}" font-family="system-ui, -apple-system, sans-serif"${truncated ? ' data-truncated="true"' : ""}>`,
   );
   lines.push(`  <title>${escapeXml(titleText)} — 2D layout preview</title>`);
-  lines.push(`  <desc>${escapeXml(subtitleText)}</desc>`);
+  lines.push(`  <desc>${escapeXml(descText)}</desc>`);
   if (interior.path && dividers.length > 0) {
     lines.push(`  <defs><clipPath id="bin-interior"><path d="${interior.path}"/></clipPath></defs>`);
   }
   lines.push(`  <rect x="${fmt(svgLeft)}" y="${fmt(svgTop)}" width="${fmt(viewWidth)}" height="${fmt(viewHeight)}" fill="#ffffff"/>`);
 
-  // Header metadata bar
-  const headerY = svgTop + 4.4;
-  lines.push(`  <text x="${fmt(svgLeft + 3)}" y="${fmt(headerY)}" font-size="3.2" font-weight="600" fill="#0f172a">${escapeXml(truncateLabel(titleText, 36))}</text>`);
-  lines.push(`  <text x="${fmt(svgLeft + 3)}" y="${fmt(headerY + 3.4)}" font-size="2.3" fill="${errorCount > 0 ? "#dc2626" : truncated ? "#b45309" : "#475569"}">${escapeXml(subtitleText)}</text>`);
+  // Header metadata bar (dedicated lines for title, dimensions, and status — scaled/wrapped to stay within viewWidth).
+  const headerX = svgLeft + HEADER_PAD_X_MM;
+  let cursorY = svgTop + 2.0;
+  lines.push(`  <g id="header">`);
+  for (const line of titleLayout.lines) {
+    cursorY += titleLayout.fontSize;
+    lines.push(`    <text x="${fmt(headerX)}" y="${fmt(cursorY)}" font-size="${fmt(titleLayout.fontSize)}" font-weight="600" fill="#0f172a">${escapeXml(line)}</text>`);
+    cursorY += titleLayout.fontSize * 0.35;
+  }
+  for (const line of dimsLayout.lines) {
+    cursorY += dimsLayout.fontSize;
+    lines.push(`    <text x="${fmt(headerX)}" y="${fmt(cursorY)}" font-size="${fmt(dimsLayout.fontSize)}" fill="#475569">${escapeXml(line)}</text>`);
+    cursorY += dimsLayout.fontSize * 0.35;
+  }
+  const statusColor = errorCount > 0 ? "#dc2626" : truncated || warningCount > 0 ? "#b45309" : "#475569";
+  for (const line of statusLayout.lines) {
+    cursorY += statusLayout.fontSize;
+    lines.push(`    <text x="${fmt(headerX)}" y="${fmt(cursorY)}" data-header-status="true" font-size="${fmt(statusLayout.fontSize)}" font-weight="${errorCount > 0 || truncated ? "600" : "400"}" fill="${statusColor}">${escapeXml(line)}</text>`);
+    cursorY += statusLayout.fontSize * 0.35;
+  }
+  lines.push(`  </g>`);
   lines.push(...bodyLines);
 
   // Footer scale bar and coordinate reference
   const scaleMm = chooseScaleBarMm(dims.widthMm);
-  const barX = svgLeft + 3;
+  const barX = svgLeft + HEADER_PAD_X_MM;
   const barY = svgBottom - 3.6;
-  lines.push(`  <g id="legend" font-size="2.2" fill="#475569">`);
+  const footerText = `${scaleMm} mm · +X right, +Y up (North)`;
+  const footerMaxTextWidth = Math.max(20, viewWidth - HEADER_PAD_X_MM * 2 - scaleMm - 1.5);
+  const footerFontSize = Math.min(2.2, footerMaxTextWidth / Math.max(1, footerText.length * HEADER_CHAR_WIDTH_RATIO));
+  lines.push(`  <g id="legend" font-size="${fmt(footerFontSize)}" fill="#475569">`);
   lines.push(`    <path d="M${fmt(barX)} ${fmt(barY - 1)}V${fmt(barY)}H${fmt(barX + scaleMm)}V${fmt(barY - 1)}" fill="none" stroke="#334155" stroke-width="0.4"/>`);
-  lines.push(`    <text x="${fmt(barX + scaleMm + 1.5)}" y="${fmt(barY + 0.3)}">${scaleMm} mm · +X right, +Y up (North)</text>`);
+  lines.push(`    <text x="${fmt(barX + scaleMm + 1.5)}" y="${fmt(barY + 0.3)}">${footerText}</text>`);
   lines.push(`  </g>`);
   lines.push(`</svg>`);
 
