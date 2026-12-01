@@ -182,14 +182,16 @@ tail, as an editor change would. A rejected batch publishes nothing.
 | Edit | Supported settings |
 | --- | --- |
 | `set_compartments` | Hollow bins. Update `enabled`, `rows`, `columns`, `dividerThicknessMm`, or `scoop`. Rows run from front to back, columns left to right. Both counts range from 1 to 32. Enabling an otherwise unused grid without counts starts with two rows, as in the editor. Divider thickness ranges from 0.95 to 3 mm under the schema, with layout validation enforcing clear span. |
+| `add_svg_pocket` | Solid bins. Add a calibrated pocket from an `.svg` file directly inside the connected library folder (`svgRef`), with required `depth` (`mm`, `remaining`, or `through`) and optional `positionMm`, `rotationDeg`, `clearanceMm` (default 0.3), `name`, and `widthMm` (when the SVG lacks physical units). `stage_edits` pins the SHA-256 digest of each referenced SVG so replacing or removing the file before `commit_project` / `copy_project` fails with `conflict`. |
+| `update_pocket` | Move, rotate, re-clear, or change the depth of an existing `pocketId` (`positionMm`, `rotationDeg`, `clearanceMm`, or `depth` on non-split pockets). Existing placement-group and linked-design restrictions apply. |
 | `set_pocket_clearance` | Set the existing `pocketId` clearance in millimeters per side, from -5 to +5. Positive offsets expand the opening. Existing linked-design restrictions apply. |
 | `set_label_text` | Change up to 120 characters for an existing `labelId`. Keep the font, symbol, rotation, and attachment. The font must provide the requested glyphs. |
 | `set_materials` | Set the body, floor, rim, or label-background color and enable or disable existing color regions. Colors are six-digit hex strings. |
 
 Dimensions and positions are in millimeters, with rightward positive X,
 backward positive Y, and upward positive Z in bin space. Coordinates are
-relative to the footprint center. Grid body height units are 7 mm. The
-current edit commands do not accept custom positions.
+relative to the footprint center. Grid body height units are 7 mm. `add_svg_pocket`
+and `update_pocket` accept bin-local `positionMm` coordinates and CCW `rotationDeg`.
 
 An imported or copied backup without edits can retain a structurally valid
 work-in-progress design with layout errors. The response reports findings.

@@ -13,6 +13,7 @@ import { binMaterialsSchema, DEFAULT_BIN_MATERIALS, type BinMaterials } from "@s
 import { adjustPocketsForFillHeight, reconcileFillHeightReferences } from "@shared/gridfinity/fill-height-edit";
 import { retainTransformOrigins, recordTransformOrigins, type TransformOrigins } from "@shared/gridfinity/transform-origins";
 import { hasRigidPocket, rigidPocket } from "@shared/gridfinity/rigid-pocket";
+import { pocketDepthChangePatch } from "@shared/gridfinity/pocket-depth-change";
 import { applyLinkedEdits, clampLinkedFingerHoles, pocketDesign, fingerDesign, type DesignObjectKind } from "@shared/gridfinity/design-links";
 import { sameObject, type ObjectRef, type ObjectEdits } from "@/lib/gridfinity/object-arrangement";
 import { expandGroupSelection, groupForRef, objectGroupSchema, pruneObjectGroups, rebaseLayoutGroups, type ObjectGroup } from "@shared/gridfinity/object-groups";
@@ -32,7 +33,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
+import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
 import { BIN_HISTORY_LIMIT, type BinDoc, type BinHistory, type BinHistoryEntry } from "@shared/gridfinity/history";
 export type { BinDoc, BinHistoryEntry } from "@shared/gridfinity/history";
 
@@ -169,6 +170,7 @@ export type BinAction = (
       gridX: number;
       gridY: number;
       footprint?: BinSpec["footprint"];
+      preserveDepth?: boolean;
       historyLabel?: string;
     }
   | {
@@ -529,11 +531,26 @@ export function binReducer(state: BinState, action: BinAction): BinState {
   return next.transformOrigins === transformOrigins ? next : { ...next, transformOrigins };
 }
 
+export interface ProjectEditBatchOptions {
+  /** Resolve an `add_svg_pocket` edit into a calibrated `TracedShape`. */
+  resolveSvgPocket?: (edit: Extract<ProjectEdit, { type: "add_svg_pocket" }>) => Promise<TracedShape>;
+}
+
 /** Apply the supported semantic edits through the same operations used by the
  * designer. An invalid command returns no edited document or history. */
-export async function applyProjectEditBatch(project: ProjectDoc, edits: readonly ProjectEdit[]) {
+export async function applyProjectEditBatch(
+  project: ProjectDoc,
+  edits: readonly ProjectEdit[],
+  options?: ProjectEditBatchOptions,
+) {
   const baseline = binReducer(INITIAL, { type: "HYDRATE", ...project });
   let state = baseline;
+  const shapes = [...project.shapes];
+  const shapesById = new Map(shapes.map(shape => [shape.id, shape]));
+  const usedPocketIds = new Set<string>([
+    ...baseline.cutouts.map(cutout => cutout.id),
+    ...baseline.history.stack.flatMap(entry => entry.doc.cutouts.map(cutout => cutout.id)),
+  ]);
   for (const [index, edit] of edits.entries()) {
     try {
       switch (edit.type) {
@@ -543,6 +560,60 @@ export async function applyProjectEditBatch(project: ProjectDoc, edits: readonly
             compartments: updateCompartmentSettings(state.spec.compartments, edit.settings),
           } });
           break;
+        case "add_svg_pocket": {
+          if (state.spec.fill !== "solid") throw new Error("Adding a pocket requires a solid-fill bin.");
+          if (!options?.resolveSvgPocket) throw new Error("SVG pocket imports require a connected library workspace.");
+          const shape = await options.resolveSvgPocket(edit);
+          if (!shapesById.has(shape.id)) {
+            shapes.push(shape);
+            shapesById.set(shape.id, shape);
+          }
+          const stem = shape.id.replace(/^svg-/, "").slice(0, 12) || "svg";
+          let pocketId = `pocket-${stem}`;
+          for (let suffix = 2; usedPocketIds.has(pocketId); suffix++) {
+            pocketId = `pocket-${stem}-${suffix}`;
+          }
+          usedPocketIds.add(pocketId);
+          const cutout = parseCutoutPlacement({
+            id: pocketId,
+            shapeId: shape.id,
+            ...(edit.name ? { name: edit.name } : {}),
+            position: edit.positionMm ?? { x: 0, y: 0 },
+            rotationDeg: edit.rotationDeg ?? 0,
+            clearanceMm: edit.clearanceMm ?? 0.3,
+            depth: edit.depth,
+          });
+          state = binReducer(state, {
+            type: "ADD_PLACED",
+            gridX: state.spec.gridX,
+            gridY: state.spec.gridY,
+            ...(state.spec.footprint.kind === "custom" ? { footprint: state.spec.footprint } : {}),
+            cutouts: [cutout],
+            preserveDepth: true,
+          });
+          break;
+        }
+        case "update_pocket": {
+          const existing = state.cutouts.find(pocket => pocket.id === edit.pocketId);
+          if (!existing) throw new Error("No pocket has the supplied ID.");
+          if (edit.settings.depth !== undefined && existing.split) {
+            throw new Error("Use Pocketry to edit individual sections of a split pocket.");
+          }
+          const shape = shapesById.get(existing.shapeId);
+          const depthPatch = edit.settings.depth !== undefined
+            ? (shape
+                ? { ...pocketDepthChangePatch(state.spec, shape, existing, edit.settings.depth), depthPending: undefined }
+                : { depth: edit.settings.depth, depthPending: undefined })
+            : {};
+          const patch: Partial<CutoutPlacement> = {
+            ...(edit.settings.positionMm !== undefined ? { position: edit.settings.positionMm } : {}),
+            ...(edit.settings.rotationDeg !== undefined ? { rotationDeg: edit.settings.rotationDeg } : {}),
+            ...(edit.settings.clearanceMm !== undefined ? { clearanceMm: edit.settings.clearanceMm } : {}),
+            ...depthPatch,
+          };
+          state = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch });
+          break;
+        }
         case "set_pocket_clearance":
           if (!state.cutouts.some(pocket => pocket.id === edit.pocketId)) throw new Error("No pocket has the supplied ID.");
           state = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch: { clearanceMm: edit.clearanceMm } });
@@ -571,13 +642,15 @@ export async function applyProjectEditBatch(project: ProjectDoc, edits: readonly
   }
   const doc = getCommittedBinDoc(state);
   const materialsChanged = !sameJsonData(baseline.materials, state.materials);
-  if (sameJsonData(doc, getCommittedBinDoc(baseline)) && !materialsChanged) return { project } as const;
+  const shapesChanged = shapes.length !== project.shapes.length;
+  if (sameJsonData(doc, getCommittedBinDoc(baseline)) && !materialsChanged && !shapesChanged) return { project } as const;
 
   // Start with the pre-batch stack so partial changes never add undo steps or
   // trim older history. Use the normal commit path for retention and undo.
   const applied = commit(baseline, doc, "Apply local automation edits", {}, materialsChanged ? state.materials : undefined);
   const result: ProjectDoc = {
     ...project,
+    shapes,
     ...getCommittedBinDoc(applied),
     materials: project.materials || materialsChanged ? state.materials : undefined,
     history: applied.history,
@@ -718,7 +791,7 @@ function reduceBin(state: BinState, action: BinAction): BinState {
           })),
           cutouts: [...state.cutouts, ...action.cutouts.map((cutout): CutoutPlacement => {
             const colored: CutoutPlacement = { ...cutout, colorFloorAxis: cutout.colorFloorAxis ?? "insertion" };
-            return defaultPocketFloorThicknessMm(state.spec) !== defaultPocketFloorThicknessMm({ flatBottom: false })
+            return !action.preserveDepth && defaultPocketFloorThicknessMm(state.spec) !== defaultPocketFloorThicknessMm({ flatBottom: false })
               ? changeDefaultFloor(colored, defaultPocketFloorThicknessMm({ flatBottom: false }), defaultPocketFloorThicknessMm(state.spec))
               : colored;
           })],

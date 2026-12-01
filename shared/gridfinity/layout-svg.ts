@@ -1,6 +1,6 @@
 import { convexHull } from "../geometry/obb";
-import { ringBounds, signedArea } from "../geometry/rings";
-import type { Outline, Ring } from "../geometry/types";
+import { dedupeRing, ringBounds, signedArea } from "../geometry/rings";
+import type { Outline, Point, Ring } from "../geometry/types";
 import { binLengthMm, binWidthMm } from "./bin-size";
 import { dividerStripRings } from "./compartments";
 import {
@@ -130,6 +130,260 @@ function outlineToPath(
     }
   }
   return { path: parts.join(" "), omittedRings, totalRings };
+}
+
+function polylineToSubpath(points: Point[], closed: boolean, budget: { remaining: number }): { path: string; omitted: boolean } {
+  const minPts = closed ? 3 : 2;
+  if (points.length < minPts) return { path: "", omitted: false };
+  if (budget.remaining < minPts) return { path: "", omitted: true };
+  const sampled = closed
+    ? downsampleRing(points, Math.min(MAX_RING_POINTS, budget.remaining))
+    : points.length <= Math.min(MAX_RING_POINTS, budget.remaining)
+      ? points
+      : [...downsampleRing(points.slice(0, -1), Math.min(MAX_RING_POINTS, budget.remaining) - 1), points[points.length - 1]];
+  budget.remaining -= sampled.length;
+  let d = `M${fmt(sampled[0].x)} ${fmt(-sampled[0].y)}`;
+  for (let i = 1; i < sampled.length; i++) {
+    d += `L${fmt(sampled[i].x)} ${fmt(-sampled[i].y)}`;
+  }
+  return { path: closed ? `${d}Z` : d, omitted: false };
+}
+
+function polylinesToPath(
+  polylines: ReadonlyArray<{ points: Point[]; closed: boolean }>,
+  budget: { remaining: number },
+): { path: string; omittedRings: number; totalRings: number } {
+  const parts: string[] = [];
+  let omittedRings = 0;
+  let totalRings = 0;
+  for (const poly of polylines) {
+    if (poly.points.length < (poly.closed ? 3 : 2)) continue;
+    totalRings++;
+    const sub = polylineToSubpath(poly.points, poly.closed, budget);
+    if (sub.omitted) omittedRings++;
+    else if (sub.path) parts.push(sub.path);
+  }
+  return { path: parts.join(" "), omittedRings, totalRings };
+}
+
+function simplifyCollinearClosedRing(ring: Ring): Ring {
+  if (ring.length <= 3) return ring;
+  const out: Point[] = [];
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const prev = ring[(i - 1 + n) % n];
+    const curr = ring[i];
+    const next = ring[(i + 1) % n];
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len1 = Math.hypot(dx1, dy1);
+    const len2 = Math.hypot(dx2, dy2);
+    if (len1 < 1e-5 || len2 < 1e-5) continue;
+    const cross = dx1 * dy2 - dy1 * dx2;
+    const dot = dx1 * dx2 + dy1 * dy2;
+    if (Math.abs(cross) < 1e-4 * len1 * len2 && dot > 0) continue;
+    out.push(curr);
+  }
+  return out.length >= 3 ? out : ring;
+}
+
+type UnionPerimeterResult =
+  | { kind: "closed"; outline: Outline }
+  | { kind: "fallback"; polylines: Array<{ points: Point[]; closed: boolean }> };
+
+/**
+ * Extract only the outer (and hole) perimeter of a union of convex 2D cells so
+ * multi-cell rigid pockets (e.g. scan-line decomposed circles) never stroke
+ * internal shared chords as stripes.
+ */
+function extractConvexUnionPerimeter(outline: Outline): UnionPerimeterResult | null {
+  if (outline.length <= 1) return null;
+  const cells: Array<{
+    ring: Ring;
+    box: Box2D;
+    edges: Array<{ qx: number; qy: number; ex: number; ey: number }>;
+  }> = [];
+  for (const shape of outline) {
+    const clean = dedupeRing(shape.outer, 1e-5);
+    if (clean.length < 3) continue;
+    const area = signedArea(clean);
+    if (Math.abs(area) <= 1e-8) continue;
+    const ccw = area > 0 ? clean : clean.slice().reverse();
+    const box = ringBounds(ccw);
+    if (!box) continue;
+    const edges: Array<{ qx: number; qy: number; ex: number; ey: number }> = [];
+    for (let k = 0; k < ccw.length; k++) {
+      const a = ccw[k];
+      const b = ccw[(k + 1) % ccw.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 1e-6) continue;
+      edges.push({ qx: a.x, qy: a.y, ex: (b.x - a.x) / len, ey: (b.y - a.y) / len });
+    }
+    if (edges.length >= 3) cells.push({ ring: ccw, box, edges });
+  }
+  if (cells.length <= 1) return null;
+
+  const segs: Array<{ a: Point; b: Point }> = [];
+  for (let i = 0; i < cells.length; i++) {
+    const ring = cells[i].ring;
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k];
+      const b = ring[(k + 1) % ring.length];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-5) continue;
+      const dHatX = dx / len;
+      const dHatY = dy / len;
+      const edgeBox: Box2D = {
+        minX: Math.min(a.x, b.x),
+        maxX: Math.max(a.x, b.x),
+        minY: Math.min(a.y, b.y),
+        maxY: Math.max(a.y, b.y),
+      };
+
+      const covered: Array<[number, number]> = [];
+      for (let j = 0; j < cells.length; j++) {
+        if (j === i || !boxesOverlap(edgeBox, cells[j].box, 1e-3)) continue;
+        let tIn = 0;
+        let tOut = 1;
+        let covers = true;
+        for (const edge of cells[j].edges) {
+          const crossDir = edge.ex * dHatY - edge.ey * dHatX;
+          const dist = edge.ex * (a.y - edge.qy) - edge.ey * (a.x - edge.qx);
+          if (Math.abs(crossDir) < 1e-7) {
+            if (dist < -1e-4) {
+              covers = false;
+              break;
+            }
+            if (dist <= 1e-4) {
+              const dot = edge.ex * dHatX + edge.ey * dHatY;
+              // Opposite direction = shared interior chord (covered). Same direction = coincident outer edge (keep once via j < i).
+              if (dot > 0 && j > i) {
+                covers = false;
+                break;
+              }
+            }
+          } else {
+            const denom = crossDir * len;
+            const t = -dist / denom;
+            if (denom > 0) tIn = Math.max(tIn, t);
+            else tOut = Math.min(tOut, t);
+            if (tOut <= tIn + 1e-6) {
+              covers = false;
+              break;
+            }
+          }
+        }
+        if (covers && tOut > tIn + 1e-6) {
+          covered.push([Math.max(0, tIn), Math.min(1, tOut)]);
+        }
+      }
+
+      if (covered.length === 0) {
+        segs.push({ a, b });
+        continue;
+      }
+      covered.sort((u, v) => u[0] - v[0]);
+      let cursor = 0;
+      for (const [start, end] of covered) {
+        if (start > cursor && (start - cursor) * len > 1e-3) {
+          segs.push({
+            a: { x: a.x + dx * cursor, y: a.y + dy * cursor },
+            b: { x: a.x + dx * start, y: a.y + dy * start },
+          });
+        }
+        if (end > cursor) cursor = end;
+      }
+      if (cursor < 1 && (1 - cursor) * len > 1e-3) {
+        segs.push({
+          a: { x: a.x + dx * cursor, y: a.y + dy * cursor },
+          b,
+        });
+      }
+    }
+  }
+  if (segs.length === 0) return null;
+
+  // Chain directed perimeter segments into closed loops (and open polylines only if any numerical gap remains).
+  const CHAIN_TOL_SQ = 1e-2 * 1e-2;
+  const distSq = (u: Point, v: Point) => (u.x - v.x) ** 2 + (u.y - v.y) ** 2;
+  const used = new Uint8Array(segs.length);
+  const closedRings: Ring[] = [];
+  const openChains: Point[][] = [];
+
+  for (let startIdx = 0; startIdx < segs.length; startIdx++) {
+    if (used[startIdx]) continue;
+    used[startIdx] = 1;
+    const chain: Point[] = [segs[startIdx].a, segs[startIdx].b];
+    let closed = false;
+
+    while (true) {
+      const tail = chain[chain.length - 1];
+      if (chain.length >= 3 && distSq(tail, chain[0]) <= CHAIN_TOL_SQ) {
+        chain.pop();
+        closed = true;
+        break;
+      }
+      let bestIdx = -1;
+      let bestDist = CHAIN_TOL_SQ;
+      for (let i = 0; i < segs.length; i++) {
+        if (used[i]) continue;
+        const d = distSq(tail, segs[i].a);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx === -1) break;
+      used[bestIdx] = 1;
+      chain.push(segs[bestIdx].b);
+    }
+
+    if (!closed) {
+      while (true) {
+        const head = chain[0];
+        let bestIdx = -1;
+        let bestDist = CHAIN_TOL_SQ;
+        for (let i = 0; i < segs.length; i++) {
+          if (used[i]) continue;
+          const d = distSq(segs[i].b, head);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx === -1) break;
+        used[bestIdx] = 1;
+        chain.unshift(segs[bestIdx].a);
+        if (chain.length >= 3 && distSq(chain[chain.length - 1], chain[0]) <= CHAIN_TOL_SQ) {
+          chain.pop();
+          closed = true;
+          break;
+        }
+      }
+    }
+
+    if (closed && chain.length >= 3) {
+      closedRings.push(simplifyCollinearClosedRing(chain));
+    } else if (chain.length >= 2) {
+      openChains.push(chain);
+    }
+  }
+
+  const totalArea = closedRings.reduce((sum, ring) => sum + signedArea(ring), 0);
+  if (openChains.length === 0 && closedRings.length > 0 && totalArea > 1e-4) {
+    return { kind: "closed", outline: closedRings.map(outer => ({ outer, holes: [] })) };
+  }
+  return {
+    kind: "fallback",
+    polylines: [
+      ...closedRings.map(points => ({ points, closed: true })),
+      ...openChains.map(points => ({ points, closed: false })),
+    ],
+  };
 }
 
 /**
@@ -419,9 +673,28 @@ export function renderProjectLayoutSvg(
 
   bodyLines.push(`  <g id="pockets">`);
   for (const { cutout, shape, rigid, openingOutline, shaftOutline, box } of renderedCutouts) {
-    const opening = outlineToPath(openingOutline, budget, rigid);
-    const shaft = shaftOutline ? outlineToPath(shaftOutline, budget, true) : null;
-    const omittedForCutout = opening.omittedRings + (shaft?.omittedRings ?? 0);
+    const openingPerimeter = rigid && openingOutline.length > 1
+      ? extractConvexUnionPerimeter(openingOutline)
+      : null;
+    const opening = openingPerimeter?.kind === "closed"
+      ? outlineToPath(openingPerimeter.outline, budget, true)
+      : outlineToPath(openingOutline, budget, rigid);
+    const openingStrokeFallback = openingPerimeter?.kind === "fallback"
+      ? polylinesToPath(openingPerimeter.polylines, budget)
+      : null;
+
+    const shaftPerimeter = rigid && shaftOutline && shaftOutline.length > 1
+      ? extractConvexUnionPerimeter(shaftOutline)
+      : null;
+    const shaft = !shaftOutline
+      ? null
+      : shaftPerimeter?.kind === "closed"
+        ? outlineToPath(shaftPerimeter.outline, budget, true)
+        : shaftPerimeter?.kind === "fallback"
+          ? polylinesToPath(shaftPerimeter.polylines, budget)
+          : outlineToPath(shaftOutline, budget, true);
+
+    const omittedForCutout = opening.omittedRings + (openingStrokeFallback?.omittedRings ?? 0) + (shaft?.omittedRings ?? 0);
     const hasError = Boolean(cutout.depthPending) || errorCutoutIds.has(cutout.id);
     const name = pocketName(cutout, shape);
     const depthNote = cutout.depthPending
@@ -434,14 +707,14 @@ export function renderProjectLayoutSvg(
             ? `${fmt(cutout.depth.value)} mm`
             : `${fmt(cutout.depth.floorThicknessMm)} mm floor`;
 
-    // A finite rigid pocket seated entirely below the fill surface has no surface opening; draw its seated shaft outline.
+    // A finite rigid pocket above or below the fill surface has no surface opening; draw its shaft outline.
     if (!opening.path && opening.totalRings === 0 && shaft?.path) {
       const partiallyOmitted = (shaft.omittedRings ?? 0) > 0;
       if (partiallyOmitted) {
         partialPockets++;
         omittedPocketRings += shaft.omittedRings;
       }
-      const tip = `${name} (${cutout.id}) · seated below fill surface · ${depthNote}`;
+      const tip = `${name} (${cutout.id}) · no opening at the fill surface · ${depthNote}`;
       bodyLines.push(`    <g data-pocket-id="${escapeXml(cutout.id)}" data-shape-id="${escapeXml(cutout.shapeId)}" data-role="${cutout.role ?? "pocket"}"${partiallyOmitted ? ' data-truncated="true"' : ""}>`);
       bodyLines.push(`      <path d="${shaft.path}" data-shaft-envelope="true" fill="none" stroke="${hasError ? "#dc2626" : "#64748b"}" stroke-width="0.45" stroke-dasharray="1.6 1.2"><title>${escapeXml(tip)}</title></path>`);
       const captionLine = tryPlaceCaption(box, name, hasError ? "#991b1b" : "#475569");
@@ -474,13 +747,22 @@ export function renderProjectLayoutSvg(
     const stroke = hasError ? "#dc2626" : partiallyOmitted ? "#d97706" : isMask ? "#059669" : "#2563eb";
     // Rigid pockets emit convex CCW cells whose overlap must union (nonzero); traced outlines use evenodd for interior holes.
     const fillRule = rigid ? "nonzero" : "evenodd";
+    const strokeWidth = hasError ? "0.55" : "0.45";
+    const dashAttr = isMask || partiallyOmitted ? ' stroke-dasharray="1.5 1"' : "";
     const truncNote = partiallyOmitted ? ` · ${omittedForCutout} ring${omittedForCutout === 1 ? "" : "s"} omitted (point budget)` : "";
     const tip = `${isMask ? "Hole mask: " : ""}${name} (${cutout.id}) · ${depthNote} · clearance ${fmt(cutout.clearanceMm)} mm${truncNote}`;
     bodyLines.push(`    <g data-pocket-id="${escapeXml(cutout.id)}" data-shape-id="${escapeXml(cutout.shapeId)}" data-role="${cutout.role ?? "pocket"}"${partiallyOmitted ? ' data-truncated="true"' : ""}>`);
     if (shaft?.path && shaft.path !== opening.path) {
       bodyLines.push(`      <path d="${shaft.path}" data-shaft-envelope="true" fill="none" stroke="#64748b" stroke-width="0.3" stroke-dasharray="1.6 1.2"><title>Conservative shaft extent below the opening and through the rim</title></path>`);
     }
-    bodyLines.push(`      <path d="${opening.path}" data-pocket-opening="true" fill="${fill}"${isMask ? ' fill-opacity="0.88"' : ""} fill-rule="${fillRule}" stroke="${stroke}" stroke-width="${hasError ? "0.55" : "0.45"}"${isMask || partiallyOmitted ? ' stroke-dasharray="1.5 1"' : ""}><title>${escapeXml(tip)}</title></path>`);
+    if (openingStrokeFallback) {
+      bodyLines.push(`      <path d="${opening.path}" data-pocket-opening="true" fill="${fill}"${isMask ? ' fill-opacity="0.88"' : ""} fill-rule="${fillRule}" stroke="none"><title>${escapeXml(tip)}</title></path>`);
+      if (openingStrokeFallback.path) {
+        bodyLines.push(`      <path d="${openingStrokeFallback.path}" data-pocket-perimeter="true" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linejoin="round" stroke-linecap="round"${dashAttr}/>`);
+      }
+    } else {
+      bodyLines.push(`      <path d="${opening.path}" data-pocket-opening="true" fill="${fill}"${isMask ? ' fill-opacity="0.88"' : ""} fill-rule="${fillRule}" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}><title>${escapeXml(tip)}</title></path>`);
+    }
     const captionLine = tryPlaceCaption(box, name, hasError ? "#991b1b" : isMask ? "#065f46" : "#1e3a8a");
     if (captionLine) bodyLines.push(captionLine);
     bodyLines.push(`    </g>`);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `add_svg_pocket` (by `svgRef`, with SHA-256 digest pinning in `stage_edits`) and `update_pocket` (`positionMm`, `rotationDeg`, `clearanceMm`, `depth`) semantic edits to build and adjust multi-pocket bins through the local CLI and MCP, and stroke only the outer perimeter of multi-cell rigid pockets in `layout-svg` previews.
+
 ## 1.25.0 — 2026-12-01
 
 - Preview a saved bin from above with `export_revision` using `layout-svg`. The local CLI and MCP generate the SVG without building a 3D model.

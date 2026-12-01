@@ -621,4 +621,248 @@ describe("local automation commands", () => {
       projectId, revision: groupedRev, format: "layout-svg", thicknessMm: 0.8,
     })).rejects.toMatchObject({ code: "validation" });
   });
+
+  it("supports a two-tool SVG workflow via add_svg_pocket and update_pocket with SVG digest pinning", async () => {
+    const calipersSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="2" y="2" width="36" height="16"/></svg>';
+    const pliersSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="34mm" height="18mm" viewBox="0 0 34 18"><rect x="2" y="2" width="30" height="14"/></svg>';
+    await writeFile(join(root, "calipers.svg"), calipersSvg);
+    await writeFile(join(root, "pliers.svg"), pliersSvg);
+
+    const imports = await service.commands.list_imports.execute({}, new AbortController().signal);
+    expect(imports.imports.map(entry => entry.name)).toEqual(["calipers.svg", "pliers.svg"]);
+
+    const created = await service.commands.create_project.execute({
+      name: "Two Tools", requestId: "two-tools-create", expectedBase: null, gridX: 3, gridY: 2, heightUnits: 5, fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing create publication");
+    const projectId = created.outcome.publications[0].projectIds[0];
+    const baseRev = created.outcome.publications[0].revision;
+
+    // Out-of-bounds placement fails validation at staging time without writing a plan.
+    const outOfBounds = await service.commands.stage_edits.execute({
+      projectId,
+      revision: baseRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "calipers.svg", name: "Calipers", positionMm: { x: 200, y: 0 }, depth: { mode: "mm", value: 10 } },
+        { type: "add_svg_pocket", svgRef: "pliers.svg", name: "Pliers", positionMm: { x: 0, y: 0 }, depth: { mode: "mm", value: 12 } },
+      ],
+    }, new AbortController().signal);
+    expect(outOfBounds.validation.ok).toBe(false);
+    expect(outOfBounds.planId).toBeNull();
+
+    // Separated placement stages cleanly with pinned SVG SHA-256 digests.
+    const staged = await service.commands.stage_edits.execute({
+      projectId,
+      revision: baseRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "calipers.svg", name: "Calipers", positionMm: { x: -28, y: 0 }, depth: { mode: "mm", value: 10 }, clearanceMm: 0.4 },
+        { type: "add_svg_pocket", svgRef: "pliers.svg", name: "Pliers", positionMm: { x: 28, y: 0 }, rotationDeg: 90, depth: { mode: "mm", value: 12 }, clearanceMm: 0.4 },
+      ],
+    }, new AbortController().signal);
+    expect(staged.validation.ok).toBe(true);
+    expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    expect(staged.summary).toMatchObject({ shapes: 2, pockets: 2 });
+
+    // Replacing or removing a referenced SVG after staging blocks both commit_project and copy_project with conflict.
+    await writeFile(join(root, "pliers.svg"), pliersSvg.replace("30", "26"));
+    await expect(service.execute("commit_project", {
+      requestId: "two-tools-tampered-svg", projectId, expectedBase: baseRev, planId: staged.planId,
+    })).rejects.toMatchObject({ code: "conflict" });
+    await expect(service.execute("copy_project", {
+      requestId: "two-tools-copy-tampered-svg", name: "Tampered Copy", expectedBase: null,
+      projectId, revision: baseRev, planId: staged.planId,
+    })).rejects.toMatchObject({ code: "conflict" });
+    await rm(join(root, "pliers.svg"));
+    await expect(service.execute("commit_project", {
+      requestId: "two-tools-removed-svg", projectId, expectedBase: baseRev, planId: staged.planId,
+    })).rejects.toMatchObject({ code: "conflict" });
+    await expect(service.execute("copy_project", {
+      requestId: "two-tools-copy-removed-svg", name: "Removed Copy", expectedBase: null,
+      projectId, revision: baseRev, planId: staged.planId,
+    })).rejects.toMatchObject({ code: "conflict" });
+    expect((await library.read(projectId)).revision).toBe(baseRev);
+
+    // Restoring the exact staged SVG lets a separate process commit once cleanly.
+    await writeFile(join(root, "pliers.svg"), pliersSvg);
+    const peerService = makeService(library, folder);
+    let publishedRev: string;
+    try {
+      const committed = await peerService.commands.commit_project.execute({
+        requestId: "two-tools-commit", projectId, expectedBase: baseRev, planId: staged.planId!,
+      }, new AbortController().signal);
+      if (!("publications" in committed.outcome)) throw new Error("Missing two-tool commit");
+      publishedRev = committed.outcome.publications[0].revision;
+
+      // Idempotent retry still replays cleanly even after the SVG is modified later.
+      await writeFile(join(root, "pliers.svg"), pliersSvg.replace("30", "22"));
+      const replayed = await peerService.commands.commit_project.execute({
+        requestId: "two-tools-commit", projectId, expectedBase: baseRev, planId: staged.planId!,
+      }, new AbortController().signal);
+      expect(replayed.outcome).toEqual(committed.outcome);
+    } finally {
+      peerService.close();
+    }
+
+    // Reopen and inspect layout + 2D SVG preview.
+    const layoutRead = await service.commands.read_project.execute({
+      projectId, revision: publishedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: {
+        shapes: Array<{ id: string }>;
+        pockets: Array<{ id: string; name?: string; positionMm: { x: number; y: number }; rotationDeg: number; resolvedDepthMm: number }>;
+      };
+    };
+    expect(layoutRead.layout.shapes).toHaveLength(2);
+    expect(layoutRead.layout.pockets).toHaveLength(2);
+    expect(layoutRead.layout.pockets[0]).toMatchObject({ name: "Calipers", positionMm: { x: -28, y: 0 }, resolvedDepthMm: 10 });
+    expect(layoutRead.layout.pockets[1]).toMatchObject({ name: "Pliers", positionMm: { x: 28, y: 0 }, rotationDeg: 90, resolvedDepthMm: 12 });
+
+    const svgPreview = await service.commands.export_revision.execute({
+      projectId, revision: publishedRev, format: "layout-svg",
+    }, new AbortController().signal);
+    const svgContent = await readFile(svgPreview.artifact.path, "utf8");
+    expect(svgContent).toContain("Calipers");
+    expect(svgContent).toContain("Pliers");
+
+    // update_pocket adjusts position, rotation, clearance, and depth cleanly.
+    const secondPocketId = layoutRead.layout.pockets[1].id;
+    const nudged = await service.commands.stage_edits.execute({
+      projectId,
+      revision: publishedRev,
+      edits: [{
+        type: "update_pocket",
+        pocketId: secondPocketId,
+        settings: { positionMm: { x: 30, y: 4 }, rotationDeg: 45, clearanceMm: 0.5, depth: { mode: "mm", value: 14 } },
+      }],
+    }, new AbortController().signal);
+    expect(nudged.validation.ok).toBe(true);
+    const nudgedCommit = await service.commands.commit_project.execute({
+      requestId: "two-tools-nudge", projectId, expectedBase: publishedRev, planId: nudged.planId!,
+    }, new AbortController().signal);
+    if (!("publications" in nudgedCommit.outcome)) throw new Error("Missing nudge commit");
+    const updatedDoc = await library.read(projectId);
+    expect(updatedDoc.doc.cutouts[1]).toMatchObject({
+      position: { x: 30, y: 4 }, rotationDeg: 45, clearanceMm: 0.5, depth: { mode: "mm", value: 14 },
+    });
+
+    // Hollow bins reject add_svg_pocket; split pockets reject update_pocket depth edits.
+    const hollow = await service.commands.create_project.execute({
+      name: "Hollow", requestId: "hollow-for-svg", expectedBase: null, gridX: 2, gridY: 2, heightUnits: 4, fill: "none",
+    }, new AbortController().signal);
+    if (!("publications" in hollow.outcome)) throw new Error("Missing hollow publication");
+    await expect(service.execute("apply_edits", {
+      projectId: hollow.outcome.publications[0].projectIds[0],
+      revision: hollow.outcome.publications[0].revision,
+      edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", depth: { mode: "mm", value: 10 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    const wihaDoc = readFolderProject(JSON.parse(await readFile("samples/wiha-60mm-drivers/wiha-60mm-drivers.pocketry.json", "utf8")));
+    const wihaCommit = await library.commit({
+      requestId: "wiha-split-guard",
+      changes: [{ projectId: "wiha-split", parents: [], name: "Wiha", doc: wihaDoc }],
+    });
+    if (!("publications" in wihaCommit)) throw new Error("Missing wiha publication");
+    const splitCutout = wihaDoc.cutouts.find(cutout => cutout.split)!;
+    await expect(service.execute("apply_edits", {
+      projectId: "wiha-split",
+      revision: wihaCommit.publications[0].revision,
+      edits: [{ type: "update_pocket", pocketId: splitCutout.id, settings: { depth: { mode: "mm", value: 10 } } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // Reusing one svgRef with different pocket names deduplicates TracedShape and allocates distinct pocket IDs.
+    const dupRes = await service.commands.copy_project.execute({
+      requestId: "two-same-svg-copy",
+      name: "Pair Bin",
+      expectedBase: null,
+      projectId,
+      revision: baseRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "calipers.svg", name: "Left Caliper", positionMm: { x: -28, y: 0 }, depth: { mode: "mm", value: 10 } },
+        { type: "add_svg_pocket", svgRef: "calipers.svg", name: "Right Caliper", positionMm: { x: 28, y: 0 }, depth: { mode: "mm", value: 10 } },
+      ],
+    }, new AbortController().signal);
+    if (!("publications" in dupRes.outcome)) throw new Error("Missing pair copy publication");
+    const dupDoc = await library.read(dupRes.outcome.publications[0].projectIds[0]);
+    expect(dupDoc.doc.shapes).toHaveLength(1);
+    expect(dupDoc.doc.cutouts).toHaveLength(2);
+    expect(dupDoc.doc.cutouts[0].id).not.toBe(dupDoc.doc.cutouts[1].id);
+    expect(dupDoc.doc.cutouts[0].name).toBe("Left Caliper");
+    expect(dupDoc.doc.cutouts[1].name).toBe("Right Caliper");
+
+    // Flat-bottom bins preserve explicitly authored remaining floor thickness (never silently rewritten to 1.2 mm).
+    const flatBase = await library.read(projectId, baseRev);
+    const flatCommit = await library.commit({
+      requestId: "flat-bottom-seed",
+      changes: [{
+        projectId: "flat-bin",
+        parents: [],
+        name: "Flat Bin",
+        doc: { ...flatBase.doc, spec: { ...flatBase.doc.spec, flatBottom: true } },
+      }],
+    });
+    if (!("publications" in flatCommit)) throw new Error("Missing flat bin");
+    const flatEdit = await service.commands.commit_project.execute({
+      requestId: "flat-bottom-add-pocket",
+      projectId: "flat-bin",
+      expectedBase: flatCommit.publications[0].revision,
+      edits: [{
+        type: "add_svg_pocket",
+        svgRef: "calipers.svg",
+        positionMm: { x: 0, y: 0 },
+        depth: { mode: "remaining", floorThicknessMm: 7 },
+      }],
+    }, new AbortController().signal);
+    if (!("publications" in flatEdit.outcome)) throw new Error("Missing flat edit");
+    const flatSaved = await library.read("flat-bin");
+    expect(flatSaved.doc.cutouts[0].depth).toEqual({ mode: "remaining", floorThicknessMm: 7 });
+
+    // Rigid pockets preserve sourceDepthMm when update_pocket switches depth mode to through.
+    const rigidSeed = await library.commit({
+      requestId: "rigid-seed",
+      changes: [{
+        projectId: "rigid-bin",
+        parents: [],
+        name: "Rigid Bin",
+        doc: {
+          ...flatSaved.doc,
+          history: undefined,
+          spec: { ...flatBase.doc.spec },
+          cutouts: [{
+            ...flatSaved.doc.cutouts[0],
+            elevationMm: 10,
+            insertionMode: "vertical",
+            depth: { mode: "mm", value: 12 },
+          }],
+        },
+      }],
+    });
+    if (!("publications" in rigidSeed)) throw new Error("Missing rigid seed");
+    const rigidUpdated = await service.commands.commit_project.execute({
+      requestId: "rigid-through-edit",
+      projectId: "rigid-bin",
+      expectedBase: rigidSeed.publications[0].revision,
+      edits: [{
+        type: "update_pocket",
+        pocketId: flatSaved.doc.cutouts[0].id,
+        settings: { depth: { mode: "through" } },
+      }],
+    }, new AbortController().signal);
+    if (!("publications" in rigidUpdated.outcome)) throw new Error("Missing rigid update");
+    const rigidSaved = await library.read("rigid-bin");
+    expect(rigidSaved.doc.cutouts[0].depth).toMatchObject({ mode: "through", sourceDepthMm: 12 });
+
+    // Uncalibrated SVG without widthMm fails cleanly; providing widthMm succeeds.
+    await writeFile(join(root, "unitless.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect x="5" y="5" width="90" height="40"/></svg>');
+    await expect(service.execute("apply_edits", {
+      projectId,
+      revision: baseRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "unitless.svg", depth: { mode: "mm", value: 10 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+    const calibrated = await service.commands.apply_edits.execute({
+      projectId,
+      revision: baseRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "unitless.svg", widthMm: 36, depth: { mode: "mm", value: 10 } }],
+    }, new AbortController().signal);
+    expect(calibrated.validation.ok).toBe(true);
+  });
 });

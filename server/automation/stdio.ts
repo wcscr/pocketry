@@ -12,7 +12,7 @@ export const MCP_INSTRUCTIONS =
   "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"), or export a fast 2D top-down preview via export_revision format:\"layout-svg\". " +
   "To create a single-pocket Gridfinity bin from an SVG without echoing geometry, call list_imports and pass svgRef (an .svg file in the library folder) or inline svg to stage_svg_bin, " +
   "then pass the returned planId directly to import_project (preview_svg_bin is read-only and returns project JSON by default for import_project document; pass includeProject:false for a sizing-only preview). " +
-  "To preview and stage edits without repeating the edits array, call stage_edits and pass its returned planId to commit_project or copy_project (apply_edits is strictly read-only). " +
+  "To preview and stage edits without repeating the edits array (including adding calibrated SVG pockets via add_svg_pocket or placing pockets via update_pocket), call stage_edits and pass its returned planId to commit_project or copy_project (apply_edits is strictly read-only). " +
   "Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
   "open the saved project in Pocketry for review, and recommend a thin surface fit-check print (export_revision format:\"fit-check-stl\") before printing the full bin.";
 
