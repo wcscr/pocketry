@@ -4,7 +4,7 @@
 
 ## 1.26.0 — 2026-12-02
 
-- Add printable snap-in labels and retaining sockets to bin label tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Set clearance by tab and export labels separately as 3MF.
+- Design experimental snap-in labels and retaining sockets for bin tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Assign blank or lettered labels to sockets and export them separately as 3MF.
 - Use a flush label face by default. Enable an expanded face to follow the rounded shelf contour on flush or recessed tabs.
 
 ## 1.25.0 — 2026-12-01

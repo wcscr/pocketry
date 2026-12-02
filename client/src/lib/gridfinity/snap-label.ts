@@ -4,6 +4,7 @@ import { labelTabSurfaces, labelTabWritingArea, type LabelTabSurface } from "@sh
 import type { BinSpec } from "@shared/gridfinity/types";
 import type { ValidationIssue } from "@shared/gridfinity/validate";
 import { wallSlantOutlineMm } from "@shared/gridfinity/wall-slant";
+import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import type { Kernel } from "@/lib/manifold/runtime";
 import { buildExposedLabelTabFace } from "./label-tab";
 import { roundedRectPolygon } from "./profiles";
@@ -141,49 +142,58 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
     : exposed?.face ?? null;
   const parts: SnapLabelPart[] = [], issues: ValidationIssue[] = [];
   for (const [index, text] of snap.labels.entries()) {
+    let control: NonNullable<ValidationIssue["snapLabel"]>["control"] = "socket";
     try {
+      const name = text ? `Snap label “${text}”` : `Blank snap label ${index + 1}`;
       const surface = surfaces.find(tab => tab.key === (snap.tabKeys?.[index] ?? surfaces[index % surfaces.length]?.key));
-      if (snap.face && !surface) throw new Error(`Snap label “${text}” needs an existing tab assignment.`);
-      const face = snap.face && surface ? faceSection(kernel, spec, surface, snap.face, exposedShelf) : null;
-      const outline = surfaceTextOutline({ id: text, text, font: "helvetiker-bold", sizeMm: snap.face?.textSizeMm ?? 3.2,
-        heightMm: TEXT_HEIGHT_MM, position: { x: 0, y: 0 }, rotationDeg: 0 });
-      const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]);
-      const letters = arena.track(new kernel.CrossSection(rings.map(ring => ring.map(p =>
-        [p.x, p.y] as [number, number])), "NonZero"));
-      const bounds = letters.bounds();
-      if (face) {
-        const safeText = arena.track(face.offset(-0.8, "Round", 2, 24));
-        if (safeText.isEmpty() || arena.track(letters.subtract(safeText)).area() > 1e-4) {
-          throw new Error(`Snap label “${text}” text does not fit inside the face on tab ${surface!.key}.`);
-        }
-      } else if (bounds.max[0] - bounds.min[0] > snap.widthMm - 2 ||
-          bounds.max[1] - bounds.min[1] > SNAP_LABEL_HEIGHT_MM - 2) {
-        throw new Error(`Snap label “${text}” is too large for its ${snap.widthMm} mm base.`);
-      }
-      const raised = arena.track(arena.track(letters.extrude(TEXT_HEIGHT_MM))
-        .translate([0, 0, SNAP_LABEL_DEPTH_MM + (snap.face?.thicknessMm ?? 0)]));
+      if (!surface) throw new Error(`${name} needs an existing socket.`);
+      control = "face";
+      const face = snap.face ? faceSection(kernel, spec, surface, snap.face, exposedShelf) : null;
       const base = labelBase(kernel, snap.widthMm);
-      const plate = face ? arena.track(arena.track(face.extrude(snap.face!.thicknessMm))
+      const faceThickness = snap.face?.thicknessMm ?? 0;
+      const plate = face ? arena.track(arena.track(face.extrude(faceThickness))
         .translate([0, 0, SNAP_LABEL_DEPTH_MM])) : null;
-      const solid = arena.track(base.add(plate ? arena.track(plate.add(raised)) : raised));
-      if (solid.status() !== "NoError" || solid.isEmpty()) throw new Error(`Could not build snap label “${text}”.`);
-      if (solid.decompose().map(part => arena.track(part)).filter(part => part.volume() > 1e-5).length !== 1) {
-        throw new Error(`Snap label “${text}” is not one connected printable part.`);
+      let raised: Manifold | null = null;
+      if (text) {
+        control = "wording";
+        const outline = surfaceTextOutline({ id: text, text, font: "helvetiker-bold", sizeMm: snap.face?.textSizeMm ?? 3.2,
+          heightMm: TEXT_HEIGHT_MM, position: { x: 0, y: 0 }, rotationDeg: 0 });
+        const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]);
+        const letters = arena.track(new kernel.CrossSection(rings.map(ring => ring.map(p =>
+          [p.x, p.y] as [number, number])), "NonZero"));
+        const bounds = letters.bounds();
+        if (face) {
+          const safeText = arena.track(face.offset(-0.8, "Round", 2, 24));
+          if (safeText.isEmpty() || arena.track(letters.subtract(safeText)).area() > 1e-4) {
+            throw new Error(`${name} text does not fit inside the face on tab ${surface.key}.`);
+          }
+        } else if (bounds.max[0] - bounds.min[0] > snap.widthMm - 2 ||
+            bounds.max[1] - bounds.min[1] > SNAP_LABEL_HEIGHT_MM - 2) {
+          throw new Error(`${name} is too large for its ${snap.widthMm} mm base.`);
+        }
+        raised = arena.track(arena.track(letters.extrude(TEXT_HEIGHT_MM))
+          .translate([0, 0, SNAP_LABEL_DEPTH_MM + faceThickness]));
       }
-      if (face && surface && body) {
+      const top = plate && raised ? arena.track(plate.add(raised)) : plate ?? raised;
+      const solid = top ? arena.track(base.add(top)) : base;
+      if (solid.status() !== "NoError" || solid.isEmpty()) throw new Error(`Could not build snap label ${index + 1}.`);
+      if (solid.decompose().map(part => arena.track(part)).filter(part => part.volume() > 1e-5).length !== 1) {
+        throw new Error(`${name} is not one connected printable part.`);
+      }
+      if (face && body) {
+        control = "face";
         const tabBounds = ringBounds(surface.ring)!;
         const seated = place(kernel, solid, (tabBounds.minX + tabBounds.maxX) / 2,
           (tabBounds.minY + tabBounds.maxY) / 2, surface.z - SNAP_LABEL_DEPTH_MM, surface.rotationDeg);
         if (arena.track(seated.intersect(body)).volume() > 0.001) {
-          throw new Error(`Snap label “${text}” face collides with the bin at tab ${surface.key}.`);
+          throw new Error(`${name} face collides with the bin at tab ${surface.key}.`);
         }
       }
       const faceBounds = face?.bounds();
-      parts.push({ text, solid, widthMm: faceBounds ? faceBounds.max[0] - faceBounds.min[0] : snap.widthMm,
-        ...(surface ? { tabKey: surface.key } : {}) });
+      parts.push({ text, solid, widthMm: faceBounds ? faceBounds.max[0] - faceBounds.min[0] : snap.widthMm, tabKey: surface.key });
     } catch (cause) {
-      issues.push({ code: "snap-label-text", severity: "error",
-        message: cause instanceof Error ? cause.message : `Could not build snap label “${text}”.` });
+      issues.push({ code: SNAP_LABEL_PART_ISSUE_CODE, severity: "error", snapLabel: { index, control },
+        message: cause instanceof Error ? cause.message : `Could not build snap label ${index + 1}.` });
     }
   }
   return { parts, issues };

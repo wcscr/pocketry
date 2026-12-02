@@ -132,8 +132,8 @@ describe("BinDesignerPage", () => {
     expect(libraryButton.disabled).toBe(false);
   });
 
-  it("downloads separately printable snap labels from Export", async () => {
-    const labels = ["M2", "M3"];
+  it("exports lettered and blank labels with Experimental off", async () => {
+    const labels = ["M2", ""];
     const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, labelTab: {
       wall: "south", snap: { widthMm: 22, clearanceMm: 0.25, labels },
     } });
@@ -144,7 +144,7 @@ describe("BinDesignerPage", () => {
       normals: null,
     };
     binGeometryMock.buildOnce.mockResolvedValue({ mesh, snapLabelMeshes: labels.map(text => ({ text, mesh })) });
-    const { container, unmount } = renderPage();
+    const { container, unmount } = renderPage({ experimental: false });
     try {
       await flushHydration();
       openSettingsSection(container, "export");
@@ -162,7 +162,54 @@ describe("BinDesignerPage", () => {
       const xml = strFromU8(unzipSync(new Uint8Array(bytes))["3D/3dmodel.model"]);
       expect(xml.match(/<item /g)).toHaveLength(2);
       expect(xml).toContain('name="Snap label 1: M2"');
-      expect(xml).toContain('name="Snap label 2: M3"');
+      expect(xml).toContain('name="Snap label 2: Blank"');
+    } finally { unmount(); }
+  });
+
+  it("keeps bin exports available and directs a snap-label wording error to its row", async () => {
+    const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, labelTab: { wall: "south", snap: {
+      widthMm: 22, clearanceMm: 0.25, labels: ["M2", "M3 stainless steel machine screws"],
+    } } });
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+    binGeometryMock.validationIssues = [{
+      code: "snap-label-text", severity: "error", message: "Label 2 does not fit",
+      snapLabel: { index: 1, control: "wording" },
+    }];
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "export");
+      const button = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+      expect(button("button-export-stl").disabled).toBe(false);
+      expect(button("button-export-3mf").disabled).toBe(false);
+      expect(button("button-export-snap-labels").disabled).toBe(true);
+      expect(container.querySelector('[data-testid="export-blocked-reasons"]')).toBeNull();
+      const recovery = container.querySelector<HTMLButtonElement>(
+        '[data-testid="export-snap-label-blocked-reasons"] button',
+      )!;
+      expect(recovery.textContent).toContain("Edit label wording");
+      React.act(() => recovery.click());
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe("snap-label-wording-1"));
+    } finally { unmount(); }
+  });
+
+  it("does not download a partial label set if the export worker finds an error", async () => {
+    const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, labelTab: { wall: "south", snap: {
+      widthMm: 22, clearanceMm: 0.25, labels: ["M2", "M3 stainless steel machine screws"],
+    } } });
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+    binGeometryMock.buildOnce.mockResolvedValueOnce({
+      validationIssues: [{ code: "snap-label-text", severity: "error", message: "Label 2 does not fit" }],
+    });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "export");
+      const button = container.querySelector<HTMLButtonElement>('[data-testid="button-export-snap-labels"]')!;
+      expect(button.disabled).toBe(false);
+      await React.act(async () => button.click());
+      expect(downloadBlob).not.toHaveBeenCalled();
+      expect(binGeometryMock.buildOnce).toHaveBeenCalledOnce();
     } finally { unmount(); }
   });
 

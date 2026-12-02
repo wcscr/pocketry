@@ -1,3 +1,4 @@
+import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
 import { DEFAULT_ULTIM8_BODY_THICKNESS_MM, DEFAULT_ULTIM8_FOOTPRINT_MM, ultim8Defaults } from "@shared/gridfinity/ultim8-defaults";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
@@ -261,10 +262,12 @@ function BinDesignerWorkspace(): JSX.Element {
     spec, cutouts, fingerHoles, shapes: library.shapes, materials,
   }), [spec, cutouts, fingerHoles, library.shapes, materials]);
   const revealIssue = (issue: ValidationIssue) => {
-    const settings = issueSettingsTarget(issue.code);
+    const settings = issueSettingsTarget(issue.code, issue.snapLabel);
     if (settings) {
       setPanelOpen(true);
-      setSettingsSectionRequest(settings);
+      const needsSnapEditing = issue.code === SNAP_LABEL_PART_ISSUE_CODE || issue.code === "snap-label-socket";
+      setSettingsSectionRequest(!experimentalEnabled && needsSnapEditing
+        ? { ...settings, focusId: "enable-snap-label-editing" } : settings);
       return;
     }
     if (issue.surfaceTextIds?.length) {
@@ -570,8 +573,9 @@ function BinDesignerWorkspace(): JSX.Element {
 
   // A deleted label no longer needs its stale issue. Exact wall errors replace
   // duplicate layout warnings without weakening the worker's export checks.
-  const issues = mergeValidationIssues(layoutIssues, solidIssues.filter(issue => !issue.surfaceTextIds?.length
-    || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id))));
+  const issues = mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
+    (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
+    && (!issue.snapLabel || issue.snapLabel.index < (spec.labelTab?.snap?.labels.length ?? 0))));
   const invalidSurfaceTextIds = new Set(issues.flatMap(issue => issue.severity === "error" ? issue.surfaceTextIds ?? [] : []));
   const editablePockets = useMemo(() => cutouts.flatMap(cutout => {
     const shape = library.shapes.find(shape => shape.id === cutout.shapeId);
@@ -1208,11 +1212,14 @@ function BinDesignerWorkspace(): JSX.Element {
     setExporting(true);
     try {
       const result = await buildOnce(EXPORT_QUALITY);
+      const labelErrors = result.validationIssues?.filter(issue => issue.severity === "error"
+        && issue.code === SNAP_LABEL_PART_ISSUE_CODE) ?? [];
+      if (labelErrors.length) throw new Error(labelErrors.map(issue => issue.message).join("\n"));
       const labels = result.snapLabelMeshes ?? [];
       if (!labels.length) throw new Error("Add printable snap labels in Construction first.");
       const project = prepareProjectExport(exportProjectDoc, currentProjectName, "snap-labels");
       const bytes = writeThreeMf(labels.map((part, index) => ({
-        name: `Snap label ${index + 1}${part.tabKey ? ` (${part.tabKey})` : ""}: ${part.text}`, mesh: part.mesh,
+        name: `Snap label ${index + 1}${part.tabKey ? ` (${part.tabKey})` : ""}: ${part.text || "Blank"}`, mesh: part.mesh,
         material: { name: "Snap label", displayColor: binColor as `#${string}` },
       })), { title: "Pocketry snap-in labels" });
       downloadModelWithProject(new Blob([bytes], { type: "model/3mf" }), "3mf", project, false);

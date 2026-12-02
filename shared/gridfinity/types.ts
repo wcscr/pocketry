@@ -1,3 +1,4 @@
+import { SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH } from "./snap-label";
 import { z } from "zod";
 import { MAX_COMPARTMENTS_PER_AXIS } from "./compartments";
 import { surfaceTextSurface, surfaceTextWithLegacyColorSchema, textColorSchema } from "./surface-text";
@@ -156,7 +157,8 @@ export const binSpecSchema = z
           /** Optional fit-test clearances keyed by the stable shelf identity. */
           clearanceByTab: z.record(z.string().regex(/^(outer|r\d{1,2}c\d{1,2})$/),
             z.number().finite().min(0.05).max(0.5)).optional(),
-          labels: z.array(z.string().trim().min(1).max(40)).max(16),
+          /** An empty string is a separately printable blank label. */
+          labels: z.array(z.string().trim().max(SNAP_LABEL_MAX_TEXT_LENGTH)).max(SNAP_LABEL_MAX_COUNT),
           /** The face sits above the proven latch; auto follows each assigned tab. */
           face: z.object({
             mode: z.enum(["auto", "manual"]),
@@ -167,7 +169,7 @@ export const binSpecSchema = z
             textSizeMm: z.number().finite().min(1).max(8),
           }).strict().optional(),
           /** Parallel to labels; absent entries follow the tab list in order. */
-          tabKeys: z.array(z.string().regex(/^(outer|r\d{1,2}c\d{1,2})$/)).max(16).optional(),
+          tabKeys: z.array(z.string().regex(/^(outer|r\d{1,2}c\d{1,2})$/)).max(SNAP_LABEL_MAX_COUNT).optional(),
         }).strict().nullable().optional(),
       })
       .strict()

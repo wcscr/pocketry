@@ -93,7 +93,7 @@ export function CanvasWarnings({ issues, holeIds, selectedCutoutId, selectedFing
               >
                 <span className="block">{issue.message}</span>
                 <span className="mt-1 block font-medium underline underline-offset-2">
-                  {issueSettingsTarget(issue.code)?.label ?? objectAction}
+                  {issueSettingsTarget(issue.code, issue.snapLabel)?.label ?? objectAction}
                 </span>
               </button>
             );

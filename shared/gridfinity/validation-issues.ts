@@ -12,7 +12,9 @@ export function mergeValidationIssues(layout: readonly ValidationIssue[], solids
     if (!issues.some(other => other.code === issue.code && other.message === issue.message && other.severity === issue.severity
       && JSON.stringify(other.cutoutIds) === JSON.stringify(issue.cutoutIds)
       && JSON.stringify(other.fingerHoleIds) === JSON.stringify(issue.fingerHoleIds)
-      && JSON.stringify(other.surfaceTextIds) === JSON.stringify(issue.surfaceTextIds))) issues.push(issue);
+      && JSON.stringify(other.surfaceTextIds) === JSON.stringify(issue.surfaceTextIds)
+      && other.snapLabel?.index === issue.snapLabel?.index
+      && other.snapLabel?.control === issue.snapLabel?.control)) issues.push(issue);
   }
   return issues;
 }

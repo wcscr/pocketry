@@ -161,3 +161,40 @@ it("exports expanded faces as separate manifold objects with a safe gap", async 
   expect(boxes).toHaveLength(2);
   expect(boxes[1].min - boxes[0].max).toBeGreaterThanOrEqual(4.99);
 });
+
+
+it.each([false, true])("exports a manifold blank label with expanded face %s", async expanded => {
+  const face = expanded ? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13,
+    thicknessMm: 0.4, textSizeMm: 3.2 } : undefined;
+  const blank = parseBinSpec({ ...spec, labelTab: { ...spec.labelTab!, frontRim: false,
+    snap: { ...spec.labelTab!.snap!, labels: [""], tabKeys: ["r0c0"], face } } });
+  const restored = parseProjectDoc(serializeProjectDoc({
+    schemaVersion: PROJECT_SCHEMA_VERSION, shapes: [], cutouts: [], fingerHoles: [], spec: blank,
+  }))!;
+  expect(restored.spec.labelTab?.snap?.labels).toEqual([""]);
+  const { value } = await getHandler()({ spec: restored.spec, quality: EXPORT_QUALITY, exportTopology: true }, context());
+  expect(value.validationIssues).toEqual([]);
+  expect(value.snapLabelMeshes).toHaveLength(1);
+  const [label] = value.snapLabelMeshes!;
+  expect(label).toMatchObject({ text: "", tabKey: "r0c0" });
+  expect(nonManifoldEdgeCount(label.mesh)).toBe(0);
+  const heights = label.mesh.positions.filter((_, index) => index % 3 === 2);
+  expect(Math.min(...heights)).toBeCloseTo(0, 5);
+  expect(Math.max(...heights)).toBeCloseTo(SNAP_LABEL_DEPTH_MM + (expanded ? 0.4 : 0), 5);
+});
+
+it("exports the valid socketed bin but no partial label set when wording does not fit", async () => {
+  const badWording = parseBinSpec({ ...spec, labelTab: { ...spec.labelTab!,
+    snap: { ...spec.labelTab!.snap!, labels: ["M2", "M3 stainless steel machine screws"] } } });
+  const { value } = await getHandler()({ spec: badWording, quality: EXPORT_QUALITY, exportTopology: true }, context());
+  expect(nonManifoldEdgeCount(value.mesh)).toBe(0);
+  expect(value.snapLabelMeshes).toBeUndefined();
+  expect(value.validationIssues).toEqual([expect.objectContaining({
+    code: "snap-label-text", severity: "error", snapLabel: { index: 1, control: "wording" },
+  })]);
+
+  const badSocket = parseBinSpec({ ...badWording, labelTab: { ...badWording.labelTab!,
+    snap: { ...badWording.labelTab!.snap!, widthMm: 30 } } });
+  await expect(getHandler()({ spec: badSocket, quality: EXPORT_QUALITY, exportTopology: true }, context()))
+    .rejects.toThrow(/Snap socket .* does not fit/);
+});

@@ -4,23 +4,28 @@ The retaining profile adapts [Cullenect Labels v2](https://github.com/CullenJWeb
 by Cullen J Webb under the MIT license. The pinned source revision, copyright
 notice, and full license text are in [NOTICE](../NOTICE).
 
-Pocketry can cut retaining sockets into label tabs and export the bin and
-separate, flat-on-bed labels as 3MF objects. The latch is 11 mm tall and its
-width and total socket clearance are editable. Changing either affects fit.
-The 2 × 3 metric-bin PLA test retained Pocketry-native labels at 0.20, 0.25, and 0.30 mm
-total clearance; the reported fit varies by position and material, so these
-numbers are test results rather than a universal setting.
+Enable experimental features in **App settings** to create or edit snap-in
+labels. In **Construction → Label tabs**, turn on **Snap-in labels** to cut a
+socket in each tab. Add each label with its socket and wording. Use **Blank**
+for a plain label face.
 
-New snap-in labels have a face that sits flush with the socket opening. Raised
-lettering projects above that face. Turn on **Expanded face** to cover more of
-the shelf with the same retaining profile and socket. Saved projects retain
-their chosen face style.
+**Flush** seats the face at the socket opening. **Expanded** follows more of
+the shelf and uses the same latch. **Advanced fit** holds the latch width,
+default clearance, and expanded-face sizing. To clear an individual socket
+override, use **Use default**. The 2 × 3 metric-bin PLA test retained native
+labels at 0.20, 0.25, and 0.30 mm total clearance. Fit varies with position
+and material.
+
+**Save 3MF** exports the socketed bin. **Save snap labels 3MF** exports
+separate label objects. A label error leaves the bin available for export
+when its sockets fit. Saved designs still preview and export with
+experimental features off.
 
 In Auto mode Pocketry follows the exposed shelf, including rounded inner
 corners and any raised front edge, then applies the chosen edge margin. The
 same contour rules apply to flush and recessed shelves. Manual mode trims the
 specified face to the same contour. Dimensions outside the tab's writing area
-block export. Face thickness and text size are independent
+block label export. Face thickness and text size are independent
 controls. Pocketry also checks text fit, a single connected label solid, and
 seated collision with the bin before export.
 

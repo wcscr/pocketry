@@ -1,3 +1,4 @@
+import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { binMaterialsSchema } from "@shared/gridfinity/materials";
 import { hasCompartments } from "@shared/gridfinity/compartments";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
@@ -163,9 +164,13 @@ export function createBinWorkerHandlers(
           colorDividerTops,
         },
       );
-      if (payload.exportTopology && validationIssues.some(issue => issue.severity === "error")) {
-        throw new Error(validationIssues.filter(issue => issue.severity === "error").map(issue => issue.message).join("\n"));
+      const errors = validationIssues.filter(issue => issue.severity === "error");
+      const binErrors = errors.filter(issue => issue.code !== SNAP_LABEL_PART_ISSUE_CODE);
+      if (payload.exportTopology && binErrors.length) {
+        throw new Error(binErrors.map(issue => issue.message).join("\n"));
       }
+      const labelsForExport = payload.exportTopology && !errors.some(issue => issue.code === SNAP_LABEL_PART_ISSUE_CODE)
+        ? snapLabelParts : [];
       context.progress(0.7);
       if (context.signal.aborted) throw new WorkerCancelledError();
 
@@ -242,7 +247,7 @@ export function createBinWorkerHandlers(
 
       // Auto faces can have different widths and asymmetric clipped outlines.
       let nextLabelX = 0;
-      const labelPositions = snapLabelParts.map(part => {
+      const labelPositions = labelsForExport.map(part => {
         const box = part.solid.boundingBox();
         const x = nextLabelX - box.min[0];
         nextLabelX += box.max[0] - box.min[0] + 5;
@@ -252,8 +257,8 @@ export function createBinWorkerHandlers(
 
       const value: BuildBinResult = {
         mesh,
-        ...(payload.exportTopology && snapLabelParts.length ? {
-          snapLabelMeshes: snapLabelParts.map((part, index) => ({
+        ...(labelsForExport.length ? {
+          snapLabelMeshes: labelsForExport.map((part, index) => ({
             text: part.text,
             tabKey: part.tabKey,
             mesh: extractPrintableMeshData(kernel, arena.track(part.solid.translate([
