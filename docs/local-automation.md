@@ -118,7 +118,7 @@ Example structured content for an empty folder.
 | --- | --- |
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
-| `list_imports` | List single-segment `.svg` outlines directly inside the connected library folder for `preview_svg_bin` or `stage_svg_bin` (`svgRef`). |
+| `list_imports` | List `.svg` files directly inside the connected library folder. Use a returned filename as `svgRef` in `preview_svg_bin`, `stage_svg_bin`, or an `add_svg_pocket` edit. |
 | `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
@@ -175,9 +175,10 @@ also apply when an automation worker has a lock. [Node SQLite API](https://nodej
 
 ### Edit batches
 
-A batch contains at most 16 semantic edits. It preserves pocket and finger
-placement, dimensions, footprints, and internal IDs. Compartment changes
-use the same label-tab attachment behavior as the editor. A successful
+A batch contains at most 16 semantic edits. Use `update_pocket` to change
+an existing pocket's position, rotation, clearance, or depth. Finger-access
+placements, the bin footprint, and existing object IDs are preserved.
+Compartment changes use the same label-tab attachment behavior as the editor. A successful
 batch that changes the design adds one undo step and truncates the redo
 tail, as an editor change would. A rejected batch publishes nothing.
 

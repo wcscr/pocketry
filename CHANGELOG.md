@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Add `add_svg_pocket` (by `svgRef`, with SHA-256 digest pinning in `stage_edits`) and `update_pocket` (`positionMm`, `rotationDeg`, `clearanceMm`, `depth`) semantic edits to build and adjust multi-pocket bins through the local CLI and MCP, and stroke only the outer perimeter of multi-cell rigid pockets in `layout-svg` previews.
+## 1.26.0 — 2026-12-02
+
+- Add calibrated SVG pockets to a solid bin and adjust their position, rotation, clearance, and depth through the local CLI or MCP. Staged edits detect changes to their source SVG files before publication.
+- See the perimeter of rigid pockets without internal cell lines in exported SVG layout previews.
 
 ## 1.25.0 — 2026-12-01
 
