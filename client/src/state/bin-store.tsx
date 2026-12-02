@@ -33,7 +33,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, fingerHoleSchema, isElongatedFingerHole, minimumFingerHoleLengthMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
+import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, fingerHoleSchema, hasSolidFillCutouts, isElongatedFingerHole, minimumFingerHoleLengthMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
 import { BIN_HISTORY_LIMIT, type BinDoc, type BinHistory, type BinHistoryEntry } from "@shared/gridfinity/history";
 export type { BinDoc, BinHistoryEntry } from "@shared/gridfinity/history";
 
@@ -568,7 +568,7 @@ export async function applyProjectEditBatch(
             throw new Error("Cannot change gridX or gridY on an exact-millimeter bin; resize it in Pocketry.");
           }
           const nextFill = edit.settings.fill ?? state.spec.fill;
-          if (edit.settings.fill === "none" && (state.cutouts.length > 0 || state.fingerHoles.length > 0)) {
+          if (edit.settings.fill === "none" && hasSolidFillCutouts(state.cutouts, state.fingerHoles)) {
             throw new Error("Remove existing pockets and finger access before switching to a hollow bin.");
           }
           if (edit.settings.fillHeightPercent !== undefined && nextFill !== "solid") {
@@ -655,18 +655,24 @@ export async function applyProjectEditBatch(
           while (usedFingerIds.has(`finger-${n}`)) n++;
           const fingerId = `finger-${n}`;
           usedFingerIds.add(fingerId);
+          const kind = edit.kind ?? "straight";
+          const diameterMm = edit.diameterMm ?? 18;
+          const depthMm = edit.depthMm ?? (kind === "scoop" ? Math.min(12, diameterMm / 2) : 12);
           const hole = fingerHoleSchema.parse({
             id: fingerId,
             ...(edit.name !== undefined ? { name: edit.name } : {}),
             center: edit.centerMm,
-            kind: edit.kind ?? "straight",
-            diameterMm: edit.diameterMm ?? 18,
-            depthMm: edit.depthMm ?? 12,
+            kind,
+            diameterMm,
+            depthMm,
             ...(edit.lengthMm !== undefined ? { lengthMm: edit.lengthMm } : {}),
             rotationDeg: edit.rotationDeg ?? 0,
             topFilletMm: edit.topFilletMm ?? 0,
             bottomFilletMm: edit.bottomFilletMm ?? 0,
           });
+          if (hole.kind === "scoop" && hole.depthMm > hole.diameterMm / 2) {
+            throw new Error(`Round scoop depthMm cannot exceed its radius (${hole.diameterMm / 2} mm). Use kind "deep-scoop" for deeper cuts.`);
+          }
           if (isElongatedFingerHole(hole) && hole.lengthMm !== undefined && hole.lengthMm < minimumFingerHoleLengthMm(hole)) {
             throw new Error(`Elongated finger access lengthMm must be at least ${minimumFingerHoleLengthMm(hole)} mm for this kind and diameter.`);
           }
@@ -697,6 +703,9 @@ export async function applyProjectEditBatch(
             || edit.settings.lengthMm !== undefined
             || edit.settings.kind !== undefined
             || edit.settings.rotationDeg !== undefined;
+          if (checksBounds && candidate.kind === "scoop" && candidate.depthMm > candidate.diameterMm / 2) {
+            throw new Error(`Round scoop depthMm cannot exceed its radius (${candidate.diameterMm / 2} mm). Use kind "deep-scoop" for deeper cuts.`);
+          }
           if (checksBounds && isElongatedFingerHole(candidate) && candidate.lengthMm !== undefined
               && candidate.lengthMm < minimumFingerHoleLengthMm(candidate)) {
             throw new Error(`Elongated finger access lengthMm must be at least ${minimumFingerHoleLengthMm(candidate)} mm for this kind and diameter.`);

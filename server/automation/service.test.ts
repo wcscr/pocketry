@@ -1148,5 +1148,91 @@ describe("local automation commands", () => {
       ],
     }, new AbortController().signal);
     expect(addRemove.summary).toMatchObject({ shapes: 0, pockets: 0 });
+
+    // 9. Round scoop rejects explicit depth above its radius with a deep-scoop hint, defaults omitted depth to <= radius,
+    //    and read_project(detail: "layout") reports effective cut depth even for legacy over-deep saved scoops.
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, kind: "scoop", diameterMm: 18, depthMm: 12 }],
+    })).rejects.toThrow(/deep-scoop/);
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: { kind: "scoop", diameterMm: 18, depthMm: 12 } }],
+    })).rejects.toThrow(/deep-scoop/);
+
+    const validScoop = await service.commands.copy_project.execute({
+      requestId: "p4-valid-scoop", name: "Valid Scoops", expectedBase: null, projectId, revision: rev1,
+      edits: [
+        { type: "add_finger_access", name: "Default Scoop", centerMm: { x: 0, y: 0 }, kind: "scoop", diameterMm: 18 },
+        { type: "add_finger_access", name: "Deep Scoop", centerMm: { x: 0, y: -18 }, kind: "deep-scoop", diameterMm: 18, depthMm: 12 },
+      ],
+    }, new AbortController().signal);
+    if (!("publications" in validScoop.outcome)) throw new Error("Missing valid scoop copy");
+    const scoopSaved = await library.read(validScoop.outcome.publications[0].projectIds[0]);
+    const defaultScoop = scoopSaved.doc.fingerHoles.find(h => h.name === "Default Scoop")!;
+    expect(defaultScoop.depthMm).toBe(9);
+    const deepScoop = scoopSaved.doc.fingerHoles.find(h => h.name === "Deep Scoop")!;
+    expect(deepScoop.depthMm).toBe(12);
+
+    const legacyScoopSeed = await library.commit({
+      requestId: "p4-legacy-scoop-seed",
+      changes: [{
+        projectId: "legacy-scoop-bin",
+        parents: [],
+        name: "Legacy Scoop",
+        doc: {
+          ...saved1.doc,
+          history: undefined,
+          cutouts: [],
+          fingerHoles: [{
+            id: "legacy-scoop",
+            center: { x: 0, y: 0 },
+            kind: "scoop",
+            diameterMm: 18,
+            depthMm: 12,
+            rotationDeg: 0,
+            topFilletMm: 0,
+            bottomFilletMm: 0,
+          }],
+        },
+      }],
+    });
+    if (!("publications" in legacyScoopSeed)) throw new Error("Missing legacy scoop seed");
+    const legacyLayout = await service.commands.read_project.execute({
+      projectId: "legacy-scoop-bin", revision: legacyScoopSeed.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { fingerAccess: Array<{ id: string; depthMm: number; requestedDepthMm?: number }> };
+    };
+    expect(legacyLayout.layout.fingerAccess[0]).toMatchObject({ id: "legacy-scoop", depthMm: 9, requestedDepthMm: 12 });
+
+    // 10. Hollow-fill guard reuses shared fill rule: retained-material role="hole" objects survive hollow wall edits.
+    const retainedMask = { ...saved1.doc.cutouts[0], id: "retained-island", role: "hole" as const };
+    const hollowMaskSeed = await library.commit({
+      requestId: "p4-hollow-mask-seed",
+      changes: [{
+        projectId: "hollow-mask-bin",
+        parents: [],
+        name: "Hollow Mask",
+        doc: {
+          ...hollowSaved.doc,
+          history: undefined,
+          shapes: saved1.doc.shapes,
+          cutouts: [retainedMask],
+          fingerHoles: [],
+        },
+      }],
+    });
+    if (!("publications" in hollowMaskSeed)) throw new Error("Missing hollow mask seed");
+    const hollowMaskEdit = await service.commands.commit_project.execute({
+      requestId: "p4-hollow-mask-wall-edit",
+      projectId: "hollow-mask-bin",
+      expectedBase: hollowMaskSeed.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { fill: "none", wallThicknessMm: 3 } }],
+    }, new AbortController().signal);
+    if (!("publications" in hollowMaskEdit.outcome)) throw new Error("Missing hollow mask edit");
+    const hollowMaskAfter = await library.read("hollow-mask-bin");
+    expect(hollowMaskAfter.doc.spec).toMatchObject({ fill: "none", wallThicknessMm: 3 });
+    expect(hollowMaskAfter.doc.cutouts).toHaveLength(1);
+    expect(hollowMaskAfter.doc.cutouts[0]).toMatchObject({ id: "retained-island", role: "hole" });
   });
 });

@@ -376,6 +376,14 @@ export function effectiveFingerHoleDepthMm(hole: FingerHole): number {
   return hole.depthMm;
 }
 
+/** True when any placed feature requires solid bin fill (excludes retained-material `role: "hole"` objects). */
+export function hasSolidFillCutouts(
+  cutouts: readonly Pick<CutoutPlacement, "role">[],
+  fingerHoles: readonly unknown[],
+): boolean {
+  return cutouts.some(c => c.role !== "hole") || fingerHoles.length > 0;
+}
+
 export function effectiveFingerHoleTopFilletMm(hole: FingerHole): number {
   return Math.min(hole.topFilletMm, effectiveFingerHoleDepthMm(hole) / 2);
 }
