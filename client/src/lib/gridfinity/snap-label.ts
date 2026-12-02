@@ -3,7 +3,9 @@ import { ringBounds } from "@shared/geometry/rings";
 import { labelTabSurfaces, labelTabWritingArea, type LabelTabSurface } from "@shared/gridfinity/label-tab-surfaces";
 import type { BinSpec } from "@shared/gridfinity/types";
 import type { ValidationIssue } from "@shared/gridfinity/validate";
+import { wallSlantOutlineMm } from "@shared/gridfinity/wall-slant";
 import type { Kernel } from "@/lib/manifold/runtime";
+import { buildExposedLabelTabFace } from "./label-tab";
 import { roundedRectPolygon } from "./profiles";
 import { surfaceTextOutline } from "./surface-text";
 
@@ -91,41 +93,58 @@ export function buildSnapSockets(kernel: Kernel, spec: BinSpec, body: Manifold):
   return { body: cutters.length ? arena.track(body.subtract(arena.track(Manifold.union(cutters)))) : body, issues };
 }
 
-function faceSection(kernel: Kernel, spec: BinSpec, surface: LabelTabSurface, face: NonNullable<NonNullable<BinSpec["labelTab"]>["snap"]>["face"] & {}): CrossSection {
+function faceSection(kernel: Kernel, spec: BinSpec, surface: LabelTabSurface, face: NonNullable<NonNullable<BinSpec["labelTab"]>["snap"]>["face"] & {},
+  exposedShelf: CrossSection | null): CrossSection {
   const { arena } = kernel;
+  if (!exposedShelf) throw new Error(`Tab ${surface.key} has no exposed shelf for the expanded face.`);
   const bounds = ringBounds(surface.ring)!;
   const x = (bounds.minX + bounds.maxX) / 2, y = (bounds.minY + bounds.maxY) / 2;
   const outer = arena.track(new kernel.CrossSection([surface.ring.map(p => [p.x, p.y] as [number, number])], "NonZero"));
   const writing = labelTabWritingArea(spec, surface, face.thicknessMm + TEXT_HEIGHT_MM);
   if (!writing) throw new Error(`Tab ${surface.key} has no usable area above the shelf.`);
   const clip = arena.track(new kernel.CrossSection([writing.clip.map(p => [p.x, p.y] as [number, number])], "NonZero"));
-  const usable = arena.track(outer.intersect(clip));
+  const writingArea = arena.track(outer.intersect(clip));
+  const usable = arena.track(writingArea.intersect(exposedShelf));
   const safe = face.marginMm ? arena.track(usable.offset(-face.marginMm, "Round", 2, 24)) : usable;
   if (safe.isEmpty()) throw new Error(`Tab ${surface.key} has no room for the requested face margin.`);
-  if (face.mode === "auto") return arena.track(arena.track(safe.translate([-x, -y])).rotate(-surface.rotationDeg));
-  const manual = section(kernel, face.widthMm, face.heightMm);
-  const placed = arena.track(arena.track(manual.rotate(surface.rotationDeg)).translate([x, y]));
-  if (arena.track(placed.subtract(safe)).area() > 1e-4) {
-    throw new Error(`The ${face.widthMm} × ${face.heightMm} mm face does not fit tab ${surface.key} with its ${face.marginMm} mm margin.`);
+  let fitted = safe;
+  if (face.mode === "manual") {
+    const manual = section(kernel, face.widthMm, face.heightMm);
+    const placed = arena.track(arena.track(manual.rotate(surface.rotationDeg)).translate([x, y]));
+    const limits = face.marginMm ? arena.track(writingArea.offset(-face.marginMm, "Round", 2, 24)) : writingArea;
+    // Keep the dimensional limit for manual faces and trim their corners to
+    // the exposed shelf just as Auto does.
+    fitted = arena.track(placed.intersect(safe));
+    if (fitted.isEmpty() || arena.track(placed.subtract(limits)).area() > 1e-4) {
+      throw new Error(`The ${face.widthMm} × ${face.heightMm} mm face does not fit tab ${surface.key} with its ${face.marginMm} mm margin.`);
+    }
   }
-  return manual;
+  return arena.track(arena.track(fitted.translate([-x, -y])).rotate(-surface.rotationDeg));
 }
 
 /** Separate, flat-on-bed label solids. A face is assigned to a real shelf; the
  * measured latch profile stays unchanged beneath it. */
-export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold): {
+export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, circularSegments = 64): {
   parts: SnapLabelPart[]; issues: ValidationIssue[];
 } {
   const snap = spec.labelTab?.snap;
   if (!snap) return { parts: [], issues: [] };
   const { arena } = kernel;
   const surfaces = labelTabSurfaces(spec);
+  const exposed = snap.face && snap.labels.length ? buildExposedLabelTabFace(kernel, spec, circularSegments) : null;
+  // Project the same exposed face used by the bin's shelf color into the
+  // installed label's XY plane, even when the wall and shelf tops are level.
+  const exposedShelf = exposed && spec.wallSlant
+    ? arena.track(new kernel.CrossSection(exposed.face.toPolygons().map(ring =>
+      wallSlantOutlineMm(spec, ring.map(([x, y]) => ({ x, y })), exposed.top)
+        .map(({ x, y }) => [x, y] as [number, number])), "NonZero"))
+    : exposed?.face ?? null;
   const parts: SnapLabelPart[] = [], issues: ValidationIssue[] = [];
   for (const [index, text] of snap.labels.entries()) {
     try {
       const surface = surfaces.find(tab => tab.key === (snap.tabKeys?.[index] ?? surfaces[index % surfaces.length]?.key));
       if (snap.face && !surface) throw new Error(`Snap label “${text}” needs an existing tab assignment.`);
-      const face = snap.face && surface ? faceSection(kernel, spec, surface, snap.face) : null;
+      const face = snap.face && surface ? faceSection(kernel, spec, surface, snap.face, exposedShelf) : null;
       const outline = surfaceTextOutline({ id: text, text, font: "helvetiker-bold", sizeMm: snap.face?.textSizeMm ?? 3.2,
         heightMm: TEXT_HEIGHT_MM, position: { x: 0, y: 0 }, rotationDeg: 0 });
       const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]);

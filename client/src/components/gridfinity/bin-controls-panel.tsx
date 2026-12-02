@@ -2075,8 +2075,7 @@ export function BinControlsPanel({
                   description="Cut retaining sockets into each shelf and save separately printable labels with this bin. The retaining profile adapts Cullenect Labels v2 by Cullen J Webb (MIT)."
                   checked={!!spec.labelTab.snap}
                   onChange={enabled => patchSpec({ labelTab: { ...spec.labelTab!, snap: enabled
-                    ? { widthMm: 22, clearanceMm: 0.25, labels: [], face: { mode: "auto", marginMm: 0.6,
-                      widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 } } : null } })} />
+                    ? { widthMm: 22, clearanceMm: 0.25, labels: [] } : null } })} />
                 {spec.labelTab.snap && <div className="space-y-2 rounded-md border p-2.5" data-testid="snap-label-settings">
                   <p className="text-xs text-muted-foreground">
                     Retaining profile adapted from{" "}
@@ -2099,13 +2098,13 @@ export function BinControlsPanel({
                   </div>
                   <SnapLabelWording value={spec.labelTab.snap.labels} onCommit={labels =>
                     patchSpec({ labelTab: { ...spec.labelTab!, snap: { ...spec.labelTab!.snap!, labels } } })} />
-                  <FeatureSwitch label="Expanded face" description="Cover the usable area of each tab without changing the latch and socket fit. Existing projects without this setting keep their original flat labels."
+                  <FeatureSwitch label="Expanded face" description="By default the label face sits flush with the socket opening. Turn this on for a wider face that covers more of the tab and uses the same latch."
                     checked={!!spec.labelTab.snap.face} onChange={enabled => patchSpec({ labelTab: { ...spec.labelTab!, snap: {
                       ...spec.labelTab!.snap!, face: enabled ? { mode: "auto", marginMm: 0.6, widthMm: 24,
                         heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 } : undefined } } })} />
                   {spec.labelTab.snap.face && <div className="space-y-2 rounded-md border p-2.5">
                     <div className="flex items-center gap-2">
-                      <SettingLabel label="Face size" hint="Auto follows the assigned tab outline. Manual uses one chosen width and height on every tab." />
+                      <SettingLabel label="Face size" hint="Auto follows the exposed shelf. Manual sets the face width and height and trims it to the shelf's rounded contour." />
                       <Select value={spec.labelTab.snap.face.mode} onValueChange={mode => patchSpec({ labelTab: {
                         ...spec.labelTab!, snap: { ...spec.labelTab!.snap!, face: { ...spec.labelTab!.snap!.face!, mode: mode as "auto" | "manual" } } } })}>
                         <SelectTrigger aria-label="Snap face size mode" className="h-8 w-28"><SelectValue /></SelectTrigger>

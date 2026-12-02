@@ -48,8 +48,9 @@ tabs reduce depth to retain support; a recess that leaves no room above the floo
 blocks export. Schema 56 retains this setting in projects and undo history;
 older saved designs without a recess remain flush.
 Snap-in labels add a retaining socket to each usable tab and export as separate
-3MF objects. Their optional larger faces can follow each assigned tab or use
-manual dimensions; see [snap-in labels](snap-in-labels.md) for fit and face controls.
+3MF objects. The default face sits flush with the socket opening. Optional
+expanded faces can follow each assigned tab or use manual dimensions. See
+[snap-in labels](snap-in-labels.md) for fit and face controls.
 Tab depth accepts 1–15.85 mm inward from the mounting wall. Center, left, and
 right styles also accept 1–42 mm width along the wall; full width follows the
 available wall and retains the chosen width for switching back. Short bins and

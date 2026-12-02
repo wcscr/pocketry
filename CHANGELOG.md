@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Default new snap-in labels to a flush face with an optional expanded face.
+- Fit expanded snap-label faces to the rounded contours of flush and recessed shelves.
+
 ## 1.13.0 — 2026-11-17
 
 - Add printable snap-in labels and retaining sockets to label tabs, adapting

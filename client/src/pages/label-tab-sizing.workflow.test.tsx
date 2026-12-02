@@ -45,7 +45,7 @@ function style(container: HTMLElement, option: string): void {
   React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(element => element.textContent === option)!.click());
 }
 
-it("saves snap-label wording and per-shelf clearance with undo and reload", async () => {
+it("defaults to flush snap labels and saves optional expanded faces and per-shelf clearance", async () => {
   const originalUrl = window.location.href;
   window.history.replaceState(null, "", "/bin?layout=standard");
   const original = parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4, gridY: 4, gridPitch: "half",
@@ -54,10 +54,15 @@ it("saves snap-label wording and per-shelf clearance with undo and reload", asyn
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: original });
   let page = renderPage();
   const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
+  const expandedFace = () => page.container.querySelector<HTMLButtonElement>('[aria-label="Expanded face"]')!;
   try {
     await flushHydration(); openTabs(page.container, false);
     React.act(() => page.container.querySelector<HTMLButtonElement>('[aria-label="Snap-in labels"]')!.click());
     expect(current().labelTab?.snap).toMatchObject({ widthMm: 22, clearanceMm: 0.25, labels: [] });
+    expect(current().labelTab?.snap?.face).toBeUndefined();
+    expect(expandedFace().getAttribute("aria-checked")).toBe("false");
+    expect(page.container.querySelector("#snap-face-marginMm")).toBeNull();
+    React.act(() => expandedFace().click());
     expect(current().labelTab?.snap?.face).toMatchObject({ mode: "auto", marginMm: 0.6 });
     const margin = page.container.querySelector<HTMLInputElement>("#snap-face-marginMm")!;
     draft(margin, "0.8"); key(margin, "Enter");
@@ -90,6 +95,12 @@ it("saves snap-label wording and per-shelf clearance with undo and reload", asyn
     expect(current().labelTab?.snap?.clearanceByTab?.r0c0).toBe(0.3);
     expect(current().labelTab?.snap?.face?.marginMm).toBe(0.8);
     expect(current().labelTab?.snap?.tabKeys?.[0]).toBe("r0c2");
+    expect(expandedFace().getAttribute("aria-checked")).toBe("true");
+    const expanded = current().labelTab!.snap!;
+    React.act(() => expandedFace().click());
+    expect(current().labelTab?.snap).toEqual({ ...expanded, face: undefined });
+    clickBinHistory(page.container, "undo");
+    expect(current().labelTab?.snap).toEqual(expanded);
   } finally { page.unmount(); window.history.replaceState(null, "", originalUrl); }
 });
 

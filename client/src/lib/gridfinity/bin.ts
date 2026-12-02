@@ -364,7 +364,7 @@ export function buildBinWithCutouts(
   const snapSockets = buildSnapSockets(kernel, spec, solid);
   solid = snapSockets.body;
   validationIssues.push(...snapSockets.issues);
-  const { parts: snapLabelParts, issues: snapLabelIssues } = buildSnapLabels(kernel, spec, solid);
+  const { parts: snapLabelParts, issues: snapLabelIssues } = buildSnapLabels(kernel, spec, solid, quality.circularSegments);
   validationIssues.push(...snapLabelIssues);
   const status = solid.status();
   if (status !== "NoError") {

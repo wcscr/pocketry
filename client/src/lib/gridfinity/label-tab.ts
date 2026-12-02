@@ -5,7 +5,7 @@ import { BASE_HEIGHT } from "@shared/gridfinity/standard";
 import { footprintOuterSection } from "./footprint-section";
 import { binWidthMm, binLengthMm } from "@shared/gridfinity/bin-size";
 // Type-only import: the kernel is injected (see `Kernel` in ../manifold/runtime).
-import type { Manifold } from "manifold-3d";
+import type { CrossSection, Manifold } from "manifold-3d";
 
 import {
   binHeightMm,
@@ -74,14 +74,12 @@ export function buildLabelTabFrontRimRegion(kernel: Kernel, spec: BinSpec,
   return arena.track(column.intersect(tab));
 }
 
-/** Thin color layer below exposed shelf faces, in the upright frame. The
- * actual tab supplies custom-footprint clipping and attached fragments. Remove
- * raised front edges, wall mounts and dividers before extruding the face, so
- * color never leaks into the frame even when its requested depth is large. */
-export function buildLabelTabBackgroundRegion(kernel: Kernel, spec: BinSpec,
-  segments: number, depthMm: number): Manifold | null {
+/** Exposed tab contours in the upright frame, clear of wall and divider
+ * mounts and any raised front edge. */
+export function buildExposedLabelTabFace(kernel: Kernel, spec: BinSpec, segments: number):
+  { face: CrossSection; top: number; epsilon: number } | null {
   const top = labelTabTopZ(spec);
-  if (!spec.labelTab || !Number.isFinite(depthMm) || depthMm <= 0 || top <= BASE_HEIGHT
+  if (!spec.labelTab || top <= BASE_HEIGHT
     || (spec.fill === "solid" && infillTopZ(spec) >= top - 1e-8)) return null;
   const tab = buildLabelTab(kernel, spec, segments);
   if (!tab || tab.isEmpty()) return null;
@@ -93,7 +91,17 @@ export function buildLabelTabBackgroundRegion(kernel: Kernel, spec: BinSpec,
   face = arena.track(face.subtract(buildWallSection(kernel, spec, segments)));
   const compartments = buildCompartments(kernel, spec, segments);
   if (compartments) face = arena.track(face.subtract(arena.track(compartments.slice(top - epsilon))));
-  if (face.isEmpty()) return null;
+  return face.isEmpty() ? null : { face, top, epsilon };
+}
+
+/** Thin color layer below exposed shelf faces, in the upright frame. */
+export function buildLabelTabBackgroundRegion(kernel: Kernel, spec: BinSpec,
+  segments: number, depthMm: number): Manifold | null {
+  if (!Number.isFinite(depthMm) || depthMm <= 0) return null;
+  const exposed = buildExposedLabelTabFace(kernel, spec, segments);
+  if (!exposed) return null;
+  const { face, top, epsilon } = exposed;
+  const { arena } = kernel;
   const depth = Math.min(depthMm, top - BASE_HEIGHT);
   // Cut through the shelf surface, rather than ending on it. A coincident
   // upper face can leave a microscopic body skin that collapses onto the

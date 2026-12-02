@@ -11,15 +11,18 @@ The 2 × 3 metric-bin PLA test retained Pocketry-native labels at 0.20, 0.25, an
 total clearance; the reported fit varies by position and material, so these
 numbers are test results rather than a universal setting.
 
-An **expanded face** sits on top of the latch, without changing its profile or
-socket. In Auto mode Pocketry intersects the tab shelf with its writing area,
-then insets that outline by the chosen edge margin. Each label follows its
-assigned tab, including edits to bin and compartment dimensions or irregular
-boundaries. Manual mode uses the entered width and height and blocks export if
-the face does not fit that tab. Face thickness and text size are independent
+New snap-in labels have a face that sits flush with the socket opening. Raised
+lettering projects above that face. Turn on **Expanded face** to cover more of
+the shelf with the same retaining profile and socket. Saved projects retain
+their chosen face style.
+
+In Auto mode Pocketry follows the exposed shelf, including rounded inner
+corners and any raised front edge, then applies the chosen edge margin. The
+same contour rules apply to flush and recessed shelves. Manual mode trims the
+specified face to the same contour. Dimensions outside the tab's writing area
+block export. Face thickness and text size are independent
 controls. Pocketry also checks text fit, a single connected label solid, and
-seated collision with the bin before export. Labels in older saved projects
-without an expanded face retain their earlier geometry.
+seated collision with the bin before export.
 
 The tab **Recess** control is independent. Set it to 0 mm for a shelf at the
 wall or divider top. An expanded label face rests on that shelf and therefore

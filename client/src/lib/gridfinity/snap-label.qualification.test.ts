@@ -2,9 +2,12 @@ import { expect, it } from "vitest";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION, serializeProjectDoc } from "@shared/gridfinity/project";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
+import { wallSlantOffsetMm } from "@shared/gridfinity/wall-slant";
 import { ringBounds } from "@shared/geometry/rings";
 import { withKernel } from "@/lib/manifold/runtime";
 import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
+import { SNAP_LABEL_DEPTH_MM, SNAP_LABEL_HEIGHT_MM } from "./snap-label";
+import { buildWallSection } from "./wall";
 import { getHandler, context, nonManifoldEdgeCount } from "./bin-worker-handlers.test-support";
 import { writeThreeMf } from "@/lib/mesh/threemf";
 
@@ -43,11 +46,15 @@ it("cuts six fit-test sockets and builds two separate printable labels", async (
       expect(part.solid.status()).toBe("NoError");
       expect(part.solid.decompose().map(solid => kernel.arena.track(solid))
         .filter(solid => solid.volume() > 1e-5)).toHaveLength(1);
+      const face = kernel.arena.track(part.solid.slice(SNAP_LABEL_DEPTH_MM - 0.001)).bounds();
+      expect(face.max[0] - face.min[0]).toBeCloseTo(spec.labelTab!.snap!.widthMm, 5);
+      expect(face.max[1] - face.min[1]).toBeCloseTo(SNAP_LABEL_HEIGHT_MM, 5);
+      expect(part.solid.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.4, 5);
     }
     for (const surface of labelTabSurfaces(spec)) {
       const bounds = ringBounds(surface.ring)!;
       const x = (bounds.minX + bounds.maxX) / 2, y = (bounds.minY + bounds.maxY) / 2;
-      const z = surface.z - 1.2;
+      const z = surface.z - SNAP_LABEL_DEPTH_MM;
       const seated = kernel.arena.track(kernel.arena.track(built.snapLabelParts[0].solid
         .rotate([0, 0, surface.rotationDeg])).translate([x, y, z]));
       expect(kernel.arena.track(seated.intersect(built.bodySolid)).volume()).toBeLessThan(1e-4);
@@ -90,10 +97,40 @@ it("fills each assigned tab above the unchanged latch on a flush shelf", async (
     const manualBuilt = buildBinWithCutouts(kernel, fittingManual, null, EXPORT_QUALITY);
     expect(manualBuilt.validationIssues).toEqual([]);
     expect(manualBuilt.snapLabelParts.map(part => part.tabKey)).toEqual(["r0c1", "r0c0"]);
+    for (const part of manualBuilt.snapLabelParts) expect(part.widthMm).toBeCloseTo(24, 5);
+    const manualSections = manualBuilt.snapLabelParts.map(({ solid }) =>
+      kernel.arena.track(solid.slice(SNAP_LABEL_DEPTH_MM + 0.1)));
+    expect(manualSections[1].area()).toBeLessThan(manualSections[0].area());
     const manual = parseBinSpec({ ...expanded, labelTab: { ...expanded.labelTab!, snap: {
       ...expanded.labelTab!.snap!, face: { ...expanded.labelTab!.snap!.face!, mode: "manual", widthMm: 26, heightMm: 15 } } } });
     const tooLarge = buildBinWithCutouts(kernel, manual, null, EXPORT_QUALITY);
     expect(tooLarge.validationIssues.some(issue => issue.code === "snap-label-text" && issue.severity === "error")).toBe(true);
+  });
+});
+
+it.each([
+  { recessMm: 0, frontRim: false },
+  { recessMm: 0.5, frontRim: false },
+  { recessMm: 0.5, frontRim: true },
+])("follows the inner corner with a $recessMm mm recess and front rim $frontRim", async ({ recessMm, frontRim }) => {
+  await withKernel(kernel => {
+    const expanded = parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...spec.labelTab!, recessMm, frontRim,
+      snap: { ...spec.labelTab!.snap!, tabKeys: ["r0c0", "r0c1"],
+        face: { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 } } } });
+    const built = buildBinWithCutouts(kernel, expanded, null, EXPORT_QUALITY);
+    expect(built.validationIssues).toEqual([]);
+    const [corner, straight] = built.snapLabelParts.map(({ solid }) =>
+      kernel.arena.track(solid.slice(SNAP_LABEL_DEPTH_MM + 0.1)));
+    expect(corner.numVert()).toBeGreaterThan(straight.numVert());
+    expect(corner.area()).toBeLessThan(straight.area() - 0.5);
+
+    const surface = labelTabSurfaces(expanded).find(tab => tab.key === "r0c0")!;
+    const bounds = ringBounds(surface.ring)!;
+    const offset = wallSlantOffsetMm(expanded, surface.z);
+    const binWall = kernel.arena.track(buildWallSection(kernel, expanded, EXPORT_QUALITY.circularSegments)
+      .translate([offset.x, offset.y]));
+    const placed = kernel.arena.track(corner.translate([(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2]));
+    expect(kernel.arena.track(placed.intersect(binWall)).area()).toBeLessThan(1e-4);
   });
 });
 
