@@ -15,7 +15,7 @@ import { placeSurfaceTextOnTab } from "./surface-text";
 import { getHandler, context, nonManifoldEdgeCount, printableMeshVolume, previewMeshVolume } from "./bin-worker-handlers.test-support";
 import type { BuildBinRequest } from "./worker-api";
 
-it.each(["north", "south", "east", "west"] as const)("colors %s front edges at their own height and preserves the writing surface", async wall => {
+it.each(["north", "south", "east", "west"] as const)("colors %s outer front edges and opt-in sub-bin front edges at their own height", async wall => {
   for (const scope of ["outer", "compartments"] as const) for (const side of [null, "both", "positive"] as const) {
     const spec = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, fill: "none", lip: side ? "none" : "standard",
       wallSlant: side ? { axis: wall === "north" || wall === "south" ? "y" : "x", angleDeg: 30, side } : null,
@@ -23,8 +23,12 @@ it.each(["north", "south", "east", "west"] as const)("colors %s front edges at t
       labelTab: { wall, scope, width: side === "positive" ? "center" : "full", recessMm: 0.5, frontRim: true } });
     await withKernel(kernel => {
       const plain = buildBinWithCutouts(kernel, spec, null, PREVIEW_QUALITY);
-      for (const depth of [0.2, 1.25]) {
-        const result = buildBinWithCutouts(kernel, spec, null, PREVIEW_QUALITY, { rimInsertThicknessMm: depth });
+      const frontEdgeOptions = scope === "compartments" ? [undefined, true] : [undefined];
+      for (const depth of [0.2, 1.25]) for (const colorSubBinLabelFrontEdges of frontEdgeOptions) {
+        const colorFrontEdge = scope === "outer" || colorSubBinLabelFrontEdges === true;
+        const result = buildBinWithCutouts(kernel, spec, null, PREVIEW_QUALITY, {
+          rimInsertThicknessMm: depth, colorSubBinLabelFrontEdges,
+        });
         const parts = result.materialParts!;
         expect(result.solid.volume()).toBeCloseTo(plain.solid.volume(), 6);
         expect(parts.body.volume() + parts.stackingRim!.volume()).toBeCloseTo(plain.solid.volume(), 5);
@@ -43,11 +47,11 @@ it.each(["north", "south", "east", "west"] as const)("colors %s front edges at t
           if (wall === "south") edge.y = b.maxY - width / 2;
           if (wall === "east") edge.x = b.minX + width / 2;
           if (wall === "west") edge.x = b.maxX - width / 2;
-          for (const [point, z, colored] of [[edge, top - 0.1, true], [edge, top - depth - 0.1, false],
+          for (const [point, z, colored] of [[edge, top - 0.1, colorFrontEdge], [edge, top - depth - 0.1, false],
             [centre, labelTabTopZ(spec) - 0.1, false]] as const) {
             const p = wallSlantPointMm(spec, point, z);
             const probe = kernel.arena.track(kernel.arena.track(kernel.Manifold.cube([0.1, 0.1, 0.1], true)).translate([p.x, p.y, z]));
-            const message = JSON.stringify({ wall, scope, side, depth, point, z });
+            const message = JSON.stringify({ wall, scope, side, depth, colorSubBinLabelFrontEdges, point, z });
             expect(kernel.arena.track(parts.stackingRim!.intersect(probe)).volume(), message).toBeCloseTo(colored ? 0.001 : 0, 6);
             expect(kernel.arena.track(parts.body.intersect(probe)).volume(), message).toBeCloseTo(colored ? 0 : 0.001, 6);
           }
@@ -78,7 +82,7 @@ it.each(["outer", "compartments"] as const)("clips %s front-edge color to shallo
     labelTab: { wall: "south", scope, width: "full", recessMm: 0.5, frontRim: true } });
   await withKernel(kernel => {
     const result = buildBinWithCutouts(kernel, spec, null, EXPORT_QUALITY, { floorInsertThicknessMm: 0.6,
-      rimInsertThicknessMm: 7.35, colorDividerTops: true });
+      rimInsertThicknessMm: 7.35, colorDividerTops: true, colorSubBinLabelFrontEdges: true });
     const { body, stackingRim, pocketFloors } = result.materialParts!;
     expect(stackingRim!.boundingBox().min[2]).toBeGreaterThanOrEqual(14 - 7.35 - 1e-5);
     expect(body.volume() + stackingRim!.volume() + pocketFloors!.volume()).toBeCloseTo(result.solid.volume(), 4);
@@ -86,14 +90,40 @@ it.each(["outer", "compartments"] as const)("clips %s front-edge color to shallo
   });
 });
 
-it("keeps the metric bin's front rims in the same preview/export material, separate from its six labels", async () => {
+it("keeps free sub-bin front edges body-colored within a wide border", async () => {
+  const spec = parseBinSpec({ gridX: 4, gridY: 4, gridPitch: "half", heightUnits: 4.5, fill: "none", lip: "none",
+    compartments: { rows: 2, columns: 3 },
+    labelTab: { wall: "south", scope: "compartments", recessMm: 0.5, frontRim: true } });
+  await withKernel(kernel => {
+    const { arena, Manifold } = kernel;
+    const options = { rimInsertThicknessMm: 1.25, borderWidthMm: 20, colorDividerTops: true };
+    const off = buildBinWithCutouts(kernel, spec, null, EXPORT_QUALITY, options).materialParts!;
+    const on = buildBinWithCutouts(kernel, spec, null, EXPORT_QUALITY, { ...options, colorSubBinLabelFrontEdges: true }).materialParts!;
+    const front = labelTabSurfaces({ ...spec, labelTab: { ...spec.labelTab!, frontRim: false } })[0];
+    const { minX, maxX, maxY } = ringBounds(front.ring)!;
+    const x = (minX + maxX) / 2;
+    const y = maxY - labelTabFrontRimWidthMm(spec, 100) / 2;
+    const z = labelTabTopZ(spec) + labelTabFrontRimHeightMm(spec) - 0.1;
+    const probe = (x: number, y: number) => arena.track(
+      arena.track(Manifold.cube([0.1, 0.1, 0.1], true)).translate([x, y, z]),
+    );
+    const edge = probe(x, y);
+    expect(arena.track(off.body.intersect(edge)).volume()).toBeCloseTo(0.001, 6);
+    expect(arena.track(off.stackingRim!.intersect(edge)).volume()).toBeCloseTo(0, 6);
+    expect(arena.track(on.stackingRim!.intersect(edge)).volume()).toBeCloseTo(0.001, 6);
+    const perimeter = probe(0, -41.3);
+    expect(arena.track(off.stackingRim!.intersect(perimeter)).volume()).toBeCloseTo(0.001, 6);
+  });
+});
+
+it.each([false, true])("matches metric-bin preview/export materials with front-edge color %s", async colorSubBinLabelFrontEdges => {
   const spec = parseBinSpec({ gridX: 4, gridY: 4, gridPitch: "half", heightUnits: 5.5, fill: "none", lip: "none",
     wallSlant: { axis: "y", angleDeg: 30 }, bottomFilletRadiusMm: 8, compartments: { rows: 2, columns: 3 },
     labelTab: { wall: "south", scope: "compartments", recessMm: 0.5, frontRim: true } });
   for (let i = 0; i < 6; i++) spec.surfaceTexts.push(placeSurfaceTextOnTab(spec, surfaceTextSchema.parse({
     id: String(i), text: "M2x8", font: "helvetiker-bold", sizeMm: 3.2, heightMm: 0.5, position: { x: 0, y: 0 } })));
   const request: BuildBinRequest = { spec, quality: EXPORT_QUALITY, colorDividerTops: true,
-    stackingRimMaterialThicknessMm: 1.25, pocketFloorMaterialThicknessMm: 0.6 };
+    colorSubBinLabelFrontEdges, stackingRimMaterialThicknessMm: 1.25, pocketFloorMaterialThicknessMm: 0.6 };
   const preview = (await getHandler()(request, context())).value;
   const exported = (await getHandler()({ ...request, exportTopology: true }, context())).value;
   expect(previewMeshVolume(preview.materialMeshes!.stackingRim!)).toBeCloseTo(printableMeshVolume(exported.materialMeshes!.stackingRim!), 2);

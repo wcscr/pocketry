@@ -15,7 +15,7 @@ import {
   TAB_WIDTH_NOMINAL_MM,
 } from "@shared/gridfinity/standard";
 import type { BinSpec } from "@shared/gridfinity/types";
-import { boundaryLabelTabProfileMm, labelTabProfileWithFrontRim, labelTabFrontRimHeightMm, labelTabDepthMm, labelTabWidthMm } from "@shared/gridfinity/label-tab";
+import { boundaryLabelTabProfileMm, labelTabProfileWithFrontRim, labelTabFrontRimHeightMm, labelTabDepthMm, labelTabWidthMm, usesSubBinLabelTabs } from "@shared/gridfinity/label-tab";
 import { labelTabTopZ } from "@shared/gridfinity/label-tab-surfaces";
 import { infillTopZ } from "@shared/gridfinity/fill";
 import { edgeForWall, resolveBoundaryRun } from "@shared/gridfinity/footprint";
@@ -118,7 +118,7 @@ export function buildLabelTab(
 ): Manifold | null {
   const tab = spec.labelTab;
   if (!tab) return null;
-  if (tab.scope === "compartments" && spec.fill === "none") return buildCompartmentLabelTabs(kernel, spec, circularSegments);
+  if (usesSubBinLabelTabs(spec)) return buildCompartmentLabelTabs(kernel, spec, circularSegments);
   const profileMm = boundaryLabelTabProfileMm(spec);
   if (!profileMm) return null;
 

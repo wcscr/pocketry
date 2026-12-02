@@ -6,6 +6,7 @@
 
 - Design experimental snap-in labels and retaining sockets for bin tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Assign blank or lettered labels to sockets and export them separately as 3MF.
 - Use a flush label face by default. Enable an expanded face to follow the rounded shelf contour on flush or recessed tabs.
+- Keep raised sub-bin label front edges in the bin body color by default, with an option to match the rim.
 
 ## 1.25.0 — 2026-12-01
 

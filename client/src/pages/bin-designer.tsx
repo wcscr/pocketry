@@ -215,7 +215,8 @@ function BinDesignerWorkspace(): JSX.Element {
   const [hideInspectionPocketOutline, setHideInspectionPocketOutline] = useState(false);
   const { materials } = bin;
   const { binColor, pocketFloorColor, stackingRimColor, colorPocketFloors,
-    colorStackingRim, colorDividerTops, pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm,
+    colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
+    pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm,
     labelBackgroundColor, labelBackgroundThicknessMm } = materials;
   const patchMaterials = (patch: Partial<BinMaterials>) => dispatch({ type: "PATCH_MATERIALS", patch });
   const edgeBandColor = colorStackingRim ? stackingRimColor : binColor;
@@ -566,7 +567,7 @@ function BinDesignerWorkspace(): JSX.Element {
     PREVIEW_QUALITY,
     committedLayout,
     section,
-    { pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, colorDividerTops,
+    { pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, colorDividerTops, colorSubBinLabelFrontEdges,
       labelBackgroundThicknessMm: labelBackgroundColor !== null ? labelBackgroundThicknessMm : undefined },
     { spec, layout, gesture: spec !== committedSpec || cutouts !== committedCutouts || fingerHoles !== committedFingerHoles ? committedDoc : undefined },
   );
@@ -1430,6 +1431,8 @@ function BinDesignerWorkspace(): JSX.Element {
           onPocketFloorThicknessChange={pocketFloorThicknessMm => patchMaterials({ pocketFloorThicknessMm })}
           colorDividerTops={colorDividerTops}
           onColorDividerTopsChange={colorDividerTops => patchMaterials({ colorDividerTops })}
+          colorSubBinLabelFrontEdges={colorSubBinLabelFrontEdges}
+          onColorSubBinLabelFrontEdgesChange={colorSubBinLabelFrontEdges => patchMaterials({ colorSubBinLabelFrontEdges })}
           colorStackingRim={colorStackingRim}
           onColorStackingRimChange={colorStackingRim => patchMaterials({ colorStackingRim })}
           stackingRimColor={stackingRimColor}

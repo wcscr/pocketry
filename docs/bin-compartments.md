@@ -99,7 +99,13 @@ slanted dividers. Stacking-lip dividers retain their lower clearance height;
 color replaces existing material and does not add height or widen the divider.
 Scoop ramps and label shelves keep their existing materials. Preview and
 multi-color 3MF use the same non-overlapping regions; ordinary STL/3MF geometry
-is unchanged. Saved material settings, resets, and project reloads retain the option.
+is unchanged.
+
+Raised front edges on sub-bin label tabs use the bin body color by default.
+**Match label front edges to rim color**, directly below the divider option,
+uses the same rim color and depth for those edges. It is available when a
+sub-bin label tab has a raised front rim and retains its setting while rim
+coloring is off. Label faces use their own background setting.
 
 Implementation checks: legacy defaults and project/history round trips; invalid
 counts and insufficient space; equal clear widths; 1 by 1 unchanged geometry;

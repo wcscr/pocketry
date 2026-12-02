@@ -1,7 +1,7 @@
 import type { FolderRefreshOptions, LibraryStorage } from "@/hooks/use-folder-library";
 import { groupForSelection } from "@shared/gridfinity/object-groups";
 import { expandGroupSelection, type GroupRef } from "@shared/gridfinity/object-groups";
-import { defaultLabelTabWall, DEFAULT_LABEL_TAB_RECESS_MM, labelTabRecessMm, labelTabWidthMm } from "@shared/gridfinity/label-tab";
+import { defaultLabelTabWall, DEFAULT_LABEL_TAB_RECESS_MM, labelTabFrontRimHeightMm, labelTabRecessMm, labelTabWidthMm, usesSubBinLabelTabs } from "@shared/gridfinity/label-tab";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
 import { compartmentLayout, compartmentLayoutError, compartmentsEnabled, MAX_COMPARTMENTS_PER_AXIS, updateCompartmentSettings } from "@shared/gridfinity/compartments";
 import { effectiveBottomFilletRadiusMm } from "@shared/gridfinity/bottom-fillet";
@@ -286,6 +286,8 @@ export interface BinControlsPanelProps {
   colorStackingRim: boolean;
   colorDividerTops: boolean;
   onColorDividerTopsChange: (enabled: boolean) => void;
+  colorSubBinLabelFrontEdges: boolean;
+  onColorSubBinLabelFrontEdgesChange: (enabled: boolean) => void;
   onColorStackingRimChange: (enabled: boolean) => void;
   stackingRimColor: string;
   onStackingRimColorChange: (color: string) => void;
@@ -363,6 +365,8 @@ export function BinControlsPanel({
   onColorStackingRimChange,
   colorDividerTops,
   onColorDividerTopsChange,
+  colorSubBinLabelFrontEdges,
+  onColorSubBinLabelFrontEdgesChange,
   stackingRimColor,
   onStackingRimColorChange,
   stackingRimThicknessMm,
@@ -538,7 +542,7 @@ export function BinControlsPanel({
     { id: "input-text-color", label: "Text", color: spec.textColor ?? edgeBandColor },
   ];
   const hasMaterialEdits = Object.entries({
-    binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops,
+    binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
     pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, labelBackgroundColor, labelBackgroundThicknessMm,
   }).some(([key, value]) => value !== DEFAULT_BIN_MATERIALS[key as keyof typeof DEFAULT_BIN_MATERIALS]);
   const hasSelectedMulticolor =
@@ -2431,8 +2435,8 @@ export function BinControlsPanel({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <SettingLabel label={rimColorLabel} hint={spec.lip === "standard"
-                  ? "Separate material below the original rim surface. Raised label-tab front edges share this color and depth; label faces use their separate background setting."
-                  : "Color a band around the top perimeter without adding a stacking lip or changing the bin's height. Raised label-tab front edges share this color and depth; label faces use their separate background setting."} />
+                  ? "Separate material below the original rim surface. Raised outer-wall label edges share this color and depth. Label faces use their own background setting."
+                  : "Color a band around the top perimeter without adding a stacking lip or changing the bin's height. Raised outer-wall label edges share this color and depth. Label faces use their own background setting."} />
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <MaterialColorSwatch
@@ -2488,6 +2492,11 @@ export function BinControlsPanel({
                   Turn on “Color {rimColorLabel.toLowerCase()}” above to use this option. Your divider color choice is retained.
                 </p>}
               </div>}
+            {usesSubBinLabelTabs(spec) && labelTabFrontRimHeightMm(spec) > 0 &&
+              <FeatureSwitch id="color-sub-bin-label-front-edges" label="Match label front edges to rim color"
+                description="Use the rim color and depth on the raised front edges of sub-bin label tabs. Turn on rim or top-border coloring to use this option."
+                checked={colorSubBinLabelFrontEdges} disabled={!colorStackingRim}
+                onChange={onColorSubBinLabelFrontEdgesChange} />}
             {spec.lip === "none" && <div className="flex items-center justify-between gap-3">
               <SettingLabel label="Color width" htmlFor="input-border-width" hint="Width inward from the outer edge. Colors existing material only; hollow bins are limited to their walls." />
               <div className="flex items-center gap-1.5">

@@ -271,15 +271,15 @@ describe("bin preview worker lifecycle", () => {
     await exported;
   });
 
-  it("rebuilds material regions when divider coloring changes and sends it to export", async () => {
-    await render(3, false, { 4: { colorDividerTops: false } }); await tick(); await reply(() => worker().finish(0));
-    await render(3, false, { 4: { colorDividerTops: true } }); await tick();
+  it.each(["colorDividerTops", "colorSubBinLabelFrontEdges"] as const)("rebuilds material regions when %s changes and sends it to export", async flag => {
+    await render(3, false, { 4: { [flag]: false } }); await tick(); await reply(() => worker().finish(0));
+    await render(3, false, { 4: { [flag]: true } }); await tick();
     expect(worker().calls).toHaveLength(2);
-    expect(worker().calls[1].payload).toMatchObject({ colorDividerTops: true });
+    expect(worker().calls[1].payload).toMatchObject({ [flag]: true });
     await reply(() => worker().finish(1));
     let exported!: Promise<BuildBinResult>;
-    await React.act(async () => { exported = state.buildOnce(EXPORT_QUALITY, { colorDividerTops: true, stackingRimMaterialThicknessMm: 1.25 }); });
-    expect(detailWorker().calls[0].payload).toMatchObject({ colorDividerTops: true, exportTopology: true });
+    await React.act(async () => { exported = state.buildOnce(EXPORT_QUALITY, { [flag]: true, stackingRimMaterialThicknessMm: 1.25 }); });
+    expect(detailWorker().calls[0].payload).toMatchObject({ [flag]: true, exportTopology: true });
     await reply(() => detailWorker().finish(0)); await exported;
   });
 

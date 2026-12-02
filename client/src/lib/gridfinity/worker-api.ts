@@ -82,6 +82,8 @@ export interface BuildBinRequest {
   borderWidthMm?: number;
   /** Include internal divider caps in the existing rim material. */
   colorDividerTops?: boolean;
+  /** Include raised front edges of sub-bin label tabs in the rim material. */
+  colorSubBinLabelFrontEdges?: boolean;
 }
 
 export interface BuildBinStats {

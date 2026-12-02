@@ -88,6 +88,7 @@ export function createBinWorkerHandlers(
   ) => {
     const spec = parseBinSpec(payload.spec);
     const colorDividerTops = binMaterialsSchema.shape.colorDividerTops.parse(payload.colorDividerTops);
+    const colorSubBinLabelFrontEdges = binMaterialsSchema.shape.colorSubBinLabelFrontEdges.parse(payload.colorSubBinLabelFrontEdges);
     const floorMaterialThicknessMm = parseMaterialThickness(
       payload.pocketFloorMaterialThicknessMm,
       "Pocket-floor material thickness",
@@ -162,6 +163,7 @@ export function createBinWorkerHandlers(
           rimInsertThicknessMm: rimMaterialThicknessMm,
           borderWidthMm,
           colorDividerTops,
+          colorSubBinLabelFrontEdges,
         },
       );
       const errors = validationIssues.filter(issue => issue.severity === "error");

@@ -26,6 +26,7 @@ import {
   binWallThicknessMm,
 } from "@shared/gridfinity/standard";
 import type { BinSpec } from "@shared/gridfinity/types";
+import { usesSubBinLabelTabs } from "@shared/gridfinity/label-tab";
 import { wallSlantExtraSizeMm, wallSlantPointMm, wallSlantCloses, wallSlantHeightMm } from "@shared/gridfinity/wall-slant";
 import { infillHeightMm } from "@shared/gridfinity/fill";
 export { infillHeightMm } from "@shared/gridfinity/fill";
@@ -296,6 +297,7 @@ export interface BuildBinWithCutoutsOptions {
   borderWidthMm?: number;
   /** Share the rim material and depth with internal divider tops. */
   colorDividerTops?: boolean;
+  colorSubBinLabelFrontEdges?: boolean;
 }
 
 /** Keep the color cutter clear of coincident wall and tab faces during CSG. */
@@ -451,12 +453,26 @@ export function buildBinWithCutouts(
             .extrude(options.rimInsertThicknessMm))
             .translate([0, 0, topZ - options.rimInsertThicknessMm]),
         ), spec);
+    const colorLabelEdges = !usesSubBinLabelTabs(spec) || options.colorSubBinLabelFrontEdges;
+    if (colorLabelEdges || !base.parts.lip) {
+      const frontRims = buildLabelTabFrontRimRegion(kernel, spec, quality.circularSegments, options.rimInsertThicknessMm);
+      if (frontRims) {
+        const frontEdges = slantBodyPart(kernel, frontRims, spec);
+        if (colorLabelEdges) {
+          requestedRim = arena.track(requestedRim.add(frontEdges));
+        } else {
+          // A wide top band can cover these edges even without a separate
+          // accent. Preserve the wall color where the shelf joins the wall.
+          const wall = wallSlantCloses(spec) ? closingWallPart(kernel, spec, quality) : buildWallRing(kernel, spec, quality.circularSegments);
+          const freeEdges = wall ? arena.track(frontEdges.subtract(wallSlantCloses(spec) ? wall : slantBodyPart(kernel, wall, spec))) : frontEdges;
+          requestedRim = arena.track(requestedRim.subtract(freeEdges));
+        }
+      }
+    }
     if (options.colorDividerTops) {
       const dividerTops = buildDividerTopRegion(kernel, spec, quality.circularSegments, options.rimInsertThicknessMm);
       if (dividerTops) requestedRim = arena.track(requestedRim.add(slantBodyPart(kernel, dividerTops, spec)));
     }
-    const labelFrontRims = buildLabelTabFrontRimRegion(kernel, spec, quality.circularSegments, options.rimInsertThicknessMm);
-    if (labelFrontRims) requestedRim = arena.track(requestedRim.add(slantBodyPart(kernel, labelFrontRims, spec)));
     rimRegion = requestedRim;
     let clippedRim = arena.track(requestedRim.intersect(solid));
     if (pocketFloors) {
