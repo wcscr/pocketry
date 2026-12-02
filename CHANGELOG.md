@@ -5,7 +5,7 @@
 ## 1.26.0 — 2026-12-02
 
 - Add calibrated SVG pockets to a solid bin and adjust their position, rotation, clearance, and depth through the local CLI or MCP. Staged edits detect changes to their source SVG files before publication.
-- See the perimeter of rigid pockets without internal cell lines in exported SVG layout previews.
+- SVG layout previews draw rigid-pocket perimeters and flag complex layouts that still show individual cell edges.
 
 ## 1.25.0 — 2026-12-01
 

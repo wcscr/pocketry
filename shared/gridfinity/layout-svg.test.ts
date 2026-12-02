@@ -522,6 +522,42 @@ describe("renderProjectLayoutSvg", () => {
     expect(twoAxisOpening.match(/Z/g)).toHaveLength(1);
   });
 
+  it("shares the perimeter work limit across pocket openings and shaft envelopes", () => {
+    const outer = Array.from({ length: 16 }, (_, i) => ({
+      x: 5 * Math.cos(i * Math.PI / 8),
+      y: 5 * Math.sin(i * Math.PI / 8),
+    }));
+    const shape = {
+      id: "round", name: "Round", outlineMm: [{ outer, holes: [] }],
+      bboxMm: { minX: -5, minY: -5, maxX: 5, maxY: 5 }, pointCount: outer.length, sourceMmPerPx: null,
+    };
+    const first = cutoutPlacementSchema.parse({
+      id: "first", shapeId: shape.id, position: { x: -10, y: 0 }, insertionMode: "axis",
+      elevationMm: 8, depth: { mode: "mm", value: 6 }, clearanceMm: 0,
+      cornerRoundMm: 0, topFilletMm: 0, bottomFilletMm: 0,
+    });
+    const doc = {
+      name: "Two pockets", spec: parseBinSpec({ ...INITIAL_BIN_SPEC, fill: "solid" }),
+      shapes: [shape], cutouts: [first, { ...first, id: "second", position: { x: 10, y: 0 } }], fingerHoles: [],
+    };
+    const openings = (svg: string) => [...svg.matchAll(/<path d="([^"]+)" data-pocket-opening="true"/g)]
+      .map(match => match[1]);
+    const detailed = renderProjectLayoutSvg(doc);
+    const cells = renderProjectLayoutSvg(doc, { maxPerimeterWork: 0 });
+    const shared = renderProjectLayoutSvg(doc, { maxPerimeterWork: 2_000 });
+    expect(detailed).not.toContain("Complex pockets show cell edges");
+    expect(cells).toContain("Complex pockets show cell edges");
+    expect(openings(detailed)).toHaveLength(2);
+    expect(openings(cells)).toHaveLength(2);
+    expect(openings(cells)[0].match(/Z/g)!.length).toBeGreaterThan(1);
+    expect(parsePathXSpan(openings(cells)[0])).toEqual(parsePathXSpan(openings(detailed)[0]));
+    expect(openings(shared)).toEqual([openings(detailed)[0], openings(cells)[1]]);
+    // The first opening consumed the available detail work. Its shaft uses the cells.
+    expect(shared).toContain(`d="${openings(cells)[0]}" data-shaft-envelope="true"`);
+    expect(shared).toContain("Complex pockets show cell edges");
+    expect(shared).not.toContain('data-truncated="true"');
+  });
+
   it("caps open-polyline downsampling to the remaining point budget while preserving endpoints", () => {
     const line = Array.from({ length: 10 }, (_, i) => ({ x: i * 2, y: i }));
     for (const budget of [2, 3, 4, 10]) {

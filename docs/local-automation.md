@@ -135,6 +135,10 @@ Example structured content for an empty folder.
 | `keep_both` | Choose a version for the original ID and copy other live heads, given every expected head |
 | `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), 2D top-down layout preview SVG (`layout-svg`, no 3D build), or an editable backup from a pinned revision |
 
+In a complex `layout-svg` preview, the header indicates when rigid pockets
+show individual cell edges. The preview keeps their footprints and uses a
+shared work limit for merging edges across pocket openings and shafts.
+
 Mutations take a library-scoped `requestId`. Create, import, and copy require
 `expectedBase: null` for the new identity. For an existing project,
 `commit_project` requires `expectedBase` equal to its saved revision token.

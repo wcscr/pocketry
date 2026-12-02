@@ -32,6 +32,7 @@ import { wallSlantExtraSizeMm, wallSlantHeightMm, wallSlantOutlineMm } from "./w
 
 const MAX_RING_POINTS = 256;
 const MAX_TOTAL_POINTS = 16_000;
+const MAX_PERIMETER_WORK = 16_000_000;
 const EXTRA_BOUNDS_CAP_MM = 250;
 const MARGIN_MM = 8;
 const FOOTER_MM = 9;
@@ -205,13 +206,34 @@ type UnionPerimeterResult =
   | { kind: "closed"; outline: Outline }
   | { kind: "fallback"; polylines: Array<{ points: Point[]; closed: boolean }> };
 
+interface PerimeterBudget {
+  remaining: number;
+  limited: boolean;
+}
+
+function reservePerimeterWork(budget: PerimeterBudget, cost: number): boolean {
+  if (cost <= budget.remaining) {
+    budget.remaining -= cost;
+    return true;
+  }
+  budget.limited = true;
+  return false;
+}
+
 /**
  * Extract only the outer (and hole) perimeter of a union of convex 2D cells so
- * multi-cell rigid pockets (e.g. scan-line decomposed circles) never stroke
- * internal shared chords as stripes.
+ * multi-cell rigid pockets can be drawn without internal shared chords.
+ * If the export cannot afford the union, the caller draws the original cells.
  */
-function extractConvexUnionPerimeter(outline: Outline): UnionPerimeterResult | null {
+function extractConvexUnionPerimeter(outline: Outline, budget: PerimeterBudget): UnionPerimeterResult | null {
   if (outline.length <= 1) return null;
+  if (!reservePerimeterWork(budget, outline.length)) return null;
+  const edgeCount = outline.reduce((sum, cell) => sum + cell.outer.length, 0);
+  // Account for preparing each edge and testing it against every cell's bounds.
+  // Charge clipping and sorting separately, only for cells that overlap.
+  if (!reservePerimeterWork(budget, edgeCount * (1 + outline.length))) return null;
+  // Each segment can require forward and reverse searches and a front insertion.
+  const maxSegments = Math.floor(Math.sqrt(budget.remaining / 3));
   const cells: Array<{
     ring: Ring;
     box: Box2D;
@@ -241,6 +263,10 @@ function extractConvexUnionPerimeter(outline: Outline): UnionPerimeterResult | n
   for (let i = 0; i < cells.length; i++) {
     const ring = cells[i].ring;
     for (let k = 0; k < ring.length; k++) {
+      if (segs.length > maxSegments) {
+        budget.limited = true;
+        return null;
+      }
       const a = ring[k];
       const b = ring[(k + 1) % ring.length];
       const dx = b.x - a.x;
@@ -259,6 +285,7 @@ function extractConvexUnionPerimeter(outline: Outline): UnionPerimeterResult | n
       const covered: Array<[number, number]> = [];
       for (let j = 0; j < cells.length; j++) {
         if (j === i || !boxesOverlap(edgeBox, cells[j].box, 1e-3)) continue;
+        if (!reservePerimeterWork(budget, cells[j].edges.length)) return null;
         let tIn = 0;
         let tOut = 1;
         let covers = true;
@@ -298,6 +325,7 @@ function extractConvexUnionPerimeter(outline: Outline): UnionPerimeterResult | n
         segs.push({ a, b });
         continue;
       }
+      if (!reservePerimeterWork(budget, covered.length * (1 + Math.ceil(Math.log2(covered.length))))) return null;
       covered.sort((u, v) => u[0] - v[0]);
       let cursor = 0;
       for (const [start, end] of covered) {
@@ -318,6 +346,7 @@ function extractConvexUnionPerimeter(outline: Outline): UnionPerimeterResult | n
     }
   }
   if (segs.length === 0) return null;
+  if (!reservePerimeterWork(budget, 3 * segs.length ** 2)) return null;
 
   // Chain directed perimeter segments into closed loops (and open polylines only if any numerical gap remains).
   const CHAIN_TOL_SQ = 1e-2 * 1e-2;
@@ -512,6 +541,8 @@ export interface LayoutSvgOptions {
   issues?: readonly ValidationIssue[];
   /** Maximum total polygon vertices emitted across the SVG (defaults to 16,000). */
   maxTotalPoints?: number;
+  /** Lower the shared work limit for rigid-pocket perimeter detail. */
+  maxPerimeterWork?: number;
 }
 
 /**
@@ -619,6 +650,10 @@ export function renderProjectLayoutSvg(
   }
 
   const budget = { remaining: Math.max(0, options.maxTotalPoints ?? MAX_TOTAL_POINTS) };
+  const perimeterBudget = {
+    remaining: Math.min(options.maxPerimeterWork ?? MAX_PERIMETER_WORK, MAX_PERIMETER_WORK),
+    limited: false,
+  };
   const outer = ringToSubpath(outerRing, budget);
   const interior = ringToSubpath(interiorRing, budget);
   const topOuter = topOuterRing ? ringToSubpath(topOuterRing, budget) : { path: "", omitted: false };
@@ -686,7 +721,7 @@ export function renderProjectLayoutSvg(
   bodyLines.push(`  <g id="pockets">`);
   for (const { cutout, shape, rigid, openingOutline, shaftOutline, box } of renderedCutouts) {
     const openingPerimeter = rigid && openingOutline.length > 1
-      ? extractConvexUnionPerimeter(openingOutline)
+      ? extractConvexUnionPerimeter(openingOutline, perimeterBudget)
       : null;
     const opening = openingPerimeter?.kind === "closed"
       ? outlineToPath(openingPerimeter.outline, budget, true)
@@ -696,7 +731,7 @@ export function renderProjectLayoutSvg(
       : null;
 
     const shaftPerimeter = rigid && shaftOutline && shaftOutline.length > 1
-      ? extractConvexUnionPerimeter(shaftOutline)
+      ? extractConvexUnionPerimeter(shaftOutline, perimeterBudget)
       : null;
     const shaft = !shaftOutline
       ? null
@@ -856,9 +891,10 @@ export function renderProjectLayoutSvg(
     : warningCount > 0
       ? `${warningCount} warning${warningCount === 1 ? "" : "s"}`
       : "OK";
-  const statusLabel = truncated
+  const pointStatus = truncated
     ? `TRUNCATED: ${omittedParts.join(", ")} omitted (point budget)${errorCount > 0 || warningCount > 0 ? ` · ${validationStatus}` : ""}`
     : validationStatus;
+  const statusLabel = perimeterBudget.limited ? `${pointStatus} · Complex pockets show cell edges` : pointStatus;
   const descText = `${dimsText} · ${statusLabel}`;
 
   // Convert y-up bin bounds [minY, maxY] to y-down SVG bounds [-maxY, -minY], sizing header dynamically so status never clips.
