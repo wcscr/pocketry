@@ -1204,6 +1204,11 @@ describe("local automation commands", () => {
       layout: { fingerAccess: Array<{ id: string; depthMm: number; requestedDepthMm?: number }> };
     };
     expect(legacyLayout.layout.fingerAccess[0]).toMatchObject({ id: "legacy-scoop", depthMm: 9, requestedDepthMm: 12 });
+    const legacySvg = await service.commands.export_revision.execute({
+      projectId: "legacy-scoop-bin", revision: legacyScoopSeed.publications[0].revision, format: "layout-svg",
+    }, new AbortController().signal);
+    const legacySvgText = await readFile(legacySvg.artifact.path, "utf8");
+    expect(legacySvgText).toContain("Finger access (legacy-scoop) · scoop · Ø18 mm · depth 9 mm");
 
     // 10. Hollow-fill guard reuses shared fill rule: retained-material role="hole" objects survive hollow wall edits.
     const retainedMask = { ...saved1.doc.cutouts[0], id: "retained-island", role: "hole" as const };
@@ -1279,5 +1284,124 @@ describe("local automation commands", () => {
     const shrinkAfter = await library.read(shrinkProjectId);
     expect(shrinkAfter.doc.spec).toMatchObject({ gridX: 1, gridY: 1, heightUnits: 3 });
     expect(shrinkAfter.doc.fingerHoles[0]).toMatchObject({ id: wideScoopId, kind: "scoop", diameterMm: 18, depthMm: 9 });
+
+    // 12. Finger-access creation and updates reject edge radii the exporter cannot honor (never silently clamped),
+    //     and read_project(detail: "layout") reports effective (and clamped requested) edge radii.
+    await expect(service.execute("stage_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, kind: "straight", diameterMm: 18, depthMm: 4, topFilletMm: 4, bottomFilletMm: 4 }],
+    })).rejects.toThrow(/topFilletMm.*cannot exceed 2 mm.*bottomFilletMm.*cannot exceed 2 mm/);
+
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, kind: "straight", diameterMm: 6, depthMm: 10, bottomFilletMm: 4 }],
+    })).rejects.toThrow(/bottomFilletMm.*cannot exceed 3 mm/);
+
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, kind: "deep-scoop", diameterMm: 18, depthMm: 10, bottomFilletMm: 2 }],
+    })).rejects.toThrow(/flat-bottom/);
+
+    const roundedSeed = await service.commands.copy_project.execute({
+      requestId: "p4-rounded-finger-seed", name: "Rounded Finger Seed", expectedBase: null, projectId, revision: rev1,
+      edits: [
+        { type: "remove_finger_access", fingerId: "finger-1" },
+        { type: "remove_finger_access", fingerId: "finger-2" },
+        { type: "remove_pocket", pocketId: saved1.doc.cutouts[0].id },
+        { type: "add_finger_access", name: "Rounded Cut", centerMm: { x: 0, y: 0 }, kind: "straight", diameterMm: 18, depthMm: 10, topFilletMm: 4, bottomFilletMm: 4 },
+      ],
+    }, new AbortController().signal);
+    if (!("publications" in roundedSeed.outcome)) throw new Error("Missing rounded finger seed");
+    const roundedProjectId = roundedSeed.outcome.publications[0].projectIds[0];
+    const roundedRev = roundedSeed.outcome.publications[0].revision;
+    const roundedHoleId = (await library.read(roundedProjectId)).doc.fingerHoles[0].id;
+
+    // Depth-only reduction from 10 mm to 4 mm must reject because both 4 mm radii exceed the 2 mm export limit.
+    await expect(service.execute("stage_edits", {
+      projectId: roundedProjectId, revision: roundedRev,
+      edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { depthMm: 4 } }],
+    })).rejects.toThrow(/topFilletMm.*cannot exceed 2 mm.*bottomFilletMm.*cannot exceed 2 mm/);
+
+    await expect(service.execute("commit_project", {
+      requestId: "p4-rounded-finger-depth-only-fail",
+      projectId: roundedProjectId,
+      expectedBase: roundedRev,
+      edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { depthMm: 4 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+    expect((await library.read(roundedProjectId)).revision).toBe(roundedRev);
+
+    // Diameter-only reduction that would clamp bottomFilletMm (4 mm > 6 / 2 = 3 mm) must also reject.
+    await expect(service.execute("apply_edits", {
+      projectId: roundedProjectId, revision: roundedRev,
+      edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { diameterMm: 6 } }],
+    })).rejects.toThrow(/bottomFilletMm.*cannot exceed 3 mm/);
+
+    // Explicit bottomFilletMm on a curved-bottom update must reject.
+    await expect(service.execute("apply_edits", {
+      projectId: roundedProjectId, revision: roundedRev,
+      edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { kind: "deep-scoop", bottomFilletMm: 2 } }],
+    })).rejects.toThrow(/flat-bottom/);
+
+    // Lowering depth and both edge radii together succeeds and reports matching effective radii in layout.
+    const roundedAdjusted = await service.commands.commit_project.execute({
+      requestId: "p4-rounded-finger-adjusted",
+      projectId: roundedProjectId,
+      expectedBase: roundedRev,
+      edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { depthMm: 4, topFilletMm: 2, bottomFilletMm: 2 } }],
+    }, new AbortController().signal);
+    if (!("publications" in roundedAdjusted.outcome)) throw new Error("Missing rounded finger commit");
+    const roundedLayout = await service.commands.read_project.execute({
+      projectId: roundedProjectId, revision: roundedAdjusted.outcome.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { fingerAccess: Array<{ id: string; depthMm: number; topFilletMm?: number; bottomFilletMm?: number; requestedTopFilletMm?: number; requestedBottomFilletMm?: number }> };
+    };
+    expect(roundedLayout.layout.fingerAccess[0]).toMatchObject({ id: roundedHoleId, depthMm: 4, topFilletMm: 2, bottomFilletMm: 2 });
+    expect(roundedLayout.layout.fingerAccess[0].requestedTopFilletMm).toBeUndefined();
+    expect(roundedLayout.layout.fingerAccess[0].requestedBottomFilletMm).toBeUndefined();
+
+    // Legacy/browser-saved finger access with stored radii exceeding depth/2 reports effective + requested radii
+    // in read_project(detail: "layout") and still allows position-only updates.
+    const legacyFilletSeed = await library.commit({
+      requestId: "p4-legacy-fillet-seed",
+      changes: [{
+        projectId: "legacy-fillet-bin",
+        parents: [],
+        name: "Legacy Fillet",
+        doc: {
+          ...saved1.doc,
+          history: undefined,
+          cutouts: [],
+          fingerHoles: [{
+            id: "legacy-fillet",
+            center: { x: 0, y: 0 },
+            kind: "straight",
+            diameterMm: 18,
+            depthMm: 4,
+            rotationDeg: 0,
+            topFilletMm: 4,
+            bottomFilletMm: 4,
+          }],
+        },
+      }],
+    });
+    if (!("publications" in legacyFilletSeed)) throw new Error("Missing legacy fillet seed");
+    const legacyFilletLayout = await service.commands.read_project.execute({
+      projectId: "legacy-fillet-bin", revision: legacyFilletSeed.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { fingerAccess: Array<{ id: string; topFilletMm?: number; requestedTopFilletMm?: number; bottomFilletMm?: number; requestedBottomFilletMm?: number }> };
+    };
+    expect(legacyFilletLayout.layout.fingerAccess[0]).toMatchObject({
+      id: "legacy-fillet",
+      topFilletMm: 2,
+      requestedTopFilletMm: 4,
+      bottomFilletMm: 2,
+      requestedBottomFilletMm: 4,
+    });
+    const movedLegacy = await service.commands.apply_edits.execute({
+      projectId: "legacy-fillet-bin",
+      revision: legacyFilletSeed.publications[0].revision,
+      edits: [{ type: "update_finger_access", fingerId: "legacy-fillet", settings: { centerMm: { x: 4, y: 0 } } }],
+    }, new AbortController().signal);
+    expect(movedLegacy.validation.ok).toBe(true);
   });
 });

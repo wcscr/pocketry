@@ -4,6 +4,7 @@ import type { Outline, Point, Ring } from "../geometry/types";
 import { binLengthMm, binWidthMm } from "./bin-size";
 import { dividerStripRings } from "./compartments";
 import {
+  effectiveFingerHoleDepthMm,
   fingerHoleFootprintRing,
   placementFootprint,
   pocketDepths,
@@ -834,7 +835,7 @@ export function renderProjectLayoutSvg(
       const hasError = errorFingerIds.has(hole.id);
       const fill = hasError ? "#fee2e2" : "#d1fae5";
       const stroke = hasError ? "#dc2626" : "#059669";
-      const tip = `Finger access (${hole.id}) · ${hole.kind} · Ø${fmt(hole.diameterMm)} mm · depth ${fmt(hole.depthMm)} mm`;
+      const tip = `Finger access (${hole.id}) · ${hole.kind} · Ø${fmt(hole.diameterMm)} mm · depth ${fmt(effectiveFingerHoleDepthMm(hole))} mm`;
       bodyLines.push(`    <g data-finger-id="${escapeXml(hole.id)}">`);
       bodyLines.push(`      <path d="${finger.path}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="0.45" stroke-dasharray="1.4 0.8"><title>${escapeXml(tip)}</title></path>`);
       bodyLines.push(`    </g>`);

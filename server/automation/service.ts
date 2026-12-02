@@ -10,7 +10,14 @@ import {
 import { MODEL_FORMATS } from "../../client/src/lib/project/model-export";
 import { minAreaObb } from "../../shared/geometry/obb";
 import { binLengthMm, binWidthMm } from "../../shared/gridfinity/bin-size";
-import { effectiveFingerHoleDepthMm, pocketDepths, resolvePlacedPocketDepth } from "../../shared/gridfinity/cutout";
+import {
+  effectiveFingerHoleBottomFilletMm,
+  effectiveFingerHoleDepthMm,
+  effectiveFingerHoleTopFilletMm,
+  hasFlatFingerHoleBottom,
+  pocketDepths,
+  resolvePlacedPocketDepth,
+} from "../../shared/gridfinity/cutout";
 import { infillTopZ } from "../../shared/gridfinity/fill";
 import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
 import { renderProjectLayoutSvg } from "../../shared/gridfinity/layout-svg";
@@ -342,6 +349,11 @@ function summarizeLayout(doc: ProjectDoc) {
     fingerAccess: doc.fingerHoles.map(hole => {
       const effectiveDepthMm = roundMm(effectiveFingerHoleDepthMm(hole));
       const requestedDepthMm = roundMm(hole.depthMm);
+      const effectiveTopFilletMm = roundMm(effectiveFingerHoleTopFilletMm(hole));
+      const requestedTopFilletMm = roundMm(hole.topFilletMm);
+      const flatBottom = hasFlatFingerHoleBottom(hole);
+      const effectiveBottomFilletMm = flatBottom ? roundMm(effectiveFingerHoleBottomFilletMm(hole)) : 0;
+      const requestedBottomFilletMm = flatBottom ? roundMm(hole.bottomFilletMm) : 0;
       return {
         id: hole.id,
         ...(hole.name ? { name: hole.name } : {}),
@@ -352,6 +364,14 @@ function summarizeLayout(doc: ProjectDoc) {
         ...(effectiveDepthMm !== requestedDepthMm ? { requestedDepthMm } : {}),
         ...(hole.lengthMm !== undefined ? { lengthMm: hole.lengthMm } : {}),
         ...(hole.rotationDeg ? { rotationDeg: roundMm(hole.rotationDeg) } : {}),
+        ...(effectiveTopFilletMm > 0 || requestedTopFilletMm > 0 ? {
+          topFilletMm: effectiveTopFilletMm,
+          ...(effectiveTopFilletMm !== requestedTopFilletMm ? { requestedTopFilletMm } : {}),
+        } : {}),
+        ...(effectiveBottomFilletMm > 0 || requestedBottomFilletMm > 0 ? {
+          bottomFilletMm: effectiveBottomFilletMm,
+          ...(effectiveBottomFilletMm !== requestedBottomFilletMm ? { requestedBottomFilletMm } : {}),
+        } : {}),
         ...(hole.placementGroup ? { placementGroupId: hole.placementGroup.id } : {}),
       };
     }),

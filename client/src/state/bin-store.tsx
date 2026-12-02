@@ -33,7 +33,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, fingerHoleSchema, hasSolidFillCutouts, isElongatedFingerHole, minimumFingerHoleLengthMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
+import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, effectiveFingerHoleBottomFilletMm, effectiveFingerHoleTopFilletMm, fingerHoleSchema, hasFlatFingerHoleBottom, hasSolidFillCutouts, isElongatedFingerHole, maximumFingerHoleBottomFilletMm, minimumFingerHoleLengthMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
 import { BIN_HISTORY_LIMIT, type BinDoc, type BinHistory, type BinHistoryEntry } from "@shared/gridfinity/history";
 export type { BinDoc, BinHistoryEntry } from "@shared/gridfinity/history";
 
@@ -536,6 +536,39 @@ export interface ProjectEditBatchOptions {
   resolveSvgPocket?: (edit: Extract<ProjectEdit, { type: "add_svg_pocket" }>) => Promise<TracedShape>;
 }
 
+function formatFingerLimitMm(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/** Reject automated finger-access edits whose edge radii the exporter would silently clamp or ignore. */
+function assertFingerHoleEdgeRadii(
+  hole: FingerHole,
+  { checkTop, checkBottom, explicitBottom }: { checkTop: boolean; checkBottom: boolean; explicitBottom: boolean },
+): void {
+  const problems: string[] = [];
+  if (checkTop) {
+    const effectiveTop = effectiveFingerHoleTopFilletMm(hole);
+    if (hole.topFilletMm > effectiveTop) {
+      problems.push(`topFilletMm (${hole.topFilletMm} mm) cannot exceed ${formatFingerLimitMm(effectiveTop)} mm for this depth`);
+    }
+  }
+  if (!hasFlatFingerHoleBottom(hole)) {
+    if (explicitBottom && hole.bottomFilletMm > 0) {
+      problems.push("bottomFilletMm applies only to flat-bottom kinds (straight, oblong-straight, flat-ended-straight)");
+    }
+  } else if (checkBottom) {
+    const effectiveBottom = effectiveFingerHoleBottomFilletMm(hole);
+    if (hole.bottomFilletMm > effectiveBottom) {
+      problems.push(
+        `bottomFilletMm (${hole.bottomFilletMm} mm) cannot exceed ${formatFingerLimitMm(maximumFingerHoleBottomFilletMm(hole))} mm for this depth and opening size`,
+      );
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`Finger access ${problems.join("; ")}.`);
+  }
+}
+
 /** Apply the supported semantic edits through the same operations used by the
  * designer. An invalid command returns no edited document or history. */
 export async function applyProjectEditBatch(
@@ -697,6 +730,7 @@ export async function applyProjectEditBatch(
           if (clamped !== hole) {
             throw new Error("Finger access dimensions exceed the current bin limits.");
           }
+          assertFingerHoleEdgeRadii(hole, { checkTop: true, checkBottom: true, explicitBottom: true });
           state = binReducer(state, { type: "ADD_FINGER_HOLE", hole });
           break;
         }
@@ -730,6 +764,20 @@ export async function applyProjectEditBatch(
           if (checksBounds && clampFingerHoleToBin(candidate, state.spec) !== candidate) {
             throw new Error("Finger access dimensions exceed the current bin limits.");
           }
+          const checkTop = edit.settings.topFilletMm !== undefined
+            || edit.settings.depthMm !== undefined
+            || edit.settings.diameterMm !== undefined
+            || edit.settings.kind !== undefined;
+          const checkBottom = edit.settings.bottomFilletMm !== undefined
+            || edit.settings.depthMm !== undefined
+            || edit.settings.diameterMm !== undefined
+            || edit.settings.lengthMm !== undefined
+            || edit.settings.kind !== undefined;
+          assertFingerHoleEdgeRadii(candidate, {
+            checkTop,
+            checkBottom,
+            explicitBottom: edit.settings.bottomFilletMm !== undefined,
+          });
           const nextState = binReducer(state, { type: "UPDATE_FINGER_HOLE", id: edit.fingerId, patch });
           if (nextState.editError) throw new Error(nextState.editError);
           if (checksBounds) {
