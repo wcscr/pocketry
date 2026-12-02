@@ -132,15 +132,27 @@ function outlineToPath(
   return { path: parts.join(" "), omittedRings, totalRings };
 }
 
+/** Downsample an open polyline to at most `maxPoints` (>= 2), always preserving both endpoints. */
+export function downsampleOpenPolyline(points: readonly Point[], maxPoints: number): Point[] {
+  if (points.length <= maxPoints) return points.slice();
+  if (maxPoints <= 2) return [points[0], points[points.length - 1]];
+  const out: Point[] = [points[0]];
+  const lastIndex = points.length - 1;
+  for (let i = 1; i < maxPoints - 1; i++) {
+    out.push(points[Math.round((i * lastIndex) / (maxPoints - 1))]);
+  }
+  out.push(points[lastIndex]);
+  return out;
+}
+
 function polylineToSubpath(points: Point[], closed: boolean, budget: { remaining: number }): { path: string; omitted: boolean } {
   const minPts = closed ? 3 : 2;
   if (points.length < minPts) return { path: "", omitted: false };
   if (budget.remaining < minPts) return { path: "", omitted: true };
+  const limit = Math.min(MAX_RING_POINTS, budget.remaining);
   const sampled = closed
-    ? downsampleRing(points, Math.min(MAX_RING_POINTS, budget.remaining))
-    : points.length <= Math.min(MAX_RING_POINTS, budget.remaining)
-      ? points
-      : [...downsampleRing(points.slice(0, -1), Math.min(MAX_RING_POINTS, budget.remaining) - 1), points[points.length - 1]];
+    ? downsampleRing(points, limit)
+    : downsampleOpenPolyline(points, limit);
   budget.remaining -= sampled.length;
   let d = `M${fmt(sampled[0].x)} ${fmt(-sampled[0].y)}`;
   for (let i = 1; i < sampled.length; i++) {

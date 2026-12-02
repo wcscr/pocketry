@@ -577,11 +577,15 @@ export async function applyProjectEditBatch(
           const cutout = parseCutoutPlacement({
             id: pocketId,
             shapeId: shape.id,
-            ...(edit.name ? { name: edit.name } : {}),
+            name: edit.name ?? edit.svgRef.replace(/\.[sS][vV][gG]$/, ""),
             position: edit.positionMm ?? { x: 0, y: 0 },
             rotationDeg: edit.rotationDeg ?? 0,
             clearanceMm: edit.clearanceMm ?? 0.3,
             depth: edit.depth,
+            // Preserve calibrated SVG profile all the way to the pocket floor; rounding remains an explicit edit.
+            cornerRoundMm: 0,
+            topFilletMm: 0,
+            bottomFilletMm: 0,
           });
           state = binReducer(state, {
             type: "ADD_PLACED",

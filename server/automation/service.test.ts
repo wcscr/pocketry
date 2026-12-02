@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { link, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -864,5 +865,63 @@ describe("local automation commands", () => {
       edits: [{ type: "add_svg_pocket", svgRef: "unitless.svg", widthMm: 36, depth: { mode: "mm", value: 10 } }],
     }, new AbortController().signal);
     expect(calibrated.validation.ok).toBe(true);
+
+    // Byte-identical Gauge.svg and Spare.svg without explicit names share one TracedShape and keep filename-derived pocket names.
+    const gaugeSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><rect x="0" y="0" width="20" height="10"/></svg>';
+    await writeFile(join(root, "Gauge.svg"), gaugeSvg);
+    await writeFile(join(root, "Spare.svg"), gaugeSvg);
+    const twinCopy = await service.commands.copy_project.execute({
+      requestId: "gauge-and-spare-copy",
+      name: "Gauge and Spare",
+      expectedBase: null,
+      projectId,
+      revision: baseRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "Gauge.svg", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 8 }, clearanceMm: 0 },
+        { type: "add_svg_pocket", svgRef: "Spare.svg", positionMm: { x: 20, y: 0 }, depth: { mode: "mm", value: 8 }, clearanceMm: 0 },
+      ],
+    }, new AbortController().signal);
+    if (!("publications" in twinCopy.outcome)) throw new Error("Missing gauge/spare copy");
+    const twinId = twinCopy.outcome.publications[0].projectIds[0];
+    const twinRev = twinCopy.outcome.publications[0].revision;
+    const twinDoc = await library.read(twinId, twinRev);
+    expect(twinDoc.doc.shapes).toHaveLength(1);
+    expect(twinDoc.doc.cutouts).toHaveLength(2);
+    expect(twinDoc.doc.cutouts.map(c => c.name)).toEqual(["Gauge", "Spare"]);
+    expect(twinDoc.doc.cutouts[0]).toMatchObject({ cornerRoundMm: 0, topFilletMm: 0, bottomFilletMm: 0 });
+    const twinLayout = await service.commands.export_revision.execute({
+      projectId: twinId, revision: twinRev, format: "layout-svg",
+    }, new AbortController().signal);
+    const twinSvg = await readFile(twinLayout.artifact.path, "utf8");
+    expect(twinSvg).toContain("Gauge");
+    expect(twinSvg).toContain("Spare");
+
+    // ISO-8859-1 SVG pins the exact raw on-disk SHA-256 bytes and rejects even single-byte non-UTF-8 edits after staging.
+    const isoBytes = Buffer.from(
+      '<?xml version="1.0" encoding="ISO-8859-1"?><svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><title>Jauge calibr\xe9e</title><rect x="0" y="0" width="20" height="10"/></svg>',
+      "latin1",
+    );
+    const expectedIsoSha = createHash("sha256").update(isoBytes).digest("hex");
+    await writeFile(join(root, "iso-gauge.svg"), isoBytes);
+    const isoStaged = await service.commands.stage_edits.execute({
+      projectId,
+      revision: baseRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "iso-gauge.svg", positionMm: { x: 0, y: 0 }, depth: { mode: "mm", value: 8 } }],
+    }, new AbortController().signal);
+    expect(isoStaged.validation.ok).toBe(true);
+    const isoPlan = JSON.parse(await readFile(join(root, stagedPlanFilename(isoStaged.planId!)), "utf8")) as {
+      svgDigests?: Record<string, string>;
+    };
+    expect(isoPlan.svgDigests?.["iso-gauge.svg"]).toBe(expectedIsoSha);
+
+    // Changing one non-ASCII Latin-1 byte (0xe9 -> 0xe8) must invalidate the staged plan with conflict.
+    const mutatedIso = Buffer.from(isoBytes);
+    const accentIdx = mutatedIso.indexOf(0xe9);
+    expect(accentIdx).toBeGreaterThan(0);
+    mutatedIso[accentIdx] = 0xe8;
+    await writeFile(join(root, "iso-gauge.svg"), mutatedIso);
+    await expect(service.execute("commit_project", {
+      requestId: "iso-single-byte-tamper", projectId, expectedBase: baseRev, planId: isoStaged.planId,
+    })).rejects.toMatchObject({ code: "conflict" });
   });
 });

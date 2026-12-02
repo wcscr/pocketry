@@ -4,7 +4,7 @@ import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
 import { INITIAL_BIN_SPEC } from "../../client/src/state/bin-store";
 import { readFolderProject } from "../project-library/format";
 import { cutoutPlacementSchema } from "./cutout";
-import { renderProjectLayoutSvg } from "./layout-svg";
+import { downsampleOpenPolyline, renderProjectLayoutSvg } from "./layout-svg";
 import { PROJECT_SCHEMA_VERSION, type ProjectDoc } from "./project";
 import { parseBinSpec } from "./types";
 
@@ -520,5 +520,15 @@ describe("renderProjectLayoutSvg", () => {
     expect(donutOpening.match(/Z/g)).toHaveLength(2);
     const twoAxisOpening = groupFor("round-2axis").match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
     expect(twoAxisOpening.match(/Z/g)).toHaveLength(1);
+  });
+
+  it("caps open-polyline downsampling to the remaining point budget while preserving endpoints", () => {
+    const line = Array.from({ length: 10 }, (_, i) => ({ x: i * 2, y: i }));
+    for (const budget of [2, 3, 4, 10]) {
+      const sampled = downsampleOpenPolyline(line, budget);
+      expect(sampled).toHaveLength(budget);
+      expect(sampled[0]).toEqual(line[0]);
+      expect(sampled[sampled.length - 1]).toEqual(line[line.length - 1]);
+    }
   });
 });

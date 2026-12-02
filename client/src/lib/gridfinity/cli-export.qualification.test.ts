@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROJECT_SCHEMA_VERSION, projectDocSchema } from "../../../../shared/gridfinity/project";
-import { parseCutoutPlacement, type TracedShape } from "../../../../shared/gridfinity/cutout";
+import { parseCutoutPlacement, resolvePocketDepth, type TracedShape } from "../../../../shared/gridfinity/cutout";
 import { parseBinSpec } from "../../../../shared/gridfinity/types";
 import { DEFAULT_BIN_MATERIALS } from "../../../../shared/gridfinity/materials";
 import { renderProjectLayoutSvg } from "../../../../shared/gridfinity/layout-svg";
@@ -389,6 +389,114 @@ describe("current project export compatibility", () => {
       }
       expect(minZ).toBeCloseTo(0, 5);
       expect(maxZ).toBeCloseTo(0.6, 4);
+    } finally {
+      service.close();
+    }
+  }, 30_000);
+
+  it("preserves the calibrated 20×10 mm SVG profile to 0.25 mm above the pocket floor in exported STL", async () => {
+    const directory = await temporaryDirectory();
+    const folder = await NodeLibraryFolder.connect(directory);
+    const library = new ConnectedLibrary(folder);
+    const service = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        model: async (project) => withKernel(kernel => {
+          const built = buildBinWithCutouts(
+            kernel,
+            project.spec,
+            {
+              shapesById: new Map(project.shapes.map(shape => [shape.id, shape])),
+              cutouts: project.cutouts,
+              fingerHoles: project.fingerHoles,
+            },
+            EXPORT_QUALITY,
+          );
+          return new Uint8Array(writeBinarySTL(extractPrintableMeshData(kernel, built.solid), "Pocketry square fit"));
+        }),
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+    );
+
+    try {
+      const rect20x10 = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><rect x="0" y="0" width="20" height="10"/></svg>';
+      await writeFile(join(directory, "gauge-20x10.svg"), rect20x10);
+
+      const created = await service.commands.create_project.execute({
+        name: "Square Fit", requestId: "square-fit-create", expectedBase: null,
+        gridX: 2, gridY: 1, heightUnits: 4, fill: "solid",
+      }, new AbortController().signal);
+      if (!("publications" in created.outcome)) throw new Error("Missing create publication");
+      const projectId = created.outcome.publications[0].projectIds[0];
+      const baseRevision = created.outcome.publications[0].revision;
+
+      const staged = await service.commands.stage_edits.execute({
+        projectId,
+        revision: baseRevision,
+        edits: [{
+          type: "add_svg_pocket",
+          svgRef: "gauge-20x10.svg",
+          positionMm: { x: 0, y: 0 },
+          clearanceMm: 0,
+          depth: { mode: "mm", value: 8 },
+        }],
+      }, new AbortController().signal);
+      expect(staged.validation.ok).toBe(true);
+
+      const committed = await service.commands.commit_project.execute({
+        requestId: "square-fit-commit", projectId, expectedBase: baseRevision, planId: staged.planId!,
+      }, new AbortController().signal);
+      if (!("publications" in committed.outcome)) throw new Error("Missing commit publication");
+      const revision = committed.outcome.publications[0].revision;
+      const saved = await library.read(projectId, revision);
+      expect(saved.doc.cutouts[0]).toMatchObject({ cornerRoundMm: 0, topFilletMm: 0, bottomFilletMm: 0 });
+
+      const stlExport = await service.commands.export_revision.execute({
+        projectId, revision, format: "stl",
+      }, new AbortController().signal);
+      const stl = await readFile(stlExport.artifact.path);
+      const triangles = stl.readUInt32LE(80);
+      const floorZ = resolvePocketDepth(saved.doc.spec, saved.doc.cutouts[0].depth).floorZ!;
+      const sliceZ = floorZ + 0.25;
+
+      // Collect pocket-wall intersections at 0.25 mm above the pocket floor (excluding outer bin walls at |x|>38, |y|>17).
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      const verts: Array<{ x: number; y: number; z: number }> = [
+        { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
+      ];
+      for (let i = 0; i < triangles; i++) {
+        const base = 84 + i * 50 + 12;
+        for (let v = 0; v < 3; v++) {
+          verts[v].x = stl.readFloatLE(base + v * 12);
+          verts[v].y = stl.readFloatLE(base + v * 12 + 4);
+          verts[v].z = stl.readFloatLE(base + v * 12 + 8);
+        }
+        for (let e = 0; e < 3; e++) {
+          const a = verts[e];
+          const b = verts[(e + 1) % 3];
+          const da = a.z - sliceZ;
+          const db = b.z - sliceZ;
+          if ((da <= 0 && db >= 0) || (da >= 0 && db <= 0)) {
+            if (Math.abs(b.z - a.z) < 1e-6) continue;
+            const t = (sliceZ - a.z) / (b.z - a.z);
+            const x = a.x + t * (b.x - a.x);
+            const y = a.y + t * (b.y - a.y);
+            if (Math.abs(x) < 15 && Math.abs(y) < 10) {
+              minX = Math.min(minX, x);
+              maxX = Math.max(maxX, x);
+              minY = Math.min(minY, y);
+              maxY = Math.max(maxY, y);
+            }
+          }
+        }
+      }
+      expect(maxX - minX).toBeCloseTo(20, 1);
+      expect(maxY - minY).toBeCloseTo(10, 1);
     } finally {
       service.close();
     }

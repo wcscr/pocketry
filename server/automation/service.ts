@@ -48,9 +48,26 @@ export interface AutomationArtifacts {
 /** Confined auxiliary folder operations (SVG imports inbox and staged plans). */
 export interface AutomationWorkspace {
   listSvgImports(): Promise<{ imports: { name: string; bytes: number }[]; truncated: boolean }>;
-  readSvgImport(name: string, maxBytes: number): Promise<string>;
+  readSvgImport(name: string, maxBytes: number): Promise<Uint8Array>;
   savePlan(planId: string, bytes: Uint8Array): Promise<void>;
   readPlan(planId: string, maxBytes: number): Promise<Uint8Array | null>;
+}
+
+/** Decode raw SVG bytes read from disk, honoring an explicit XML encoding declaration when present. */
+function decodeSvgBytes(bytes: Uint8Array): string {
+  const prefix = new TextDecoder("latin1").decode(bytes.subarray(0, 256));
+  const declared = prefix.match(/^\s*(?:\uFEFF)?<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().toLowerCase();
+  if (declared && declared !== "utf-8" && declared !== "utf8") {
+    const label = declared === "iso-8859-1" || declared === "iso8859-1" || declared === "latin1" || declared === "latin-1"
+      ? "windows-1252"
+      : declared;
+    try {
+      return new TextDecoder(label).decode(bytes);
+    } catch {
+      throw new LibraryError("validation", `Unsupported SVG character encoding "${declared}". Save the SVG as UTF-8.`);
+    }
+  }
+  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 }
 
 function memoryWorkspace(): AutomationWorkspace {
@@ -553,7 +570,7 @@ export class AutomationService {
     commit_project: tool(commitProjectInput,
       "Commit a validated batch (via planId from stage_edits or inline edits) against the expected single head, retaining one undo step.", false,
       async ({ editToken, ...input }, signal) => {
-        let resolvedBatch: { edits: ProjectEdit[]; resolvedSvgs: Map<string, string> } | undefined;
+        let resolvedBatch: { edits: ProjectEdit[]; resolvedSvgs: Map<string, { text: string; digest: string }> } | undefined;
         return this.publish("commit_project", input, signal, async () => {
           const batch = resolvedBatch ?? (input.planId
             ? await this.resolveStagedEdits(input.planId, input.projectId, input.expectedBase)
@@ -647,10 +664,11 @@ export class AutomationService {
     { svg, svgRef, widthMm, options }: z.output<typeof stageSvgBinInput>,
     signal: AbortSignal,
   ) {
-    const svgText = svgRef ? await this.workspace.readSvgImport(svgRef, MAX_SVG_BYTES) : svg!;
-    if (encode(svgText).byteLength > MAX_SVG_BYTES) {
+    const svgBytes = svgRef ? await this.workspace.readSvgImport(svgRef, MAX_SVG_BYTES) : encode(svg!);
+    if (svgBytes.byteLength > MAX_SVG_BYTES) {
       throw new LibraryError("resource-limit", "The SVG outline exceeds the 2 MiB size limit.");
     }
+    const svgText = svgRef ? decodeSvgBytes(svgBytes) : svg!;
     const name = options.name ?? (svgRef ? svgRef.replace(/\.svg$/i, "") : "SVG pocket");
     const id = `svg-${await digest(encode(`${svgText}${JSON.stringify({ widthMm, name })}`))}`;
     checkCancellation(signal);
@@ -705,7 +723,7 @@ export class AutomationService {
     edits: readonly ProjectEdit[],
     pinnedDigests?: Readonly<Record<string, string>>,
     planId?: string,
-  ): Promise<{ resolvedSvgs: Map<string, string>; svgDigests: Record<string, string> }> {
+  ): Promise<{ resolvedSvgs: Map<string, { text: string; digest: string }>; svgDigests: Record<string, string> }> {
     const refs = [...new Set(
       edits
         .filter((edit): edit is Extract<ProjectEdit, { type: "add_svg_pocket" }> => edit.type === "add_svg_pocket")
@@ -717,27 +735,26 @@ export class AutomationService {
         throw new LibraryError("corrupt", "The staged edit plan SVG digests do not match its edits.", { planId });
       }
     }
-    const resolvedSvgs = new Map<string, string>();
+    const resolvedSvgs = new Map<string, { text: string; digest: string }>();
     const svgDigests: Record<string, string> = {};
     for (const svgRef of refs) {
-      let svgText: string;
+      let rawBytes: Uint8Array;
       try {
-        svgText = await this.workspace.readSvgImport(svgRef, MAX_SVG_BYTES);
+        rawBytes = await this.workspace.readSvgImport(svgRef, MAX_SVG_BYTES);
       } catch (cause) {
         if (pinnedDigests !== undefined && cause instanceof LibraryError && cause.code === "not-found") {
           throw new LibraryError("conflict", "A staged SVG import was removed after staging. Run stage_edits again.", { svgRef, planId });
         }
         throw cause;
       }
-      const bytes = encode(svgText);
-      if (bytes.byteLength > MAX_SVG_BYTES) {
+      if (rawBytes.byteLength > MAX_SVG_BYTES) {
         throw new LibraryError("resource-limit", "The SVG outline exceeds the 2 MiB size limit.", { svgRef });
       }
-      const actualDigest = await digest(bytes);
+      const actualDigest = await digest(rawBytes);
       if (pinnedDigests !== undefined && actualDigest !== pinnedDigests[svgRef]) {
         throw new LibraryError("conflict", "A staged SVG import changed after staging. Run stage_edits again.", { svgRef, planId });
       }
-      resolvedSvgs.set(svgRef, svgText);
+      resolvedSvgs.set(svgRef, { text: decodeSvgBytes(rawBytes), digest: actualDigest });
       svgDigests[svgRef] = actualDigest;
     }
     return { resolvedSvgs, svgDigests };
@@ -747,7 +764,7 @@ export class AutomationService {
     planId: string,
     projectId: string,
     baseRevision: string,
-  ): Promise<{ edits: ProjectEdit[]; resolvedSvgs: Map<string, string> }> {
+  ): Promise<{ edits: ProjectEdit[]; resolvedSvgs: Map<string, { text: string; digest: string }> }> {
     const parsed = await this.readStagedJson(planId, "Staged edit plan not found. Run stage_edits again.");
     if (parsed.kind !== STAGED_EDIT_PLAN_KIND) {
       if ("schemaVersion" in parsed && "spec" in parsed) {
@@ -773,18 +790,18 @@ export class AutomationService {
   private async edit(
     project: ProjectDoc,
     edits: readonly ProjectEdit[],
-    resolvedSvgs: ReadonlyMap<string, string> = new Map(),
+    resolvedSvgs: ReadonlyMap<string, { text: string; digest: string }> = new Map(),
   ) {
     checkLayoutSize(project);
     const result = await applyProjectEditBatch(project, edits, {
       resolveSvgPocket: async (edit) => {
-        const svgText = resolvedSvgs.get(edit.svgRef);
-        if (svgText === undefined) {
+        const resolved = resolvedSvgs.get(edit.svgRef);
+        if (resolved === undefined) {
           throw new LibraryError("not-found", "SVG import not found.", { svgRef: edit.svgRef });
         }
         const shapeName = edit.svgRef.replace(/\.[sS][vV][gG]$/, "");
-        const id = `svg-${await digest(encode(`${svgText}${JSON.stringify({ widthMm: edit.widthMm })}`))}`;
-        return importSvgShape(svgText, { widthMm: edit.widthMm, name: shapeName, id });
+        const id = `svg-${await digest(encode(`${resolved.digest}${JSON.stringify({ widthMm: edit.widthMm })}`))}`;
+        return importSvgShape(resolved.text, { widthMm: edit.widthMm, name: shapeName, id });
       },
     });
     if (result.error) throw new LibraryError("validation", result.error.message, { editIndex: result.error.index });

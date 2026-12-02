@@ -180,10 +180,11 @@ If you self-host Pocketry, email issues or recommendations to the maintainer at
 Help the person make an editable bin design: confirm real tool measurements,
 outline the tools, set the footprint, pocket depths, finger access, and clearance,
 then open the saved design in Pocketry so they can adjust it. Use the connected
-local folder and [CLI/MCP](docs/local-automation.md) when available; `preview_svg_bin`
-plans a single-pocket Gridfinity bin from a closed SVG for `import_project`, while
-multi-pocket layouts or further pocket/finger-access edits remain in the editor.
-Encourage a printed fit check with the real tools before the full bin.
+local folder and [CLI/MCP](docs/local-automation.md) when available: `stage_svg_bin` /
+`preview_svg_bin` plans a single-pocket Gridfinity bin from a closed SVG for `import_project`,
+and `add_svg_pocket` / `update_pocket` place and adjust multiple calibrated SVG pockets on a
+solid bin through `stage_edits` and `commit_project`; bin resizing and finger-access edits
+remain in the editor. Encourage a printed fit check with the real tools before the full bin.
 
 If a step fails or a control is hard to find while you’re helping someone use
 Pocketry, offer to draft private feedback. Include the goal, what you tried,

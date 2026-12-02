@@ -27,9 +27,11 @@ editable Pocketry backup `document`; the editor can create and save full
 multi-pocket designs to the connected folder. To inspect an existing project's
 IDs, dimensions, pockets, finger access, and labels without dumping polygon
 vertices, call `read_project` with `detail: "layout"`.
-The edit commands cover only the settings listed below, including clearance
-on an existing pocket in millimeters per side. Use Pocketry for multi-pocket layouts
-or other design changes rather than assuming an unsupported command exists.
+The edit commands cover the settings listed below, including placing calibrated SVG
+pockets (`add_svg_pocket`) and adjusting pocket position, rotation, clearance, and depth
+(`update_pocket`) for multi-pocket solid bins. Use Pocketry in the browser for bin
+resizing, finger-access edits, or other design changes rather than assuming an unsupported
+command exists.
 
 After a successful publication, check its outcome and validation findings.
 In Pocketry, refresh the connected folder and open the named project in Bin
