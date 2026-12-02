@@ -186,13 +186,13 @@ export class NodeLibraryFolder implements LibraryFolder {
     } catch (error) { throw storageError(error); }
   }
 
-  /** Read one single-segment `.svg` file directly inside the verified library root. */
-  async readSvgImport(name: string, maxBytes: number): Promise<string> {
+  /** Read one single-segment `.svg` file directly inside the verified library root as raw bytes. */
+  async readSvgImport(name: string, maxBytes: number): Promise<Uint8Array> {
     assertSvgImportName(name);
     try {
       const loaded = await this.readRootFile(name, maxBytes);
       if (!loaded) throw new LibraryError("not-found", "SVG import not found.", { svgRef: name });
-      return loaded.bytes.toString("utf8");
+      return new Uint8Array(loaded.bytes);
     } catch (error) { throw storageError(error); }
   }
 

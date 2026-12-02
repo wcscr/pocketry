@@ -86,6 +86,8 @@ describe("stdio automation", () => {
     for (const name of ["apply_edits", "stage_edits", "commit_project", "copy_project"] as const) {
       const schemaText = JSON.stringify(byName.get(name)!.inputSchema);
       expect(schemaText).toContain("set_compartments");
+      expect(schemaText).toContain("add_svg_pocket");
+      expect(schemaText).toContain("update_pocket");
       expect(schemaText).toContain("set_pocket_clearance");
       expect(schemaText).toContain("set_label_text");
       expect(schemaText).toContain("set_materials");
@@ -179,8 +181,14 @@ describe("stdio automation", () => {
       ["stage_svg_bin", { svgRef: "Mixed.Svg", options: { objectDepthMm: 10 } }, true],
       ["stage_svg_bin", { svg: validSvg, svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, false],
 
-      // stage_edits & apply_edits: full edit union validation, including nonempty settings.
+      // stage_edits & apply_edits: full edit union validation, including nonempty settings and SVG pocket edits.
       ["stage_edits", { projectId: "bin-1", revision, edits: [validEdit] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 10 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "CALIPERS.SVG", depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "bad..name.svg", depth: { mode: "mm", value: 10 } }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg" }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { positionMm: { x: 10, y: -5 }, rotationDeg: 90 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: {} }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_compartments", settings: {} }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "unknown_edit" }] }, false],
       ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: {} }] }, false],

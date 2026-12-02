@@ -27,9 +27,11 @@ editable Pocketry backup `document`; the editor can create and save full
 multi-pocket designs to the connected folder. To inspect an existing project's
 IDs, dimensions, pockets, finger access, and labels without dumping polygon
 vertices, call `read_project` with `detail: "layout"`.
-The edit commands cover only the settings listed below, including clearance
-on an existing pocket in millimeters per side. Use Pocketry for multi-pocket layouts
-or other design changes rather than assuming an unsupported command exists.
+The edit commands cover the settings listed below, including placing calibrated SVG
+pockets (`add_svg_pocket`) and adjusting pocket position, rotation, clearance, and depth
+(`update_pocket`) for multi-pocket solid bins. Use Pocketry in the browser for bin
+resizing, finger-access edits, or other design changes rather than assuming an unsupported
+command exists.
 
 After a successful publication, check its outcome and validation findings.
 In Pocketry, refresh the connected folder and open the named project in Bin
@@ -116,7 +118,7 @@ Example structured content for an empty folder.
 | --- | --- |
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
-| `list_imports` | List single-segment `.svg` outlines directly inside the connected library folder for `preview_svg_bin` or `stage_svg_bin` (`svgRef`). |
+| `list_imports` | List `.svg` files directly inside the connected library folder. Use a returned filename as `svgRef` in `preview_svg_bin`, `stage_svg_bin`, or an `add_svg_pocket` edit. |
 | `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
@@ -132,6 +134,10 @@ Example structured content for an empty folder.
 | `inspect_request` | Retrieve durable publication evidence after a lost reply. Optionally pass the candidate `revision` when the full folder scan fails. |
 | `keep_both` | Choose a version for the original ID and copy other live heads, given every expected head |
 | `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), 2D top-down layout preview SVG (`layout-svg`, no 3D build), or an editable backup from a pinned revision |
+
+In a complex `layout-svg` preview, the header indicates when rigid pockets
+show individual cell edges. The preview keeps their footprints and uses a
+shared work limit for merging edges across pocket openings and shafts.
 
 Mutations take a library-scoped `requestId`. Create, import, and copy require
 `expectedBase: null` for the new identity. For an existing project,
@@ -173,23 +179,26 @@ also apply when an automation worker has a lock. [Node SQLite API](https://nodej
 
 ### Edit batches
 
-A batch contains at most 16 semantic edits. It preserves pocket and finger
-placement, dimensions, footprints, and internal IDs. Compartment changes
-use the same label-tab attachment behavior as the editor. A successful
+A batch contains at most 16 semantic edits. Use `update_pocket` to change
+an existing pocket's position, rotation, clearance, or depth. Finger-access
+placements, the bin footprint, and existing object IDs are preserved.
+Compartment changes use the same label-tab attachment behavior as the editor. A successful
 batch that changes the design adds one undo step and truncates the redo
 tail, as an editor change would. A rejected batch publishes nothing.
 
 | Edit | Supported settings |
 | --- | --- |
 | `set_compartments` | Hollow bins. Update `enabled`, `rows`, `columns`, `dividerThicknessMm`, or `scoop`. Rows run from front to back, columns left to right. Both counts range from 1 to 32. Enabling an otherwise unused grid without counts starts with two rows, as in the editor. Divider thickness ranges from 0.95 to 3 mm under the schema, with layout validation enforcing clear span. |
+| `add_svg_pocket` | Solid bins. Add a calibrated pocket from an `.svg` file directly inside the connected library folder (`svgRef`), with required `depth` (`mm`, `remaining`, or `through`) and optional `positionMm`, `rotationDeg`, `clearanceMm` (default 0.3), `name`, and `widthMm` (when the SVG lacks physical units). `stage_edits` pins the SHA-256 digest of each referenced SVG so replacing or removing the file before `commit_project` / `copy_project` fails with `conflict`. |
+| `update_pocket` | Move, rotate, re-clear, or change the depth of an existing `pocketId` (`positionMm`, `rotationDeg`, `clearanceMm`, or `depth` on non-split pockets). Existing placement-group and linked-design restrictions apply. |
 | `set_pocket_clearance` | Set the existing `pocketId` clearance in millimeters per side, from -5 to +5. Positive offsets expand the opening. Existing linked-design restrictions apply. |
 | `set_label_text` | Change up to 120 characters for an existing `labelId`. Keep the font, symbol, rotation, and attachment. The font must provide the requested glyphs. |
 | `set_materials` | Set the body, floor, rim, or label-background color and enable or disable existing color regions. Colors are six-digit hex strings. |
 
 Dimensions and positions are in millimeters, with rightward positive X,
 backward positive Y, and upward positive Z in bin space. Coordinates are
-relative to the footprint center. Grid body height units are 7 mm. The
-current edit commands do not accept custom positions.
+relative to the footprint center. Grid body height units are 7 mm. `add_svg_pocket`
+and `update_pocket` accept bin-local `positionMm` coordinates and CCW `rotationDeg`.
 
 An imported or copied backup without edits can retain a structurally valid
 work-in-progress design with layout errors. The response reports findings.

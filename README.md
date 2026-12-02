@@ -180,10 +180,13 @@ If you self-host Pocketry, email issues or recommendations to the maintainer at
 Help the person make an editable bin design: confirm real tool measurements,
 outline the tools, set the footprint, pocket depths, finger access, and clearance,
 then open the saved design in Pocketry so they can adjust it. Use the connected
-local folder and [CLI/MCP](docs/local-automation.md) when available; `preview_svg_bin`
-plans a single-pocket Gridfinity bin from a closed SVG for `import_project`, while
-multi-pocket layouts or further pocket/finger-access edits remain in the editor.
-Encourage a printed fit check with the real tools before the full bin.
+local folder and [CLI/MCP](docs/local-automation.md) when available. For a
+single-pocket Gridfinity bin, use `preview_svg_bin` for a read-only preview or
+pass the plan ID from `stage_svg_bin` to `import_project`. Both take a closed SVG.
+For a multi-pocket solid bin, use `stage_edits` with
+`add_svg_pocket` or `update_pocket`, then pass the plan ID to `commit_project`.
+Use the editor to resize the bin or change finger access. Encourage a printed
+fit check with the real tools before the full bin.
 
 If a step fails or a control is hard to find while you’re helping someone use
 Pocketry, offer to draft private feedback. Include the goal, what you tried,
@@ -348,9 +351,11 @@ Pocketry is developed and maintained by Sugarcreek Research, LLC.
 
 [Arucious](https://github.com/Arucious) contributed SVG pocket import and command-line SVG-to-bin planning and export, and provided recommendations and early design work toward Pocketry’s CLI and MCP access.
 
-[OpenAI Codex](https://openai.com/codex/) and
-[Anthropic Claude](https://claude.com/claude-code) are AI contributors to the project,
-assisting with implementation, testing, documentation, and code review. This
+[OpenAI Codex](https://openai.com/codex/),
+[Anthropic Claude](https://claude.com/claude-code), and
+[Google Gemini](https://gemini.google.com/) are AI contributors to the project,
+assisting with implementation, testing, documentation, and code review (with
+Google Gemini contributing across several PRs starting with PR #239). This
 acknowledgment includes work not individually credited in the commit history.
 
 ## Contributing

@@ -376,7 +376,7 @@ export default function About(): JSX.Element {
 
         <p className="flex items-center justify-center gap-2 text-center text-sm leading-6 text-muted-foreground">
           <span>
-            Pocketry was developed with assistance from OpenAI Codex and{" "}
+            Pocketry was developed with assistance from OpenAI Codex,{" "}
             <a
               href="https://claude.com/claude-code"
               target="_blank"
@@ -384,6 +384,15 @@ export default function About(): JSX.Element {
               className="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               Anthropic Claude
+            </a>
+            , and{" "}
+            <a
+              href="https://gemini.google.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              Google Gemini
             </a>.
           </span>
           <a

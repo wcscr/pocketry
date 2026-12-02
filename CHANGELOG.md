@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.26.0 — 2026-12-02
+
+- Add calibrated SVG pockets to a solid bin and adjust their position, rotation, clearance, and depth through the local CLI or MCP. Staged edits detect changes to their source SVG files before publication.
+- SVG layout previews draw rigid-pocket perimeters and flag complex layouts that still show individual cell edges.
+
 ## 1.25.0 — 2026-12-01
 
 - Preview a saved bin from above with `export_revision` using `layout-svg`. The local CLI and MCP generate the SVG without building a 3D model.

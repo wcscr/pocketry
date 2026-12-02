@@ -81,7 +81,7 @@ tests, documentation, or assets and the tool used. Include the tool's
 identity where available; do not invent a person or email address. Maintainers
 preserve that credit when squashing. Routine autocomplete, spelling, and formatting
 need no separate credit. Maintainer work covered by the project's
-[standing acknowledgment of OpenAI Codex and Anthropic Claude](README.md#contributors)
+[standing acknowledgment of OpenAI Codex, Anthropic Claude, and Google Gemini](README.md#contributors)
 need not repeat that acknowledgment in every commit or PR.
 
 AI credit records assistance, not copyright ownership or authority to accept the

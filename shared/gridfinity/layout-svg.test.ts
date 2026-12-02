@@ -4,7 +4,7 @@ import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
 import { INITIAL_BIN_SPEC } from "../../client/src/state/bin-store";
 import { readFolderProject } from "../project-library/format";
 import { cutoutPlacementSchema } from "./cutout";
-import { renderProjectLayoutSvg } from "./layout-svg";
+import { downsampleOpenPolyline, renderProjectLayoutSvg } from "./layout-svg";
 import { PROJECT_SCHEMA_VERSION, type ProjectDoc } from "./project";
 import { parseBinSpec } from "./types";
 
@@ -355,5 +355,216 @@ describe("renderProjectLayoutSvg", () => {
     // Projecting along 30° X-tilt up to z = 42 mm shifts the surface opening in Y (unlike raw un-elevated ±5 mm).
     expect(Math.abs(minY + 5) + Math.abs(maxY - 5)).toBeGreaterThan(2);
     expect(axialOpening.match(/Z/g)).toHaveLength(1);
+  });
+
+  it("strokes only the perimeter of multi-cell round and non-convex rigid pockets and labels no-opening pockets accurately", () => {
+    const circle = (r: number, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const a = (i / count) * Math.PI * 2;
+        return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+      });
+    const roundShape = {
+      id: "round-rigid",
+      name: "Round",
+      outlineMm: [{ outer: circle(12, 64), holes: [] }],
+      bboxMm: { minX: -12, minY: -12, maxX: 12, maxY: 12 },
+      pointCount: 64,
+      sourceMmPerPx: null,
+    };
+    // Non-convex L-shape: 20x20 outer minus 12x12 top-right notch -> area = 400 - 144 = 256 mm².
+    const lRing = [
+      { x: -10, y: -10 },
+      { x: 10, y: -10 },
+      { x: 10, y: -2 },
+      { x: -2, y: -2 },
+      { x: -2, y: 10 },
+      { x: -10, y: 10 },
+    ];
+    const lShape = {
+      id: "l-rigid",
+      name: "L-Bracket",
+      outlineMm: [{ outer: lRing, holes: [] }],
+      bboxMm: { minX: -10, minY: -10, maxX: 10, maxY: 10 },
+      pointCount: 6,
+      sourceMmPerPx: null,
+    };
+    const spec = parseBinSpec({ ...INITIAL_BIN_SPEC, gridX: 3, gridY: 2, heightUnits: 4, fill: "solid", lip: "standard" });
+
+    // 1. Round vertical drop-in rigid pocket (32 scan-line cells): single perimeter ring, zero internal stripes.
+    const roundVertical = cutoutPlacementSchema.parse({
+      id: "round-vert",
+      shapeId: "round-rigid",
+      position: { x: -30, y: 0 },
+      elevationMm: 10,
+      insertionMode: "vertical",
+      depth: { mode: "mm", value: 10 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+    // 2. Round 30° tilted axial rigid pocket: both opening and shaft envelope collapse to single perimeter rings.
+    const roundAxial = cutoutPlacementSchema.parse({
+      id: "round-axial",
+      shapeId: "round-rigid",
+      position: { x: 0, y: 0 },
+      elevationMm: 10,
+      tilt: { xDeg: 30, yDeg: 0 },
+      insertionMode: "axis",
+      depth: { mode: "mm", value: 10 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+    // 3. Non-convex L-shaped rigid pocket: single non-convex perimeter ring (not convex hull, no internal seam).
+    const lCutout = cutoutPlacementSchema.parse({
+      id: "l-vert",
+      shapeId: "l-rigid",
+      position: { x: 35, y: 0 },
+      elevationMm: 10,
+      insertionMode: "vertical",
+      depth: { mode: "mm", value: 10 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+    // 4. Round rigid pocket raised to 45 mm above a ~22.84 mm fill surface: no opening, accurate tooltip, clean perimeter.
+    const raisedRound = cutoutPlacementSchema.parse({
+      id: "round-raised",
+      shapeId: "round-rigid",
+      position: { x: 0, y: 20 },
+      elevationMm: 45,
+      insertionMode: "vertical",
+      depth: { mode: "mm", value: 8 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+
+    // 5. Donut rigid pocket (outer circle + inner hole): 2 perimeter rings (outer CCW + inner CW), no internal stripes.
+    const donutShape = {
+      id: "donut-rigid",
+      name: "Ring",
+      outlineMm: [{ outer: circle(12, 48), holes: [circle(5, 32).reverse()] }],
+      bboxMm: { minX: -12, minY: -12, maxX: 12, maxY: 12 },
+      pointCount: 80,
+      sourceMmPerPx: null,
+    };
+    const donutCutout = cutoutPlacementSchema.parse({
+      id: "donut-vert",
+      shapeId: "donut-rigid",
+      position: { x: -35, y: 20 },
+      elevationMm: 10,
+      insertionMode: "vertical",
+      depth: { mode: "mm", value: 10 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+    // 6. Round rigid pocket with 2-axis tilt (vertical drop-in): clean single perimeter ring.
+    const roundTwoAxis = cutoutPlacementSchema.parse({
+      id: "round-2axis",
+      shapeId: "round-rigid",
+      position: { x: 35, y: 20 },
+      elevationMm: 12,
+      tilt: { xDeg: 25, yDeg: 15 },
+      insertionMode: "vertical",
+      depth: { mode: "mm", value: 10 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+
+    const svg = renderProjectLayoutSvg({
+      name: "Rigid Perimeters",
+      spec,
+      shapes: [roundShape, lShape, donutShape],
+      cutouts: [roundVertical, roundAxial, lCutout, raisedRound, donutCutout, roundTwoAxis],
+      fingerHoles: [],
+    });
+
+    const groupFor = (id: string) => svg.match(new RegExp(`<g data-pocket-id="${id}"[\\s\\S]*?<\\/g>`))?.[0] ?? "";
+
+    const vertOpening = groupFor("round-vert").match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
+    expect(vertOpening.match(/Z/g)).toHaveLength(1);
+    const vertSpan = parsePathXSpan(vertOpening);
+    expect(vertSpan.maxX - vertSpan.minX).toBeCloseTo(24, 1);
+
+    const axialGroup = groupFor("round-axial");
+    const axialOpening = axialGroup.match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
+    const axialShaft = axialGroup.match(/<path d="([^"]+)" data-shaft-envelope="true"/)?.[1] ?? "";
+    expect(axialOpening.match(/Z/g)).toHaveLength(1);
+    expect(axialShaft.match(/Z/g)).toHaveLength(1);
+
+    const lOpening = groupFor("l-vert").match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
+    expect(lOpening.match(/Z/g)).toHaveLength(1);
+    const lPts = parsePathCoords(lOpening);
+    const lArea = Math.abs(lPts.reduce((acc, p, idx) => {
+      const next = lPts[(idx + 1) % lPts.length];
+      return acc + (p.x * next.y - next.x * p.y);
+    }, 0) / 2);
+    expect(lArea).toBeCloseTo(256, 0);
+
+    const raisedGroup = groupFor("round-raised");
+    expect(raisedGroup).toContain("no opening at the fill surface");
+    expect(raisedGroup).not.toContain("seated below fill surface");
+    const raisedShaft = raisedGroup.match(/<path d="([^"]+)" data-shaft-envelope="true"/)?.[1] ?? "";
+    expect(raisedShaft.match(/Z/g)).toHaveLength(1);
+
+    const donutOpening = groupFor("donut-vert").match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
+    expect(donutOpening.match(/Z/g)).toHaveLength(2);
+    const twoAxisOpening = groupFor("round-2axis").match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
+    expect(twoAxisOpening.match(/Z/g)).toHaveLength(1);
+  });
+
+  it("shares the perimeter work limit across pocket openings and shaft envelopes", () => {
+    const outer = Array.from({ length: 16 }, (_, i) => ({
+      x: 5 * Math.cos(i * Math.PI / 8),
+      y: 5 * Math.sin(i * Math.PI / 8),
+    }));
+    const shape = {
+      id: "round", name: "Round", outlineMm: [{ outer, holes: [] }],
+      bboxMm: { minX: -5, minY: -5, maxX: 5, maxY: 5 }, pointCount: outer.length, sourceMmPerPx: null,
+    };
+    const first = cutoutPlacementSchema.parse({
+      id: "first", shapeId: shape.id, position: { x: -10, y: 0 }, insertionMode: "axis",
+      elevationMm: 8, depth: { mode: "mm", value: 6 }, clearanceMm: 0,
+      cornerRoundMm: 0, topFilletMm: 0, bottomFilletMm: 0,
+    });
+    const doc = {
+      name: "Two pockets", spec: parseBinSpec({ ...INITIAL_BIN_SPEC, fill: "solid" }),
+      shapes: [shape], cutouts: [first, { ...first, id: "second", position: { x: 10, y: 0 } }], fingerHoles: [],
+    };
+    const openings = (svg: string) => [...svg.matchAll(/<path d="([^"]+)" data-pocket-opening="true"/g)]
+      .map(match => match[1]);
+    const detailed = renderProjectLayoutSvg(doc);
+    const cells = renderProjectLayoutSvg(doc, { maxPerimeterWork: 0 });
+    const shared = renderProjectLayoutSvg(doc, { maxPerimeterWork: 2_000 });
+    expect(detailed).not.toContain("Complex pockets show cell edges");
+    expect(cells).toContain("Complex pockets show cell edges");
+    expect(openings(detailed)).toHaveLength(2);
+    expect(openings(cells)).toHaveLength(2);
+    expect(openings(cells)[0].match(/Z/g)!.length).toBeGreaterThan(1);
+    expect(parsePathXSpan(openings(cells)[0])).toEqual(parsePathXSpan(openings(detailed)[0]));
+    expect(openings(shared)).toEqual([openings(detailed)[0], openings(cells)[1]]);
+    // The first opening consumed the available detail work. Its shaft uses the cells.
+    expect(shared).toContain(`d="${openings(cells)[0]}" data-shaft-envelope="true"`);
+    expect(shared).toContain("Complex pockets show cell edges");
+    expect(shared).not.toContain('data-truncated="true"');
+  });
+
+  it("caps open-polyline downsampling to the remaining point budget while preserving endpoints", () => {
+    const line = Array.from({ length: 10 }, (_, i) => ({ x: i * 2, y: i }));
+    for (const budget of [2, 3, 4, 10]) {
+      const sampled = downsampleOpenPolyline(line, budget);
+      expect(sampled).toHaveLength(budget);
+      expect(sampled[0]).toEqual(line[0]);
+      expect(sampled[sampled.length - 1]).toEqual(line[line.length - 1]);
+    }
   });
 });

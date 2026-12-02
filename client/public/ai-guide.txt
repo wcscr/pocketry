@@ -36,12 +36,12 @@ portable copy of a bin design. Keep the source photo separately.
    loading raw polygon vertices, or export a 2D top-down preview with
    `export_revision` (`format: "layout-svg"`, no 3D build). To preview and stage edits without repeating
    the `edits` array, call `stage_edits` and pass its returned `planId` to
-   `commit_project` or `copy_project` (`apply_edits` is read-only). `create_project` makes an empty Gridfinity bin,
-   and `import_project` can also save a full editable backup. The current edit
-   commands can change an existing pocket's clearance, but cannot add outlines
-   or pockets, set pocket depths, or add finger access on an existing project.
-   Make multi-pocket layouts or other design changes in the editor or in a valid
-   backup before import. See the local automation guide below.
+   `commit_project` or `copy_project` (`apply_edits` is read-only). `create_project` makes an empty Gridfinity bin
+   (set `fill: "solid"` for a multi-pocket bin), and `import_project` can also save a full editable backup.
+   The current edit commands can add calibrated SVG pockets by `svgRef` (`add_svg_pocket`), place/rotate/re-depth
+   existing pockets (`update_pocket`), adjust clearance (`set_pocket_clearance`), edit compartments, labels, and
+   materials, but cannot resize an existing bin or edit finger access. Make bin-size or finger-access changes
+   in the editor or in a valid backup before import. See the local automation guide below.
 5. Check validation findings, then refresh the connected folder in Pocketry and
    open the named design in Bin. Review Layout and 3D with the person and let
    them adjust outlines, depths, clearance, finger access, and other settings.
