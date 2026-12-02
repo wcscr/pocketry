@@ -12,12 +12,18 @@ and internal refactors usually need no changelog entry.
 
 ## Start here
 
+- [Open in Pocketry links](open-in-pocketry.md): share an editable project or select one from a library export.
+- [Connected project folders](library-folder.md)
+- [Local automation CLI and MCP](local-automation.md)
+- [Photo-to-bin quick start](https://pocketry.xyz/quick-start/) and [sample downloads](https://pocketry.xyz/samples/).
 - [Photo-to-bin tutorial](../README.md#basic-process) and
   [tutorial image sources/capture steps](images/README.md).
 - [Self-hosting](self-hosting.md): Node 26 (required since 1.12.0), Docker,
   static hosting, upgrades, and browser-local backups.
 - [In-app Help](../client/src/components/help/help-dialog.tsx): the shipped guide
   available from Help, or More options on a phone.
+- [Reporting a tracing problem](tracing-photo-reports.md): original-photo reports sent by email.
+- [AI assistant guide](../client/public/ai-guide.txt) and [AI information index](../client/public/llms.txt): measurement review, editable bin handoff, local automation, and feedback.
 - [Sample projects](../samples/README.md): 16 editable designs, original print
   photos, and variant-specific limits.
 
@@ -48,7 +54,7 @@ and internal refactors usually need no changelog entry.
   [How outlines are evaluated](outline-evaluation.md); the
   [detection plan](outline-detection-plan.md) is a proposal, not implemented behavior.
   [Combined detector](outline-combined-detector.md) describes source sampling,
-  explicit corrections, reconstruction, and the geometry preservation checks.
+  experimental correction brushes, reconstruction, and the geometry preservation checks.
   The [1.9 → 1.10 release comparison](outline-detection-1.9-to-1.10.md)
   shows every maintainer-selected reference photo at the released defaults.
   The [November 12 full-workflow comparison](outline-full-workflow-validation-2026-11-12.md)

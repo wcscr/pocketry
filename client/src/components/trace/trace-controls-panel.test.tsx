@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
+import { ExperimentalFeaturesProvider } from "@/state/experimental-features";
+import { setExperimentalTools } from "./trace-experimental.test-support";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -172,6 +174,7 @@ function Harness(): JSX.Element {
         onReprocess={reprocess}
         onSmoothOutline={simplifyOutline}
         onDetectMarkers={detectMarkers}
+        onDetectPaperCorners={() => {}}
         onApplyPerspective={applyPerspective}
       />
     </>
@@ -203,7 +206,7 @@ beforeEach(() => {
       <TooltipProvider>
         <ShapeLibraryProvider>
           <TraceProvider>
-            <Harness />
+            <ExperimentalFeaturesProvider><Harness /></ExperimentalFeaturesProvider>
           </TraceProvider>
         </ShapeLibraryProvider>
       </TooltipProvider>,
@@ -212,6 +215,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setExperimentalTools(false);
   React.act(() => root.unmount());
   host.remove();
   vi.restoreAllMocks();
@@ -252,7 +256,29 @@ it("adds a square from the Outline controls after empty detection and guards pro
   expect(trace.outline).toHaveLength(2);
 });
 
+it("keeps Editable curves and Symmetry & straighten available while advanced outline tools follow the app preference", async () => {
+  await prepareOutline();
+  const advanced = ["button-position-contour", "button-smooth-outline"];
+  const tools = () => advanced.map(id => host.querySelector(`[data-testid="${id}"]`));
+  const symmetry = () => [...host.querySelectorAll<HTMLButtonElement>("#trace-settings-detect button")]
+    .find(button => button.textContent === "Symmetry & straighten");
+  expect(host.querySelector("#editable-curves")).not.toBeNull();
+  expect(symmetry()?.disabled).toBe(false);
+  expect(symmetry()?.closest("[hidden]")).toBeNull();
+  expect(tools()).toEqual([null, null]);
+  const history = trace.history;
+  setExperimentalTools(true);
+  expect(tools().every(Boolean)).toBe(true);
+  expect(symmetry()?.disabled).toBe(false);
+  setExperimentalTools(false);
+  expect(tools()).toEqual([null, null]);
+  expect(host.querySelector("#editable-curves")).not.toBeNull();
+  expect(symmetry()?.disabled).toBe(false);
+  expect(trace.history).toBe(history);
+});
+
 it("keeps optional smoothing inside Manual detection settings", async () => {
+  setExperimentalTools(true);
   await prepareOutline();
   const ring = [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 90, y: 90 }, { x: 10, y: 90 }];
   React.act(() => trace.dispatch({ type: "DETECTED", imageUrl: trace.imageUrl, outline: [{ outer: ring, holes: [] }], rawOutline: [{ outer: ring, holes: [] }], svg: "", region: trace.region }));
@@ -261,6 +287,9 @@ it("keeps optional smoothing inside Manual detection settings", async () => {
   const manual = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Manual detection settings")!;
   expect(manual).toBeDefined();
   const restart = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Restart outline detection")!;
+  const report = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Report tracing problem")!;
+  expect(report).toBeDefined();
+  expect(restart.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const contours = host.querySelector('[data-testid="detection-contours"]')!;
   expect(contours.compareDocumentPosition(manual) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(manual.compareDocumentPosition(restart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -279,6 +308,7 @@ it("keeps optional smoothing inside Manual detection settings", async () => {
 });
 
 it("offers focused action hints without opening tools or changing the outline", async () => {
+  setExperimentalTools(true);
   await prepareOutline();
   expect(host.querySelector('[data-testid="button-import-outline"]')?.textContent).toBe("Import outline from file");
   expect(host.querySelector('[data-testid="button-position-contour"]')?.textContent).toBe("Move & rotate outline");
@@ -288,8 +318,8 @@ it("offers focused action hints without opening tools or changing the outline", 
     ["adding a manual contour", "different pocket depth in Bin"],
     ["importing an outline from file", "Load a closed SVG outline"],
     ["moving and rotating the outline", "The photo stays fixed"],
-    ["editing the outline", "Move, add, or remove outline points"],
-    ["manual detection settings", "Most traces won't need these settings"],
+    ["editing the outline", "Click an edge to add a point"],
+    ["manual detection settings", "Adjust sensitivity"],
     ["restarting outline detection", "keeping the photo, scale, and region"],
   ];
   for (const [label, description] of hints) {
@@ -564,6 +594,7 @@ describe("TraceControlsPanel guided workflow", () => {
 
     expect(section("scale")?.dataset.state).toBe("open");
     expect(host.textContent).toContain("Scale detected from the sheet");
+    expect(host.textContent).toContain("put a measurement aid on the tool at the height you need to fit");
     expect(host.textContent).not.toContain("0.500 mm/px");
     expect([...host.querySelectorAll("button")].filter((button) => button.textContent === "Accuracy with thick objects")).toHaveLength(1);
     const accept = host.querySelector<HTMLButtonElement>(
@@ -1054,5 +1085,72 @@ it("keeps the export format prompt reachable after clearing scale", async () => 
   const exportButton = host.querySelector<HTMLButtonElement>('[data-testid="button-export-outline"]')!;
   expect(exportButton.disabled).toBe(false);
   expect(host.querySelector<HTMLButtonElement>('[data-testid="button-add-to-bin"]')!.disabled).toBe(true);
+  expect(host.querySelector('[data-testid="button-save-svg-folder"]')).toBeNull();
   expect(sectionTrigger("output")?.disabled).toBe(false);
+});
+
+it("shows and gates Save SVG to local folder when a folder handoff is provided", async () => {
+  const saveSvg = vi.fn();
+  const folderHost = document.createElement("div");
+  document.body.appendChild(folderHost);
+  const folderRoot = createRoot(folderHost);
+  let localTrace!: ReturnType<typeof useTrace>;
+  function FolderHarness() {
+    localTrace = useTrace();
+    const handoff = useTraceHandoff();
+    return (
+      <TraceControlsPanel
+        handoff={handoff}
+        onReplaceImage={() => {}}
+        onStartOver={() => {}}
+        onRotateImage={() => {}}
+        onExport={() => {}}
+        onSaveSvgToFolder={saveSvg}
+        connectedFolderName="ShopBins"
+        onReprocess={() => {}}
+        onDetectMarkers={() => {}}
+        onDetectPaperCorners={() => {}}
+        onApplyPerspective={() => {}}
+      />
+    );
+  }
+  try {
+    await React.act(async () => {
+      folderRoot.render(
+        <TooltipProvider delayDuration={0}>
+          <ExperimentalFeaturesProvider>
+            <ShapeLibraryProvider>
+              <TraceProvider><FolderHarness /></TraceProvider>
+            </ShapeLibraryProvider>
+          </ExperimentalFeaturesProvider>
+        </TooltipProvider>,
+      );
+    });
+    const ring = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }];
+    await React.act(async () => {
+      localTrace.dispatch({ type: "SOURCE_LOADED", imageUrl: "blob:test", fileName: "pliers.jpg" });
+      localTrace.dispatch({ type: "SOURCE_READY", imageSize: { width: 800, height: 600 } });
+      localTrace.dispatch({
+        type: "DETECTED",
+        imageUrl: "blob:test",
+        outline: [{ outer: ring, holes: [] }],
+        rawOutline: [{ outer: ring, holes: [] }],
+        svg: "",
+        region: null,
+      });
+    });
+    const saveButton = folderHost.querySelector<HTMLButtonElement>('[data-testid="button-save-svg-folder"]')!;
+    expect(saveButton).not.toBeNull();
+    expect(saveButton.disabled).toBe(true);
+
+    await React.act(async () => {
+      localTrace.dispatch({ type: "SET_CALIBRATION", calibration: CALIBRATION });
+    });
+    expect(saveButton.disabled).toBe(false);
+    await React.act(async () => saveButton.click());
+    expect(saveSvg).toHaveBeenCalledOnce();
+  } finally {
+    await React.act(async () => folderRoot.unmount());
+    folderHost.remove();
+  }
 });

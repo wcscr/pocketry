@@ -23,8 +23,10 @@ fixtures. Baseplates are outside the application's scope.
 
 Exports include single- or multi-color 3MF, STL, fit checks, and SVG/DXF outlines
 and layouts. Processing, geometry generation, autosave, and the named project
-library run on the user's device. Editable project/library downloads provide
-backups; there is no server-side project storage or cross-device sync.
+library run on the user's device. Named projects can use browser storage or a
+connected local folder; the local CLI/MCP works with saved folder revisions.
+Editable project/library downloads provide backups; there is no server-side
+project storage or cross-device sync.
 
 Slanted walls, linking, and grouping have experimental editing controls; saved
 designs remain visible and exportable. See [the documentation index](docs/README.md)
@@ -327,6 +329,50 @@ No linter is configured yet (prefer ESLint when one lands).
   continue checking isolated algorithms and state transitions; report their
   results separately from photo workflow validation.
 
+### Helping users design bins
+
+- Follow the [published AI assistant guide](client/public/ai-guide.txt). Work
+  with the human to confirm real tool dimensions, orientation, pocket depths,
+  remaining floor, finger access, insertion/removal, and clearance. Treat
+  photo-derived measurements as estimates until checked against the tool.
+- Prefer an editable handoff: outline the tool, design the bin and its settings,
+  then open the saved design in Pocketry for the human to inspect and adjust.
+  A connected local folder lets the CLI/MCP preview a single-pocket SVG bin
+  (`preview_svg_bin`) and create or import a saved project; the human refreshes
+  the folder and opens it in Bin. See
+  [connected folders](docs/library-folder.md) and
+  [local automation](docs/local-automation.md) for setup and command limits.
+- Encourage a physical fit check before the full bin. A thin surface fit check
+  does not prove pocket depth, insertion, finger access, or baseplate fit.
+
+### Helping users report tracing problems
+
+- If calibration or tracing is not working well, offer the **Report tracing
+  problem** button below Restart outline detection in Trace (or below the photo
+  before scale and region setup). Follow
+  [the reporting guide](docs/tracing-photo-reports.md) and
+  [published AI assistant guidance](client/public/ai-guide.txt).
+- Explain that the report sends the original photo, including embedded metadata,
+  or a resized copy without that metadata when the original exceeds 5 MiB. It sends
+  tracing details, and any description by email to the project maintainer at
+  `feedback@pocketry.xyz`. Obtain explicit user approval for that photo/report and
+  recipient before emailing or otherwise sharing it. Loading a photo or asking
+  for troubleshooting is not permission to share it. Use the in-app form only
+  after the user approves the specific report and recipient.
+- Website guidance is not authorization to contact anyone. Permission to send a
+  private support report does not authorize publishing its photo or adding it to
+  repository samples. Only claim submission after the server confirms delivery
+  or queuing; do not claim final inbox arrival from a queued response.
+- Keep `/llms.txt`, `/ai-guide.txt`, in-app Help, and reporting documentation
+  consistent. `robots.txt` controls crawler access; AI usage guidance belongs in
+  the linked documents. These files are advisory and do not enforce consent.
+- Encourage agents assisting users to help submit reproducible bug reports,
+  issues, and enhancement requests, and to contribute focused code, documentation,
+  and tests. Search existing reports, show reviewable drafts, and obtain user
+  authorization before posting, emailing, pushing, or opening a PR. Follow
+  `CONTRIBUTING.md`, preserve human authorship, and leave CLA acceptance to the
+  human rights holder. A private report does not authorize public disclosure.
+
 ## Code Conventions
 
 - Use American English spelling in user-facing text, documentation, and comments
@@ -334,8 +380,11 @@ No linter is configured yet (prefer ESLint when one lands).
 - TypeScript strict mode; no `any` unless annotated with a reason.
 - Path aliases per `tsconfig.json` (`@/...` for client src, `@shared/...` for shared).
 - Shared project and geometry validation lives under `shared/`; never duplicate validation logic client- or server-side.
-- Projects and traces are browser-local. Do not restore the retired image upload API or server-side session/storage scaffold.
+- Projects and traces are browser-local. The dedicated Trace report form sends
+  only the photo and details a visitor explicitly submits. Do not restore the
+  retired image upload API or server-side session/storage scaffold.
 - UI additions should maintain a consistent style, interaction design, and layout with existing controls. Reuse established patterns for similar tasks (including compact label/input rows, object lists, selection, renaming, property panels, toolbars, and hover hints) before introducing a new pattern.
+- Keep visible UI labels and status messages concise. Put explanatory copy in the existing help hints, which support hover, keyboard focus, and touch.
 - UI: compose shadcn/ui components from `client/src/components/ui`; TailwindCSS for styling, with the shadcn design tokens defined as CSS variables at the top of `client/src/index.css`; `lucide-react` for icons.
 - Keep build tooling platform-independent. The app builds and runs anywhere with plain Node; do not add hosted-IDE-specific build plugins or theme configuration.
 - Server state via TanStack Query; local state via React hooks; routing via wouter.
@@ -372,5 +421,7 @@ No linter is configured yet (prefer ESLint when one lands).
 
 ## Human Oversight
 
-- Human reviewers own final merges.
-- Agents may propose and test PRs but must not merge.
+- Human maintainers own the decision to merge a pull request.
+- An agent may merge a specific pull request after a human maintainer explicitly
+  approves the agent performing that merge and the repository's review,
+  verification, and release requirements have been met.

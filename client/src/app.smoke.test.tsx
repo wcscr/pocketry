@@ -123,7 +123,7 @@ describe("App", () => {
     act(() => toggle.click());
     expect(localStorage.getItem("pocketry:experimental-features")).toBe("true");
   });
-  it.each(["desktop", "mobile"])("offers email and GitHub feedback from the %s header", mode => {
+  it.each(["desktop", "mobile"])("offers private, email, and GitHub feedback from the %s header", mode => {
     const matchMedia = window.matchMedia;
     vi.stubGlobal("matchMedia", (query: string) => ({
       ...matchMedia(query),
@@ -141,6 +141,9 @@ describe("App", () => {
     expect(trigger!.parentElement?.classList.contains("hidden")).toBe(false);
     act(() => trigger!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     const menu = document.querySelector('[role="menu"]');
+    expect([...menu!.querySelectorAll('[role="menuitem"]')].filter(item => item.textContent?.trim() === "Send feedback")).toHaveLength(1);
+    expect(menu?.textContent).not.toContain("Report a problem privately");
+    expect(menu?.textContent).not.toContain("Make a suggestion privately");
     const email = menu?.querySelector<HTMLAnchorElement>('a[href="mailto:feedback@pocketry.xyz"]');
     expect(email?.textContent).toContain("Email feedback@pocketry.xyz");
     const github = menu?.querySelector<HTMLAnchorElement>('a[href="https://github.com/wcscr/pocketry/issues/new"]');
@@ -153,6 +156,27 @@ describe("App", () => {
 
   it("mounts without throwing", () => {
     expect(() => renderApp()).not.toThrow();
+  });
+
+  it.each(["/feedback", "/feedback/"])("opens the private form from %s on a first visit", async (path) => {
+    localStorage.removeItem("pocketry:welcome:1.1.1");
+    window.history.replaceState(null, "", path);
+    const fetchFeedback = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchFeedback);
+
+    await act(async () => renderApp());
+
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0].querySelector("h2")?.textContent).toBe("Send feedback");
+    expect(dialogs[0].querySelector("form")).not.toBeNull();
+    expect(document.title).toBe("Send feedback · Pocketry");
+    expect(fetchFeedback.mock.calls).toEqual([["/api/feedback", { signal: expect.any(AbortSignal), cache: "no-store" }]]);
+
+    const close = [...dialogs[0].querySelectorAll("button")].find(button => button.textContent === "Close")!;
+    act(() => close.click());
+    expect(window.location.pathname).toBe("/");
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Welcome to Pocketry");
   });
 
   it("renders the shell chrome", () => {
@@ -172,7 +196,8 @@ describe("App", () => {
       [...container.querySelectorAll("nav a")].map((link) =>
         link.textContent?.trim(),
       ),
-    ).toEqual(["Trace", "Bin", "Library"]);
+    ).toEqual(["Trace", "Bin", "Library", "Samples (opens in a new tab)"]);
+    expect(container.querySelector('header a[href="/samples/"]')?.getAttribute("target")).toBe("_blank");
     expect(container.querySelector('header a[href="https://github.com/wcscr/pocketry"]')).toBeNull();
   });
 
@@ -306,8 +331,10 @@ describe("App", () => {
     expect(container.textContent).not.toContain("Replace image");
   });
 
-  it("opens the first-bin guide with calibration, saving, and export actions", () => {
+  it("opens the first-bin guide and lets users send feedback without leaving the workspace", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
     renderApp();
+    const trace = container.querySelector('[aria-label="Trace properties"]');
     act(() => {
       container.querySelector<HTMLButtonElement>('[aria-label="Help"]')!.click();
     });
@@ -326,6 +353,11 @@ describe("App", () => {
     expect(help?.textContent).not.toContain("All settings");
     expect(help?.textContent).toContain("Save this draft to Library");
     expect(help?.textContent).toContain("Import Project");
+
+    await act(async () => help!.querySelector<HTMLAnchorElement>('a[href="/feedback"]')!.click());
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Send feedback");
+    expect(window.location.pathname).toBe("/");
+    expect(container.querySelector('[aria-label="Trace properties"]')).toBe(trace);
   });
 
   it("fills the viewport instead of a fixed-width column", () => {

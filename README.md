@@ -6,7 +6,9 @@ flat bottoms. The application runs in the browser, with image processing,
 project storage, and model generation kept on the user's device.
 
 [Try Pocketry](https://pocketry.xyz) ·
-[Sample projects](samples/README.md) ·
+[Quick start](https://pocketry.xyz/quick-start/) ·
+[Search sample designs](https://pocketry.xyz/samples/) ·
+[Print photos and notes](samples/README.md) ·
 [Documentation](docs/README.md) ·
 [Issues and roadmap](https://github.com/wcscr/pocketry/issues) ·
 [View the source](https://github.com/wcscr/pocketry) ·
@@ -25,7 +27,7 @@ Pocketry's public deployment is [https://pocketry.xyz](https://pocketry.xyz).
 - Create 3D-printable positioning fixtures for laser engraving and UV printing; [Wham Bam Systems ULTIM8™](https://www.whambamsystems.com/pages/ultim8-jig)-compatible fixtures start with eufyMake E1 mat pegs and export a 1:1 alignment SVG. [Fixture guide (Beta)](https://pocketry.xyz/help/ultim8).
 - Preview in 3D and export fit checks, STL, or 3MF models.
 - Export SVG or DXF files for shadow boards and CNC work.
-- Save projects locally, undo changes, and export editable backups.
+- Save projects locally, undo changes, and export editable backups. [Connect a project folder](docs/library-folder.md) to share named revisions with local tools.
 
 Check dimensions against the real items and print a fit test before the final bin.
 
@@ -77,14 +79,17 @@ visible. This measures scale at the tool's height instead of the paper.
 
 In **Trace**, open the original photo and accept **Correct perspective & use
 scale** for the sheet or **Correct perspective & use aid scale** for a detected
-aid. Otherwise, **Set scale** from a known distance. Check a real dimension,
+aid. If Pocketry finds the paper corners instead, confirm **A4** or **US Letter**,
+drag any numbered handle that needs adjustment, then apply the correction. If
+the edges are unclear, choose **Select corners manually** in **Scale → Perspective
+correction** or set scale from a known distance. Check a real dimension,
 then box the tool with **Region → Set region**. Use the default **Tool edges ·
-white sheet** on light paper or **Color contrast** on other backgrounds. Fix
-the outline with **Correct → Add/Remove** or **Edit outline**, then choose
-**Add to Bin**.
+white sheet** on light paper or **Color contrast** on other backgrounds. Choose
+**Edit outline**. New point outlines use fewer points along straight or gently curved edges, retaining tight spacing at corners. The default straight-line tolerance is 0.30 mm. Change it for future detections in **App settings → Advanced settings**. Click an edge to add a point, drag a point to move it, or right-click a point to remove it. Turn on **Editable curves** to adjust a curve by its handles. Choose **Select multiple** to move or delete points together. Tap points or drag a box to select them. Choose **Erase points** to brush over points on one contour. Both tools stay beside **Edit points** and **Done**. Protected points stay visible. Release to keep the previewed changes, or press Escape to cancel. Undo restores the whole stroke. When the contour
+follows the tool, choose **Add to Bin**.
 [Detailed tracing guidance](docs/teed-outline-integration.md).
 
-![The Wolfbox body traced from its original calibration-sheet photo, with current Tool edges and outline controls](docs/images/trace-outline.jpg)
+![Edit outline shows editable points around the Wolfbox body on its calibration-sheet photo](docs/images/trace-outline.jpg)
 
 ### 2. Arrange the pockets
 
@@ -126,17 +131,80 @@ Select your printer and materials before printing.
 
 ### Save an editable copy
 
-Use **Project → Save this draft to Library**, then **Export project** for a
-`.pocketry.json` backup. Keep the original photo separately; it is not in the
-backup.
+Save to **Library** to keep named projects in this browser. Enable experimental
+features in **App settings** to choose **Local folder** in Library Settings.
+Use **Export project** for a `.pocketry.json` backup. Keep the original photo
+separately from the backup.
+
+To share an editable design, use [Open in Pocketry links](docs/open-in-pocketry.md)
+with a public JSON file hosted over HTTPS or shared through Google Drive on a site
+with Drive enabled. The recipient can save the editable copy using the Library
+controls.
 
 ## Privacy
 
+If tracing is not working well, choose **Report tracing problem** below
+**Restart outline detection** in the Outline controls, or below the photo before
+scale and region setup. Review the sharing warning and photo, optionally describe
+the problem and provide a reply email, then select **Send photo report**. The form
+sends the photo, tracing settings and outline, app version, browser details, and
+description to the project maintainer at **feedback@pocketry.xyz**. Pocketry
+attaches the original with its embedded metadata if it fits the 5 MiB limit.
+Larger photos are resized on your device and sent without their original
+embedded metadata. Nothing is sent until you select Send. See
+[photo reports](docs/tracing-photo-reports.md).
+
 The static application processes images and generates models locally in the
-browser. Projects are stored in the browser using IndexedDB. The hosted version
-does not require uploading tool photographs to Pocketry's server. The local Node
-server serves the editor and static assets only; the retired `/api/images` endpoints
+browser. Projects and drafts can be stored in the browser using IndexedDB. In a supported
+browser, enable experimental features to save named projects to a [connected local folder](docs/library-folder.md).
+The hosted version uploads a tool photograph only when a visitor explicitly
+submits a Trace photo report. The local Node server serves the editor and static
+assets only; the retired `/api/images` endpoints
 return 404 and do not accept or store uploads.
+
+## Feedback
+
+Open the [private feedback form](https://pocketry.xyz/feedback) directly or choose
+**Send feedback** in Pocketry’s Help menu. The form sends only the text
+you enter and an optional reply email privately to the Pocketry team, through
+Cloudflare. The general feedback form never attaches photos or projects; the
+separate Trace report form sends a photo only after you select Send. No account
+is required. See [private feedback setup](docs/private-feedback.md) for hosting and
+email configuration.
+
+If you self-host Pocketry, email issues or recommendations to the maintainer at
+[feedback@pocketry.xyz](mailto:feedback@pocketry.xyz).
+
+### For AI assistants
+
+Help the person make an editable bin design: confirm real tool measurements,
+outline the tools, set the footprint, pocket depths, finger access, and clearance,
+then open the saved design in Pocketry so they can adjust it. Use the connected
+local folder and [CLI/MCP](docs/local-automation.md) when available; `preview_svg_bin`
+plans a single-pocket Gridfinity bin from a closed SVG for `import_project`, while
+multi-pocket layouts or further pocket/finger-access edits remain in the editor.
+Encourage a printed fit check with the real tools before the full bin.
+
+If a step fails or a control is hard to find while you’re helping someone use
+Pocketry, offer to draft private feedback. Include the goal, what you tried,
+what you expected, what happened, and any workaround. Keep project files, photos,
+and chat transcripts out of the draft. Show it to the person and get their approval
+before sending. If you can’t use the form, give them the draft and the
+[private feedback link](https://pocketry.xyz/feedback).
+
+For AI-assisted use, see the [published assistant guide](client/public/ai-guide.txt)
+and [llms.txt index](client/public/llms.txt). The guide covers the human-reviewed
+bin workflow and asks assistants to obtain explicit user approval before sharing
+a tracing photo report. These files ship at `/ai-guide.txt` and `/llms.txt`;
+the page head and Help link to them. `robots.txt` permits crawling and points
+to the index; it does not provide behavioral instructions or enforce sharing
+permissions.
+
+AI assistants are also welcome to help submit bug reports, issues, and enhancement
+requests, or contribute focused fixes, documentation, and tests. Search existing
+issues, prepare a reviewable draft, and obtain user authorization before posting,
+emailing, pushing, or opening a PR. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and
+[the repository agent instructions](AGENTS.md); agents cannot accept the CLA.
 
 ## Run locally
 
@@ -201,18 +269,25 @@ HTTPS, static hosting, upgrades, and backup/restore instructions. Projects remai
 in each user's browser. Use **Export project** and **Export library** for
 backups—copying the server or container does not back up your designs.
 
-### Command-line bin export
+### Command-line export
 
-With Node 26 and dependencies installed, `npm run export:bin` writes an empty
-2 × 3 × 6u bin as STL and 3MF under `exports/`. For example:
+`npm run export:bin` writes STL and 3MF files without opening the editor:
 
 ```sh
-npm run export:bin -- 4x2x3 --fill solid --no-lip --out /tmp/pocketry-exports
+npm run export:bin -- 2x3x6 --out exports
+npm run export:bin -- --svg tool.svg --object-depth 9 --out exports
+npm run export:bin -- --project design.pocketry.json --out exports
 ```
 
-This helper accepts bin dimensions, fill, lip, and output directory; it does not
-load a saved project. Use the browser's Export controls for designed pockets and
-colors.
+SVG mode sizes the smallest bin that fits the outline and also writes an editable
+`.pocketry.json`. Use `--preview` to print the plan without writing files. SVG and
+saved-project exports derive names from the input, adding `-export` if the stem
+matches an unnamed empty-bin name such as `bin-2x3x6`. SVG, saved-project, and
+explicitly named exports refuse to overwrite files. Choose a different `--name`
+or `--out` directory to resolve a collision. Unnamed empty-bin exports can still
+replace their two generated files. Run `npm run export:bin -- --help` for all
+options. To work with saved projects in a connected library folder, see
+[local automation](docs/local-automation.md).
 
 ## Verify and build
 
@@ -275,7 +350,7 @@ and [NOTICE](NOTICE) for the pinned source and full license text.
 
 Pocketry is developed and maintained by Sugarcreek Research, LLC.
 
-[Arucious](https://github.com/Arucious) contributed SVG pocket import.
+[Arucious](https://github.com/Arucious) contributed SVG pocket import and command-line SVG-to-bin planning and export, and provided recommendations and early design work toward Pocketry’s CLI and MCP access.
 
 [OpenAI Codex](https://openai.com/codex/) and
 [Anthropic Claude](https://claude.com/claude-code) are AI contributors to the project,

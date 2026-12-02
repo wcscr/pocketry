@@ -2,15 +2,126 @@
 
 ## Unreleased
 
-- Default new snap-in labels to a flush face with an optional expanded face.
-- Fit expanded snap-label faces to the rounded contours of flush and recessed shelves.
+## 1.26.0 — 2026-12-02
 
-## 1.13.0 — 2026-11-17
+- Add printable snap-in labels and retaining sockets to bin label tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Set clearance by tab and export labels separately as 3MF.
+- Use a flush label face by default. Enable an expanded face to follow the rounded shelf contour on flush or recessed tabs.
 
-- Add printable snap-in labels and retaining sockets to label tabs, adapting
-  [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by
-  Cullen J Webb, with per-tab clearance and separate 3MF export.
-- Let each snap-in label face follow its assigned tab or use manual dimensions; keep the shelf recess configurable, including flush 0 mm tabs.
+## 1.25.0 — 2026-12-01
+
+- Preview a saved bin from above with `export_revision` using `layout-svg`. The local CLI and MCP generate the SVG without building a 3D model.
+- Identify grouped pockets and finger access by `placementGroupId` in layout reads. MCP clients can also use uppercase or mixed-case `.svg` filename extensions.
+
+## 1.24.0 — 2026-11-30
+
+- Stage validated project edits and use a plan ID to commit or copy them through the local CLI or MCP.
+- Discover the exact arguments for edit and SVG tools from the MCP tool catalog.
+
+## 1.23.0 — 2026-11-30
+
+- Export thin surface fit-check STLs for saved bin revisions through the local CLI or MCP. Choose tool outlines or a full plate and set the thickness.
+- Save calibrated SVG outlines from Trace directly to a connected local folder for import through the CLI or MCP.
+
+## 1.22.0 — 2026-11-30
+
+- Inspect saved bin dimensions, pocket depths, and layouts through the local CLI and MCP without loading polygon vertices.
+- Stage a single-pocket bin from an SVG in the connected library folder or from inline SVG and import it with a plan ID. Read-only previews still return an editable project.
+
+## 1.21.0 — 2026-11-30
+
+- Plan and export single-pocket SVG Gridfinity bins and saved projects from the command line with `npm run export:bin` (`--svg`, `--preview`, `--project`), using input-derived filenames without silent overwrites.
+- Add `preview_svg_bin` to the local CLI and MCP server to size a single-pocket Gridfinity bin from a closed SVG outline and return an editable project ready for `import_project`.
+
+## 1.20.0 — 2026-11-25
+
+- Open an editable design from a public HTTPS JSON link or a Google Drive file link on sites with Drive enabled. Choose a project from a shared library or link directly to it.
+
+## 1.19.1 — 2026-11-25
+
+- Guide AI assistants through locally saved, human-reviewed bin designs and encourage a printed fit check before the full bin.
+
+## 1.19.0 — 2026-11-24
+
+- Send a photo report directly from the Trace Outline controls with tracing details and an optional reply email. Pocketry automatically resizes a copy of large photos to fit.
+
+## 1.18.0 — 2026-11-24
+
+- Report tracing problems from a small link below the photo, with an original-photo and tracing-details download, an email link, and a clear sharing warning.
+- Publish AI assistant guidance for authorized photo reports, bug and enhancement requests, and development contributions.
+
+## 1.17.0 — 2026-11-24
+
+- Enable experimental local folder storage in App settings, then connect or restore access directly from Library. Library uses compact project actions and shows the current storage mode.
+- Resume the same folder project and draft after reload. Recover interrupted saves and transfers, and restore older folder libraries from Library.
+- Export a compact copy of a saved bin project or the full Library without undo and redo history.
+- Copy, edit, validate, and export saved folder projects with a local JSON CLI or MCP server.
+- Reserve a project for one automation worker at a time with a local edit lock that releases when the worker exits.
+
+## 1.16.1 — 2026-11-24
+
+- Search sample designs by tool, model, or feature. Share individual design pages with photos and print downloads, or open an editable copy directly in Pocketry.
+
+## 1.16.0 — 2026-11-24
+
+- Trace detects paper corners when it can't identify a Pocketry sheet. Review the handles and confirm A4 or US Letter to correct perspective.
+
+## 1.15.5 — 2026-11-21
+
+- Keep fixed pocket depths measured from the solid fill surface by default. Turn off the option to hold the pocket floors in place.
+
+## 1.15.4 — 2026-11-21
+
+- Open the private feedback form directly at `/feedback`. Help and the README invite AI assistants to draft reports for users to review.
+- Browse a photo-to-bin quick start and sample project downloads on the public site.
+
+## 1.15.3 — 2026-11-21
+
+- Prevent vertical scrolling over **Sensitivity** on phones from changing it and rerunning outline detection, expand the phone **Adjust outline** tray so **Symmetry & straighten** is immediately visible, and pin **Cancel** and **Apply** at the bottom of the **Symmetry & straighten** dialog.
+
+## 1.15.2 — 2026-11-21
+
+- **Erase points** keeps the points a stroke has already erased when the press ends without a release, for example when the browser cancels it, the window loses focus or is resized, or the view zooms. Those points used to come back with no message. Escape still discards the stroke, and a note appears when a stroke cannot be applied.
+
+## 1.15.1 — 2026-11-20
+
+- Reject oversized saved history and surface-label collections before expanding validation errors; preserve legacy project defaults and empty Trace recovery. Update dependencies used by SVG imports and local hosting/development.
+
+## 1.15.0 — 2026-11-20
+
+- Add one Send feedback entry for account-free problem reports and suggestions with an optional reply address.
+
+## 1.14.1 — 2026-11-19
+
+- Restore **Symmetry & straighten** to Trace’s **Outline** panel and the phone’s **Adjust** controls by default.
+
+## 1.14.0 — 2026-11-19
+
+- Choose **Retry at higher resolution** in Trace to rerun Tool edges at 768 px when a thin shaft or printed rail is missing from the outline. The first trace still uses 512 px. Undo restores the previous outline.
+
+## 1.13.0 — 2026-11-18
+
+- Edit outline now offers Edit points, Select multiple, Erase points, and Done in a fixed toolbar. Move or delete a selection in one undoable edit, or brush over points with the smaller 20 px eraser. An interrupted box selection keeps the previous selection.
+
+## 1.12.7 — 2026-11-18
+
+- Keep bright metal parts in a Tool edges trace when a stray line of sheet printing or shadow reaches the region's edge; such traces no longer fall back to Color contrast and lose the part.
+- Remove the calibration sheet's 100 mm bar where a tool's shadow lies across it, so long pieces of the bar no longer stay attached to the outline.
+
+## 1.12.6 — 2026-11-18
+
+- New Trace point outlines replace nearly straight runs with one edge when all intervening vertices are within 0.30 mm of that edge by default. Adjust this tolerance in App settings → Advanced settings. Sharp corners stay available for editing. A rejected edge no longer restores points already removed elsewhere.
+- Experimental outline editing includes a point eraser. Hold and drag over points on one contour. Points needed to preserve the contour stay visible, and release commits the deletions shown in the preview as one undoable edit.
+- Recognize a calibration sheet whose printed markers have thin light streaks, instead of reporting it as incomplete or rejecting its geometry.
+
+## 1.12.5 — 2026-11-18
+
+- Simplify Trace’s Edit outline controls and keep them visible without scrolling. Click an edge to add a point, drag a point to move it, or right-click to remove it. Turn on Editable curves to shape an edge with handles.
+- Move Correct brushes, multi-select, section repair, manual smoothing, and contour transforms behind the experimental features switch. Find Correct under Manual detection settings or the mobile Adjust tray.
+
+## 1.12.4 — 2026-11-17
+
+- Keep Trace contours editable after an empty click and clarify point editing, the next-photo action, and scale guidance for thick tools.
+- Frame pockets outside the bin in Layout, rotate an overlapping pocket selected from the object list, and clarify arrange and snap controls.
 
 ## 1.12.3 — 2026-11-16
 

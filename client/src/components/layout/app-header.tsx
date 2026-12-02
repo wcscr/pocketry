@@ -23,6 +23,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { FeedbackMenu, FeedbackMenuItems } from "./feedback-menu";
 
 import { WORKSPACES } from "./workspaces";
+import type { FeedbackKind } from "@/components/help/feedback-dialog";
 import { usePanelState } from "./panel-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
 
@@ -33,6 +34,7 @@ export interface AppHeaderProps {
   panelOpen: boolean;
   onPanelOpenChange: (open: boolean) => void;
   onHelpClick: () => void;
+  onFeedbackClick?: (kind: FeedbackKind) => void;
   onStartOver?: () => void;
 }
 
@@ -45,6 +47,7 @@ export interface AppHeaderProps {
 export function AppHeader({
   onPanelOpenChange,
   onHelpClick,
+  onFeedbackClick,
   onStartOver,
 }: AppHeaderProps): JSX.Element {
   const isMobile = useIsMobile();
@@ -100,9 +103,16 @@ export function AppHeader({
           className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground">
           <LibraryBig className="h-4 w-4" aria-hidden />Library
         </Link>
+        <a href="/samples/" target="_blank" rel="noopener noreferrer" className="rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground">
+          Samples<span className="sr-only"> (opens in a new tab)</span>
+        </a>
       </nav>
 
       <div className={cn("ml-auto items-center gap-1", isMobile ? "flex" : "hidden")}>
+        <Link href="/bin" onClick={() => setLibraryRequested(true)} aria-haspopup="dialog"
+          className="flex min-h-11 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium hover:bg-accent">
+          <LibraryBig className="h-4 w-4" aria-hidden />Library
+        </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-11 gap-1 px-2" aria-label={`Workspace: ${currentWorkspace?.label ?? (location === "/help/ultim8" ? "Help" : "About")}`}>
@@ -116,9 +126,7 @@ export function AppHeader({
               </Link>
             </DropdownMenuItem>)}
             <DropdownMenuItem asChild className="min-h-11">
-              <Link href="/bin" onClick={() => setLibraryRequested(true)} aria-haspopup="dialog">
-                <LibraryBig className="mr-2 h-4 w-4" aria-hidden />Library
-              </Link>
+              <a href="/samples/" target="_blank" rel="noopener noreferrer">Browse sample designs<span className="sr-only"> (opens in a new tab)</span></a>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -129,8 +137,8 @@ export function AppHeader({
             <DropdownMenuItem className="min-h-11" onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" />App settings{experimentalEnabled && <span className="ml-auto pl-3 text-xs text-muted-foreground">Experimental on</span>}</DropdownMenuItem>
             <DropdownMenuItem className="min-h-11" onSelect={onHelpClick}><CircleHelp className="mr-2 h-4 w-4" />Help</DropdownMenuItem>
             <DropdownMenuItem asChild className="min-h-11"><Link href="/about"><Info className="mr-2 h-4 w-4" />About Pocketry</Link></DropdownMenuItem>
-            <FeedbackMenuItems />
-            {onStartOver && <><DropdownMenuSeparator /><DropdownMenuItem className="min-h-11" onSelect={onStartOver}><RotateCcw className="mr-2 h-4 w-4" />Start over</DropdownMenuItem></>}
+            <FeedbackMenuItems onFeedbackClick={onFeedbackClick} />
+            {onStartOver && <><DropdownMenuSeparator /><DropdownMenuItem className="min-h-11" onSelect={onStartOver}><RotateCcw className="mr-2 h-4 w-4" />New photo</DropdownMenuItem></>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -171,7 +179,7 @@ export function AppHeader({
           <TooltipContent>How to use Pocketry</TooltipContent>
         </Tooltip>
 
-        <FeedbackMenu />
+        <FeedbackMenu onFeedbackClick={onFeedbackClick} />
       </div>
     </>
   );

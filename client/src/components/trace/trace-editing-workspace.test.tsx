@@ -34,7 +34,7 @@ function Harness({ enabled = true }: { enabled?: boolean }): JSX.Element {
   const [panelOpen, setPanelOpen] = React.useState(true);
   return <TraceEditingWorkspace enabled={enabled} autoSaveId="test-trace" panelOpen={panelOpen} onPanelOpenChange={setPanelOpen}
     panel={<TraceControlsPanel handoff={handoff} active onReplaceImage={() => {}} onStartOver={() => trace.dispatch({ type: "SOURCE_CLEARED" })} onRotateImage={() => {}} onExport={exportTrace}
-      onReprocess={reprocess} onDetectMarkers={() => {}} onApplyPerspective={() => {}} />}
+      onReprocess={reprocess} onDetectMarkers={() => {}} onDetectPaperCorners={() => {}} onApplyPerspective={() => {}} />}
     canvas={<Canvas />} />;
 }
 const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
@@ -83,14 +83,14 @@ afterEach(() => {
 });
 
 describe("trace workflow and properties", () => {
-  it.each([true, false])("offers a guarded Start Over as the final workflow action (workflow=%s)", async enabled => {
+  it.each([true, false])("offers a guarded New photo as the final workflow action (workflow=%s)", async enabled => {
     await act(() => root.render(<TooltipProvider><ShapeLibraryProvider><TraceProvider><Harness enabled={enabled} /></TraceProvider></ShapeLibraryProvider></TooltipProvider>));
     expect(button("button-start-over").disabled).toBe(true);
     await finishTrace();
     expect(button("button-start-over").closest('[data-testid="desktop-workspace-controls"]')).not.toBeNull();
     expect(button("button-start-over").closest('#trace-settings-source, #objects-panel')).toBeNull();
     expect(button("button-start-over").disabled).toBe(false);
-    expect(button("button-start-over").textContent).toBe("Start Over");
+    expect(button("button-start-over").textContent).toBe("New photo");
     expect(button("button-start-over").getAttribute("data-property-tone")).toBe("rose");
     expect(button("button-start-over").closest('[class*="shrink-0 border-t"]')).toBeNull();
     if (enabled) {
@@ -106,7 +106,7 @@ describe("trace workflow and properties", () => {
     await act(() => dialogButton("Keep working").click());
     expect(trace).toMatchObject(before);
     await act(() => button("button-start-over").click());
-    await act(() => dialogButton("Clear trace and start over").click());
+    await act(() => dialogButton("Clear trace for new photo").click());
     expect(trace.imageUrl).toBeNull();
     expect(trace.calibration).toBeNull();
     expect(trace.region).toBeNull();
@@ -270,7 +270,8 @@ describe("trace workflow and properties", () => {
     }
     expect(trace.mode).toBe("pan");
     expect(host.querySelector("#objects-panel")!.hasAttribute("hidden")).toBe(false);
-    expect(button("button-apply-manual-perspective")).not.toBeNull();
+    expect(document.activeElement?.id).toBe("manual-perspective-paper");
+    expect(button("button-apply-manual-perspective").disabled).toBe(true);
   });
 
   it("returns to an available step when clearing prerequisites", async () => {

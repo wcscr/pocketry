@@ -1,0 +1,295 @@
+import { PassThrough, Readable, Writable } from "node:stream";
+import { describe, expect, it, vi } from "vitest";
+import type { LibraryFolder } from "../../shared/project-library/adapter";
+import { ConnectedLibrary } from "../../shared/project-library/library";
+import { folderFixture, raceFolders } from "../project-library/folder.test-support";
+import { AutomationService } from "./service";
+import { ProjectEditLocks } from "./project-locks";
+import { MCP_INSTRUCTIONS, MCP_VERSION, mcpToolDefinitions, readCliInput, serveMcp } from "./stdio";
+
+const artifacts = {
+  async write() { throw new Error("Unexpected artifact"); },
+  async model() { throw new Error("Unexpected geometry build"); },
+};
+const service = new AutomationService(new ConnectedLibrary({
+  async *entries() {}, async read() { return null; }, async publish() { throw new Error("Unexpected write"); },
+}), artifacts, new ProjectEditLocks(async () => () => {}));
+
+describe("stdio automation", () => {
+  it("negotiates MCP, publishes schemas, and runs a tool with protocol-only output", async () => {
+    const request = (id: number, method: string, params?: object) => ({ jsonrpc: "2.0", id, method, params });
+    const frames = [
+      request(1, "server/discover"),
+      request(2, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }),
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      request(3, "tools/list"),
+      request(4, "tools/call", { name: "capabilities" }),
+    ];
+    const received: unknown[] = [];
+    const output = new Writable({ write(chunk, _encoding, callback) { received.push(JSON.parse(chunk.toString())); callback(); } });
+    await serveMcp(service, Readable.from(frames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), output);
+    expect(received).toEqual([
+      expect.objectContaining({ id: 1, error: { code: -32601, message: "Method not found." } }),
+      expect.objectContaining({ id: 2, result: expect.objectContaining({ protocolVersion: MCP_VERSION, instructions: MCP_INSTRUCTIONS }) }),
+      expect.objectContaining({ id: 3, result: { tools: expect.arrayContaining([
+        expect.objectContaining({ name: "commit_project", inputSchema: expect.objectContaining({
+          type: "object",
+          required: expect.arrayContaining(["requestId", "projectId", "expectedBase"]),
+          properties: expect.objectContaining({ planId: expect.any(Object), edits: expect.any(Object) }),
+        }) }),
+        expect.objectContaining({ name: "apply_edits", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.objectContaining({ name: "stage_edits", annotations: expect.objectContaining({ readOnlyHint: false }) }),
+        expect.objectContaining({ name: "list_imports", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.objectContaining({ name: "read_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({
+          detail: expect.objectContaining({ enum: expect.arrayContaining(["summary", "layout", "geometry", "history"]) }),
+        }) }) }),
+        expect.objectContaining({ name: "preview_svg_bin", annotations: expect.objectContaining({ readOnlyHint: true }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
+        expect.objectContaining({ name: "stage_svg_bin", annotations: expect.objectContaining({ readOnlyHint: false }), inputSchema: expect.objectContaining({ type: "object", required: expect.arrayContaining(["options"]) }) }),
+        expect.objectContaining({ name: "import_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({ planId: expect.any(Object), document: expect.any(Object) }) }) }),
+        expect.objectContaining({ name: "export_revision", inputSchema: expect.objectContaining({ properties: expect.objectContaining({ thicknessMm: expect.any(Object), fitCheckStyle: expect.any(Object) }) }) }),
+      ]) } }),
+      expect.objectContaining({ id: 4, result: expect.objectContaining({
+        isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({ apiVersion: 1, readDetails: ["summary", "layout", "geometry", "history"], exportFormats: expect.arrayContaining(["fit-check-stl"]) }) }),
+      }) }),
+    ]);
+
+    const previewFrames = [
+      request(1, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }),
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      request(2, "tools/call", { name: "stage_svg_bin", arguments: {
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>',
+        options: { objectDepthMm: 8 },
+      } }),
+    ];
+    const previewReplies: unknown[] = [];
+    const previewOutput = new Writable({ write(chunk, _encoding, callback) { previewReplies.push(JSON.parse(chunk.toString())); callback(); } });
+    await serveMcp(service, Readable.from(previewFrames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), previewOutput);
+    expect(previewReplies).toEqual([
+      expect.objectContaining({ id: 1, result: expect.objectContaining({ protocolVersion: MCP_VERSION, instructions: MCP_INSTRUCTIONS }) }),
+      expect.objectContaining({ id: 2, result: expect.objectContaining({
+        isError: false, structuredContent: expect.objectContaining({ ok: true, result: expect.objectContaining({
+          planId: expect.stringMatching(/^plan-[0-9a-f]{64}$/),
+          summary: expect.objectContaining({ gridX: 1, gridY: 1 }),
+        }) }),
+      }) }),
+    ]);
+    expect(JSON.stringify(previewReplies[1])).not.toContain("outlineMm");
+  });
+
+  it("publishes self-contained MCP input schemas that agree with runtime Zod validation", () => {
+    const tools = mcpToolDefinitions(service);
+    const byName = new Map(tools.map(tool => [tool.name, tool]));
+    const serialized = JSON.stringify(tools);
+    expect(serialized).not.toContain('"$schema"');
+
+    // Every edit and SVG tool advertises its full self-contained fields.
+    for (const name of ["apply_edits", "stage_edits", "commit_project", "copy_project"] as const) {
+      const schemaText = JSON.stringify(byName.get(name)!.inputSchema);
+      expect(schemaText).toContain("set_compartments");
+      expect(schemaText).toContain("set_pocket_clearance");
+      expect(schemaText).toContain("set_label_text");
+      expect(schemaText).toContain("set_materials");
+    }
+    for (const name of ["preview_svg_bin", "stage_svg_bin"] as const) {
+      const schemaText = JSON.stringify(byName.get(name)!.inputSchema);
+      expect(schemaText).toContain("objectDepthMm");
+      expect(schemaText).toContain("clearanceMm");
+    }
+
+    const matchesJsonSchema = (schema: Record<string, unknown>, value: unknown): boolean => {
+      if ("const" in schema && value !== schema.const) return false;
+      if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return false;
+      if (schema.type !== undefined) {
+        const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+        const ok = types.some(type => {
+          if (type === "null") return value === null;
+          if (type === "array") return Array.isArray(value);
+          if (type === "object") return value !== null && typeof value === "object" && !Array.isArray(value);
+          if (type === "integer") return typeof value === "number" && Number.isInteger(value);
+          if (type === "number") return typeof value === "number" && Number.isFinite(value);
+          return typeof value === type;
+        });
+        if (!ok) return false;
+      }
+      if (typeof value === "string") {
+        if (typeof schema.minLength === "number" && value.length < schema.minLength) return false;
+        if (typeof schema.maxLength === "number" && value.length > schema.maxLength) return false;
+        if (typeof schema.pattern === "string" && !new RegExp(schema.pattern).test(value)) return false;
+      }
+      if (typeof value === "number") {
+        if (typeof schema.minimum === "number" && value < schema.minimum) return false;
+        if (typeof schema.maximum === "number" && value > schema.maximum) return false;
+        if (typeof schema.exclusiveMinimum === "number" && value <= schema.exclusiveMinimum) return false;
+        if (typeof schema.exclusiveMaximum === "number" && value >= schema.exclusiveMaximum) return false;
+      }
+      if (Array.isArray(value)) {
+        if (typeof schema.minItems === "number" && value.length < schema.minItems) return false;
+        if (typeof schema.maxItems === "number" && value.length > schema.maxItems) return false;
+        if (schema.items && typeof schema.items === "object" && !Array.isArray(schema.items)) {
+          for (const item of value) {
+            if (!matchesJsonSchema(schema.items as Record<string, unknown>, item)) return false;
+          }
+        }
+      }
+      if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+        const record = value as Record<string, unknown>;
+        const keys = Object.keys(record);
+        if (typeof schema.minProperties === "number" && keys.length < schema.minProperties) return false;
+        if (typeof schema.maxProperties === "number" && keys.length > schema.maxProperties) return false;
+        if (Array.isArray(schema.required)) {
+          for (const req of schema.required) {
+            if (!(req in record)) return false;
+          }
+        }
+        const props = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
+        for (const [key, propValue] of Object.entries(record)) {
+          if (key in props) {
+            if (!matchesJsonSchema(props[key], propValue)) return false;
+          } else if (schema.additionalProperties === false) {
+            return false;
+          } else if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
+            if (!matchesJsonSchema(schema.additionalProperties as Record<string, unknown>, propValue)) return false;
+          }
+        }
+      }
+      if (Array.isArray(schema.anyOf) && !schema.anyOf.some(branch => matchesJsonSchema(branch as Record<string, unknown>, value))) return false;
+      if (Array.isArray(schema.oneOf) && schema.oneOf.filter(branch => matchesJsonSchema(branch as Record<string, unknown>, value)).length !== 1) return false;
+      if (Array.isArray(schema.allOf) && !schema.allOf.every(branch => matchesJsonSchema(branch as Record<string, unknown>, value))) return false;
+      if (schema.not && typeof schema.not === "object" && matchesJsonSchema(schema.not as Record<string, unknown>, value)) return false;
+      return true;
+    };
+
+    const hex64 = "a".repeat(64);
+    const planId = `plan-${hex64}`;
+    const revision = hex64;
+    const validEdit = { type: "set_compartments", settings: { enabled: true, rows: 2 } };
+    const validSvg = "<svg/>";
+
+    const cases: Array<[keyof typeof service.commands, unknown, boolean]> = [
+      // preview_svg_bin & stage_svg_bin: require options.objectDepthMm and XOR svg/svgRef.
+      ["preview_svg_bin", { svg: validSvg, options: {} }, false],
+      ["preview_svg_bin", { svg: validSvg, options: { objectDepthMm: 10 } }, true],
+      ["preview_svg_bin", { svgRef: "calipers.svg", options: { objectDepthMm: 10 }, includeProject: false }, true],
+      ["preview_svg_bin", { svgRef: "CALIPERS.SVG", options: { objectDepthMm: 10 } }, true],
+      ["preview_svg_bin", { options: { objectDepthMm: 10 } }, false],
+      ["preview_svg_bin", { svg: validSvg, svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, false],
+      ["preview_svg_bin", { svgRef: "bad..name.svg", options: { objectDepthMm: 10 } }, false],
+      ["stage_svg_bin", { svg: validSvg, options: {} }, false],
+      ["stage_svg_bin", { svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, true],
+      ["stage_svg_bin", { svgRef: "Mixed.Svg", options: { objectDepthMm: 10 } }, true],
+      ["stage_svg_bin", { svg: validSvg, svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, false],
+
+      // stage_edits & apply_edits: full edit union validation, including nonempty settings.
+      ["stage_edits", { projectId: "bin-1", revision, edits: [validEdit] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_compartments", settings: {} }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "unknown_edit" }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: {} }] }, false],
+
+      // commit_project: XOR planId / edits.
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, planId }, true],
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, edits: [validEdit] }, true],
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision }, false],
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, planId, edits: [validEdit] }, false],
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, edits: [{ type: "bad" }] }, false],
+
+      // copy_project: optional planId or edits, never both.
+      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null }, true],
+      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, planId }, true],
+      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, edits: [validEdit] }, true],
+      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, planId, edits: [validEdit] }, false],
+      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, edits: [{ type: "bad" }] }, false],
+
+      // import_project: XOR document / planId.
+      ["import_project", { requestId: "r3", name: "Imp", expectedBase: null, planId }, true],
+      ["import_project", { requestId: "r3", name: "Imp", expectedBase: null, document: {} }, true],
+      ["import_project", { requestId: "r3", name: "Imp", expectedBase: null }, false],
+      ["import_project", { requestId: "r3", name: "Imp", expectedBase: null, planId, document: {} }, false],
+
+      // export_revision: thicknessMm / fitCheckStyle only for fit-check-stl.
+      ["export_revision", { projectId: "bin-1", revision, format: "fit-check-stl", thicknessMm: 0.8, fitCheckStyle: "outline" }, true],
+      ["export_revision", { projectId: "bin-1", revision, format: "layout-svg" }, true],
+      ["export_revision", { projectId: "bin-1", revision, format: "layout-svg", thicknessMm: 0.8 }, false],
+      ["export_revision", { projectId: "bin-1", revision, format: "stl" }, true],
+      ["export_revision", { projectId: "bin-1", revision, format: "stl", thicknessMm: 0.8 }, false],
+      ["export_revision", { projectId: "bin-1", revision, format: "3mf", fitCheckStyle: "full" }, false],
+    ];
+
+    for (const [toolName, payload, expected] of cases) {
+      const advertised = byName.get(toolName)!.inputSchema;
+      const schemaAccepted = matchesJsonSchema(advertised, payload);
+      const runtimeAccepted = service.commands[toolName].schema.safeParse(payload).success;
+      expect({ toolName, payload, schemaAccepted, runtimeAccepted }).toEqual({
+        toolName, payload, schemaAccepted: expected, runtimeAccepted: expected,
+      });
+    }
+  });
+
+  it("reads a single CLI JSON object and rejects malformed input", async () => {
+    expect(await readCliInput(Readable.from([Buffer.from('{"limit":2}')]))).toEqual({ limit: 2 });
+    await expect(readCliInput(Readable.from([Buffer.from("{")]))).rejects.toMatchObject({ code: "validation" });
+  });
+
+  it("honors cancellation during conflict recovery preflight without publishing a revision", async () => {
+    const files = new Map<string, Uint8Array>();
+    const folder: LibraryFolder = {
+      async *entries() { for (const name of files.keys()) yield { name, kind: "file" }; },
+      async read(name) { return files.has(name) ? { bytes: files.get(name)!, modifiedAt: 0 } : null; },
+      async publish(name, bytes) { files.set(name, bytes); },
+    };
+    const library = new ConnectedLibrary(folder);
+    const change = (parents: string[], columns: number) => ({ projectId: "tray", parents, name: "Tray", doc: folderFixture("Tray", columns) });
+    const seed = await library.commit({ requestId: "create", changes: [change([], 1)] });
+    if (!("publications" in seed)) throw new Error("Missing seed publication");
+    const base = seed.publications[0].revision;
+    await Promise.all(raceFolders(folder, folder).map((writer, index) => new ConnectedLibrary(writer)
+      .commit({ requestId: `writer-${index}`, changes: [change([base], index + 2)] })));
+    const original = await library.list();
+    const expectedHeads = original[0].heads.map(head => head.revision);
+    expect(expectedHeads).toHaveLength(2);
+
+    const scanning = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const cancelled = Promise.withResolvers<void>();
+    let scans = 0;
+    const pausingFolder: LibraryFolder = {
+      ...folder,
+      async *entries() {
+        if (++scans === 2) {
+          scanning.resolve();
+          await resume.promise;
+        }
+        yield* folder.entries();
+      },
+    };
+    const running = new AutomationService(new ConnectedLibrary(pausingFolder), artifacts, new ProjectEditLocks(async () => () => {}));
+    const execute = running.execute.bind(running);
+    vi.spyOn(running, "execute").mockImplementation((name, args, signal) => {
+      signal?.addEventListener("abort", () => cancelled.resolve(), { once: true });
+      return execute(name, args, signal);
+    });
+    const input = new PassThrough();
+    const received: { id: number }[] = [];
+    const output = new Writable({ write(chunk, _encoding, done) { received.push(JSON.parse(chunk.toString())); done(); } });
+    const server = serveMcp(running, input, output);
+    const send = (message: object) => input.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+
+    try {
+      send({ id: 1, method: "initialize", params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1" } } });
+      send({ method: "notifications/initialized" });
+      send({ id: 2, method: "tools/call", params: { name: "keep_both", arguments: {
+        requestId: "cancelled-recovery", projectId: "tray", expectedHeads, keep: expectedHeads[0],
+      } } });
+      await scanning.promise;
+      send({ method: "notifications/cancelled", params: { requestId: 2 } });
+      await cancelled.promise;
+    } finally {
+      resume.resolve();
+      input.end();
+      await server;
+    }
+    expect(received.map(reply => reply.id)).toEqual([1]);
+    expect(await library.inspect("cancelled-recovery")).toMatchObject({ status: "not-found" });
+    expect(await library.list()).toEqual(original);
+    expect(files.size).toBe(3);
+  });
+});

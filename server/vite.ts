@@ -62,6 +62,10 @@ export async function setupVite(app: Express, server: Server) {
 
   serveLegalFiles(app);
   app.use(vite.middlewares);
+  // Match the Quick Start directory URL before the app fallback, as static hosts do.
+  app.get("/quick-start/", (_req, res) => {
+    res.sendFile(path.resolve(__dirname, "..", "client", "public", "quick-start", "index.html"));
+  });
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
 

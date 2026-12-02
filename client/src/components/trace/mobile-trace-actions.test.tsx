@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
+import { ExperimentalFeaturesProvider } from "@/state/experimental-features";
+import { setExperimentalTools } from "./trace-experimental.test-support";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TraceProvider, useTrace, type TraceStore } from "@/state/trace-store";
@@ -46,9 +48,10 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  React.act(() => root.render(<MobileCanvasOverlayContext.Provider value={overlay}><PanelProvider><TraceProvider><Harness /></TraceProvider></PanelProvider></MobileCanvasOverlayContext.Provider>));
+  React.act(() => root.render(<MobileCanvasOverlayContext.Provider value={overlay}><PanelProvider><TraceProvider><ExperimentalFeaturesProvider><Harness /></ExperimentalFeaturesProvider></TraceProvider></PanelProvider></MobileCanvasOverlayContext.Provider>));
 });
 afterEach(() => {
+  setExperimentalTools(false);
   React.act(() => root.unmount());
   host.remove(); overlay.remove();
   vi.unstubAllGlobals();
@@ -121,11 +124,17 @@ describe("Mobile trace progression", () => {
     for (const point of [{ x: 10, y: 10 }, { x: 500, y: 10 }, { x: 500, y: 400 }, { x: 10, y: 400 }]) {
       React.act(() => trace.dispatch({ type: "ADD_PERSPECTIVE_POINT", point }));
     }
-    React.act(() => button("Review corners").click());
+    const picker = host.querySelector<HTMLButtonElement>("#mobile-perspective-paper")!;
+    expect(picker.labels?.[0]?.textContent).toBe("Confirm paper size");
+    expect(button("Apply correction").disabled).toBe(true);
+    React.act(() => trace.dispatch({ type: "SET_PERSPECTIVE_PAPER", paper: "a4" }));
+    React.act(() => button("Apply correction").click());
+    expect(applyPerspective).toHaveBeenCalledWith(expect.objectContaining({ points: trace.manualPerspectivePoints }), "a4");
+    React.act(() => button("Corner options").click());
     expect(openSettings).toHaveBeenCalledWith("trace-settings-scale");
     expect(trace.manualPerspectivePoints).toHaveLength(4);
     expect(trace.mode).toBe("pan");
-    React.act(() => trace.dispatch({ type: "SET_MODE", mode: "calibrate" }));
+    React.act(() => button("Use a ruler instead").click());
     expect(trace.manualPerspectivePoints).toHaveLength(0);
     expect(button("Set scale")).toBeDefined();
   });
@@ -139,14 +148,77 @@ describe("Mobile trace progression", () => {
     React.act(() => dialogButton("Keep working").click());
     expect(trace.outline).toBe(outline);
     React.act(() => button("Start over").click());
-    React.act(() => dialogButton("Clear trace and start over").click());
+    React.act(() => dialogButton("Clear trace for new photo").click());
     expect(startOver).toHaveBeenCalledOnce();
     expect(trace.imageUrl).toBeNull();
     expect(trace.outline).toEqual([]);
     expect(button("Choose a photo")).toBeDefined();
   });
 
+  it("opens Symmetry & straighten from Adjust by default", () => {
+    readyOutline();
+    React.act(() => button("Adjust").click());
+    expect(host.querySelector("#mobile-detail")).toBeNull();
+    const tray = host.querySelector<HTMLElement>(".mobile-adjustment-tray")!;
+    expect(tray.className).toContain("max-h-[min(264px,40dvh)]");
+    expect(tray.className).toContain("overscroll-contain");
+    React.act(() => button("Symmetry & straighten").click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector("h2")?.textContent).toBe("Symmetry & straighten");
+    expect(dialog?.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("Straighten only");
+  });
+
+  it("preserves sensitivity during vertical touch swipes while keeping horizontal touch dragging usable", () => {
+    readyOutline();
+    React.act(() => button("Adjust").click());
+    const slider = host.querySelector<HTMLElement>("#mobile-sensitivity")!;
+    const thumb = slider.querySelector<HTMLElement>('[role="slider"]')!;
+    vi.spyOn(slider, "getBoundingClientRect").mockReturnValue({
+      x: 16, y: 520, left: 16, top: 520, width: 358, height: 32, right: 374, bottom: 552, toJSON: () => ({}),
+    } as DOMRect);
+    const pointer = (el: Element, type: string, x: number, y: number) => React.act(() => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "touch" }, button: { value: 0 }, clientX: { value: x }, clientY: { value: y } });
+      el.dispatchEvent(event);
+    });
+
+    // Vertical swipe starting on the track (reproducing issue #252).
+    pointer(slider, "pointerdown", 242, 536);
+    pointer(slider, "pointermove", 242, 446);
+    pointer(slider, "pointerup", 242, 446);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("0");
+    expect(reprocess).not.toHaveBeenCalled();
+
+    // Vertical swipe starting on the thumb.
+    pointer(thumb, "pointerdown", 195, 536);
+    pointer(slider, "pointermove", 196, 460);
+    pointer(slider, "pointerup", 196, 460);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("0");
+    expect(reprocess).not.toHaveBeenCalled();
+
+    // Intentional horizontal touch drag adjusts and commits sensitivity once.
+    pointer(thumb, "pointerdown", 195, 536);
+    pointer(slider, "pointermove", 242, 536);
+    expect(reprocess).not.toHaveBeenCalled();
+    pointer(slider, "pointerup", 242, 536);
+    expect(reprocess).toHaveBeenCalledOnce();
+    expect(Number(thumb.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+  });
+
+  it("limits touch scroll gesture interception to Sensitivity and leaves Simplification unchanged", () => {
+    setExperimentalTools(true);
+    readyOutline();
+    React.act(() => button("Adjust").click());
+    const sensitivitySlider = host.querySelector<HTMLElement>("#mobile-sensitivity")!;
+    const simplificationSlider = host.querySelector<HTMLElement>("#mobile-detail")!;
+    expect(sensitivitySlider.className).toContain("touch-pan-y");
+    expect(sensitivitySlider.className).not.toContain("touch-none");
+    expect(simplificationSlider.className).toContain("touch-none");
+    expect(simplificationSlider.className).not.toContain("touch-pan-y");
+  });
+
   it("adjusts sensitivity and detail inline and protects manual edits on re-detection", async () => {
+    setExperimentalTools(true);
     readyOutline();
     const adjust = async (id: string) => React.act(async () => {
       host.querySelector(`#${id} [role="slider"]`)!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));

@@ -1,0 +1,5 @@
+# AI assistant usage and contribution guidance: /llms.txt
+User-agent: *
+Allow: /
+
+Sitemap: https://pocketry.xyz/sitemap.xml

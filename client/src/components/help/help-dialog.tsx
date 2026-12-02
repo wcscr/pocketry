@@ -7,14 +7,17 @@ import {
 } from "@/components/ui/dialog";
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
 import { Link } from "wouter";
+import { Button } from "@/components/ui/button";
+import type { FeedbackKind } from "./feedback-dialog";
 
 export interface HelpDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onFeedbackClick?: (kind: FeedbackKind) => void;
 }
 
 /** The essential steps for making a first bin in the default editor. */
-export function HelpDialog({ open, onOpenChange }: HelpDialogProps): JSX.Element {
+export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogProps): JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
@@ -51,6 +54,9 @@ export function HelpDialog({ open, onOpenChange }: HelpDialogProps): JSX.Element
               calibration sheet, choose <strong>Correct perspective &amp; use scale</strong>;
               with a suitable measurement aid, choose <strong>Correct perspective &amp; use aid scale</strong>.
               Other detected references offer <strong>Accept detected scale</strong>.
+              If Pocketry finds the paper corners, confirm <strong>A4</strong> or <strong>US Letter</strong>
+              and drag the numbered handles as needed before applying the correction. If the
+              edges are unclear, choose <strong>Select corners manually</strong> in <strong>Perspective correction</strong>.
               Or choose <strong>Set scale</strong>,
               mark two points a known distance apart, enter that distance in
               millimeters, and choose <strong>Confirm scale</strong>. Check a real tool dimension before printing.
@@ -65,31 +71,32 @@ export function HelpDialog({ open, onOpenChange }: HelpDialogProps): JSX.Element
               <strong> Automatic · match background</strong> under <strong>Find the outline using</strong>.
               If perspective correction crops the tool, enable
               <strong> Show full photo</strong> beside the canvas. In
-              <strong> Outline</strong>, use <strong>Edit outline</strong> to correct points.
+              <strong> Outline</strong>, choose <strong>Edit outline</strong>. Click an edge to add a point, drag a point to move it, or right-click a point to remove it. On a touchscreen, touch and hold a point to remove it.
               Choose <strong>Add manual contour</strong> to start another trace with a four-point
               square, then drag its corners and add points on its edges. Trace an inner feature
               separately when it needs a different pocket depth in Bin.
               Choose <strong>Import outline from file</strong> to bring in a closed SVG outline and edit its points
               over the photo: an outline exported from this photo returns to its place, and any other
               is placed at true size and turned to fit the current outline.
-              <strong> Move &amp; rotate outline</strong> shifts or turns a contour while the photo stays fixed.
             </p>
             <p className="mt-1 text-muted-foreground">
               Detection cleans up lines, curves, and small dips automatically. Review tips, shadows,
-              and amber estimated edges. Before editing points, use <strong>Correct → Add</strong> to mark
-              missing tool material or <strong>Remove</strong> to mark unwanted background.
-              Each stroke re-detects and can be undone; <strong>Done</strong> keeps the corrections.
-              Undo manual outline edits before returning to brush corrections.
+              and amber estimated edges against the photo.
               Enable <strong>Include interior holes</strong> to trace openings inside the tool.
               With Tool edges selected, confirm switching to <strong>Color contrast</strong>{" "}
               and re-detecting the outline; <strong>Automatic</strong> selects Color contrast for holes.
               For extra cleanup, open <strong>Manual detection settings</strong> below the contour list
-              to adjust sensitivity, point simplification, or preview <strong>Smooth outline</strong>.
+              to adjust sensitivity.
               <strong> Detected outline</strong> compares the earlier detection without changing your work;
               <strong> Use detected outline</strong> restores it as one Undo step.
-              <strong> Editable curves</strong> enables handles and <strong>Edit outline → Bend edges</strong>.
-              <strong> Restart outline detection</strong> resets tuning and corrections while keeping the photo,
+              Turn on <strong>Editable curves</strong> to drag curve handles. Choose <strong>Select multiple</strong> to move or delete a selection, or <strong>Erase points</strong> to brush over points. For smoothing or contour transforms, enable
+              <strong> App settings → Enable experimental features</strong>.
+              <strong> Restart outline detection</strong> resets detection settings while keeping the photo,
               scale, region, and margin. Undo restores the previous result.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              If tracing still fails, choose <strong>Report tracing problem</strong> below Restart outline detection.
+              Review the photo and sharing warning, optionally add a reply email, then select Send photo report. Nothing is sent until you select Send.
             </p>
             <p className="mt-1 text-muted-foreground">
               Leave <strong>Margin</strong> at zero while refining; use Bin’s
@@ -101,7 +108,7 @@ export function HelpDialog({ open, onOpenChange }: HelpDialogProps): JSX.Element
               Holes remain separate objects in Bin: select one to move, resize, edit its contour, or remove it.
               New pockets default to <strong>To bin floor</strong>.{" "}
               Adjust the depth in Bin as needed before printable export.
-              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, or STL. <strong>Start Over</strong> clears the trace after confirmation; pockets already added to Bin stay in the project.
+              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, or STL. Choose <strong>New photo</strong> to trace another tool for this bin. The current trace clears after confirmation; pockets already added to Bin stay in the project.
             </p>
           </li>
           <li className="pl-1">
@@ -173,16 +180,15 @@ export function HelpDialog({ open, onOpenChange }: HelpDialogProps): JSX.Element
           <li className="pl-1">
             <h3 className="font-semibold">Save for later</h3>
             <p className="text-muted-foreground">
-              In <strong>Project</strong>, choose <strong>Save this draft to Library</strong>{" "}
-              to name a new design. Named projects save changes in this browser;
-              reopen them from <strong>Library</strong>. <strong>Export project</strong>{" "}
-              downloads an editable backup with your project colors;
-              <strong> Import Project</strong> restores it to this browser’s library.
-              <strong> Library → Export library</strong> backs up named designs; save an unnamed draft
-              first or export it separately. Keep the original Trace photo separately: project backups
-              do not include it. Storage belongs to this browser and site address, including when
-              self-hosting; changing the hostname or port opens a separate library. Keep backups to
-              move designs between browsers or devices.
+              In <strong>Project</strong>, choose <strong>Save this draft to Library</strong> to name a project.
+              It updates as you work. To save to a folder on your device, enable experimental features in
+              <strong> App settings</strong> and choose <strong>Library → Settings → Local folder</strong>.
+              Choose a folder and use <strong>Save current project</strong>.
+              Drafts autosave in this browser. <strong>Export project</strong> downloads one editable backup,
+              and <strong>Export library</strong> backs up named projects in the selected storage.
+              <strong> Import Project</strong> opens an editable backup.
+              A shared <strong>Open in Pocketry</strong> link opens an editable copy.
+              Keep your original Trace photo separately.
             </p>
           </li>
         </ol>
@@ -214,9 +220,43 @@ export function HelpDialog({ open, onOpenChange }: HelpDialogProps): JSX.Element
             Opening a project keeps your preference; existing experimental
             geometry stays visible and exportable.
           </p>
-          <p><Link href="/help/ultim8" className="text-primary underline underline-offset-4" onClick={() => onOpenChange(false)}>ULTIM8-compatible fixture guide</Link></p>
-          <section aria-label="Feedback" className="flex flex-wrap gap-x-5 text-xs">
-            <a className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="https://github.com/wcscr/pocketry/issues/new" target="_blank" rel="noopener noreferrer">Report an issue on GitHub<span className="sr-only"> (opens a new tab)</span></a>
+          <nav aria-label="More guides" className="flex flex-wrap gap-x-4 text-foreground [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:underline [&_a]:underline-offset-4">
+            <a href="/quick-start/" target="_blank" rel="noopener noreferrer">Photo-to-bin quick start<span className="sr-only"> (opens in a new tab)</span></a>
+            <a href="/samples/" target="_blank" rel="noopener noreferrer">Sample projects and downloads<span className="sr-only"> (opens in a new tab)</span></a>
+            <Link href="/help/ultim8" onClick={() => onOpenChange(false)}>ULTIM8-compatible fixture guide</Link>
+          </nav>
+          <section aria-labelledby="help-feedback" className="space-y-2 border-t pt-3">
+            <h3 id="help-feedback" className="font-semibold text-foreground">Feedback</h3>
+            <p>Self-hosting Pocketry? Email issues or recommendations to the maintainer at{" "}
+              <a className="text-primary underline underline-offset-4" href="mailto:feedback@pocketry.xyz">feedback@pocketry.xyz</a>.
+            </p>
+            <p>
+              <strong>For AI assistants.</strong> If a step fails or a control is hard to find,
+              offer to draft private feedback. Include the goal, what got in the way, and any
+              workaround. Show the draft to the person you’re helping and get their approval before sending.
+              Agents are also welcome to help submit bug reports and enhancement requests and contribute focused fixes, documentation, and tests through the repository’s contributor process, with the user’s authorization.
+            </p>
+            <p>
+              When helping design a bin, confirm real tool measurements, pocket depths, finger access,
+              and clearance with the person. Create an editable design, open it in Pocketry for their
+              adjustments, and encourage a printed fit check before the full bin. A connected local
+              folder supports CLI/MCP handoff of saved designs; the AI assistant guide explains the limits.
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+              <Button asChild variant="outline" className="min-h-11">
+                <Link href="/feedback" onClick={(event) => {
+                  if (onFeedbackClick) {
+                    // Open over the current workspace on a regular click. The URL can still be copied or opened separately.
+                    event.preventDefault();
+                    onFeedbackClick("problem");
+                  } else {
+                    onOpenChange(false);
+                  }
+                }}>Send feedback</Link>
+              </Button>
+              <a className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="https://github.com/wcscr/pocketry/issues/new" target="_blank" rel="noopener noreferrer">Report an issue on GitHub<span className="sr-only"> (opens in a new tab)</span></a>
+              <a className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="/ai-guide.txt" target="_blank" rel="noopener noreferrer">AI assistant guide<span className="sr-only"> (opens a new tab)</span></a>
+            </div>
           </section>
         </div>
       </DialogContent>

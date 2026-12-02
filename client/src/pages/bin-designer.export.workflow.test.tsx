@@ -132,6 +132,40 @@ describe("BinDesignerPage", () => {
     expect(libraryButton.disabled).toBe(false);
   });
 
+  it("downloads separately printable snap labels from Export", async () => {
+    const labels = ["M2", "M3"];
+    const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, labelTab: {
+      wall: "south", snap: { widthMm: 22, clearanceMm: 0.25, labels },
+    } });
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+    const mesh = {
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
+      indices: new Uint32Array([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]),
+      normals: null,
+    };
+    binGeometryMock.buildOnce.mockResolvedValue({ mesh, snapLabelMeshes: labels.map(text => ({ text, mesh })) });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "export");
+      const button = container.querySelector<HTMLButtonElement>('[data-testid="button-export-snap-labels"]')!;
+      await React.act(async () => button.click());
+      expect(downloadBlob).toHaveBeenCalledOnce();
+      const [model, filename] = vi.mocked(downloadBlob).mock.calls[0];
+      expect(filename).toMatch(/-snap-labels-.*\.3mf$/);
+      const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(model);
+      });
+      const xml = strFromU8(unzipSync(new Uint8Array(bytes))["3D/3dmodel.model"]);
+      expect(xml.match(/<item /g)).toHaveLength(2);
+      expect(xml).toContain('name="Snap label 1: M2"');
+      expect(xml).toContain('name="Snap label 2: M3"');
+    } finally { unmount(); }
+  });
+
   it.each(["stl", "3mf"])("cancels %s without downloads and resets the JSON checkbox for the next request", async (format) => {
     const { container, unmount } = renderPage();
     await flushHydration();

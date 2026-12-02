@@ -67,6 +67,7 @@ shell to choose another port. It is a local development service, not a LAN host.
 
 Alternatively, copy the **contents of `dist/public`** to an existing static web
 host. Node is then needed only for building. Serve the app at a hostname's root,
+serve `/quick-start/` and `/samples/` from their static `index.html` files,
 route app URLs such as `/bin`, `/ultim8`, and `/help/ultim8` to `index.html`, return 404 for `/api` and missing
 assets, and serve JavaScript/CSS/WebAssembly with their correct MIME types
 (`application/wasm` for `.wasm`). Keep `LICENSE.txt` and `NOTICE.txt` with the app.
@@ -103,9 +104,11 @@ not the development server or an unchanged Node production server.
 
 ## Where designs are saved
 
-Projects, library entries, and Trace recovery data are stored **in the browser**,
-primarily in IndexedDB. The hosting server stores none of them. There is no shared
-library or automatic synchronization between users, browsers, or devices.
+Drafts, Trace recovery data, and Browser storage projects live **in the browser**,
+primarily in IndexedDB. In a supported browser, experimental Local folder storage
+can keep named projects in a [connected folder](library-folder.md) on the user's
+device. The hosting server stores none of them. There is no shared online library
+or automatic synchronization between users, browsers, or devices.
 
 Browser storage belongs to an **origin**: the exact scheme, hostname, and port.
 `http://localhost:8080`, `http://127.0.0.1:8080`, another port, and an HTTPS domain
@@ -115,9 +118,12 @@ Export backups at the old address and import them at the new one before moving.
 The public Pocketry site and your self-hosted site also have separate storage.
 
 Clearing site data, deleting a browser profile, private-browsing sessions, or
-browser storage eviction can lose designs. Container backups, Docker volumes,
-and server disk snapshots **do not back up browser projects**. Recreating the
-container does not itself clear browser storage, but it is not a backup strategy.
+browser storage eviction can lose browser projects and the folder connection.
+Named projects already saved to a connected folder remain in that folder, which
+needs its own backup. Container backups, Docker volumes, and server disk
+snapshots **do not back up browser projects or a folder on the user's device**.
+Recreating the container does not itself clear browser storage, but it is not a
+backup strategy.
 
 ## Back up and restore
 
@@ -188,6 +194,11 @@ and prevents privilege escalation. Only compiled assets and public/legal files
 are copied from the build stage. `/api` requests return 404; direct links to
 `/bin` and other app routes load the app. HTML and unversioned assets revalidate;
 hashed assets can be cached across page loads.
+
+For issues or recommendations about a self-hosted installation, email the
+maintainer at [feedback@pocketry.xyz](mailto:feedback@pocketry.xyz). Include your
+Pocketry version, browser, and what you were trying to do. Review any attachments
+for private information before sending.
 
 After starting the container, maintainers can run the HTTP smoke test with Node 26 and dependencies installed (`npm ci`):
 

@@ -1,3 +1,4 @@
+import { useExperimentalFeatures } from "@/state/experimental-features";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, SlidersHorizontal } from "lucide-react";
 
@@ -14,6 +15,7 @@ import { hasPendingManualCalibration, useTrace } from "@/state/trace-store";
 import { AutoCalibrationOptions } from "./auto-calibration-options";
 import { TraceDetectionControls, type DetectionSettings } from "./trace-detection-controls";
 import { RulerLengthInput, useRulerConfirmation } from "./ruler-length-input";
+import { PaperCornerReview } from "./paper-corner-review";
 
 export interface MobileTraceActionsProps {
   onChoosePhoto: () => void;
@@ -25,6 +27,7 @@ export interface MobileTraceActionsProps {
   onOpenSettings: (sectionId: string) => void;
   onApplyPerspective: (proposal: PerspectiveProposal, template: TemplateVariant, scale?: boolean | Calibration) => void;
   onDetectMarkers: () => void;
+  onCorrectOutline?: () => void;
   onReprocess: (settings: DetectionSettings) => void;
 }
 
@@ -32,10 +35,11 @@ type TraceStep = "photo" | "scale" | "region" | "outline";
 const STEPS: TraceStep[] = ["photo", "scale", "region", "outline"];
 
 /** Keep step navigation, guidance, and common adjustments beside the mobile canvas. */
-export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToBinReady = true, addToBinHint, onStartOver, onOpenSettings, onApplyPerspective, onDetectMarkers, onReprocess }: MobileTraceActionsProps): JSX.Element {
+export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToBinReady = true, addToBinHint, onStartOver, onOpenSettings, onApplyPerspective, onDetectMarkers, onCorrectOutline, onReprocess }: MobileTraceActionsProps): JSX.Element {
+  const { enabled: advancedEditing } = useExperimentalFeatures();
   const trace = useTrace();
   const manualScale = useRulerConfirmation();
-  const { dispatch, pendingAutoCalibration, pendingPerspective, calibration, draftCalibration, processing } = trace;
+  const { dispatch, pendingAutoCalibration, calibration, draftCalibration, processing } = trace;
   const [reviewStep, setReviewStep] = useState<"photo" | "scale" | null>(null);
   const [restartOpen, setRestartOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
@@ -43,7 +47,8 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
   useTraceRestartAction(trace.imageUrl ? requestRestart : null);
   useEffect(() => { setReviewStep(null); setRestartOpen(false); }, [trace.sourceRevision]);
   useEffect(() => { if (trace.mode !== "pan" || pendingAutoCalibration) setReviewStep(null); }, [trace.mode, pendingAutoCalibration]);
-  const reviewingCorners = trace.mode === "perspective" || trace.manualPerspectivePoints.length === 4;
+  const hasPageCorners = trace.manualPerspectivePoints.length === 4;
+  const reviewingCorners = trace.mode === "perspective" || hasPageCorners;
   const replacingRuler = hasPendingManualCalibration(trace);
   const manualPending = hasCalibrationEndpoints(draftCalibration);
   const hasRegion = Boolean(trace.region && trace.region.width > 5 && trace.region.height > 5);
@@ -57,6 +62,7 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
   const back = () => {
     if (pendingAutoCalibration) dispatch({ type: "DISMISS_AUTO_CALIBRATION" });
     if (replacingRuler) dispatch({ type: "CANCEL_MANUAL_CALIBRATION" });
+    if (reviewingCorners) dispatch({ type: "CANCEL_PERSPECTIVE_SELECTION" });
     if (step === "outline") dispatch({ type: "SET_MODE", mode: "region" });
     else {
       setReviewStep(step === "region" ? "scale" : "photo");
@@ -72,8 +78,8 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
   let guidance = "Set the photo's real size to continue.";
   if (step === "photo") guidance = "Keep this photo or choose a different one.";
   else if (processing) guidance = "Analyzing photo…";
-  else if (reviewingCorners) guidance = trace.manualPerspectivePoints.length === 4
-    ? "Review the four page corners and apply the correction." : `Tap the page corners clockwise (${trace.manualPerspectivePoints.length}/4).`;
+  else if (reviewingCorners) guidance = hasPageCorners
+    ? "Drag any corner to adjust it. Confirm the paper size below." : `Tap the page corners clockwise from the top-left (${trace.manualPerspectivePoints.length}/4).`;
   else if (step === "scale" && calibration && !replacingRuler) guidance = "Scale is set. Keep it or redraw the ruler.";
   else if (pendingAutoCalibration) guidance = "Scale detected. Check the ruler on the photo.";
   else if (manualPending) guidance = "Enter the real distance between the ruler points.";
@@ -81,9 +87,10 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
   else if (trace.mode === "region") guidance = hasRegion
     ? "Keep this region or drag a new box around the tool." : "Drag a box around the whole tool to detect its outline.";
   else if (trace.mode === "navigate") guidance = "Drag to pan. Pinch or use + / − to zoom.";
-  else if ((trace.mode === "edit" || trace.mode === "remove") && !trace.selection) guidance = "Tap a contour to select it for editing.";
-  else if (trace.mode === "edit" || trace.mode === "remove") guidance = "Drag points to move. Tap the line to add; tap a point for Delete. Pinch to zoom.";
-  else if (calibration && trace.outline.length) guidance = "Choose Adjust to refine the outline, or Edit contours to move points.";
+  else if (trace.mode === "remove") guidance = "Hold and brush over points on one contour. Release to apply.";
+  else if (trace.mode === "edit" && !trace.selection) guidance = "Tap a contour to select it for editing.";
+  else if (trace.mode === "edit") guidance = advancedEditing ? "Drag points to move. Tap the line to add; tap a point for Delete. Pinch to zoom." : "Tap an edge to add a point. Drag to move. Touch and hold a point to remove it.";
+  else if (calibration && trace.outline.length) guidance = "Choose Adjust to refine the outline, or Edit outline to move points.";
   else if (calibration && hasRegion) guidance = "No outline found. Adjust sensitivity or go back to redraw the region.";
   else if (calibration) guidance = "Select the tool's region to detect its outline.";
 
@@ -97,12 +104,14 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
         {guidance}
       </WorkflowHint>
     </MobileCanvasOverlay>
-    {hasTuning && adjustOpen && <MobileAdjustmentTray title="Adjust outline" onClose={() => setAdjustOpen(false)} onMore={() => openFullSettings("trace-settings-detect")}>
-      <TraceDetectionControls compact onReprocess={onReprocess} />
-      <div className="mt-1 grid grid-cols-2 gap-1">
-        <Button variant="ghost" className="h-11" onClick={() => openFullSettings("trace-settings-margin")}>Margin</Button>
-        <Button variant="ghost" className="h-11 whitespace-normal leading-tight" disabled={!trace.outline.length || processing || !!pendingAutoCalibration || replacingRuler}
-          onClick={() => { setAdjustOpen(false); onExport(); }}>Export Tool Outline</Button>
+    {hasTuning && adjustOpen && <MobileAdjustmentTray className="max-h-[min(264px,40dvh)]" title="Adjust outline" onClose={() => setAdjustOpen(false)} onMore={() => openFullSettings("trace-settings-detect")}>
+      <div className="space-y-2">
+        <TraceDetectionControls compact onReprocess={onReprocess} onCorrectOutline={onCorrectOutline && (() => { setAdjustOpen(false); onCorrectOutline(); })} />
+        <div className="grid grid-cols-2 gap-1">
+          <Button variant="ghost" className="h-11" onClick={() => openFullSettings("trace-settings-margin")}>Margin</Button>
+          <Button variant="ghost" className="h-11 whitespace-normal leading-tight" disabled={!trace.outline.length || processing || !!pendingAutoCalibration || replacingRuler}
+            onClick={() => { setAdjustOpen(false); onExport(); }}>Export Tool Outline</Button>
+        </div>
       </div>
     </MobileAdjustmentTray>}
     {step === "scale" && replacingRuler && <Button variant="outline" className="mb-2 min-h-11 w-full"
@@ -111,10 +120,13 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
       <label className="text-xs" htmlFor="mobile-ruler-length">Reference length (mm)</label>
       <RulerLengthInput id="mobile-ruler-length" showConfirm={false} onConfirmed={continueToRegion} />
     </div>}
-    {step === "scale" && pendingAutoCalibration && <div className="mb-2 max-h-[35dvh] overflow-y-auto" data-mobile-expanded="true">
+    {step === "scale" && hasPageCorners && <div className="mb-2" data-mobile-expanded="true">
+      <PaperCornerReview mobile onApplyPerspective={onApplyPerspective} />
+    </div>}
+    {step === "scale" && pendingAutoCalibration && !hasPageCorners && <div className="mb-2 max-h-[35dvh] overflow-y-auto" data-mobile-expanded="true">
       <AutoCalibrationOptions onSetManually={redrawScale} onApplyPerspective={onApplyPerspective} onDetectMarkers={onDetectMarkers} />
     </div>}
-    {step === "outline" && trace.outline.length > 0 && <div className="mb-1">{addToBinHint}</div>}
+    {step === "outline" && trace.outline.length > 0 && !adjustOpen && <div className="mb-1">{addToBinHint}</div>}
     <div className="flex min-h-11 items-stretch gap-2" role="group" aria-label={`Trace actions: ${step}`}>
       <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" disabled={step === "photo" || processing} aria-label={`Back to ${previousStep}`} onClick={back}>
         <ChevronLeft aria-hidden className="h-4 w-4" /><span className="sr-only">Back</span>
@@ -133,15 +145,18 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
       </> : step === "scale" && calibration && !replacingRuler && !pendingAutoCalibration && !reviewingCorners ? <>
         <Button variant="outline" className={actionClass} onClick={redrawScale}>Redraw scale</Button>
         <Button className={actionClass} onClick={continueToRegion}>Use this scale</Button>
+      </> : step === "scale" && reviewingCorners ? <>
+        {hasPageCorners && <Button variant="ghost" className={actionClass} disabled={processing} onClick={redrawScale}>Use a ruler instead</Button>}
+        <Button variant="outline" className={actionClass} disabled={processing}
+          onClick={() => openFullSettings("trace-settings-scale")}>Corner options</Button>
       </> : <>
         <Button variant="outline" className="min-h-11 gap-1.5 px-3" aria-expanded={hasTuning ? adjustOpen : undefined} onClick={() => {
           if (hasTuning) setAdjustOpen(open => !open);
           else openFullSettings(step === "scale" ? "trace-settings-scale"
             : step === "region" ? "trace-settings-crop" : "trace-settings-detect");
         }}><SlidersHorizontal className="h-4 w-4" aria-hidden />Adjust</Button>
-        {!processing && !pendingAutoCalibration && (reviewingCorners || ((!calibration || replacingRuler) && !manualPending)) ? <Button className={actionClass} onClick={() => {
-          if (reviewingCorners) openFullSettings("trace-settings-scale"); else redrawScale();
-        }}>{reviewingCorners ? "Review corners" : "Set scale"}</Button>
+        {!processing && !pendingAutoCalibration && (!calibration || replacingRuler) && !manualPending
+          ? <Button className={actionClass} onClick={redrawScale}>Set scale</Button>
         : !processing && !pendingAutoCalibration && step === "region" && hasRegion ? <Button className={actionClass} onClick={() => dispatch({ type: "SET_MODE", mode: trace.outline.length ? "edit" : "pan" })}>Keep this region</Button>
         : !processing && !pendingAutoCalibration && step === "outline" && trace.outline.length > 0 ? <Button className={actionClass} onClick={onAddToBin} disabled={!addToBinReady}>Add to bin</Button>
         : !processing && !pendingAutoCalibration && calibration && !replacingRuler && trace.mode !== "region" ? <Button className={actionClass} onClick={continueToRegion}>Draw tool region</Button>

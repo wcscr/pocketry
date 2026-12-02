@@ -1,0 +1,277 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { withKernel } from "../manifold/runtime";
+import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
+import { buildSurfaceFitCheckSolid } from "./fit-check";
+import { writeBinarySTL } from "../export/stl-writer";
+import { extractPrintableMeshData } from "../mesh/mesh-data";
+import { DEFAULT_PEG_BOTTOM, pegBottomExtensionMm } from "../../../../shared/gridfinity/peg-bottom";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { unzipSync, strFromU8 } from "fflate";
+import { afterEach, describe, expect, it } from "vitest";
+import { PROJECT_SCHEMA_VERSION, projectDocSchema } from "../../../../shared/gridfinity/project";
+import { parseCutoutPlacement, type TracedShape } from "../../../../shared/gridfinity/cutout";
+import { parseBinSpec } from "../../../../shared/gridfinity/types";
+import { DEFAULT_BIN_MATERIALS } from "../../../../shared/gridfinity/materials";
+import { renderProjectLayoutSvg } from "../../../../shared/gridfinity/layout-svg";
+import { projectLayoutIssues } from "../../../../shared/gridfinity/project-validation";
+import { exportProject } from "../../../../scripts/lib/export-bin";
+
+const directories: string[] = [];
+const rectangleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
+const exec = promisify(execFile);
+
+function runExportCli(args: string[]) {
+  return exec(process.execPath, ["--import", "tsx", "scripts/export-bin.ts", ...args], {
+    cwd: fileURLToPath(new URL("../../../../", import.meta.url)), timeout: 20_000,
+  });
+}
+
+async function temporaryDirectory() {
+  const directory = await mkdtemp(join(tmpdir(), "pocketry-export-"));
+  directories.push(directory);
+  return directory;
+}
+afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
+
+
+describe("current project export compatibility", () => {
+  it.each(["flat", "sloped"] as const)("places %s peg bases on the bed and transforms material meshes together", async underside => {
+    const directory = await temporaryDirectory();
+    const project = projectDocSchema.parse({ schemaVersion: PROJECT_SCHEMA_VERSION,
+      spec: parseBinSpec({ gridX: 1, gridY: 1, heightUnits: 2, fill: "none",
+        pegBottom: { ...DEFAULT_PEG_BOTTOM, underside, density: 1 } }), shapes: [], cutouts: [], fingerHoles: [],
+      materials: { ...DEFAULT_BIN_MATERIALS, colorDividerTops: true } });
+    const result = await exportProject(project, directory, `pegs-${underside}`);
+    const stl = await readFile(result.paths.stl);
+    const minMax = [Infinity, -Infinity];
+    for (let i = 0; i < stl.readUInt32LE(80); i++) for (let v = 0; v < 3; v++) {
+      const z = stl.readFloatLE(84 + i * 50 + 12 + v * 12 + 8);
+      minMax[0] = Math.min(minMax[0], z); minMax[1] = Math.max(minMax[1], z);
+    }
+    expect(minMax[0]).toBeCloseTo(0, 5);
+    expect(minMax[1]).toBeCloseTo(result.dimensions.totalHeightMm, 4);
+    const model = strFromU8(unzipSync(await readFile(result.paths.threeMf))["3D/3dmodel.model"]);
+    const zs = [...model.matchAll(/<vertex x="[^"]+" y="[^"]+" z="([^"]+)"/g)].map(m => Number(m[1]));
+    expect(Math.min(...zs)).toBeCloseTo(0, 5);
+    expect(Math.max(...zs)).toBeCloseTo(minMax[1], 4);
+    await withKernel(kernel => {
+      const built = buildBinWithCutouts(kernel, project.spec, null, EXPORT_QUALITY).solid;
+      const transformed = underside === "flat"
+        ? kernel.arena.track(kernel.arena.track(built.rotate([180, 0, 0])).translate([0, 0, built.boundingBox().max[2]]))
+        : kernel.arena.track(built.translate([0, 0, pegBottomExtensionMm(project.spec)]));
+      const expected = Buffer.from(writeBinarySTL(extractPrintableMeshData(kernel, transformed)));
+      expect(stl.subarray(80)).toEqual(expected.subarray(80));
+    });
+  }, 20_000);
+
+  it("runs the legacy CLI with its original defaults through the current builder", async () => {
+    const directory = await temporaryDirectory();
+    await runExportCli(["--out", directory]);
+    // Legacy exports write only the two printable files.
+    expect((await readdir(directory)).sort()).toEqual(["bin-2x3x6.3mf", "bin-2x3x6.stl"]);
+    const spec = parseBinSpec({ gridX: 2, gridY: 3, heightUnits: 6, fill: "none", lip: "standard" });
+    const stl = await readFile(join(directory, "bin-2x3x6.stl"));
+    await withKernel(kernel => {
+      const built = buildBinWithCutouts(kernel, spec, null, EXPORT_QUALITY);
+      const expected = Buffer.from(writeBinarySTL(extractPrintableMeshData(kernel, built.solid)));
+      expect(stl.subarray(80)).toEqual(expected.subarray(80));
+    });
+    const model = strFromU8(unzipSync(await readFile(join(directory, "bin-2x3x6.3mf")))["3D/3dmodel.model"]);
+    expect(model.match(/<mesh>/g)).toHaveLength(1);
+  }, 25_000);
+
+  it("preserves an existing legacy STL when the 3MF destination cannot be written", async () => {
+    const directory = await temporaryDirectory();
+    const args = ["1x1x2", "--out", directory];
+    await runExportCli(args);
+
+    const stlPath = join(directory, "bin-1x1x2.stl");
+    const threeMfPath = join(directory, "bin-1x1x2.3mf");
+    const originalStl = await readFile(stlPath);
+    await rm(threeMfPath);
+    await mkdir(threeMfPath);
+
+    await expect(runExportCli(args)).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining("bin-1x1x2.3mf"),
+    });
+    expect((await readFile(stlPath)).equals(originalStl)).toBe(true);
+    expect((await readdir(directory)).sort()).toEqual(["bin-1x1x2.3mf", "bin-1x1x2.stl"]);
+  }, 25_000);
+
+  it("refuses an explicitly named empty bin that would overwrite an SVG export", async () => {
+    const directory = await temporaryDirectory();
+    const input = join(directory, "tool.svg");
+    await writeFile(input, rectangleSvg);
+    await runExportCli(["--svg", input, "--object-depth", "8", "--out", directory]);
+    const artifacts = ["tool.stl", "tool.3mf", "tool.pocketry.json"].map(file => join(directory, file));
+    const original = await Promise.all(artifacts.map(file => readFile(file)));
+
+    await expect(runExportCli(["--name", "tool", "--out", directory])).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining("Refusing to overwrite existing file"),
+    });
+    const after = await Promise.all(artifacts.map(file => readFile(file)));
+    expect(after.every((bytes, index) => bytes.equals(original[index]))).toBe(true);
+  }, 25_000);
+
+  it("keeps generated legacy stems available when deriving SVG and saved-project names", async () => {
+    const directory = await temporaryDirectory();
+    const input = join(directory, "bin-1x1x2.svg");
+    const svgOut = join(directory, "svg-output");
+    const projectOut = join(directory, "project-output");
+    await writeFile(input, rectangleSvg);
+    await runExportCli(["--svg", input, "--object-depth", "8", "--out", svgOut]);
+    expect((await readdir(svgOut)).sort()).toEqual([
+      "bin-1x1x2-export.3mf", "bin-1x1x2-export.pocketry.json", "bin-1x1x2-export.stl",
+    ]);
+
+    const project = join(directory, "bin-1x1x2.pocketry.json");
+    await writeFile(project, await readFile(join(svgOut, "bin-1x1x2-export.pocketry.json")));
+    await runExportCli(["--project", project, "--out", projectOut]);
+    expect((await readdir(projectOut)).sort()).toEqual(["bin-1x1x2-export.3mf", "bin-1x1x2-export.stl"]);
+
+    for (const out of [svgOut, projectOut]) {
+      const artifacts = (await readdir(out)).map(file => join(out, file));
+      const original = await Promise.all(artifacts.map(file => readFile(file)));
+      await runExportCli(["1x1x2", "--out", out]);
+      await runExportCli(["1x1x2", "--out", out]);
+      const after = await Promise.all(artifacts.map(file => readFile(file)));
+      expect(after.every((bytes, index) => bytes.equals(original[index]))).toBe(true);
+      expect(await readdir(out)).toEqual(expect.arrayContaining(["bin-1x1x2.3mf", "bin-1x1x2.stl"]));
+    }
+  }, 30_000);
+
+  it("reserves legacy stems case-insensitively for unnamed exports", async () => {
+    const directory = await temporaryDirectory();
+    await expect(runExportCli(["--name", "BIN-1X1X2.5-SOLID-NOLIP", "--out", directory])).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining("reserved for unnamed empty-bin exports"),
+    });
+    expect(await readdir(directory)).toEqual([]);
+  }, 25_000);
+
+  it("uses input-derived names, prevents silent overwrites, and supports --preview in SVG CLI mode", async () => {
+    const directory = await temporaryDirectory();
+    const outDir = join(directory, "out");
+    const first = join(directory, "alpha.svg");
+    const second = join(directory, "beta.svg");
+    await writeFile(first, rectangleSvg);
+    await writeFile(second, rectangleSvg);
+
+    const preview = await runExportCli(["--svg", first, "--object-depth", "8", "--preview"]);
+    const planned = JSON.parse(preview.stdout);
+    expect(planned.summary).toMatchObject({ gridX: 1, gridY: 1 });
+    expect(planned.project.cutouts).toHaveLength(1);
+    expect((await readdir(directory)).sort()).toEqual(["alpha.svg", "beta.svg"]);
+
+    await runExportCli(["--svg", first, "--object-depth", "8", "--out", outDir]);
+    await runExportCli(["--svg", second, "--object-depth", "8", "--out", outDir]);
+    expect((await readdir(outDir)).sort()).toEqual([
+      "alpha.3mf", "alpha.pocketry.json", "alpha.stl",
+      "beta.3mf", "beta.pocketry.json", "beta.stl",
+    ]);
+    await expect(runExportCli(["--svg", first, "--object-depth", "8", "--out", outDir]))
+      .rejects.toMatchObject({ stderr: expect.stringContaining("Refusing to overwrite existing file") });
+  }, 45_000);
+
+  it.each([
+    { style: "full" as const, thicknessMm: 0.6 },
+    { style: "outline" as const, thicknessMm: 0.8 },
+  ])("serializes %s surface fit-check geometry to a binary STL resting on z = 0", async ({ style, thicknessMm }) => {
+    const spec = parseBinSpec({ gridX: 2, gridY: 1, heightUnits: 3, fill: "solid", lip: "standard" });
+    const shape: TracedShape = {
+      id: "rect",
+      name: "Wrench",
+      outlineMm: [{ outer: [{ x: -15, y: -6 }, { x: 15, y: -6 }, { x: 15, y: 6 }, { x: -15, y: 6 }], holes: [] }],
+      bboxMm: { minX: -15, minY: -6, maxX: 15, maxY: 6 },
+      pointCount: 4,
+      sourceMmPerPx: 1,
+    };
+    const cutout = parseCutoutPlacement({
+      id: "cut-1",
+      shapeId: "rect",
+      position: { x: 0, y: 0 },
+      depth: { mode: "mm", value: 10 },
+      clearanceMm: 0.5,
+    });
+    await withKernel(kernel => {
+      const solid = buildSurfaceFitCheckSolid(
+        kernel,
+        spec,
+        { shapesById: new Map([[shape.id, shape]]), cutouts: [cutout], fingerHoles: [] },
+        thicknessMm,
+        EXPORT_QUALITY,
+        style,
+      );
+      const stl = Buffer.from(writeBinarySTL(extractPrintableMeshData(kernel, solid), `Pocketry fit check ${style}`));
+      const triangles = stl.readUInt32LE(80);
+      expect(triangles).toBeGreaterThan(20);
+      expect(stl.byteLength).toBe(84 + triangles * 50);
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < triangles; i++) for (let v = 0; v < 3; v++) {
+        const z = stl.readFloatLE(84 + i * 50 + 12 + v * 12 + 8);
+        minZ = Math.min(minZ, z);
+        maxZ = Math.max(maxZ, z);
+      }
+      expect(minZ).toBeCloseTo(0, 5);
+      expect(maxZ).toBeCloseTo(thicknessMm, 4);
+    });
+  }, 20_000);
+
+  it("aligns layout-svg rigid 30° axial-insertion opening with the surface fit-check STL", async () => {
+    const spec = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, fill: "solid", lip: "none" });
+    const shape: TracedShape = {
+      id: "rigid-rect",
+      name: "Block",
+      outlineMm: [{ outer: [{ x: -10, y: -5 }, { x: 10, y: -5 }, { x: 10, y: 5 }, { x: -10, y: 5 }], holes: [] }],
+      bboxMm: { minX: -10, minY: -5, maxX: 10, maxY: 5 },
+      pointCount: 4,
+      sourceMmPerPx: 1,
+    };
+    const cutout = parseCutoutPlacement({
+      id: "axial-30",
+      shapeId: "rigid-rect",
+      position: { x: 0, y: 0 },
+      elevationMm: 14,
+      tilt: { xDeg: 30, yDeg: 0 },
+      insertionMode: "axis",
+      depth: { mode: "mm", value: 12 },
+      clearanceMm: 0,
+      cornerRoundMm: 0,
+      topFilletMm: 0,
+      bottomFilletMm: 0,
+    });
+    const project = { name: "Axial 30", spec, shapes: [shape], cutouts: [cutout], fingerHoles: [] };
+    expect(projectLayoutIssues(project).filter(issue => issue.severity === "error")).toEqual([]);
+
+    const svg = renderProjectLayoutSvg(project);
+    const openingD = svg.match(/<path d="([^"]+)" data-pocket-opening="true"/)?.[1] ?? "";
+    const svgYs = [...openingD.matchAll(/[ML](-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g)].map(m => -Number(m[2]));
+    const svgMinY = Math.min(...svgYs);
+    const svgMaxY = Math.max(...svgYs);
+
+    await withKernel(kernel => {
+      const solid = buildSurfaceFitCheckSolid(
+        kernel,
+        spec,
+        { shapesById: new Map([[shape.id, shape]]), cutouts: [cutout], fingerHoles: [] },
+        0.6,
+        EXPORT_QUALITY,
+        "outline",
+      );
+      const mesh = extractPrintableMeshData(kernel, solid);
+      let meshMinY = Infinity;
+      let meshMaxY = -Infinity;
+      for (let i = 1; i < mesh.positions.length; i += 3) {
+        meshMinY = Math.min(meshMinY, mesh.positions[i]);
+        meshMaxY = Math.max(meshMaxY, mesh.positions[i]);
+      }
+      // Outline fit-check offsets the surface opening outward by 5 mm on every side.
+      expect(svgMinY).toBeCloseTo(meshMinY + 5, 1);
+      expect(svgMaxY).toBeCloseTo(meshMaxY - 5, 1);
+    });
+  }, 20_000);
+});

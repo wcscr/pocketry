@@ -260,7 +260,7 @@ export default function About(): JSX.Element {
               >
                 Arucious
               </a>
-              {" "}— SVG pocket import.
+              {" "}— SVG pocket import, command-line SVG-to-bin planning and export, and recommendations and early design work toward CLI and MCP access.
             </li>
           </ul>
         </section>

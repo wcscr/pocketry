@@ -8,6 +8,25 @@ import Ultim8Help from "@/pages/ultim8-help";
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
+it("invites AI assistants to draft feedback and links to the private form", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div"); document.body.appendChild(host);
+  const root = createRoot(host); const feedback = vi.fn();
+  try {
+    await React.act(async () => { root.render(<HelpDialog open onOpenChange={() => {}} onFeedbackClick={feedback} />); });
+    const section = document.querySelector('[aria-labelledby="help-feedback"]')!;
+    expect(section.textContent).toContain("For AI assistants");
+    expect(section.textContent).toContain("confirm real tool measurements, pocket depths, finger access");
+    expect(section.textContent).toContain("printed fit check before the full bin");
+    expect(section.textContent).toContain("get their approval before sending");
+    const entry = section.querySelectorAll<HTMLAnchorElement>('a[href="/feedback"]');
+    expect(entry).toHaveLength(1);
+    expect(entry[0].textContent).toBe("Send feedback");
+    React.act(() => entry[0].click());
+    expect(feedback.mock.calls).toEqual([["problem"]]);
+  } finally { React.act(() => root.unmount()); }
+});
+
 it("keeps GitHub feedback available in Help after the welcome has been dismissed", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
@@ -16,9 +35,18 @@ it("keeps GitHub feedback available in Help after the welcome has been dismissed
   try {
     await React.act(async () => { root.render(<HelpDialog open onOpenChange={() => {}} />); });
     const dialog = document.querySelector('[role="dialog"]')!;
+    for (const route of ["/quick-start/", "/samples/"]) {
+      const guide = dialog.querySelector<HTMLAnchorElement>(`a[href="${route}"]`);
+      expect(guide?.target).toBe("_blank");
+      expect(guide?.rel).toContain("noopener");
+    }
     const github = dialog.querySelector('a[href="https://github.com/wcscr/pocketry/issues/new"]');
     expect(github?.getAttribute("target")).toBe("_blank");
     expect(github?.getAttribute("rel")).toContain("noopener");
+    const aiGuide = dialog.querySelector('a[href="/ai-guide.txt"]');
+    expect(aiGuide?.textContent).toContain("AI assistant guide");
+    expect(aiGuide?.getAttribute("target")).toBe("_blank");
+    expect(aiGuide?.getAttribute("rel")).toContain("noopener");
     expect(dialog.querySelector('a[href="/help/ultim8"]')?.textContent).toBe("ULTIM8-compatible fixture guide");
     expect(dialog.textContent?.match(/ULTIM8/g)).toHaveLength(1);
     expect(dialog.querySelector('a[href="/ultim8"]')).toBeNull();

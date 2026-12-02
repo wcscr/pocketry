@@ -88,7 +88,7 @@ export const binSpecSchema = z
       columns: z.number().int().min(1).max(MAX_COMPARTMENTS_PER_AXIS).default(1),
       dividerThicknessMm: z.number().min(D_WALL).max(MAX_HOLLOW_WALL_THICKNESS_MM).default(D_DIV),
       scoop: z.boolean().default(false),
-    }).strict().default({}),
+    }).strict().prefault({}),
     /** Null follows bin height; a number fixes hollow-wall thickness, retained while solid. */
     wallThicknessMm: z.number().min(D_WALL).max(MAX_HOLLOW_WALL_THICKNESS_MM).nullable().default(null),
     /** Prototype: tilt one or both opposing walls above the fixed base along one axis. */
@@ -100,8 +100,8 @@ export const binSpecSchema = z
     }).strict().nullable().default(null),
     /** Percentage of available fill height above the fixed base; retained while hollow. */
     fillHeightPercent: z.number().min(1).max(100).default(100),
-    /** Resize existing fixed depths with fill edits; unchecking restores their baseline. */
-    adjustFixedPocketDepths: z.boolean().default(true),
+    /** Resize fixed depths to hold their floors in place. The UI checkbox uses the inverse of this saved setting. */
+    adjustFixedPocketDepths: z.boolean().default(false),
     /** Smooth underside without Gridfinity sockets; preserves outer size and pocket heights. */
     flatBottom: z.boolean().default(false),
     /** Arbitrary sizing applied this flat bottom; an explicit bottom choice clears it. */
@@ -210,7 +210,7 @@ export const binSpecSchema = z
       if (spec[axis] > maximum) {
         context.addIssue({
           code: z.ZodIssueCode.too_big,
-          type: "number",
+          origin: "number",
           maximum,
           inclusive: true,
           path: [axis],

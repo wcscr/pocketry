@@ -7,7 +7,7 @@ Browse the editable Pocketry designs, supplied 3MF exports, and photos below.
 Start with a project to see how its pockets are arranged, or download a 3MF to
 open in your slicer.
 
-[Open Pocketry](https://pocketry.xyz) · [Back to the project](../README.md)
+[Open Pocketry](https://pocketry.xyz) · [Sample downloads](https://pocketry.xyz/samples/) · [Back to the project](../README.md)
 
 In Pocketry, choose **Open sample projects** on Welcome or **Open sample projects or library** in Trace. In **Library**, choose **Sample Library** to open one editable sample or add all 17 projects alongside your existing library. Save or export existing work when prompted.
 
@@ -41,6 +41,16 @@ export the updated projects to print these labels.
 
 Check each project page for its dimensions, fit and stacking notes, and any
 recommended changes before printing.
+
+When adding a sample, register its files in [source-files.json](source-files.json)
+and its tool names, description, and design features in [catalog.json](catalog.json),
+keyed by the project filename without `.pocketry.json`. The site build uses these
+records and the bundled library to generate the catalog, detail pages, and sitemap.
+The first recorded print photo supplies the preview and catalog thumbnail unless
+the catalog names another published asset. Photos whose names start with
+`printed-bin-pocket` or `printed-bin-empty` also appear on the detail page, along
+with any additional photos named in `detailPhotos`. Use a layout preview for a
+variant without its own print photo.
 
 ## Using a sample
 
