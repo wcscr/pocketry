@@ -349,9 +349,11 @@ Pocketry is developed and maintained by Sugarcreek Research, LLC.
 
 [Arucious](https://github.com/Arucious) contributed SVG pocket import and command-line SVG-to-bin planning and export, and provided recommendations and early design work toward Pocketry’s CLI and MCP access.
 
-[OpenAI Codex](https://openai.com/codex/) and
-[Anthropic Claude](https://claude.com/claude-code) are AI contributors to the project,
-assisting with implementation, testing, documentation, and code review. This
+[OpenAI Codex](https://openai.com/codex/),
+[Anthropic Claude](https://claude.com/claude-code), and
+[Google Gemini](https://gemini.google.com/) are AI contributors to the project,
+assisting with implementation, testing, documentation, and code review (with
+Google Gemini contributing across several PRs starting with PR #239). This
 acknowledgment includes work not individually credited in the commit history.
 
 ## Contributing
