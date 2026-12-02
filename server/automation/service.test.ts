@@ -1234,5 +1234,50 @@ describe("local automation commands", () => {
     expect(hollowMaskAfter.doc.spec).toMatchObject({ fill: "none", wallThicknessMm: 3 });
     expect(hollowMaskAfter.doc.cutouts).toHaveLength(1);
     expect(hollowMaskAfter.doc.cutouts[0]).toMatchObject({ id: "retained-island", role: "hole" });
+
+    // 11. Shrinking a bin with set_bin_spec rejects edits that would silently shrink or convert existing finger access
+    //     (e.g., scoop -> deep-scoop on width shrink or depth clamping on height shrink), unless updated/removed first.
+    const shrinkSource = await service.commands.copy_project.execute({
+      requestId: "p4-shrink-finger-seed", name: "Shrink Finger Seed", expectedBase: null, projectId, revision: rev1,
+      edits: [
+        { type: "remove_finger_access", fingerId: "finger-1" },
+        { type: "remove_finger_access", fingerId: "finger-2" },
+        { type: "remove_pocket", pocketId: saved1.doc.cutouts[0].id },
+        { type: "set_bin_spec", settings: { gridX: 2, gridY: 2, heightUnits: 6 } },
+        { type: "add_finger_access", name: "Wide Scoop", centerMm: { x: 0, y: 0 }, kind: "scoop", diameterMm: 50, depthMm: 20 },
+      ],
+    }, new AbortController().signal);
+    if (!("publications" in shrinkSource.outcome)) throw new Error("Missing shrink seed copy");
+    const shrinkProjectId = shrinkSource.outcome.publications[0].projectIds[0];
+    const shrinkRev = shrinkSource.outcome.publications[0].revision;
+    const shrinkSaved = await library.read(shrinkProjectId);
+    const wideScoopId = shrinkSaved.doc.fingerHoles[0].id;
+
+    // Shrinking footprint width would silently clamp diameterMm and convert scoop -> deep-scoop; must reject.
+    await expect(service.execute("stage_edits", {
+      projectId: shrinkProjectId, revision: shrinkRev,
+      edits: [{ type: "set_bin_spec", settings: { gridX: 1, gridY: 1 } }],
+    })).rejects.toThrow(new RegExp(`alter existing finger access.*${wideScoopId}`));
+
+    // Shrinking heightUnits would silently clamp depthMm; must reject.
+    await expect(service.execute("stage_edits", {
+      projectId: shrinkProjectId, revision: shrinkRev,
+      edits: [{ type: "set_bin_spec", settings: { heightUnits: 3 } }],
+    })).rejects.toThrow(new RegExp(`alter existing finger access.*${wideScoopId}`));
+
+    // Updating the finger access first in the same batch lets the resize succeed cleanly without silent mutation.
+    const shrinkAdjusted = await service.commands.commit_project.execute({
+      requestId: "p4-shrink-finger-adjusted",
+      projectId: shrinkProjectId,
+      expectedBase: shrinkRev,
+      edits: [
+        { type: "update_finger_access", fingerId: wideScoopId, settings: { diameterMm: 18, depthMm: 9 } },
+        { type: "set_bin_spec", settings: { gridX: 1, gridY: 1, heightUnits: 3 } },
+      ],
+    }, new AbortController().signal);
+    if (!("publications" in shrinkAdjusted.outcome)) throw new Error("Missing adjusted shrink commit");
+    const shrinkAfter = await library.read(shrinkProjectId);
+    expect(shrinkAfter.doc.spec).toMatchObject({ gridX: 1, gridY: 1, heightUnits: 3 });
+    expect(shrinkAfter.doc.fingerHoles[0]).toMatchObject({ id: wideScoopId, kind: "scoop", diameterMm: 18, depthMm: 9 });
   });
 });

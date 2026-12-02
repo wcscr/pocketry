@@ -577,7 +577,24 @@ export async function applyProjectEditBatch(
           if (edit.settings.wallThicknessMm !== undefined && nextFill !== "none") {
             throw new Error("wallThicknessMm applies to hollow bins.");
           }
-          state = binReducer(state, { type: "PATCH_SPEC", patch: edit.settings });
+          const nextState = binReducer(state, { type: "PATCH_SPEC", patch: edit.settings });
+          if (nextState.editError) throw new Error(nextState.editError);
+          const alteredFingerHoles = state.fingerHoles.flatMap(before => {
+            const after = nextState.fingerHoles.find(hole => hole.id === before.id);
+            if (!after) return [];
+            return (
+              after.kind !== before.kind
+              || after.diameterMm !== before.diameterMm
+              || after.depthMm !== before.depthMm
+              || after.lengthMm !== before.lengthMm
+            ) ? [before.id] : [];
+          });
+          if (alteredFingerHoles.length > 0) {
+            throw new Error(
+              `Updating bin settings would alter existing finger access (${alteredFingerHoles.join(", ")}). Update or remove them first.`,
+            );
+          }
+          state = nextState;
           break;
         }
         case "set_compartments":
