@@ -2,11 +2,14 @@
 
 ## Unreleased
 
-## 1.26.0 — 2026-12-02
-
 - Design experimental snap-in labels and retaining sockets for bin tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Assign blank or lettered labels to sockets and export them separately as 3MF.
 - Use a flush label face by default. Enable an expanded face to follow the rounded shelf contour on flush or recessed tabs.
 - Keep raised sub-bin label front edges in the bin body color by default, with an option to match the rim.
+
+## 1.26.0 — 2026-12-02
+
+- Add calibrated SVG pockets to a solid bin and adjust their position, rotation, clearance, and depth through the local CLI or MCP. Staged edits detect changes to their source SVG files before publication.
+- SVG layout previews draw rigid-pocket perimeters and flag complex layouts that still show individual cell edges.
 
 ## 1.25.0 — 2026-12-01
 

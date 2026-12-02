@@ -13,12 +13,18 @@ import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROJECT_SCHEMA_VERSION, projectDocSchema } from "../../../../shared/gridfinity/project";
-import { parseCutoutPlacement, type TracedShape } from "../../../../shared/gridfinity/cutout";
+import { parseCutoutPlacement, resolvePocketDepth, type TracedShape } from "../../../../shared/gridfinity/cutout";
 import { parseBinSpec } from "../../../../shared/gridfinity/types";
 import { DEFAULT_BIN_MATERIALS } from "../../../../shared/gridfinity/materials";
 import { renderProjectLayoutSvg } from "../../../../shared/gridfinity/layout-svg";
 import { projectLayoutIssues } from "../../../../shared/gridfinity/project-validation";
 import { exportProject } from "../../../../scripts/lib/export-bin";
+import { generateOutlineSVG } from "../export/svg";
+import { ConnectedLibrary } from "../../../../shared/project-library/library";
+import { readFolderProject } from "../../../../shared/project-library/format";
+import { NodeLibraryFolder } from "../../../../server/project-library/node-folder";
+import { AutomationService } from "../../../../server/automation/service";
+import { nodeProjectEditLocks } from "../../../../server/automation/project-locks";
 
 const directories: string[] = [];
 const rectangleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
@@ -274,4 +280,225 @@ describe("current project export compatibility", () => {
       expect(svgMaxY).toBeCloseTo(meshMaxY - 5, 1);
     });
   }, 20_000);
+
+  it("proves a complete two-tool calibrated SVG workflow through staging, single publish, editable reopen, layout SVG, and fit-check STL", async () => {
+    const directory = await temporaryDirectory();
+    const folder = await NodeLibraryFolder.connect(directory);
+    const library = new ConnectedLibrary(folder);
+    const service = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        model: async (project, format, _signal, fitCheck) => {
+          if (format !== "fit-check-stl" || !fitCheck) throw new Error(`Unexpected format: ${format}`);
+          return await withKernel(kernel => {
+            const solid = buildSurfaceFitCheckSolid(
+              kernel,
+              project.spec,
+              {
+                shapesById: new Map(project.shapes.map(shape => [shape.id, shape])),
+                cutouts: project.cutouts,
+                fingerHoles: project.fingerHoles,
+              },
+              fitCheck.thicknessMm ?? 0.6,
+              EXPORT_QUALITY,
+              fitCheck.style ?? "outline",
+            );
+            return new Uint8Array(writeBinarySTL(extractPrintableMeshData(kernel, solid), `Pocketry fit check ${fitCheck.style}`));
+          });
+        },
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+    );
+
+    try {
+      // 1. Save two calibrated Trace outlines into the connected library folder.
+      const toolOneSvg = generateOutlineSVG(
+        [{ outer: [{ x: 20, y: 20 }, { x: 180, y: 20 }, { x: 180, y: 100 }, { x: 20, y: 100 }], holes: [] }],
+        { width: 200, height: 120, mmPerPx: 0.25 }, // 40×20 mm
+      );
+      const toolTwoSvg = generateOutlineSVG(
+        [{ outer: [{ x: 20, y: 20 }, { x: 140, y: 20 }, { x: 140, y: 120 }, { x: 20, y: 120 }], holes: [] }],
+        { width: 160, height: 140, mmPerPx: 0.25 }, // 30×25 mm
+      );
+      await writeFile(join(directory, "calipers-a.svg"), toolOneSvg);
+      await writeFile(join(directory, "wrench-b.svg"), toolTwoSvg);
+
+      const listed = await service.commands.list_imports.execute({}, new AbortController().signal);
+      expect(listed.imports.map(entry => entry.name)).toEqual(["calipers-a.svg", "wrench-b.svg"]);
+
+      // 2. Create solid bin, place both calibrated pockets, stage once, and publish once.
+      const created = await service.commands.create_project.execute({
+        name: "Calipers & Wrench", requestId: "two-tool-q-create", expectedBase: null,
+        gridX: 3, gridY: 2, heightUnits: 5, fill: "solid",
+      }, new AbortController().signal);
+      if (!("publications" in created.outcome)) throw new Error("Missing create publication");
+      const projectId = created.outcome.publications[0].projectIds[0];
+      const baseRevision = created.outcome.publications[0].revision;
+
+      const staged = await service.commands.stage_edits.execute({
+        projectId,
+        revision: baseRevision,
+        edits: [
+          { type: "add_svg_pocket", svgRef: "calipers-a.svg", name: "Calipers", positionMm: { x: -28, y: 0 }, depth: { mode: "mm", value: 10 }, clearanceMm: 0.4 },
+          { type: "add_svg_pocket", svgRef: "wrench-b.svg", name: "Wrench", positionMm: { x: 26, y: 0 }, depth: { mode: "mm", value: 12 }, clearanceMm: 0.4 },
+        ],
+      }, new AbortController().signal);
+      expect(staged.validation.ok).toBe(true);
+      expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+
+      const committed = await service.commands.commit_project.execute({
+        requestId: "two-tool-q-commit", projectId, expectedBase: baseRevision, planId: staged.planId!,
+      }, new AbortController().signal);
+      if (!("publications" in committed.outcome)) throw new Error("Missing commit publication");
+      const revision = committed.outcome.publications[0].revision;
+
+      // 3. Reopen the editable bin via backup export and layout read.
+      const backupExport = await service.commands.export_revision.execute({
+        projectId, revision, format: "backup",
+      }, new AbortController().signal);
+      const reopened = readFolderProject(JSON.parse(await readFile(backupExport.artifact.path, "utf8")));
+      expect(reopened.shapes).toHaveLength(2);
+      expect(reopened.cutouts).toHaveLength(2);
+      expect(reopened.shapes[0].bboxMm.maxX - reopened.shapes[0].bboxMm.minX).toBeCloseTo(40, 2);
+      expect(reopened.shapes[1].bboxMm.maxX - reopened.shapes[1].bboxMm.minX).toBeCloseTo(30, 2);
+
+      // 4. Export 2D layout-svg preview and real Manifold fit-check STL (default outline, 0.6 mm).
+      const layoutSvg = await service.commands.export_revision.execute({
+        projectId, revision, format: "layout-svg",
+      }, new AbortController().signal);
+      const svgText = await readFile(layoutSvg.artifact.path, "utf8");
+      expect(svgText).toContain("Calipers");
+      expect(svgText).toContain("Wrench");
+      expect(svgText).not.toContain('data-truncated="true"');
+
+      const fitCheck = await service.commands.export_revision.execute({
+        projectId, revision, format: "fit-check-stl",
+      }, new AbortController().signal);
+      const stl = await readFile(fitCheck.artifact.path);
+      const triangles = stl.readUInt32LE(80);
+      expect(triangles).toBeGreaterThan(40);
+      expect(stl.byteLength).toBe(84 + triangles * 50);
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < triangles; i++) for (let v = 0; v < 3; v++) {
+        const z = stl.readFloatLE(84 + i * 50 + 12 + v * 12 + 8);
+        minZ = Math.min(minZ, z);
+        maxZ = Math.max(maxZ, z);
+      }
+      expect(minZ).toBeCloseTo(0, 5);
+      expect(maxZ).toBeCloseTo(0.6, 4);
+    } finally {
+      service.close();
+    }
+  }, 30_000);
+
+  it("preserves the calibrated 20×10 mm SVG profile to 0.25 mm above the pocket floor in exported STL", async () => {
+    const directory = await temporaryDirectory();
+    const folder = await NodeLibraryFolder.connect(directory);
+    const library = new ConnectedLibrary(folder);
+    const service = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        model: async (project) => withKernel(kernel => {
+          const built = buildBinWithCutouts(
+            kernel,
+            project.spec,
+            {
+              shapesById: new Map(project.shapes.map(shape => [shape.id, shape])),
+              cutouts: project.cutouts,
+              fingerHoles: project.fingerHoles,
+            },
+            EXPORT_QUALITY,
+          );
+          return new Uint8Array(writeBinarySTL(extractPrintableMeshData(kernel, built.solid), "Pocketry square fit"));
+        }),
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+    );
+
+    try {
+      const rect20x10 = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><rect x="0" y="0" width="20" height="10"/></svg>';
+      await writeFile(join(directory, "gauge-20x10.svg"), rect20x10);
+
+      const created = await service.commands.create_project.execute({
+        name: "Square Fit", requestId: "square-fit-create", expectedBase: null,
+        gridX: 2, gridY: 1, heightUnits: 4, fill: "solid",
+      }, new AbortController().signal);
+      if (!("publications" in created.outcome)) throw new Error("Missing create publication");
+      const projectId = created.outcome.publications[0].projectIds[0];
+      const baseRevision = created.outcome.publications[0].revision;
+
+      const staged = await service.commands.stage_edits.execute({
+        projectId,
+        revision: baseRevision,
+        edits: [{
+          type: "add_svg_pocket",
+          svgRef: "gauge-20x10.svg",
+          positionMm: { x: 0, y: 0 },
+          clearanceMm: 0,
+          depth: { mode: "mm", value: 8 },
+        }],
+      }, new AbortController().signal);
+      expect(staged.validation.ok).toBe(true);
+
+      const committed = await service.commands.commit_project.execute({
+        requestId: "square-fit-commit", projectId, expectedBase: baseRevision, planId: staged.planId!,
+      }, new AbortController().signal);
+      if (!("publications" in committed.outcome)) throw new Error("Missing commit publication");
+      const revision = committed.outcome.publications[0].revision;
+      const saved = await library.read(projectId, revision);
+      expect(saved.doc.cutouts[0]).toMatchObject({ cornerRoundMm: 0, topFilletMm: 0, bottomFilletMm: 0 });
+
+      const stlExport = await service.commands.export_revision.execute({
+        projectId, revision, format: "stl",
+      }, new AbortController().signal);
+      const stl = await readFile(stlExport.artifact.path);
+      const triangles = stl.readUInt32LE(80);
+      const floorZ = resolvePocketDepth(saved.doc.spec, saved.doc.cutouts[0].depth).floorZ!;
+      const sliceZ = floorZ + 0.25;
+
+      // Collect pocket-wall intersections at 0.25 mm above the pocket floor (excluding outer bin walls at |x|>38, |y|>17).
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      const verts: Array<{ x: number; y: number; z: number }> = [
+        { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
+      ];
+      for (let i = 0; i < triangles; i++) {
+        const base = 84 + i * 50 + 12;
+        for (let v = 0; v < 3; v++) {
+          verts[v].x = stl.readFloatLE(base + v * 12);
+          verts[v].y = stl.readFloatLE(base + v * 12 + 4);
+          verts[v].z = stl.readFloatLE(base + v * 12 + 8);
+        }
+        for (let e = 0; e < 3; e++) {
+          const a = verts[e];
+          const b = verts[(e + 1) % 3];
+          const da = a.z - sliceZ;
+          const db = b.z - sliceZ;
+          if ((da <= 0 && db >= 0) || (da >= 0 && db <= 0)) {
+            if (Math.abs(b.z - a.z) < 1e-6) continue;
+            const t = (sliceZ - a.z) / (b.z - a.z);
+            const x = a.x + t * (b.x - a.x);
+            const y = a.y + t * (b.y - a.y);
+            if (Math.abs(x) < 15 && Math.abs(y) < 10) {
+              minX = Math.min(minX, x);
+              maxX = Math.max(maxX, x);
+              minY = Math.min(minY, y);
+              maxY = Math.max(maxY, y);
+            }
+          }
+        }
+      }
+      expect(maxX - minX).toBeCloseTo(20, 1);
+      expect(maxY - minY).toBeCloseTo(10, 1);
+    } finally {
+      service.close();
+    }
+  }, 30_000);
 });
