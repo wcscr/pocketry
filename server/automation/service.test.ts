@@ -924,4 +924,229 @@ describe("local automation commands", () => {
       requestId: "iso-single-byte-tamper", projectId, expectedBase: baseRev, planId: isoStaged.planId,
     })).rejects.toMatchObject({ code: "conflict" });
   });
+
+  it("supports set_bin_spec, remove_pocket, and finger-access edits with footprint, fill, and bin-limit guards", async () => {
+    const toolSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="36mm" height="18mm" viewBox="0 0 36 18"><rect x="0" y="0" width="36" height="18"/></svg>';
+    await writeFile(join(root, "tool.svg"), toolSvg);
+
+    const created = await service.commands.create_project.execute({
+      name: "Resizable Bin", requestId: "p4-create", expectedBase: null, gridX: 2, gridY: 1, heightUnits: 4, fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing create publication");
+    const projectId = created.outcome.publications[0].projectIds[0];
+    const rev0 = created.outcome.publications[0].revision;
+
+    // 1. Atomic batch: resize bin to 3×2×5u, place a pocket, and add straight + oblong finger access.
+    const staged = await service.commands.stage_edits.execute({
+      projectId,
+      revision: rev0,
+      edits: [
+        { type: "set_bin_spec", settings: { gridX: 3, gridY: 2, heightUnits: 5, lip: "none", fillHeightPercent: 90 } },
+        { type: "add_svg_pocket", svgRef: "tool.svg", name: "Tool", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 12 } },
+        { type: "add_finger_access", name: "Thumb", centerMm: { x: -20, y: 12 }, kind: "straight", diameterMm: 18, depthMm: 12 },
+        { type: "add_finger_access", name: "Slot", centerMm: { x: 25, y: 0 }, kind: "oblong-straight", diameterMm: 16, lengthMm: 30, depthMm: 10, rotationDeg: 90 },
+      ],
+    }, new AbortController().signal);
+    expect(staged.validation.ok).toBe(true);
+    expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    const committed = await service.commands.commit_project.execute({
+      requestId: "p4-commit-1", projectId, expectedBase: rev0, planId: staged.planId!,
+    }, new AbortController().signal);
+    if (!("publications" in committed.outcome)) throw new Error("Missing commit 1");
+    const rev1 = committed.outcome.publications[0].revision;
+    const saved1 = await library.read(projectId, rev1);
+    expect(saved1.doc.spec).toMatchObject({ gridX: 3, gridY: 2, heightUnits: 5, lip: "none", fillHeightPercent: 90 });
+    expect(saved1.doc.cutouts).toHaveLength(1);
+    expect(saved1.doc.fingerHoles).toHaveLength(2);
+    expect(saved1.doc.fingerHoles.map(h => h.id)).toEqual(["finger-1", "finger-2"]);
+    expect(saved1.doc.fingerHoles[1]).toMatchObject({ kind: "oblong-straight", lengthMm: 30, rotationDeg: 90 });
+
+    // 2. Update finger access, and verify oversized depth rejects rather than silently shrinking.
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, depthMm: 90 }],
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: { depthMm: 90 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+    const outOfBoundsFinger = await service.commands.stage_edits.execute({
+      projectId, revision: rev1,
+      edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: { centerMm: { x: 200, y: 0 } } }],
+    }, new AbortController().signal);
+    expect(outOfBoundsFinger.validation.ok).toBe(false);
+    expect(outOfBoundsFinger.planId).toBeNull();
+
+    const updatedFinger = await service.commands.commit_project.execute({
+      requestId: "p4-update-finger", projectId, expectedBase: rev1,
+      edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: { name: "Left Thumb", centerMm: { x: -20, y: 14 }, diameterMm: 20, depthMm: 14 } }],
+    }, new AbortController().signal);
+    if (!("publications" in updatedFinger.outcome)) throw new Error("Missing update finger commit");
+    const rev2 = updatedFinger.outcome.publications[0].revision;
+    expect((await library.read(projectId, rev2)).doc.fingerHoles[0]).toMatchObject({
+      name: "Left Thumb", center: { x: -20, y: 14 }, diameterMm: 20, depthMm: 14,
+    });
+
+    // 3. Switching to hollow is blocked while pockets or finger access exist; removing them in the same batch succeeds with wallThicknessMm.
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev2,
+      edits: [{ type: "set_bin_spec", settings: { fill: "none" } }],
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev2,
+      edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: 2.5 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    const pocketId = saved1.doc.cutouts[0].id;
+    const toHollow = await service.commands.commit_project.execute({
+      requestId: "p4-to-hollow", projectId, expectedBase: rev2,
+      edits: [
+        { type: "remove_pocket", pocketId },
+        { type: "remove_finger_access", fingerId: "finger-1" },
+        { type: "remove_finger_access", fingerId: "finger-2" },
+        { type: "set_bin_spec", settings: { fill: "none", wallThicknessMm: 2.5 } },
+      ],
+    }, new AbortController().signal);
+    if (!("publications" in toHollow.outcome)) throw new Error("Missing hollow commit");
+    const rev3 = toHollow.outcome.publications[0].revision;
+    const hollowSaved = await library.read(projectId, rev3);
+    expect(hollowSaved.doc.spec).toMatchObject({ fill: "none", wallThicknessMm: 2.5 });
+    expect(hollowSaved.doc.cutouts).toHaveLength(0);
+    expect(hollowSaved.doc.fingerHoles).toHaveLength(0);
+
+    // Hollow bins reject add_finger_access and fillHeightPercent, and allow resetting wallThicknessMm to null.
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev3,
+      edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev3,
+      edits: [{ type: "set_bin_spec", settings: { fillHeightPercent: 80 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+    const resetWall = await service.commands.apply_edits.execute({
+      projectId, revision: rev3,
+      edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: null } }],
+    }, new AbortController().signal);
+    expect(resetWall.validation.ok).toBe(true);
+
+    // 4. Custom-footprint bins and exact-mm bins reject gridX/gridY changes while still allowing heightUnits.
+    const customSeed = await library.commit({
+      requestId: "p4-custom-seed",
+      changes: [{
+        projectId: "custom-fp-bin",
+        parents: [],
+        name: "L Bin",
+        doc: {
+          ...hollowSaved.doc,
+          history: undefined,
+          spec: {
+            ...hollowSaved.doc.spec,
+            gridX: 2,
+            gridY: 2,
+            footprint: { kind: "custom", cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] },
+          },
+        },
+      }],
+    });
+    if (!("publications" in customSeed)) throw new Error("Missing custom seed");
+    const customRev = customSeed.publications[0].revision;
+    await expect(service.execute("apply_edits", {
+      projectId: "custom-fp-bin", revision: customRev,
+      edits: [{ type: "set_bin_spec", settings: { gridX: 3 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+    const customHeight = await service.commands.apply_edits.execute({
+      projectId: "custom-fp-bin", revision: customRev,
+      edits: [{ type: "set_bin_spec", settings: { heightUnits: 6 } }],
+    }, new AbortController().signal);
+    expect(customHeight.validation.ok).toBe(true);
+
+    const exactSeed = await library.commit({
+      requestId: "p4-exact-seed",
+      changes: [{
+        projectId: "exact-mm-bin",
+        parents: [],
+        name: "Exact Bin",
+        doc: {
+          ...hollowSaved.doc,
+          history: undefined,
+          spec: {
+            ...hollowSaved.doc.spec,
+            flatBottom: true,
+            arbitrarySizeMm: { width: 90, length: 50 },
+          },
+        },
+      }],
+    });
+    if (!("publications" in exactSeed)) throw new Error("Missing exact seed");
+    await expect(service.execute("apply_edits", {
+      projectId: "exact-mm-bin", revision: exactSeed.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { gridY: 3 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // 5. Grouped finger access rejects independent centerMm / rotationDeg edits.
+    const fingerGroup = { id: "grp-f", pivot: { x: 0, y: 0, z: 0 }, origin: { x: 0, y: 0, z: 0 }, rotation: [0, 0, 0, 1] as [number, number, number, number] };
+    const groupedSeed = await library.commit({
+      requestId: "p4-grouped-finger-seed",
+      changes: [{
+        projectId: "grouped-finger-bin",
+        parents: [],
+        name: "Grouped Finger",
+        doc: {
+          ...saved1.doc,
+          history: undefined,
+          fingerHoles: saved1.doc.fingerHoles.map(hole => ({ ...hole, placementGroup: fingerGroup })),
+        },
+      }],
+    });
+    if (!("publications" in groupedSeed)) throw new Error("Missing grouped finger seed");
+    await expect(service.execute("apply_edits", {
+      projectId: "grouped-finger-bin", revision: groupedSeed.publications[0].revision,
+      edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: { centerMm: { x: 0, y: 0 } } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // 6. Elongated slots reject lengthMm shorter than minimumFingerHoleLengthMm (never silently expanded at build time).
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, kind: "oblong-straight", diameterMm: 20, lengthMm: 10 }],
+    })).rejects.toMatchObject({ code: "validation" });
+    await expect(service.execute("apply_edits", {
+      projectId, revision: rev1,
+      edits: [{ type: "update_finger_access", fingerId: "finger-2", settings: { lengthMm: 10 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // 7. Linked rotated finger access rejects lengthMm that fits finger-1 along X but would silently shrink due to finger-2 along Y.
+    const linkedSeed = await library.commit({
+      requestId: "p4-linked-finger-seed",
+      changes: [{
+        projectId: "linked-finger-bin",
+        parents: [],
+        name: "Linked Finger",
+        doc: {
+          ...saved1.doc,
+          history: undefined,
+          spec: { ...saved1.doc.spec, gridX: 3, gridY: 1 },
+          cutouts: [],
+          fingerHoles: [
+            { id: "lf-1", center: { x: -20, y: 0 }, kind: "oblong-straight", diameterMm: 14, lengthMm: 24, depthMm: 10, rotationDeg: 0, topFilletMm: 0, bottomFilletMm: 0, designLink: { id: "dl-1", tilt: false } },
+            { id: "lf-2", center: { x: 20, y: 0 }, kind: "oblong-straight", diameterMm: 14, lengthMm: 24, depthMm: 10, rotationDeg: 90, topFilletMm: 0, bottomFilletMm: 0, designLink: { id: "dl-1", tilt: false } },
+          ],
+        },
+      }],
+    });
+    if (!("publications" in linkedSeed)) throw new Error("Missing linked finger seed");
+    await expect(service.execute("apply_edits", {
+      projectId: "linked-finger-bin", revision: linkedSeed.publications[0].revision,
+      edits: [{ type: "update_finger_access", fingerId: "lf-1", settings: { lengthMm: 60 } }],
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // 8. Adding and removing a pocket in the same batch leaves no orphan TracedShape.
+    const addRemove = await service.commands.apply_edits.execute({
+      projectId, revision: rev0,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "tool.svg", positionMm: { x: 0, y: 0 }, depth: { mode: "mm", value: 8 } },
+        { type: "remove_pocket", pocketId: saved1.doc.cutouts[0].id },
+      ],
+    }, new AbortController().signal);
+    expect(addRemove.summary).toMatchObject({ shapes: 0, pockets: 0 });
+  });
 });

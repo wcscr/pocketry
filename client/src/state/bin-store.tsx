@@ -33,7 +33,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
+import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, fingerHoleSchema, isElongatedFingerHole, minimumFingerHoleLengthMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
 import { BIN_HISTORY_LIMIT, type BinDoc, type BinHistory, type BinHistoryEntry } from "@shared/gridfinity/history";
 export type { BinDoc, BinHistoryEntry } from "@shared/gridfinity/history";
 
@@ -546,14 +546,40 @@ export async function applyProjectEditBatch(
   const baseline = binReducer(INITIAL, { type: "HYDRATE", ...project });
   let state = baseline;
   const shapes = [...project.shapes];
+  const originalShapeIds = new Set(project.shapes.map(shape => shape.id));
   const shapesById = new Map(shapes.map(shape => [shape.id, shape]));
   const usedPocketIds = new Set<string>([
     ...baseline.cutouts.map(cutout => cutout.id),
     ...baseline.history.stack.flatMap(entry => entry.doc.cutouts.map(cutout => cutout.id)),
   ]);
+  const usedFingerIds = new Set<string>([
+    ...baseline.fingerHoles.map(hole => hole.id),
+    ...baseline.history.stack.flatMap(entry => entry.doc.fingerHoles.map(hole => hole.id)),
+  ]);
   for (const [index, edit] of edits.entries()) {
     try {
       switch (edit.type) {
+        case "set_bin_spec": {
+          const changesGrid = edit.settings.gridX !== undefined || edit.settings.gridY !== undefined;
+          if (changesGrid && state.spec.footprint.kind === "custom") {
+            throw new Error("Cannot change gridX or gridY on a custom-footprint bin; edit the footprint in Pocketry.");
+          }
+          if (changesGrid && state.spec.arbitrarySizeMm !== null) {
+            throw new Error("Cannot change gridX or gridY on an exact-millimeter bin; resize it in Pocketry.");
+          }
+          const nextFill = edit.settings.fill ?? state.spec.fill;
+          if (edit.settings.fill === "none" && (state.cutouts.length > 0 || state.fingerHoles.length > 0)) {
+            throw new Error("Remove existing pockets and finger access before switching to a hollow bin.");
+          }
+          if (edit.settings.fillHeightPercent !== undefined && nextFill !== "solid") {
+            throw new Error("fillHeightPercent requires a solid-fill bin.");
+          }
+          if (edit.settings.wallThicknessMm !== undefined && nextFill !== "none") {
+            throw new Error("wallThicknessMm applies to hollow bins.");
+          }
+          state = binReducer(state, { type: "PATCH_SPEC", patch: edit.settings });
+          break;
+        }
         case "set_compartments":
           if (state.spec.fill !== "none") throw new Error("Compartment edits require a hollow bin.");
           state = binReducer(state, { type: "PATCH_SPEC", patch: {
@@ -618,6 +644,87 @@ export async function applyProjectEditBatch(
           state = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch });
           break;
         }
+        case "remove_pocket": {
+          if (!state.cutouts.some(pocket => pocket.id === edit.pocketId)) throw new Error("No pocket has the supplied ID.");
+          state = binReducer(state, { type: "REMOVE_CUTOUT", id: edit.pocketId });
+          break;
+        }
+        case "add_finger_access": {
+          if (state.spec.fill !== "solid") throw new Error("Adding finger access requires a solid-fill bin.");
+          let n = 1;
+          while (usedFingerIds.has(`finger-${n}`)) n++;
+          const fingerId = `finger-${n}`;
+          usedFingerIds.add(fingerId);
+          const hole = fingerHoleSchema.parse({
+            id: fingerId,
+            ...(edit.name !== undefined ? { name: edit.name } : {}),
+            center: edit.centerMm,
+            kind: edit.kind ?? "straight",
+            diameterMm: edit.diameterMm ?? 18,
+            depthMm: edit.depthMm ?? 12,
+            ...(edit.lengthMm !== undefined ? { lengthMm: edit.lengthMm } : {}),
+            rotationDeg: edit.rotationDeg ?? 0,
+            topFilletMm: edit.topFilletMm ?? 0,
+            bottomFilletMm: edit.bottomFilletMm ?? 0,
+          });
+          if (isElongatedFingerHole(hole) && hole.lengthMm !== undefined && hole.lengthMm < minimumFingerHoleLengthMm(hole)) {
+            throw new Error(`Elongated finger access lengthMm must be at least ${minimumFingerHoleLengthMm(hole)} mm for this kind and diameter.`);
+          }
+          const clamped = clampFingerHoleToBin(hole, state.spec);
+          if (clamped !== hole) {
+            throw new Error("Finger access dimensions exceed the current bin limits.");
+          }
+          state = binReducer(state, { type: "ADD_FINGER_HOLE", hole });
+          break;
+        }
+        case "update_finger_access": {
+          const existing = state.fingerHoles.find(hole => hole.id === edit.fingerId);
+          if (!existing) throw new Error("No finger access has the supplied ID.");
+          const patch: Partial<FingerHole> = {
+            ...(edit.settings.name !== undefined ? { name: edit.settings.name } : {}),
+            ...(edit.settings.centerMm !== undefined ? { center: edit.settings.centerMm } : {}),
+            ...(edit.settings.kind !== undefined ? { kind: edit.settings.kind } : {}),
+            ...(edit.settings.diameterMm !== undefined ? { diameterMm: edit.settings.diameterMm } : {}),
+            ...(edit.settings.depthMm !== undefined ? { depthMm: edit.settings.depthMm } : {}),
+            ...(edit.settings.lengthMm !== undefined ? { lengthMm: edit.settings.lengthMm } : {}),
+            ...(edit.settings.rotationDeg !== undefined ? { rotationDeg: edit.settings.rotationDeg } : {}),
+            ...(edit.settings.topFilletMm !== undefined ? { topFilletMm: edit.settings.topFilletMm } : {}),
+            ...(edit.settings.bottomFilletMm !== undefined ? { bottomFilletMm: edit.settings.bottomFilletMm } : {}),
+          };
+          const candidate = fingerHoleSchema.parse({ ...existing, ...patch, id: existing.id });
+          const checksBounds = edit.settings.diameterMm !== undefined
+            || edit.settings.depthMm !== undefined
+            || edit.settings.lengthMm !== undefined
+            || edit.settings.kind !== undefined
+            || edit.settings.rotationDeg !== undefined;
+          if (checksBounds && isElongatedFingerHole(candidate) && candidate.lengthMm !== undefined
+              && candidate.lengthMm < minimumFingerHoleLengthMm(candidate)) {
+            throw new Error(`Elongated finger access lengthMm must be at least ${minimumFingerHoleLengthMm(candidate)} mm for this kind and diameter.`);
+          }
+          if (checksBounds && clampFingerHoleToBin(candidate, state.spec) !== candidate) {
+            throw new Error("Finger access dimensions exceed the current bin limits.");
+          }
+          const nextState = binReducer(state, { type: "UPDATE_FINGER_HOLE", id: edit.fingerId, patch });
+          if (nextState.editError) throw new Error(nextState.editError);
+          if (checksBounds) {
+            const updated = nextState.fingerHoles.find(hole => hole.id === edit.fingerId);
+            if (updated && (
+              updated.kind !== candidate.kind
+              || updated.diameterMm !== candidate.diameterMm
+              || updated.depthMm !== candidate.depthMm
+              || updated.lengthMm !== candidate.lengthMm
+            )) {
+              throw new Error("Finger access dimensions exceed the current bin limits (including linked finger access).");
+            }
+          }
+          state = nextState;
+          break;
+        }
+        case "remove_finger_access": {
+          if (!state.fingerHoles.some(hole => hole.id === edit.fingerId)) throw new Error("No finger access has the supplied ID.");
+          state = binReducer(state, { type: "REMOVE_FINGER_HOLE", id: edit.fingerId });
+          break;
+        }
         case "set_pocket_clearance":
           if (!state.cutouts.some(pocket => pocket.id === edit.pocketId)) throw new Error("No pocket has the supplied ID.");
           state = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch: { clearanceMm: edit.clearanceMm } });
@@ -645,8 +752,10 @@ export async function applyProjectEditBatch(
     }
   }
   const doc = getCommittedBinDoc(state);
+  const referencedShapeIds = new Set(doc.cutouts.map(cutout => cutout.shapeId));
+  const retainedShapes = shapes.filter(shape => originalShapeIds.has(shape.id) || referencedShapeIds.has(shape.id));
   const materialsChanged = !sameJsonData(baseline.materials, state.materials);
-  const shapesChanged = shapes.length !== project.shapes.length;
+  const shapesChanged = retainedShapes.length !== project.shapes.length;
   if (sameJsonData(doc, getCommittedBinDoc(baseline)) && !materialsChanged && !shapesChanged) return { project } as const;
 
   // Start with the pre-batch stack so partial changes never add undo steps or
@@ -654,7 +763,7 @@ export async function applyProjectEditBatch(
   const applied = commit(baseline, doc, "Apply local automation edits", {}, materialsChanged ? state.materials : undefined);
   const result: ProjectDoc = {
     ...project,
-    shapes,
+    shapes: retainedShapes,
     ...getCommittedBinDoc(applied),
     materials: project.materials || materialsChanged ? state.materials : undefined,
     history: applied.history,

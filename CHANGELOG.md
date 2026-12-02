@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `set_bin_spec`, `remove_pocket`, `add_finger_access`, `update_finger_access`, and `remove_finger_access` semantic edits to resize rectangular Gridfinity bins and manage pockets and finger access through the local CLI and MCP.
+
 ## 1.26.0 — 2026-12-02
 
 - Add calibrated SVG pockets to a solid bin and adjust their position, rotation, clearance, and depth through the local CLI or MCP. Staged edits detect changes to their source SVG files before publication.
