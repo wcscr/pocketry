@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Add `set_bin_spec`, `remove_pocket`, `add_finger_access`, `update_finger_access`, and `remove_finger_access` semantic edits to resize rectangular Gridfinity bins and manage pockets and finger access through the local CLI and MCP.
+## 1.27.0 — 2026-12-02
+
+- Resize rectangular Gridfinity bins, remove pockets, and add, update, or remove finger access through the local CLI and MCP.
 
 ## 1.26.0 — 2026-12-02
 
