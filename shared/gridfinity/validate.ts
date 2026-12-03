@@ -23,6 +23,7 @@ import {
   effectiveFingerHoleDepthMm,
   defaultPocketFloorThicknessMm,
   fingerHoleFootprintRing,
+  hasSolidFillCutouts,
   placementFootprint,
   pocketName,
   resolvePlacedPocketDepth,
@@ -359,7 +360,7 @@ export function validateLayout(
     issues.push({ code: "pegs-up-pocket-roof", severity: "warning", message: "With pegs up, blind pockets and finger access print as pocket roofs. Bridge across the shortest span and inspect pocket overhangs in your slicer; some pocket shapes may need supports." });
   }
 
-  if (spec.fill !== "solid" && (cutouts.some(c => c.role !== "hole") || fingerHoles.length > 0)) {
+  if (spec.fill !== "solid" && hasSolidFillCutouts(cutouts, fingerHoles)) {
     issues.push({
       code: "cutouts-require-solid-fill",
       severity: "error",

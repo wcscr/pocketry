@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.27.0 — 2026-12-02
+
+- Resize rectangular Gridfinity bins, remove pockets, and add, update, or remove finger access through the local CLI and MCP.
+
 ## 1.26.0 — 2026-12-02
 
 - Add calibrated SVG pockets to a solid bin and adjust their position, rotation, clearance, and depth through the local CLI or MCP. Staged edits detect changes to their source SVG files before publication.
