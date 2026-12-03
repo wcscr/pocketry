@@ -1403,5 +1403,33 @@ describe("local automation commands", () => {
       edits: [{ type: "update_finger_access", fingerId: "legacy-fillet", settings: { centerMm: { x: 4, y: 0 } } }],
     }, new AbortController().signal);
     expect(movedLegacy.validation.ok).toBe(true);
+
+    // Switching a flat-bottom hole to a curved kind retains its stored bottomFilletMm as dormant;
+    // read_project(detail: "layout") exposes effective 0 + dormant requestedBottomFilletMm so edits can reason about it.
+    const curvedSwitch = await service.commands.commit_project.execute({
+      requestId: "p4-rounded-finger-curved-switch",
+      projectId: roundedProjectId,
+      expectedBase: roundedAdjusted.outcome.publications[0].revision,
+      edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { kind: "deep-scoop" } }],
+    }, new AbortController().signal);
+    if (!("publications" in curvedSwitch.outcome)) throw new Error("Missing curved switch commit");
+    const curvedRev = curvedSwitch.outcome.publications[0].revision;
+    const curvedLayout = await service.commands.read_project.execute({
+      projectId: roundedProjectId, revision: curvedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { fingerAccess: Array<{ id: string; kind: string; topFilletMm?: number; bottomFilletMm?: number; requestedBottomFilletMm?: number }> };
+    };
+    expect(curvedLayout.layout.fingerAccess[0]).toMatchObject({
+      id: roundedHoleId,
+      kind: "deep-scoop",
+      topFilletMm: 2,
+      bottomFilletMm: 0,
+      requestedBottomFilletMm: 2,
+    });
+    // Switching back to flat-bottom with a shallower depth rejects the re-activated dormant bottomFilletMm unless lowered.
+    await expect(service.execute("apply_edits", {
+      projectId: roundedProjectId, revision: curvedRev,
+      edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { kind: "straight", depthMm: 2, topFilletMm: 1 } }],
+    })).rejects.toThrow(/bottomFilletMm.*cannot exceed 1 mm/);
   });
 });

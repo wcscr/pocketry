@@ -353,7 +353,7 @@ function summarizeLayout(doc: ProjectDoc) {
       const requestedTopFilletMm = roundMm(hole.topFilletMm);
       const flatBottom = hasFlatFingerHoleBottom(hole);
       const effectiveBottomFilletMm = flatBottom ? roundMm(effectiveFingerHoleBottomFilletMm(hole)) : 0;
-      const requestedBottomFilletMm = flatBottom ? roundMm(hole.bottomFilletMm) : 0;
+      const requestedBottomFilletMm = roundMm(hole.bottomFilletMm);
       return {
         id: hole.id,
         ...(hole.name ? { name: hole.name } : {}),
