@@ -46,6 +46,11 @@ export function labelTabRecessMm(spec: Pick<BinSpec, "labelTab">): number {
   return spec.labelTab?.recessMm ?? 0;
 }
 
+/** Repeated shelves use sub-bin placement only in a hollow bin. */
+export function usesSubBinLabelTabs(spec: Pick<BinSpec, "fill" | "labelTab">): boolean {
+  return spec.fill === "none" && spec.labelTab?.scope === "compartments";
+}
+
 /** The front edge finishes at the mounting wall/divider height. */
 export function labelTabFrontRimHeightMm(spec: Pick<BinSpec, "labelTab">): number {
   return spec.labelTab?.frontRim ? labelTabRecessMm(spec) : 0;

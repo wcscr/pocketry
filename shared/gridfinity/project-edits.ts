@@ -147,6 +147,7 @@ export const projectEditSchema = z.discriminatedUnion("type", [
       colorPocketFloors: materials.colorPocketFloors.optional(),
       colorStackingRim: materials.colorStackingRim.optional(),
       colorDividerTops: materials.colorDividerTops.removeDefault().optional(),
+      colorSubBinLabelFrontEdges: materials.colorSubBinLabelFrontEdges.removeDefault().optional(),
     }).refine(nonempty, "Provide at least one material setting.").meta({ minProperties: 1 }),
   }),
 ]);

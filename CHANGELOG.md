@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.28.0 — 2026-12-04
+
+- Design experimental snap-in labels and retaining sockets for bin tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Assign blank or lettered labels to sockets and export them separately as 3MF.
+- Use a flush label face by default. Enable an expanded face to follow the rounded shelf contour. Keep label and fit settings when switching faces or turning snap-in labels off.
+- Keep raised sub-bin label front edges in the bin body color by default, with an option to match the rim.
+
 ## 1.27.1 — 2026-12-03
 
 - Enforce local staged-plan count and byte limits even when plan timestamps tie, and reject staging without modifying files if the library directory scan hits its entry limit.

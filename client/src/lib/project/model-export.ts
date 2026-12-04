@@ -38,6 +38,7 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
       ? materials.stackingRimThicknessMm
       : undefined,
     ...(includeStackingRim && materials.colorDividerTops ? { colorDividerTops: true } : {}),
+    ...(includeStackingRim && materials.colorSubBinLabelFrontEdges ? { colorSubBinLabelFrontEdges: true } : {}),
     borderWidthMm: includeStackingRim && exportProjectDoc.spec.lip === "none"
       ? materials.borderWidthMm : undefined,
   };
