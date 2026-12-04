@@ -166,6 +166,9 @@ export function createBinWorkerHandlers(
       if (payload.exportTopology && validationIssues.some(issue => issue.severity === "error")) {
         throw new Error(validationIssues.filter(issue => issue.severity === "error").map(issue => issue.message).join("\n"));
       }
+      if (payload.exportTopology && cutoutReports.some(report => report.emptied)) {
+        throw new Error("A pocket collapsed under its clearance or corner-rounding settings. Reduce cornerRoundMm or adjust clearanceMm before exporting.");
+      }
       context.progress(0.7);
       if (context.signal.aborted) throw new WorkerCancelledError();
 

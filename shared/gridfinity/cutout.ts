@@ -5,11 +5,12 @@ import { objectGroupSchema } from "./object-groups";
 import { curveOutlineSchema } from "../geometry/curve-schema";
 import { normalizeCurves, sampleCurves } from "../geometry/curves";
 import { hasPocketTilt, pocketAxis, pocketMouthBasis, rotatePocketVector } from "./pocket-orientation";
+import { resolvePocketSplit } from "./pocket-split";
 import { profileAlongX, profileBottomSchema, profileFloorSegments, profileFootprint, profilePrisms, hasProfileRotation } from "./profile-bottom";
 import { objectRotationSchema } from "./object-pose";
 import { hasRigidPocket, rigidPocketFootprint, rigidPocketOccupiedFootprint } from "./rigid-pocket";
 
-import { ensureOrientation, mapRing } from "../geometry/rings";
+import { ensureOrientation, mapRing, pointInRing, ringBounds, ringCentroid } from "../geometry/rings";
 import {
   HOLE_ORIENTATION,
   OUTER_ORIENTATION,
@@ -728,6 +729,23 @@ export function hasPocketFloor(cutout: CutoutPlacement): boolean {
   return pocketDepths(cutout).some(depth => depth.mode !== "through");
 }
 
+/** Resolve the section-specific outline used by tilted split seats (matching the exporter). */
+export function pocketSectionOutlines(
+  cutout: Pick<CutoutPlacement, "depth" | "split" | "profileBottom">,
+  shape?: Pick<TracedShape, "outlineMm"> | null,
+): Array<Pick<TracedShape, "outlineMm"> | null> {
+  const activeDepths = pocketDepths(cutout);
+  if (!shape) return activeDepths.map(() => null);
+  if (cutout.split && !cutout.profileBottom) {
+    const split = resolvePocketSplit(shape.outlineMm, cutout.split.boundary);
+    if (!split.error && split.regions) {
+      const regions = split.regions;
+      return activeDepths.map((_, index) => ({ outlineMm: regions[index] ?? shape.outlineMm }));
+    }
+  }
+  return activeDepths.map(() => shape);
+}
+
 /** Maximum top-edge fillet radius the exporter can honor without clamping. */
 export function maximumPocketTopFilletMm(
   spec: FillHeightSpec,
@@ -748,7 +766,10 @@ export function maximumPocketTopFilletMm(
     return Math.min(5, ...dimensions.map(depth => Math.max(0, depth) / 2), Math.max(0, realTop - lowestFloor) / 2);
   }
   if ((hasPocketTilt(cutout) || (cutout.zOffsetMm ?? 0) !== 0) && shape) {
-    const resolved = activeDepths.map(depth => resolvePlacedPocketDepth(spec, depth, shape, cutout));
+    const sectionShapes = pocketSectionOutlines(cutout, shape);
+    const resolved = activeDepths.map((depth, index) =>
+      resolvePlacedPocketDepth(spec, depth, sectionShapes[index] ?? shape, cutout),
+    );
     const activeSeats = resolved.filter(pocket => pocket.floorZ === null || pocket.floorZ < pocket.infillTopZ);
     if (!activeSeats.length) return 0;
     const verticalDepth = Math.min(...activeSeats.map(pocket =>
@@ -780,6 +801,7 @@ export function maximumPocketSectionBottomFilletMm(
   cutout: CutoutPlacement,
   depth: DepthSpec,
   shape?: Pick<TracedShape, "outlineMm"> | null,
+  sectionIndex?: number,
 ): number {
   if (cutout.profileBottom) return 0;
   if (hasRigidPocket(cutout)) {
@@ -788,7 +810,10 @@ export function maximumPocketSectionBottomFilletMm(
     return Math.min(6, Math.max(0, dim) / 2);
   }
   if ((hasPocketTilt(cutout) || (cutout.zOffsetMm ?? 0) !== 0) && shape) {
-    const resolved = resolvePlacedPocketDepth(spec, depth, shape, cutout);
+    const sectionShape = sectionIndex !== undefined
+      ? (pocketSectionOutlines(cutout, shape)[sectionIndex] ?? shape)
+      : shape;
+    const resolved = resolvePlacedPocketDepth(spec, depth, sectionShape, cutout);
     if (resolved.floorZ === null) return 0;
     return Math.min(6, Math.max(0, resolved.axialDepthMm ?? 0) / 2);
   }
@@ -803,8 +828,9 @@ export function effectivePocketSectionBottomFilletMm(
   cutout: CutoutPlacement,
   depth: DepthSpec,
   shape?: Pick<TracedShape, "outlineMm"> | null,
+  sectionIndex?: number,
 ): number {
-  return Math.min(cutout.bottomFilletMm, maximumPocketSectionBottomFilletMm(spec, cutout, depth, shape));
+  return Math.min(cutout.bottomFilletMm, maximumPocketSectionBottomFilletMm(spec, cutout, depth, shape, sectionIndex));
 }
 
 /** Minimum effective bottom-edge fillet across all floor-bearing sections (0 if through-only or profile-bottom). */
@@ -814,10 +840,153 @@ export function effectivePocketBottomFilletMm(
   shape?: Pick<TracedShape, "outlineMm"> | null,
 ): number {
   if (!hasPocketFloor(cutout)) return 0;
+  const sectionShapes = pocketSectionOutlines(cutout, shape);
   const limits = pocketDepths(cutout)
-    .filter(depth => hasRigidPocket(cutout) || depth.mode !== "through")
-    .map(depth => maximumPocketSectionBottomFilletMm(spec, cutout, depth, shape));
+    .map((depth, index) => ({ depth, index }))
+    .filter(({ depth }) => hasRigidPocket(cutout) || depth.mode !== "through")
+    .map(({ depth, index }) => maximumPocketSectionBottomFilletMm(spec, cutout, depth, sectionShapes[index] ?? shape));
   return Math.min(cutout.bottomFilletMm, ...limits);
+}
+
+function pointToSegmentDistSq(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return (px - ax) ** 2 + (py - ay) ** 2;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  return (px - cx) ** 2 + (py - cy) ** 2;
+}
+
+function signedDistanceToPart(part: Outline[number], px: number, py: number): number {
+  let inside = pointInRing(part.outer, { x: px, y: py });
+  if (inside) {
+    for (const hole of part.holes) {
+      if (pointInRing(hole, { x: px, y: py })) {
+        inside = false;
+        break;
+      }
+    }
+  }
+  let minDistSq = Infinity;
+  const scanRing = (ring: readonly Point[]) => {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const dSq = pointToSegmentDistSq(px, py, ring[j].x, ring[j].y, ring[i].x, ring[i].y);
+      if (dSq < minDistSq) minDistSq = dSq;
+    }
+  };
+  scanRing(part.outer);
+  for (const hole of part.holes) scanRing(hole);
+  const dist = Math.sqrt(minDistSq);
+  return inside ? dist : -dist;
+}
+
+function partMaxInscribedRadiusMm(part: Outline[number], precision = 1e-4): number {
+  const bounds = ringBounds(part.outer);
+  if (!bounds) return 0;
+  const width = bounds.maxX - bounds.minX;
+  const height = bounds.maxY - bounds.minY;
+  const cellSize = Math.min(width, height);
+  if (cellSize <= 0) return 0;
+
+  type Cell = { x: number; y: number; h: number; d: number; max: number };
+  const makeCell = (x: number, y: number, h: number): Cell => {
+    const d = signedDistanceToPart(part, x, y);
+    return { x, y, h, d, max: d + h * Math.SQRT2 };
+  };
+
+  // Max-heap ordered by cell.max (branch-and-bound pole of inaccessibility).
+  const heap: Cell[] = [];
+  const push = (cell: Cell) => {
+    heap.push(cell);
+    let idx = heap.length - 1;
+    while (idx > 0) {
+      const parent = (idx - 1) >> 1;
+      if (heap[parent].max >= heap[idx].max) break;
+      const tmp = heap[parent];
+      heap[parent] = heap[idx];
+      heap[idx] = tmp;
+      idx = parent;
+    }
+  };
+  const pop = (): Cell | undefined => {
+    if (!heap.length) return undefined;
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let idx = 0;
+      while (true) {
+        const left = idx * 2 + 1;
+        const right = left + 1;
+        let largest = idx;
+        if (left < heap.length && heap[left].max > heap[largest].max) largest = left;
+        if (right < heap.length && heap[right].max > heap[largest].max) largest = right;
+        if (largest === idx) break;
+        const tmp = heap[idx];
+        heap[idx] = heap[largest];
+        heap[largest] = tmp;
+        idx = largest;
+      }
+    }
+    return top;
+  };
+
+  const h0 = cellSize / 2;
+  for (let x = bounds.minX; x < bounds.maxX; x += cellSize) {
+    for (let y = bounds.minY; y < bounds.maxY; y += cellSize) {
+      push(makeCell(x + h0, y + h0, h0));
+    }
+  }
+
+  let bestD = -Infinity;
+  const centroid = ringCentroid(part.outer);
+  if (centroid) bestD = Math.max(bestD, signedDistanceToPart(part, centroid.x, centroid.y));
+  bestD = Math.max(bestD, signedDistanceToPart(part, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2));
+
+  let iterations = 0;
+  while (heap.length > 0 && iterations++ < 4096) {
+    const cell = pop()!;
+    if (cell.d > bestD) bestD = cell.d;
+    if (cell.max - bestD <= precision) break;
+    const h = cell.h / 2;
+    if (h <= precision / 2) continue;
+    for (const [dx, dy] of [[-h, -h], [h, -h], [-h, h], [h, h]] as const) {
+      const child = makeCell(cell.x + dx, cell.y + dy, h);
+      if (child.d > bestD) bestD = child.d;
+      if (child.max > bestD + precision) push(child);
+    }
+  }
+  return Math.max(0, bestD);
+}
+
+/** Maximum inscribed disk radius (mm) across all parts of a 2D outline. */
+export function outlineMaxInscribedRadiusMm(outline: Outline, outwardClearanceMm = 0): number {
+  let maxRadius = 0;
+  for (const part of outline) {
+    // Positive clearance closes any hole whose own inscribed radius <= clearance.
+    const activeHoles = outwardClearanceMm > 0
+      ? part.holes.filter(hole => partMaxInscribedRadiusMm({ outer: hole, holes: [] }) > outwardClearanceMm)
+      : part.holes;
+    maxRadius = Math.max(maxRadius, partMaxInscribedRadiusMm({ outer: part.outer, holes: activeHoles }));
+  }
+  return maxRadius;
+}
+
+/** Maximum surviving opening radius after applying placement scale and clearanceMm. */
+export function maximumPocketOpeningRadiusMm(
+  shape: Pick<TracedShape, "outlineMm">,
+  cutout: Pick<CutoutPlacement, "mirrored" | "scaleX" | "scaleY" | "clearanceMm">,
+): number {
+  const scaled = transformOutlinePlacement(shape.outlineMm, {
+    position: { x: 0, y: 0 },
+    rotationDeg: 0,
+    mirrored: cutout.mirrored,
+    scaleX: cutout.scaleX,
+    scaleY: cutout.scaleY,
+  });
+  return outlineMaxInscribedRadiusMm(scaled, Math.max(0, cutout.clearanceMm)) + cutout.clearanceMm;
 }
 
 export function parseCutoutPlacement(input: unknown): CutoutPlacement {

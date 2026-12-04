@@ -1733,4 +1733,177 @@ describe("local automation commands", () => {
     expect(diagBackup.artifact.format).toBe("backup");
     expect(modelCalls).toEqual([]);
   });
+
+  it("rejects collapsing cornerRoundMm/clearanceMm, uses split regions for tilted pocket fillets, and tracks mid-batch fill-height adjustments", async () => {
+    // 1. P1: 4 x 20 mm SVG pocket with clearanceMm=0.3 (available radius 2.3 mm) rejects cornerRoundMm >= 2.3 mm and collapsing clearance.
+    const narrowSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="4mm" height="20mm" viewBox="0 0 4 20"><rect x="0" y="0" width="4" height="20"/></svg>';
+    await writeFile(join(root, "narrow.svg"), narrowSvg);
+    const created = await service.commands.create_project.execute({
+      name: "Narrow Pocket", requestId: "p5a-narrow-create", expectedBase: null, gridX: 2, gridY: 2, heightUnits: 4, fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing narrow create");
+    const narrowId = created.outcome.publications[0].projectIds[0];
+    const narrowRev = created.outcome.publications[0].revision;
+
+    await expect(service.execute("stage_edits", {
+      projectId: narrowId, revision: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, cornerRoundMm: 3 }],
+    })).rejects.toThrow(/cornerRoundMm \(3 mm\) collapses the opening.*2\.3 mm/);
+
+    await expect(service.execute("apply_edits", {
+      projectId: narrowId, revision: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, cornerRoundMm: 2.3 }],
+    })).rejects.toThrow(/collapses the opening/);
+
+    await expect(service.execute("apply_edits", {
+      projectId: narrowId, revision: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, clearanceMm: -2.5 }],
+    })).rejects.toThrow(/clearanceMm \(-2\.5 mm\) collapses the opening/);
+
+    // Valid cornerRoundMm=2 succeeds, then update_pocket/set_pocket_clearance rejecting collapse keeps the pocket intact.
+    const narrowCommitted = await service.commands.commit_project.execute({
+      requestId: "p5a-narrow-valid", projectId: narrowId, expectedBase: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, cornerRoundMm: 2 }],
+    }, new AbortController().signal);
+    if (!("publications" in narrowCommitted.outcome)) throw new Error("Missing narrow commit");
+    const narrowRev2 = narrowCommitted.outcome.publications[0].revision;
+    const narrowPocketId = (await library.read(narrowId)).doc.cutouts[0].id;
+
+    await expect(service.execute("stage_edits", {
+      projectId: narrowId, revision: narrowRev2,
+      edits: [{ type: "update_pocket", pocketId: narrowPocketId, settings: { cornerRoundMm: 3 } }],
+    })).rejects.toThrow(/collapses the opening/);
+
+    await expect(service.execute("apply_edits", {
+      projectId: narrowId, revision: narrowRev2,
+      edits: [{ type: "set_pocket_clearance", pocketId: narrowPocketId, clearanceMm: -0.5 }],
+    })).rejects.toThrow(/collapses the opening/);
+
+    // 2. P2: 30 deg tilted split pocket with 18 mm and 10 mm seats honors its 3 mm topFilletMm using split regions (not whole outline).
+    const baseDoc = (await library.read(narrowId, narrowRev)).doc;
+    const splitRectShape = {
+      id: "tilted-rect",
+      name: "Tilted Rect",
+      outlineMm: [{ outer: [{ x: -8, y: -15 }, { x: 8, y: -15 }, { x: 8, y: 15 }, { x: -8, y: 15 }], holes: [] }],
+      bboxMm: { minX: -8, minY: -15, maxX: 8, maxY: 15 },
+      pointCount: 4,
+      sourceMmPerPx: null,
+      source: "basic-shape" as const,
+    };
+    const tiltedSplitDoc = {
+      ...baseDoc,
+      history: undefined,
+      spec: { ...baseDoc.spec, gridX: 3, gridY: 3, heightUnits: 6, fill: "solid" as const },
+      shapes: [splitRectShape],
+      cutouts: [{
+        id: "tilted-split-1",
+        shapeId: splitRectShape.id,
+        position: { x: 0, y: 0 },
+        rotationDeg: 0,
+        tilt: { xDeg: 30, yDeg: 0 },
+        mirrored: false,
+        scaleX: 1,
+        scaleY: 1,
+        aspectRatioLocked: true,
+        depth: { mode: "mm" as const, value: 18 },
+        // Directed boundary (-8,0)->(8,0): section 0 is y>0 (rotated upward by +30 deg around X, needs 18 mm),
+        // section 1 is y<0 (rotated downward by +30 deg around X, 10 mm seat).
+        split: {
+          boundary: [{ x: -8, y: 0 }, { x: 8, y: 0 }],
+          depths: [{ mode: "mm" as const, value: 18 }, { mode: "mm" as const, value: 10 }] as const,
+        },
+        clearanceMm: 0,
+        cornerRoundMm: 0,
+        topFilletMm: 3,
+        bottomFilletMm: 0,
+        fingerHoles: [],
+      }],
+      fingerHoles: [],
+    };
+    const tiltedSeed = await library.commit({
+      requestId: "p5a-tilted-split-seed",
+      changes: [{ projectId: "tilted-split", parents: [], name: "Tilted Split", doc: tiltedSplitDoc }],
+    });
+    if (!("publications" in tiltedSeed)) throw new Error("Missing tilted split seed");
+    const tiltedRev = tiltedSeed.publications[0].revision;
+
+    const tiltedLayout = await service.commands.read_project.execute({
+      projectId: "tilted-split", revision: tiltedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ id: string; topFilletMm?: number; requestedTopFilletMm?: number }> };
+    };
+    expect(tiltedLayout.layout.pockets[0]).toMatchObject({ id: "tilted-split-1", topFilletMm: 3 });
+    expect(tiltedLayout.layout.pockets[0].requestedTopFilletMm).toBeUndefined();
+
+    // Reapplying the existing 3 mm topFilletMm must succeed cleanly.
+    const reapplied = await service.commands.apply_edits.execute({
+      projectId: "tilted-split", revision: tiltedRev,
+      edits: [{ type: "update_pocket", pocketId: "tilted-split-1", settings: { topFilletMm: 3 } }],
+    }, new AbortController().signal);
+    expect(reapplied.validation.ok).toBe(true);
+
+    // 3. P2: Batch with explicit update_pocket(depth) followed by set_bin_spec(fillHeightPercent) reports adjustedPockets in apply_edits and stage_edits.
+    const caliperDoc = readFolderProject(JSON.parse(await readFile("samples/caliper-storage/caliper-storage.pocketry.json", "utf8")));
+    const caliperAdjustableDoc = {
+      ...caliperDoc,
+      history: undefined,
+      spec: { ...caliperDoc.spec, adjustFixedPocketDepths: true },
+    };
+    const caliperSeed = await library.commit({
+      requestId: "p5a-caliper-batch-adjust-seed",
+      changes: [{ projectId: "caliper-batch", parents: [], name: caliperDoc.name!, doc: caliperAdjustableDoc }],
+    });
+    if (!("publications" in caliperSeed)) throw new Error("Missing caliper batch seed");
+    const caliperRev = caliperSeed.publications[0].revision;
+    const caliperPocketId = caliperDoc.cutouts[0].id;
+    const depthThenFillEdits = [
+      { type: "update_pocket" as const, pocketId: caliperPocketId, settings: { depth: { mode: "mm" as const, value: 16 } } },
+      { type: "set_bin_spec" as const, settings: { fillHeightPercent: 80 } },
+    ];
+
+    const previewBatch = await service.commands.apply_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev, edits: depthThenFillEdits,
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      adjustedPockets?: Array<{ id: string; depth?: { mode: string; value?: number } }>;
+    };
+    expect(previewBatch.validation.ok).toBe(true);
+    expect(previewBatch.adjustedPockets).toContainEqual({ id: caliperPocketId, depth: { mode: "mm", value: 12.74 } });
+
+    const stagedBatch = await service.commands.stage_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev, edits: depthThenFillEdits,
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      planId: string | null;
+      adjustedPockets?: Array<{ id: string; depth?: { mode: string; value?: number } }>;
+    };
+    expect(stagedBatch.validation.ok).toBe(true);
+    expect(stagedBatch.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    expect(stagedBatch.adjustedPockets).toContainEqual({ id: caliperPocketId, depth: { mode: "mm", value: 12.74 } });
+
+    // Explicit depth AFTER fillHeightPercent supersedes the side-effect adjustment for that pocket.
+    const fillThenDepth = await service.commands.apply_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev,
+      edits: [
+        { type: "set_bin_spec", settings: { fillHeightPercent: 80 } },
+        { type: "update_pocket", pocketId: caliperPocketId, settings: { depth: { mode: "mm", value: 12 } } },
+      ],
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      adjustedPockets?: Array<{ id: string }>;
+    };
+    expect(fillThenDepth.validation.ok).toBe(true);
+    expect(fillThenDepth.adjustedPockets?.some(entry => entry.id === caliperPocketId)).toBe(false);
+
+    // Reverting fillHeightPercent back to 100% in the same batch leaves no net adjustment -> adjustedPockets omitted.
+    const fillReverted = await service.commands.apply_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev,
+      edits: [
+        { type: "set_bin_spec", settings: { fillHeightPercent: 80 } },
+        { type: "set_bin_spec", settings: { fillHeightPercent: 100 } },
+      ],
+    }, new AbortController().signal);
+    expect(fillReverted.validation.ok).toBe(true);
+    expect("adjustedPockets" in fillReverted).toBe(false);
+  });
 });

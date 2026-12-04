@@ -19,6 +19,7 @@ import {
   effectivePocketTopFilletMm,
   hasFlatFingerHoleBottom,
   pocketDepths,
+  pocketSectionOutlines,
   resolvePlacedPocketDepth,
   type TracedShape,
 } from "../../shared/gridfinity/cutout";
@@ -310,7 +311,7 @@ function summarize(doc: ProjectDoc) {
   };
 }
 
-function describeEditChanges(before: ProjectDoc, after: ProjectDoc, edits: readonly ProjectEdit[]) {
+function describeEditChanges(before: ProjectDoc, after: ProjectDoc, adjustedPocketIds: readonly string[]) {
   const beforePocketIds = new Set(before.cutouts.map(cutout => cutout.id));
   const beforeFingerIds = new Set(before.fingerHoles.map(hole => hole.id));
   const beforeLabelIds = new Set(before.spec.surfaceTexts.map(label => label.id));
@@ -320,19 +321,9 @@ function describeEditChanges(before: ProjectDoc, after: ProjectDoc, edits: reado
     labelIds: after.spec.surfaceTexts.filter(label => !beforeLabelIds.has(label.id)).map(label => label.id),
   };
 
-  const explicitlyDepthEdited = new Set(
-    edits
-      .filter((edit): edit is Extract<ProjectEdit, { type: "update_pocket" }> => edit.type === "update_pocket" && edit.settings.depth !== undefined)
-      .map(edit => edit.pocketId),
-  );
-  const beforePocketsById = new Map(before.cutouts.map(cutout => [cutout.id, cutout]));
+  const adjustedSet = new Set(adjustedPocketIds);
   const adjustedPockets = after.cutouts.flatMap(cutout => {
-    if (explicitlyDepthEdited.has(cutout.id)) return [];
-    const previous = beforePocketsById.get(cutout.id);
-    if (!previous) return [];
-    const beforeDepths = pocketDepths(previous);
-    const afterDepths = pocketDepths(cutout);
-    if (JSON.stringify(beforeDepths) === JSON.stringify(afterDepths)) return [];
+    if (!adjustedSet.has(cutout.id)) return [];
     return [{
       id: cutout.id,
       ...(cutout.split ? { splitDepths: cutout.split.depths } : { depth: cutout.depth }),
@@ -424,9 +415,11 @@ function summarizeLayout(doc: ProjectDoc) {
       const effectiveTopFilletMm = roundMm(effectivePocketTopFilletMm(spec, cutout, shape));
       const requestedBottomFilletMm = roundMm(cutout.bottomFilletMm);
       const effectiveBottomFilletMm = roundMm(effectivePocketBottomFilletMm(spec, cutout, shape));
-      const resolvedDepths = activeDepths.map(depth => {
-        const resolved = shape ? resolvePlacedPocketDepth(spec, depth, shape, cutout) : null;
-        const sectionBottomFilletMm = roundMm(effectivePocketSectionBottomFilletMm(spec, cutout, depth, shape));
+      const sectionShapes = pocketSectionOutlines(cutout, shape);
+      const resolvedDepths = activeDepths.map((depth, index) => {
+        const sectionShape = sectionShapes[index];
+        const resolved = sectionShape ? resolvePlacedPocketDepth(spec, depth, sectionShape, cutout) : null;
+        const sectionBottomFilletMm = roundMm(effectivePocketSectionBottomFilletMm(spec, cutout, depth, sectionShape));
         return {
           depth,
           resolvedDepthMm: resolved?.depthMm != null ? roundMm(resolved.depthMm) : null,
@@ -629,7 +622,7 @@ export class AutomationService {
           projectId,
           baseRevision: revision,
           summary: summarize(result.project),
-          ...describeEditChanges(saved.doc, result.project, edits),
+          ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
           validation: result.validation,
         };
       }),
@@ -657,7 +650,7 @@ export class AutomationService {
           baseRevision: revision,
           planId,
           summary: summarize(result.project),
-          ...describeEditChanges(saved.doc, result.project, edits),
+          ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
           validation: result.validation,
         };
       }),
@@ -984,7 +977,7 @@ export class AutomationService {
       throw new LibraryError("validation", result.error.message, { editIndex: result.error.index });
     }
     const normalized = readFolderProject(serializeProjectDoc(result.project));
-    return { project: normalized, validation: validationFor(normalized) };
+    return { project: normalized, adjustedPocketIds: result.adjustedPocketIds, validation: validationFor(normalized) };
   }
 
   private async publish(
