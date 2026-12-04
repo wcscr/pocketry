@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
+import packageJson from "../../package.json" with { type: "json" };
 import { LibraryError } from "../../shared/project-library/format";
 import { commandFailure, CommandError, type AutomationService } from "./service";
 
@@ -125,7 +126,7 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
         reply(id, { result: {
           protocolVersion: MCP_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: "pocketry", version: "1.0.0" },
+          serverInfo: { name: "pocketry", version: packageJson.version },
           instructions: MCP_INSTRUCTIONS,
         } });
         continue;

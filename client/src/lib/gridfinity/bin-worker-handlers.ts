@@ -171,6 +171,9 @@ export function createBinWorkerHandlers(
       if (payload.exportTopology && binErrors.length) {
         throw new Error(binErrors.map(issue => issue.message).join("\n"));
       }
+      if (payload.exportTopology && cutoutReports.some(report => report.emptied)) {
+        throw new Error("A pocket collapsed under its clearance or corner-rounding settings. Reduce cornerRoundMm or adjust clearanceMm before exporting.");
+      }
       const labelsForExport = payload.exportTopology && !errors.some(issue => issue.code === SNAP_LABEL_PART_ISSUE_CODE)
         ? snapLabelParts : [];
       context.progress(0.7);

@@ -33,7 +33,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, effectiveFingerHoleBottomFilletMm, effectiveFingerHoleTopFilletMm, fingerHoleSchema, hasFlatFingerHoleBottom, hasSolidFillCutouts, isElongatedFingerHole, maximumFingerHoleBottomFilletMm, minimumFingerHoleLengthMm, parseCutoutPlacement, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
+import { clampFingerHoleToBin, defaultPocketFloorThicknessMm, effectiveFingerHoleBottomFilletMm, effectiveFingerHoleTopFilletMm, effectivePocketBottomFilletMm, effectivePocketSectionBottomFilletMm, effectivePocketTopFilletMm, fingerHoleSchema, hasFlatFingerHoleBottom, hasPocketFloor, hasSolidFillCutouts, isElongatedFingerHole, maximumFingerHoleBottomFilletMm, maximumPocketOpeningRadiusMm, minimumFingerHoleLengthMm, parseCutoutPlacement, pocketDepths, pocketName, type CutoutPlacement, type DepthSpec, type FingerHole, type PocketSectionIndex, type TracedShape } from "@shared/gridfinity/cutout";
 import { BIN_HISTORY_LIMIT, type BinDoc, type BinHistory, type BinHistoryEntry } from "@shared/gridfinity/history";
 export type { BinDoc, BinHistoryEntry } from "@shared/gridfinity/history";
 
@@ -569,6 +569,65 @@ function assertFingerHoleEdgeRadii(
   }
 }
 
+/** Reject automated pocket edits whose edge radii the exporter would silently clamp or ignore. */
+function assertPocketEdgeRadii(
+  spec: BinSpec,
+  cutout: CutoutPlacement,
+  shape: Pick<TracedShape, "outlineMm"> | undefined,
+  { checkTop, checkBottom, explicitBottom, explicitEdge }: {
+    checkTop: boolean;
+    checkBottom: boolean;
+    explicitBottom: boolean;
+    explicitEdge: boolean;
+  },
+): void {
+  if (cutout.role === "hole") return;
+  if (cutout.profileBottom) {
+    if (explicitEdge && (cutout.cornerRoundMm > 0 || cutout.topFilletMm > 0 || cutout.bottomFilletMm > 0)) {
+      throw new Error("Profile-bottom pockets do not support cornerRoundMm, topFilletMm, or bottomFilletMm.");
+    }
+    return;
+  }
+  const problems: string[] = [];
+  if (checkTop) {
+    const effectiveTop = effectivePocketTopFilletMm(spec, cutout, shape);
+    if (cutout.topFilletMm > effectiveTop + 1e-6) {
+      problems.push(`topFilletMm (${cutout.topFilletMm} mm) cannot exceed ${formatFingerLimitMm(effectiveTop)} mm for this depth`);
+    }
+  }
+  if (!hasPocketFloor(cutout)) {
+    if (explicitBottom && cutout.bottomFilletMm > 0) {
+      problems.push("bottomFilletMm applies only to pockets with a floor, not through cuts");
+    }
+  } else if (checkBottom) {
+    const effectiveBottom = effectivePocketBottomFilletMm(spec, cutout, shape);
+    if (cutout.bottomFilletMm > effectiveBottom + 1e-6) {
+      problems.push(`bottomFilletMm (${cutout.bottomFilletMm} mm) cannot exceed ${formatFingerLimitMm(effectiveBottom)} mm for this depth`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`Pocket ${problems.join("; ")}.`);
+  }
+}
+
+/** Reject clearance/cornerRoundMm edits that collapse the pocket opening to empty during export. */
+function assertPocketOpeningSurvives(
+  cutout: CutoutPlacement,
+  shape: Pick<TracedShape, "outlineMm"> | undefined,
+): void {
+  if (cutout.role === "hole" || cutout.profileBottom || !shape) return;
+  if (cutout.cornerRoundMm <= 0 && cutout.clearanceMm >= 0) return;
+  const availableRadius = maximumPocketOpeningRadiusMm(shape, cutout);
+  if (availableRadius <= 1e-4) {
+    throw new Error(`Pocket clearanceMm (${cutout.clearanceMm} mm) collapses the opening for this outline.`);
+  }
+  if (cutout.cornerRoundMm > 0 && cutout.cornerRoundMm >= availableRadius - 1e-4) {
+    throw new Error(
+      `Pocket cornerRoundMm (${cutout.cornerRoundMm} mm) collapses the opening (must be smaller than ${formatFingerLimitMm(availableRadius)} mm for this outline and clearance).`,
+    );
+  }
+}
+
 /** Apply the supported semantic edits through the same operations used by the
  * designer. An invalid command returns no edited document or history. */
 export async function applyProjectEditBatch(
@@ -589,6 +648,10 @@ export async function applyProjectEditBatch(
     ...baseline.fingerHoles.map(hole => hole.id),
     ...baseline.history.stack.flatMap(entry => entry.doc.fingerHoles.map(hole => hole.id)),
   ]);
+  const fillHeightAdjustedIds = new Set<string>();
+  const baselineOrExplicitDepth = new Map<string, readonly DepthSpec[]>(
+    baseline.cutouts.map(cutout => [cutout.id, pocketDepths(cutout)]),
+  );
   for (const [index, edit] of edits.entries()) {
     try {
       switch (edit.type) {
@@ -627,6 +690,37 @@ export async function applyProjectEditBatch(
               `Updating bin settings would alter existing finger access (${alteredFingerHoles.join(", ")}). Update or remove them first.`,
             );
           }
+          const clampedPockets = state.cutouts.flatMap(before => {
+            const after = nextState.cutouts.find(pocket => pocket.id === before.id);
+            if (!after || after.role === "hole" || after.profileBottom) return [];
+            const shape = shapesById.get(after.shapeId);
+            const topBefore = effectivePocketTopFilletMm(state.spec, before, shape);
+            const topAfter = effectivePocketTopFilletMm(nextState.spec, after, shape);
+            const topClamped = after.topFilletMm > topAfter + 1e-6 && topAfter < topBefore - 1e-6;
+            const beforeDepths = pocketDepths(before);
+            const afterDepths = pocketDepths(after);
+            const bottomClamped = afterDepths.some((depth, sectionIndex) => {
+              if (!hasRigidPocket(after) && depth.mode === "through") return false;
+              const beforeDepth = beforeDepths[sectionIndex] ?? beforeDepths[0];
+              const bottomBefore = effectivePocketSectionBottomFilletMm(state.spec, before, beforeDepth, shape, sectionIndex);
+              const bottomAfter = effectivePocketSectionBottomFilletMm(nextState.spec, after, depth, shape, sectionIndex);
+              return after.bottomFilletMm > bottomAfter + 1e-6 && bottomAfter < bottomBefore - 1e-6;
+            });
+            return topClamped || bottomClamped ? [before.id] : [];
+          });
+          if (clampedPockets.length > 0) {
+            throw new Error(
+              `Updating bin settings would clamp edge fillets on existing pockets (${clampedPockets.join(", ")}). Lower topFilletMm/bottomFilletMm or adjust pocket depth first.`,
+            );
+          }
+          if (edit.settings.fillHeightPercent !== undefined) {
+            for (const after of nextState.cutouts) {
+              const before = state.cutouts.find(pocket => pocket.id === after.id);
+              if (before && !sameJsonData(pocketDepths(before), pocketDepths(after))) {
+                fillHeightAdjustedIds.add(after.id);
+              }
+            }
+          }
           state = nextState;
           break;
         }
@@ -659,10 +753,17 @@ export async function applyProjectEditBatch(
             clearanceMm: edit.clearanceMm ?? 0.3,
             depth: edit.depth,
             // Preserve calibrated SVG profile all the way to the pocket floor; rounding remains an explicit edit.
-            cornerRoundMm: 0,
-            topFilletMm: 0,
-            bottomFilletMm: 0,
+            cornerRoundMm: edit.cornerRoundMm ?? 0,
+            topFilletMm: edit.topFilletMm ?? 0,
+            bottomFilletMm: edit.bottomFilletMm ?? 0,
           });
+          assertPocketEdgeRadii(state.spec, cutout, shape, {
+            checkTop: true,
+            checkBottom: true,
+            explicitBottom: edit.bottomFilletMm !== undefined,
+            explicitEdge: edit.cornerRoundMm !== undefined || edit.topFilletMm !== undefined || edit.bottomFilletMm !== undefined,
+          });
+          assertPocketOpeningSurvives(cutout, shape);
           state = binReducer(state, {
             type: "ADD_PLACED",
             gridX: state.spec.gridX,
@@ -671,6 +772,7 @@ export async function applyProjectEditBatch(
             cutouts: [cutout],
             preserveDepth: true,
           });
+          baselineOrExplicitDepth.set(pocketId, pocketDepths(cutout));
           break;
         }
         case "update_pocket": {
@@ -689,14 +791,49 @@ export async function applyProjectEditBatch(
             ...(edit.settings.positionMm !== undefined ? { position: edit.settings.positionMm } : {}),
             ...(edit.settings.rotationDeg !== undefined ? { rotationDeg: edit.settings.rotationDeg } : {}),
             ...(edit.settings.clearanceMm !== undefined ? { clearanceMm: edit.settings.clearanceMm } : {}),
+            ...(edit.settings.cornerRoundMm !== undefined ? { cornerRoundMm: edit.settings.cornerRoundMm } : {}),
+            ...(edit.settings.topFilletMm !== undefined ? { topFilletMm: edit.settings.topFilletMm } : {}),
+            ...(edit.settings.bottomFilletMm !== undefined ? { bottomFilletMm: edit.settings.bottomFilletMm } : {}),
             ...depthPatch,
           };
-          state = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch });
+          const checkTop = edit.settings.topFilletMm !== undefined || edit.settings.depth !== undefined;
+          const checkBottom = edit.settings.bottomFilletMm !== undefined || edit.settings.depth !== undefined;
+          const explicitBottom = edit.settings.bottomFilletMm !== undefined;
+          const explicitEdge = edit.settings.cornerRoundMm !== undefined || edit.settings.topFilletMm !== undefined || edit.settings.bottomFilletMm !== undefined;
+          const checksOpening = edit.settings.cornerRoundMm !== undefined || edit.settings.clearanceMm !== undefined;
+          const candidate: CutoutPlacement = { ...existing, ...patch, id: existing.id };
+          assertPocketEdgeRadii(state.spec, candidate, shape, { checkTop, checkBottom, explicitBottom, explicitEdge });
+          if (checksOpening) assertPocketOpeningSurvives(candidate, shape);
+          const nextState = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch });
+          if (nextState.editError) throw new Error(nextState.editError);
+          if (existing.designLink && (checkTop || checkBottom || explicitEdge || checksOpening)) {
+            for (const updated of nextState.cutouts) {
+              if (updated.id === existing.id || updated.designLink?.id !== existing.designLink.id) continue;
+              const linkedShape = shapesById.get(updated.shapeId);
+              if (checkTop || checkBottom || explicitEdge) {
+                assertPocketEdgeRadii(nextState.spec, updated, linkedShape, {
+                  checkTop, checkBottom, explicitBottom, explicitEdge,
+                });
+              }
+              if (checksOpening) assertPocketOpeningSurvives(updated, linkedShape);
+            }
+          }
+          if (edit.settings.depth !== undefined) {
+            for (const updated of nextState.cutouts) {
+              if (updated.id === existing.id || (existing.designLink && updated.designLink?.id === existing.designLink.id)) {
+                fillHeightAdjustedIds.delete(updated.id);
+                baselineOrExplicitDepth.set(updated.id, pocketDepths(updated));
+              }
+            }
+          }
+          state = nextState;
           break;
         }
         case "remove_pocket": {
           if (!state.cutouts.some(pocket => pocket.id === edit.pocketId)) throw new Error("No pocket has the supplied ID.");
           state = binReducer(state, { type: "REMOVE_CUTOUT", id: edit.pocketId });
+          fillHeightAdjustedIds.delete(edit.pocketId);
+          baselineOrExplicitDepth.delete(edit.pocketId);
           break;
         }
         case "add_finger_access": {
@@ -799,10 +936,22 @@ export async function applyProjectEditBatch(
           state = binReducer(state, { type: "REMOVE_FINGER_HOLE", id: edit.fingerId });
           break;
         }
-        case "set_pocket_clearance":
-          if (!state.cutouts.some(pocket => pocket.id === edit.pocketId)) throw new Error("No pocket has the supplied ID.");
-          state = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch: { clearanceMm: edit.clearanceMm } });
+        case "set_pocket_clearance": {
+          const existing = state.cutouts.find(pocket => pocket.id === edit.pocketId);
+          if (!existing) throw new Error("No pocket has the supplied ID.");
+          const candidate: CutoutPlacement = { ...existing, clearanceMm: edit.clearanceMm };
+          assertPocketOpeningSurvives(candidate, shapesById.get(existing.shapeId));
+          const nextState = binReducer(state, { type: "UPDATE_CUTOUT", id: edit.pocketId, patch: { clearanceMm: edit.clearanceMm } });
+          if (nextState.editError) throw new Error(nextState.editError);
+          if (existing.designLink) {
+            for (const updated of nextState.cutouts) {
+              if (updated.id === existing.id || updated.designLink?.id !== existing.designLink.id) continue;
+              assertPocketOpeningSurvives(updated, shapesById.get(updated.shapeId));
+            }
+          }
+          state = nextState;
           break;
+        }
         case "set_label_text": {
           const label = state.spec.surfaceTexts.find(item => item.id === edit.labelId);
           if (!label) throw new Error("No surface label has the supplied ID.");
@@ -832,11 +981,16 @@ export async function applyProjectEditBatch(
     }
   }
   const doc = getCommittedBinDoc(state);
+  const adjustedPocketIds = doc.cutouts
+    .filter(cutout => fillHeightAdjustedIds.has(cutout.id) && !sameJsonData(baselineOrExplicitDepth.get(cutout.id), pocketDepths(cutout)))
+    .map(cutout => cutout.id);
   const referencedShapeIds = new Set(doc.cutouts.map(cutout => cutout.shapeId));
   const retainedShapes = shapes.filter(shape => originalShapeIds.has(shape.id) || referencedShapeIds.has(shape.id));
   const materialsChanged = !sameJsonData(baseline.materials, state.materials);
   const shapesChanged = retainedShapes.length !== project.shapes.length;
-  if (sameJsonData(doc, getCommittedBinDoc(baseline)) && !materialsChanged && !shapesChanged) return { project } as const;
+  if (sameJsonData(doc, getCommittedBinDoc(baseline)) && !materialsChanged && !shapesChanged) {
+    return { project, adjustedPocketIds } as const;
+  }
 
   // Start with the pre-batch stack so partial changes never add undo steps or
   // trim older history. Use the normal commit path for retention and undo.
@@ -849,7 +1003,7 @@ export async function applyProjectEditBatch(
     history: applied.history,
     transformOrigins: retainTransformOrigins(state.transformOrigins, applied.history.stack.map(entry => entry.doc)),
   };
-  return { project: result } as const;
+  return { project: result, adjustedPocketIds } as const;
 }
 
 function reduceBin(state: BinState, action: BinAction): BinState {
