@@ -1432,4 +1432,305 @@ describe("local automation commands", () => {
       edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { kind: "straight", depthMm: 2, topFilletMm: 1 } }],
     })).rejects.toThrow(/bottomFilletMm.*cannot exceed 1 mm/);
   });
+
+  it("guards pocket edge fillets on depth/fill-height edits, exposes them in layout, and returns created/adjusted metadata", async () => {
+    const caliperDoc = readFolderProject(JSON.parse(await readFile("samples/caliper-storage/caliper-storage.pocketry.json", "utf8")));
+    const wihaDoc = readFolderProject(JSON.parse(await readFile("samples/wiha-drivers/wiha-drivers.pocketry.json", "utf8")));
+    const seeded = await library.commit({
+      requestId: "p5a-pocket-fillet-seed",
+      changes: [
+        { projectId: "caliper", parents: [], name: caliperDoc.name!, doc: caliperDoc },
+        { projectId: "wiha-drv", parents: [], name: wihaDoc.name!, doc: wihaDoc },
+      ],
+    });
+    if (!("publications" in seeded)) throw new Error("Missing pocket fillet seed");
+    const seedRev = seeded.publications[0].revision;
+
+    // 1. read_project(detail: "layout") exposes pocket cornerRoundMm, topFilletMm, bottomFilletMm, and envelope hardware/dormant compartments.
+    const caliperLayout = await service.commands.read_project.execute({
+      projectId: "caliper", revision: seedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: {
+        envelope: {
+          magnetHoles: boolean;
+          screwHoles: boolean;
+          magnetCrushRibs: boolean;
+          adjustFixedPocketDepths: boolean;
+          compartments: { dormant?: boolean };
+        };
+        pockets: Array<{
+          id: string;
+          cornerRoundMm?: number;
+          topFilletMm?: number;
+          bottomFilletMm?: number;
+          requestedBottomFilletMm?: number;
+        }>;
+      };
+    };
+    expect(caliperLayout.layout.envelope).toMatchObject({
+      magnetHoles: caliperDoc.spec.magnetHoles,
+      screwHoles: caliperDoc.spec.screwHoles,
+      magnetCrushRibs: caliperDoc.spec.magnetCrushRibs,
+      adjustFixedPocketDepths: caliperDoc.spec.adjustFixedPocketDepths,
+      compartments: expect.objectContaining({ dormant: true }),
+    });
+    const caliperPocket = caliperDoc.cutouts[0];
+    expect(caliperLayout.layout.pockets[0]).toMatchObject({
+      id: caliperPocket.id,
+      cornerRoundMm: caliperPocket.cornerRoundMm,
+      topFilletMm: caliperPocket.topFilletMm,
+      bottomFilletMm: caliperPocket.bottomFilletMm,
+    });
+
+    // 2. Depth-only reduction on caliper pocket rejects silent bottomFilletMm clamping (2.8 mm > 2 / 2 = 1 mm).
+    await expect(service.execute("stage_edits", {
+      projectId: "caliper", revision: seedRev,
+      edits: [{ type: "update_pocket", pocketId: caliperPocket.id, settings: { depth: { mode: "mm", value: 2 } } }],
+    })).rejects.toThrow(/bottomFilletMm.*cannot exceed 1 mm/);
+
+    // Lowering bottomFilletMm together succeeds and clears clamping.
+    const caliperShallow = await service.commands.commit_project.execute({
+      requestId: "p5a-caliper-shallow",
+      projectId: "caliper",
+      expectedBase: seedRev,
+      edits: [{
+        type: "update_pocket",
+        pocketId: caliperPocket.id,
+        settings: { depth: { mode: "mm", value: 2 }, bottomFilletMm: 1, cornerRoundMm: 0.5 },
+      }],
+    }, new AbortController().signal);
+    if (!("publications" in caliperShallow.outcome)) throw new Error("Missing caliper shallow commit");
+    const shallowRev = caliperShallow.outcome.publications[0].revision;
+    const shallowLayout = await service.commands.read_project.execute({
+      projectId: "caliper", revision: shallowRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ cornerRoundMm?: number; topFilletMm?: number; bottomFilletMm?: number; requestedBottomFilletMm?: number }> };
+    };
+    expect(shallowLayout.layout.pockets[0]).toMatchObject({ cornerRoundMm: 0.5, topFilletMm: 1, bottomFilletMm: 1 });
+    expect(shallowLayout.layout.pockets[0].requestedBottomFilletMm).toBeUndefined();
+
+    // Switching to depth: "through" retains bottomFilletMm as dormant and exposes it in layout; explicit bottomFilletMm on through rejects.
+    await expect(service.execute("apply_edits", {
+      projectId: "caliper", revision: shallowRev,
+      edits: [{ type: "update_pocket", pocketId: caliperPocket.id, settings: { depth: { mode: "through" }, bottomFilletMm: 1 } }],
+    })).rejects.toThrow(/through cuts/);
+    const throughCommit = await service.commands.commit_project.execute({
+      requestId: "p5a-caliper-through",
+      projectId: "caliper",
+      expectedBase: shallowRev,
+      edits: [{ type: "update_pocket", pocketId: caliperPocket.id, settings: { depth: { mode: "through" } } }],
+    }, new AbortController().signal);
+    if (!("publications" in throughCommit.outcome)) throw new Error("Missing caliper through commit");
+    const throughLayout = await service.commands.read_project.execute({
+      projectId: "caliper", revision: throughCommit.outcome.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ bottomFilletMm?: number; requestedBottomFilletMm?: number }> };
+    };
+    expect(throughLayout.layout.pockets[0]).toMatchObject({ bottomFilletMm: 0, requestedBottomFilletMm: 1 });
+
+    // 3. set_bin_spec({ fillHeightPercent: 75 }) on wiha-drivers rejects silent clamping of split pocket bottomFilletMm,
+    //    while unrelated gridX resize succeeds; lowering bottomFilletMm first succeeds and returns clean adjustedPockets.
+    const wihaSplitPocket = wihaDoc.cutouts.find(cutout => cutout.split)!;
+    const wihaLayout = await service.commands.read_project.execute({
+      projectId: "wiha-drv", revision: seedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ id: string; bottomFilletMm?: number; requestedBottomFilletMm?: number; splitSections?: Array<{ bottomFilletMm?: number; requestedBottomFilletMm?: number }> }> };
+    };
+    const wihaSplitLayout = wihaLayout.layout.pockets.find(pocket => pocket.id === wihaSplitPocket.id)!;
+    expect(wihaSplitLayout).toMatchObject({ bottomFilletMm: 2.75, requestedBottomFilletMm: 2.8 });
+    expect(wihaSplitLayout.splitSections![0]).toMatchObject({ bottomFilletMm: 2.75, requestedBottomFilletMm: 2.8 });
+    expect(wihaSplitLayout.splitSections![1]).toMatchObject({ bottomFilletMm: 2.8 });
+    expect(wihaSplitLayout.splitSections![1].requestedBottomFilletMm).toBeUndefined();
+
+    // Unrelated footprint resize does not falsely reject pre-existing clamped browser fillets.
+    const wihaWider = await service.commands.apply_edits.execute({
+      projectId: "wiha-drv", revision: seedRev,
+      edits: [{ type: "set_bin_spec", settings: { gridX: wihaDoc.spec.gridX + 1 } }],
+    }, new AbortController().signal);
+    expect(wihaWider.validation.ok).toBe(true);
+    expect("adjustedPockets" in wihaWider).toBe(false);
+
+    // Lowering fillHeightPercent shrinks section 0 below 2 * 2.75 mm -> must reject.
+    await expect(service.execute("stage_edits", {
+      projectId: "wiha-drv", revision: seedRev,
+      edits: [{ type: "set_bin_spec", settings: { fillHeightPercent: 75 } }],
+    })).rejects.toThrow(new RegExp(`clamp edge fillets.*${wihaSplitPocket.id}`));
+
+    // Lowering bottomFilletMm on all pockets first allows fillHeightPercent: 75 and reports clean rounded adjustedPockets.
+    const wihaAdjusted = await service.commands.stage_edits.execute({
+      projectId: "wiha-drv", revision: seedRev,
+      edits: [
+        ...wihaDoc.cutouts.map(pocket => ({
+          type: "update_pocket" as const,
+          pocketId: pocket.id,
+          settings: { bottomFilletMm: 2 },
+        })),
+        { type: "set_bin_spec", settings: { fillHeightPercent: 75 } },
+      ],
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      planId: string | null;
+      adjustedPockets?: Array<{ id: string; splitDepths?: Array<{ mode: string; value?: number }> }>;
+    };
+    expect(wihaAdjusted.validation.ok).toBe(true);
+    expect(wihaAdjusted.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    const adjustedSplit = wihaAdjusted.adjustedPockets?.find(entry => entry.id === wihaSplitPocket.id);
+    expect(adjustedSplit?.splitDepths?.[0]).toEqual({ mode: "mm", value: 4.685 });
+
+    // 4. add_svg_pocket validates edge radii, and stage_edits/apply_edits return surviving created IDs.
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24mm" height="14mm" viewBox="0 0 24 14"><rect x="1" y="1" width="22" height="12"/></svg>';
+    await writeFile(join(root, "bit.svg"), svg);
+    const fresh = await service.commands.create_project.execute({
+      name: "Created IDs", requestId: "p5a-created-ids", expectedBase: null, gridX: 2, gridY: 1, heightUnits: 4, fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in fresh.outcome)) throw new Error("Missing fresh create");
+    const freshId = fresh.outcome.publications[0].projectIds[0];
+    const freshRev = fresh.outcome.publications[0].revision;
+
+    await expect(service.execute("apply_edits", {
+      projectId: freshId, revision: freshRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "bit.svg", depth: { mode: "mm", value: 4 }, bottomFilletMm: 3 }],
+    })).rejects.toThrow(/bottomFilletMm.*cannot exceed 2 mm/);
+    await expect(service.execute("apply_edits", {
+      projectId: freshId, revision: freshRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "bit.svg", depth: { mode: "through" }, bottomFilletMm: 1 }],
+    })).rejects.toThrow(/through cuts/);
+
+    const stagedCreated = await service.commands.stage_edits.execute({
+      projectId: freshId, revision: freshRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "bit.svg", name: "Bit", positionMm: { x: -12, y: 0 }, depth: { mode: "mm", value: 8 }, cornerRoundMm: 0.5, topFilletMm: 1, bottomFilletMm: 2 },
+        { type: "add_finger_access", name: "Notch", centerMm: { x: 16, y: 0 }, kind: "straight", diameterMm: 14, depthMm: 8 },
+      ],
+    }, new AbortController().signal);
+    expect(stagedCreated.validation.ok).toBe(true);
+    expect(stagedCreated.created.pocketIds).toHaveLength(1);
+    expect(stagedCreated.created.pocketIds[0]).toMatch(/^pocket-/);
+    expect(stagedCreated.created.fingerIds).toEqual(["finger-1"]);
+    expect(stagedCreated.created.labelIds).toEqual([]);
+
+    // Adding and removing a pocket in the same batch omits it from created.pocketIds.
+    const transientAdd = await service.commands.apply_edits.execute({
+      projectId: freshId, revision: freshRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "bit.svg", positionMm: { x: 0, y: 0 }, depth: { mode: "mm", value: 8 } },
+        { type: "remove_pocket", pocketId: stagedCreated.created.pocketIds[0] },
+      ],
+    }, new AbortController().signal);
+    expect(transientAdd.created).toEqual({ pocketIds: [], fingerIds: [], labelIds: [] });
+
+    // 5. Hollow bin with enabled compartments does NOT mark compartments dormant; switching to solid DOES.
+    const hollow = await service.commands.create_project.execute({
+      name: "Dormant Check", requestId: "p5a-dormant-check", expectedBase: null, gridX: 2, gridY: 1, heightUnits: 3, fill: "none",
+    }, new AbortController().signal);
+    if (!("publications" in hollow.outcome)) throw new Error("Missing hollow create");
+    const hollowId = hollow.outcome.publications[0].projectIds[0];
+    const hollowDivided = await service.commands.commit_project.execute({
+      requestId: "p5a-hollow-divided", projectId: hollowId, expectedBase: hollow.outcome.publications[0].revision,
+      edits: [{ type: "set_compartments", settings: { enabled: true, rows: 2, columns: 2 } }],
+    }, new AbortController().signal);
+    if (!("publications" in hollowDivided.outcome)) throw new Error("Missing hollow divided");
+    const hollowLayout = await service.commands.read_project.execute({
+      projectId: hollowId, revision: hollowDivided.outcome.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { envelope: { compartments: { enabled?: boolean; dormant?: boolean } } };
+    };
+    expect(hollowLayout.layout.envelope.compartments.enabled).toBe(true);
+    expect(hollowLayout.layout.envelope.compartments.dormant).toBeUndefined();
+
+    const switchedSolid = await service.commands.commit_project.execute({
+      requestId: "p5a-hollow-to-solid", projectId: hollowId, expectedBase: hollowDivided.outcome.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { fill: "solid" } }],
+    }, new AbortController().signal);
+    if (!("publications" in switchedSolid.outcome)) throw new Error("Missing solid switch");
+    const solidLayout = await service.commands.read_project.execute({
+      projectId: hollowId, revision: switchedSolid.outcome.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { envelope: { compartments: { enabled?: boolean; dormant?: boolean } } };
+    };
+    expect(solidLayout.layout.envelope.compartments).toMatchObject({ enabled: true, dormant: true });
+  });
+
+  it("decodes UTF-16 and UTF-8 BOM SVGs and fails fast on 3D export layout errors before launching geometry export", async () => {
+    // 1. UTF-16LE BOM, UTF-16BE BOM, and UTF-8 BOM + declared ISO-8859-1 SVG imports decode cleanly.
+    const svgText = '<?xml version="1.0" encoding="UTF-16"?><svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
+    const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(svgText, "utf16le")]);
+    const utf16beBody = Buffer.from(svgText, "utf16le").swap16();
+    const utf16be = Buffer.concat([Buffer.from([0xfe, 0xff]), utf16beBody]);
+    const utf8BomLatin1 = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from('<?xml version="1.0" encoding="iso-8859-1"?><svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><!-- caf\xe9 --><rect x="2" y="2" width="26" height="12"/></svg>', "latin1"),
+    ]);
+    await writeFile(join(root, "utf16le.svg"), utf16le);
+    await writeFile(join(root, "utf16be.svg"), utf16be);
+    await writeFile(join(root, "utf8bom-latin1.svg"), utf8BomLatin1);
+
+    for (const svgRef of ["utf16le.svg", "utf16be.svg", "utf8bom-latin1.svg"]) {
+      const planned = await service.commands.preview_svg_bin.execute({
+        svgRef, options: { objectDepthMm: 8, fingerAccess: { placement: "none" } }, includeProject: false,
+      }, new AbortController().signal);
+      expect(planned.summary).toMatchObject({ gridX: 1, gridY: 1 });
+    }
+
+    // 2. export_revision fails fast on layout errors for stl/3mf without invoking artifacts.model,
+    //    while layout-svg and backup still succeed and fit-check-stl still ignores label-only errors.
+    const modelCalls: string[] = [];
+    const exportService = new AutomationService(library, {
+      write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+      model: async (_project, format) => {
+        modelCalls.push(format);
+        return new Uint8Array([1, 2, 3, 4]);
+      },
+    }, nodeProjectEditLocks(folder), folder);
+
+    const simpleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="2" y="2" width="36" height="16"/></svg>';
+    const plannedSimple = await exportService.commands.stage_svg_bin.execute({
+      svg: simpleSvg, options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    }, new AbortController().signal);
+    const importedSimple = await exportService.commands.import_project.execute({
+      name: "Valid Base", requestId: "p5a-export-valid-base", expectedBase: null, planId: plannedSimple.planId,
+    }, new AbortController().signal);
+    if (!("publications" in importedSimple.outcome)) throw new Error("Missing valid base import");
+    const validDoc = (await library.read(importedSimple.outcome.publications[0].projectIds[0])).doc;
+    const badPocketDoc = {
+      ...validDoc,
+      history: undefined,
+      cutouts: [{ ...validDoc.cutouts[0], position: { x: 250, y: 0 } }],
+    };
+    const pendingDepthDoc = {
+      ...validDoc,
+      history: undefined,
+      cutouts: [{ ...validDoc.cutouts[0], depthPending: true as const }],
+    };
+    const seeded = await library.commit({
+      requestId: "p5a-export-preflight-seed",
+      changes: [
+        { projectId: "bad-pocket", parents: [], name: "Bad Pocket", doc: badPocketDoc },
+        { projectId: "pending-depth", parents: [], name: "Pending Depth", doc: pendingDepthDoc },
+      ],
+    });
+    if (!("publications" in seeded)) throw new Error("Missing export preflight seed");
+    const rev = seeded.publications[0].revision;
+
+    for (const format of ["stl", "3mf", "3mf-multicolor", "3mf-bambu", "3mf-prusa"] as const) {
+      await expect(exportService.execute("export_revision", {
+        projectId: "bad-pocket", revision: rev, format,
+      })).rejects.toMatchObject({ code: "validation" });
+      await expect(exportService.execute("export_revision", {
+        projectId: "pending-depth", revision: rev, format,
+      })).rejects.toMatchObject({ code: "validation" });
+    }
+    expect(modelCalls).toEqual([]);
+
+    // Diagnostic formats (layout-svg, backup) still succeed on invalid designs.
+    const diagSvg = await exportService.commands.export_revision.execute({
+      projectId: "bad-pocket", revision: rev, format: "layout-svg",
+    }, new AbortController().signal);
+    expect(diagSvg.artifact.format).toBe("layout-svg");
+    const diagBackup = await exportService.commands.export_revision.execute({
+      projectId: "bad-pocket", revision: rev, format: "backup",
+    }, new AbortController().signal);
+    expect(diagBackup.artifact.format).toBe("backup");
+    expect(modelCalls).toEqual([]);
+  });
 });

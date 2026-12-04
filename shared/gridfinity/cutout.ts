@@ -721,6 +721,105 @@ export function pocketDepths(cutout: Pick<CutoutPlacement, "depth" | "split"> & 
   return cutout.split?.depths ?? [cutout.depth];
 }
 
+/** True when the pocket cuts at least one floor that can carry a bottom fillet. */
+export function hasPocketFloor(cutout: CutoutPlacement): boolean {
+  if (cutout.profileBottom) return false;
+  if (hasRigidPocket(cutout)) return true;
+  return pocketDepths(cutout).some(depth => depth.mode !== "through");
+}
+
+/** Maximum top-edge fillet radius the exporter can honor without clamping. */
+export function maximumPocketTopFilletMm(
+  spec: FillHeightSpec,
+  cutout: CutoutPlacement,
+  shape?: Pick<TracedShape, "outlineMm"> | null,
+): number {
+  if (cutout.profileBottom) return 0;
+  const activeDepths = pocketDepths(cutout);
+  if (hasRigidPocket(cutout)) {
+    const realTop = resolvePocketDepth(spec, cutout.depth).infillTopZ;
+    const dimensions = activeDepths.map(depth =>
+      depth.mode === "mm" ? depth.value : depth.sourceDepthMm ?? (depth.mode === "remaining" ? realTop - depth.floorThicknessMm : realTop),
+    );
+    const resolved = shape
+      ? activeDepths.map(depth => resolvePlacedPocketDepth(spec, depth, shape, cutout))
+      : activeDepths.map(depth => resolvePocketDepth(spec, depth));
+    const lowestFloor = Math.min(...resolved.map(pocket => pocket.floorZ ?? 0));
+    return Math.min(5, ...dimensions.map(depth => Math.max(0, depth) / 2), Math.max(0, realTop - lowestFloor) / 2);
+  }
+  if ((hasPocketTilt(cutout) || (cutout.zOffsetMm ?? 0) !== 0) && shape) {
+    const resolved = activeDepths.map(depth => resolvePlacedPocketDepth(spec, depth, shape, cutout));
+    const activeSeats = resolved.filter(pocket => pocket.floorZ === null || pocket.floorZ < pocket.infillTopZ);
+    if (!activeSeats.length) return 0;
+    const verticalDepth = Math.min(...activeSeats.map(pocket =>
+      pocket.highestFloorZ === null
+        ? Infinity
+        : pocket.infillTopZ - (pocket.highestFloorZ < pocket.infillTopZ ? pocket.highestFloorZ : pocket.floorZ!),
+    ));
+    const crossingSeat = activeSeats.some(pocket => pocket.highestFloorZ !== null && pocket.highestFloorZ >= pocket.infillTopZ);
+    const axialDepth = crossingSeat ? Math.min(...activeSeats.map(pocket => pocket.axialDepthMm ?? Infinity)) : Infinity;
+    return Math.min(5, Math.max(0, verticalDepth) / 2, Math.max(0, axialDepth) / 2);
+  }
+  const depths = activeDepths.map(depth => resolvePocketDepth(spec, depth).depthMm ?? Infinity);
+  const shallowest = Math.min(...depths);
+  return Math.min(5, shallowest === Infinity ? 5 : Math.max(0, shallowest) / 2);
+}
+
+/** Actual top-edge fillet radius built by the exporter. */
+export function effectivePocketTopFilletMm(
+  spec: FillHeightSpec,
+  cutout: CutoutPlacement,
+  shape?: Pick<TracedShape, "outlineMm"> | null,
+): number {
+  return Math.min(cutout.topFilletMm, maximumPocketTopFilletMm(spec, cutout, shape));
+}
+
+/** Per-section maximum bottom-edge fillet radius (0 for through cuts or profile bottoms). */
+export function maximumPocketSectionBottomFilletMm(
+  spec: FillHeightSpec,
+  cutout: CutoutPlacement,
+  depth: DepthSpec,
+  shape?: Pick<TracedShape, "outlineMm"> | null,
+): number {
+  if (cutout.profileBottom) return 0;
+  if (hasRigidPocket(cutout)) {
+    const realTop = resolvePocketDepth(spec, depth).infillTopZ;
+    const dim = depth.mode === "mm" ? depth.value : depth.sourceDepthMm ?? (depth.mode === "remaining" ? realTop - depth.floorThicknessMm : realTop);
+    return Math.min(6, Math.max(0, dim) / 2);
+  }
+  if ((hasPocketTilt(cutout) || (cutout.zOffsetMm ?? 0) !== 0) && shape) {
+    const resolved = resolvePlacedPocketDepth(spec, depth, shape, cutout);
+    if (resolved.floorZ === null) return 0;
+    return Math.min(6, Math.max(0, resolved.axialDepthMm ?? 0) / 2);
+  }
+  const resolved = resolvePocketDepth(spec, depth);
+  if (resolved.floorZ === null) return 0;
+  return Math.min(6, Math.max(0, resolved.depthMm ?? 0) / 2);
+}
+
+/** Actual bottom-edge fillet radius for one section. */
+export function effectivePocketSectionBottomFilletMm(
+  spec: FillHeightSpec,
+  cutout: CutoutPlacement,
+  depth: DepthSpec,
+  shape?: Pick<TracedShape, "outlineMm"> | null,
+): number {
+  return Math.min(cutout.bottomFilletMm, maximumPocketSectionBottomFilletMm(spec, cutout, depth, shape));
+}
+
+/** Minimum effective bottom-edge fillet across all floor-bearing sections (0 if through-only or profile-bottom). */
+export function effectivePocketBottomFilletMm(
+  spec: FillHeightSpec,
+  cutout: CutoutPlacement,
+  shape?: Pick<TracedShape, "outlineMm"> | null,
+): number {
+  if (!hasPocketFloor(cutout)) return 0;
+  const limits = pocketDepths(cutout)
+    .filter(depth => hasRigidPocket(cutout) || depth.mode !== "through")
+    .map(depth => maximumPocketSectionBottomFilletMm(spec, cutout, depth, shape));
+  return Math.min(cutout.bottomFilletMm, ...limits);
+}
+
 export function parseCutoutPlacement(input: unknown): CutoutPlacement {
   return cutoutPlacementSchema.parse(input);
 }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.28.0 — 2026-12-04
+
+- Expose pocket `cornerRoundMm`, `topFilletMm`, and `bottomFilletMm` in layout reads and pocket edits, and reject pocket depth or fill-height edits that would silently clamp pocket edge fillets.
+- Return created object IDs (`created`) and fill-height-adjusted pocket depths (`adjustedPockets`) from `apply_edits` and `stage_edits`, and expose base hardware, wall slant, and dormant compartment state in `read_project(detail: "layout")`.
+- Report the package version in MCP `serverInfo.version`, decode UTF-16 and UTF-8 BOM SVG imports, fail fast on 3D export layout errors before launching the geometry worker, round fill-height depth adjustments cleanly, and trim redundant MCP schema text to keep `tools/list` compact.
+
 ## 1.27.1 — 2026-12-03
 
 - Enforce local staged-plan count and byte limits even when plan timestamps tie, and reject staging without modifying files if the library directory scan hits its entry limit.
