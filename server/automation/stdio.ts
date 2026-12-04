@@ -86,7 +86,11 @@ const toolCall = z.looseObject({ name: z.string(), arguments: z.record(z.string(
  * use and lets the reader continue accepting cancellation notifications. */
 export async function serveMcp(service: AutomationService, input: Readable, output: Writable) {
   let started = false, ready = false;
-  const session: { active?: { id: string | number; cancel: AbortController; result: Promise<void> } } = {};
+  const session: {
+    active?: { id: string | number; cancel: AbortController; result: Promise<void> };
+    pendingIds: Set<string | number>;
+    cleanup: Promise<void>;
+  } = { pendingIds: new Set(), cleanup: Promise.resolve() };
   const reply = (id: string | number | null, body: object) => {
     output.write(JSON.stringify({ jsonrpc: "2.0", id, ...body }) + "\n");
   };
@@ -108,7 +112,10 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
       const active = session.active;
       if (id === undefined) {
         if (method === "notifications/initialized" && started) ready = true;
-        if (method === "notifications/cancelled" && active?.id === params?.requestId) active?.cancel.abort();
+        if (method === "notifications/cancelled" && active && active.id === params?.requestId) {
+          active.cancel.abort();
+          delete session.active;
+        }
         continue;
       }
       if (method === "ping") { reply(id, { result: {} }); continue; }
@@ -128,24 +135,36 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
       if (method === "tools/list") { reply(id, { result: { tools } }); continue; }
       const call = toolCall.safeParse(params);
       if (!call.success) { error(id, -32602, "Use a tool name and an argument object."); continue; }
-      if (active?.id === id) { error(id, -32600, "A request with this ID is already active."); continue; }
-      if (active) {
+      if (session.pendingIds.has(id)) { error(id, -32600, "A request with this ID is already active."); continue; }
+      if (session.active || session.pendingIds.size >= 8) {
         const failure = commandFailure(new CommandError("busy", "Another command is active. Wait for it before retrying."));
         reply(id, { result: { content: [{ type: "text", text: JSON.stringify(failure) }], structuredContent: failure, isError: true } });
         continue;
       }
       const cancel = new AbortController();
-      const result = service.execute(call.data.name, call.data.arguments ?? {}, cancel.signal)
-        .then(result => ({ ok: true as const, result })).catch(commandFailure)
-        .then(result => {
-          if (!cancel.signal.aborted) {
-            reply(id, { result: { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: !result.ok } });
-          }
-        }).finally(() => { delete session.active; });
+      const priorCleanup = session.cleanup;
+      const result = priorCleanup.catch(() => {})
+        .then(() => {
+          if (cancel.signal.aborted) return;
+          return service.execute(call.data.name, call.data.arguments ?? {}, cancel.signal)
+            .then(outcome => ({ ok: true as const, result: outcome }))
+            .catch(commandFailure)
+            .then(outcome => {
+              if (!cancel.signal.aborted) {
+                reply(id, { result: { content: [{ type: "text", text: JSON.stringify(outcome) }], structuredContent: outcome, isError: !outcome.ok } });
+              }
+            });
+        })
+        .finally(() => {
+          session.pendingIds.delete(id);
+          if (session.active?.id === id) delete session.active;
+        });
+      session.pendingIds.add(id);
       session.active = { id, cancel, result };
+      session.cleanup = result;
     }
   } finally {
-    // Keep the worker’s edit lock through an active command when input ends.
-    await session.active?.result;
+    // Keep the worker’s edit lock through any draining or active command when input ends.
+    await session.cleanup;
   }
 }

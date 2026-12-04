@@ -822,7 +822,13 @@ export async function applyProjectEditBatch(
       }
       if (state.editError) throw new Error(state.editError);
     } catch (cause) {
-      return { error: { index, message: cause instanceof Error ? cause.message : "The edit could not be applied." } } as const;
+      return {
+        error: {
+          index,
+          message: cause instanceof Error ? cause.message : "The edit could not be applied.",
+          cause,
+        },
+      } as const;
     }
   }
   const doc = getCommittedBinDoc(state);

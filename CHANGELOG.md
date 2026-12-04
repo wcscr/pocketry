@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.27.1 — 2026-12-03
+
+- Enforce local staged-plan count and byte limits even when plan timestamps tie, and reject staging without modifying files if the library directory scan hits its entry limit.
+- Run local CLI and MCP SVG bin planning, SVG pocket import, and 2D `layout-svg` previews in a cancellable worker with a 30-second time limit so MCP remains responsive to `ping` and cancellation.
+
 ## 1.27.0 — 2026-12-02
 
 - Resize rectangular Gridfinity bins, remove pockets, and add, update, or remove finger access through the local CLI and MCP.
