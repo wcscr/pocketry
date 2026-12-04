@@ -1,9 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, opendir, realpath, rename, rm, stat, unlink } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { isAbsolute, join } from "node:path";
 import { assertRevisionBasename, PublicationRejected, type FolderEntry, type LibraryFolder } from "../../shared/project-library/adapter";
 import { digest, encode, FOLDER_LIMITS, LibraryError } from "../../shared/project-library/format";
+
+type LockDatabase = { exec(sql: string): void; close(): void };
+type OpenLockDatabase = new (path: string, options: { timeout: number }) => LockDatabase;
+const sqlite = createRequire(import.meta.url)("node:sqlite") as {
+  Database?: OpenLockDatabase;
+  DatabaseSync: OpenLockDatabase;
+};
+const LockDatabaseCtor = sqlite.Database ?? sqlite.DatabaseSync;
+const SQLITE_BUSY = 5;
+const SQLITE_READONLY = 8;
+const STAGED_PLAN_LOCK_WAIT_MS = 5_000;
 
 export const STAGED_PLAN_PREFIX = "pocketry-";
 export const MAX_STAGED_PLANS = 32;
@@ -239,39 +251,122 @@ export class NodeLibraryFolder implements LibraryFolder {
       if (bytes.byteLength > this.stagedPlanLimits.maxTotalBytes) {
         throw new LibraryError("resource-limit", "The staged plan exceeds the staged plan byte limit.", { planId });
       }
-      const existing = await this.readRootFile(filename, bytes.byteLength);
-      if (existing && !existing.bytes.equals(bytes)) {
+      // Fail closed on an already-over-limit directory before creating the lock directory.
+      const preExisting = await this.readRootFile(filename, bytes.byteLength);
+      if (preExisting && !preExisting.bytes.equals(bytes)) {
         throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
       }
-      // Establish the complete inventory before writing or deleting so a truncated scan
-      // never leaves a new staged plan behind or deletes existing files from partial results.
-      const { entries, totalScanned } = await this.scanStagedPlans();
-      const victims = this.selectStagedPlanVictims(entries, filename, bytes.byteLength);
-      if (!existing && victims.length === 0 && totalScanned >= this.stagedPlanLimits.maxScanEntries) {
+      const preScan = await this.scanStagedPlans();
+      const preVictims = this.selectStagedPlanVictims(preScan.entries, filename, bytes.byteLength);
+      if (!preExisting && preVictims.length === 0 && preScan.totalScanned >= this.stagedPlanLimits.maxScanEntries) {
         throw new LibraryError(
           "resource-limit",
           "Too many entries in the library folder to safely manage staged plans.",
           { planId },
         );
       }
-      if (!existing) {
-        await this.assertRoot();
-        const file = await open(
-          staging,
-          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-          0o600,
-        );
-        staged = true;
-        try { await file.writeFile(bytes); }
-        finally { await file.close(); }
-        await this.assertRoot();
-        await rename(staging, destination);
-        staged = false;
-      }
-      await this.deleteStagedPlans(victims);
+
+      // Hold a folder-wide, cross-process lock from inventory through publication and pruning
+      // so concurrent CLI/MCP processes cannot scan the same inventory or evict the same plan.
+      await this.withStagedPlanLock(async () => {
+        const existing = await this.readRootFile(filename, bytes.byteLength);
+        if (existing && !existing.bytes.equals(bytes)) {
+          throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
+        }
+        const { entries, totalScanned } = await this.scanStagedPlans();
+        const victims = this.selectStagedPlanVictims(entries, filename, bytes.byteLength);
+        if (!existing && victims.length === 0 && totalScanned >= this.stagedPlanLimits.maxScanEntries) {
+          throw new LibraryError(
+            "resource-limit",
+            "Too many entries in the library folder to safely manage staged plans.",
+            { planId },
+          );
+        }
+        if (!existing) {
+          await this.assertRoot();
+          const file = await open(
+            staging,
+            constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+            0o600,
+          );
+          staged = true;
+          try { await file.writeFile(bytes); }
+          finally { await file.close(); }
+          await this.assertRoot();
+          await rename(staging, destination);
+          staged = false;
+        }
+        await this.deleteStagedPlans(victims);
+      });
     } catch (error) { throw storageError(error); }
     finally {
       if (staged) await this.assertRoot().then(() => unlink(staging)).catch(() => {});
+    }
+  }
+
+  private async stagedPlanLockPath(): Promise<string> {
+    const directory = join(this.root, ".pocketry-locks");
+    const path = join(directory, "staged-plans.sqlite");
+    await this.assertRoot();
+    await mkdir(directory, { mode: 0o700 }).catch(error => {
+      if (!hasCode(error, "EEXIST")) throw error;
+    });
+    if (!(await lstat(directory)).isDirectory()) {
+      throw new LibraryError("corrupt", "The project lock directory must be a regular directory.");
+    }
+    const entry = await lstat(path).catch(error => {
+      if (!hasCode(error, "ENOENT")) throw error;
+      return null;
+    });
+    if (entry && (!entry.isFile() || entry.nlink !== 1 || entry.size !== 0)) {
+      throw new LibraryError("corrupt", "The staged-plan lock file was replaced. It must be an empty regular file.");
+    }
+    for (const suffix of ["-journal", "-wal", "-shm"]) {
+      const extra = await lstat(path + suffix).catch(error => {
+        if (!hasCode(error, "ENOENT")) throw error;
+        return null;
+      });
+      if (extra) throw new LibraryError("corrupt", "Unexpected staged-plan lock database files.");
+    }
+    return path;
+  }
+
+  private async withStagedPlanLock<T>(operation: () => Promise<T>): Promise<T> {
+    const deadline = Date.now() + STAGED_PLAN_LOCK_WAIT_MS;
+    let delayMs = 5;
+    while (true) {
+      const path = await this.stagedPlanLockPath();
+      let database: LockDatabase | undefined;
+      let release: (() => void) | undefined;
+      try {
+        const connection = new LockDatabaseCtor(path, { timeout: 0 });
+        database = connection;
+        connection.exec("PRAGMA journal_mode=MEMORY; PRAGMA cache_spill=OFF; BEGIN IMMEDIATE");
+        connection.exec("CREATE TABLE staged_plan_lock (held INTEGER)");
+        release = () => connection.close();
+      } catch (cause) {
+        database?.close();
+        const code = cause instanceof Error && "errcode" in cause && typeof cause.errcode === "number"
+          ? cause.errcode & 0xff
+          : undefined;
+        if (code === SQLITE_BUSY) {
+          if (Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, delayMs));
+            delayMs = Math.min(delayMs * 2, 40);
+            continue;
+          }
+          throw new LibraryError("storage", "Timed out waiting for the staged-plan folder lock.");
+        }
+        if (code === SQLITE_READONLY) {
+          throw new LibraryError("permission", "The staged-plan lock file is read-only.");
+        }
+        throw new LibraryError("storage", "The staged-plan lock could not be opened.");
+      }
+      try {
+        return await operation();
+      } finally {
+        release();
+      }
     }
   }
 

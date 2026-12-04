@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
+import type { LibraryFolder } from "../../shared/project-library/adapter";
 import { NodeLibraryFolder } from "../project-library/node-folder";
 import { nodeCompute } from "./node-artifacts";
 import { nodeProjectEditLocks } from "./project-locks";
@@ -234,5 +235,58 @@ if (workerData.svgText.includes("bad-svg")) {
       svg: "x".repeat(MAX_SVG_BYTES + 1),
       options: { objectDepthMm: 8 },
     })).rejects.toMatchObject({ code: "validation" });
+  });
+
+  it("keeps answering ping while a next tool call waits for a cancelled folder read to finish cleanup", async () => {
+    const readStarted = Promise.withResolvers<void>();
+    const releaseRead = Promise.withResolvers<void>();
+    const pausingFolder: LibraryFolder = {
+      async *entries() {
+        readStarted.resolve();
+        await releaseRead.promise;
+      },
+      async read() { return null; },
+      async publish() {},
+    };
+    const service = new AutomationService(
+      new ConnectedLibrary(pausingFolder),
+      {
+        write: async () => { throw new Error("Unexpected write"); },
+        model: async () => { throw new Error("Unexpected model export"); },
+      },
+      nodeProjectEditLocks(await NodeLibraryFolder.connect(root)),
+    );
+    const mcp = createMcpHarness(service);
+
+    try {
+      mcp.send({ id: 1, method: "initialize", params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1" } } });
+      await mcp.nextReply(1);
+      mcp.send({ method: "notifications/initialized" });
+
+      // Hold a list_projects folder read open, cancel it, then send capabilities followed by ping.
+      mcp.send({ id: 2, method: "tools/call", params: { name: "list_projects", arguments: {} } });
+      await readStarted.promise;
+      mcp.send({ method: "notifications/cancelled", params: { requestId: 2 } });
+      mcp.send({ id: 3, method: "tools/call", params: { name: "capabilities", arguments: {} } });
+      mcp.send({ id: 4, method: "ping" });
+
+      // Ping must return BEFORE the cancelled folder read finishes cleanup.
+      const pingReply = await mcp.nextReply(4);
+      expect(pingReply).toEqual({ jsonrpc: "2.0", id: 4, result: {} });
+      expect(mcp.received.some(msg => msg.id === 3)).toBe(false);
+
+      // Once cleanup finishes, capabilities runs and replies cleanly; cancelled id=2 emits nothing.
+      releaseRead.resolve();
+      const capReply = await mcp.nextReply(3) as { result: { isError: boolean; structuredContent: { ok: boolean } } };
+      expect(capReply.result.isError).toBe(false);
+      expect(capReply.result.structuredContent.ok).toBe(true);
+    } finally {
+      releaseRead.resolve();
+      mcp.input.end();
+      await mcp.server;
+      service.close();
+    }
+
+    expect(mcp.received.some(msg => msg.id === 2)).toBe(false);
   });
 });
