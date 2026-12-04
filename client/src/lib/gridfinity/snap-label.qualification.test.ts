@@ -33,6 +33,45 @@ it("persists snap settings through project migration and export", () => {
   expect(previous.spec.labelTab?.snap?.face).toBeUndefined();
 });
 
+it("ignores disabled socket settings in preview and export even when the saved fit is invalid", async () => {
+  const labelTab = spec.labelTab!;
+  const disabled = parseBinSpec({ ...spec, labelTab: { ...labelTab,
+    snap: { ...labelTab.snap!, enabled: false, widthMm: 100, tabKeys: ["outer"] },
+  } });
+  const plain = { ...spec, labelTab: { ...labelTab, snap: null } };
+  for (const exportTopology of [false, true]) {
+    const build = async (bin: typeof spec) =>
+      (await getHandler()({ spec: bin, quality: EXPORT_QUALITY, exportTopology }, context())).value;
+    const [before, after] = [await build(plain), await build(disabled)];
+    expect(after.validationIssues).toEqual([]);
+    expect(after.snapLabelMeshes).toBeUndefined();
+    expect(after.mesh.positions).toEqual(before.mesh.positions);
+    expect(after.mesh.indices).toEqual(before.mesh.indices);
+  }
+});
+
+it("uses flush geometry while the expanded settings are inactive and restores the same mesh on re-enable", async () => {
+  const labelTab = spec.labelTab!;
+  const face = { mode: "auto" as const, marginMm: 0.7, widthMm: 24, heightMm: 13, thicknessMm: 0.6, textSizeMm: 3.2 };
+  const snap = { ...labelTab.snap!, labels: [""], tabKeys: ["r0c0"] };
+  const build = async (options: typeof snap) =>
+    (await getHandler()({ spec: parseBinSpec({ ...spec, labelTab: { ...labelTab, snap: options } }),
+      quality: EXPORT_QUALITY, exportTopology: true }, context())).value;
+  const flush = await build(snap);
+  const expanded = await build({ ...snap, face });
+  const paused = await build({ ...snap, face: { ...face, enabled: false } });
+  const resumed = await build({ ...snap, enabled: true, face: { ...face, enabled: true } });
+  for (const result of [flush, expanded, paused, resumed]) {
+    expect(result.validationIssues).toEqual([]);
+    expect(result.snapLabelMeshes).toHaveLength(1);
+  }
+  expect(paused.snapLabelMeshes).toEqual(flush.snapLabelMeshes);
+  expect(resumed.snapLabelMeshes).toEqual(expanded.snapLabelMeshes);
+  expect(expanded.snapLabelMeshes).not.toEqual(flush.snapLabelMeshes);
+  expect(paused.mesh.indices).toEqual(expanded.mesh.indices);
+  expect(paused.mesh.positions).toEqual(expanded.mesh.positions);
+});
+
 it("cuts six fit-test sockets and builds two separate printable labels", async () => {
   await withKernel(kernel => {
     const plain = buildBinWithCutouts(kernel, { ...spec, labelTab: { ...spec.labelTab!, snap: null } }, null, EXPORT_QUALITY);

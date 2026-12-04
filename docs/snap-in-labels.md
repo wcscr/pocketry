@@ -10,9 +10,12 @@ socket in each tab. Add each label with its socket and wording. Use **Blank**
 for a plain label face.
 
 **Flush** seats the face at the socket opening. **Expanded** follows more of
-the shelf and uses the same latch. **Advanced fit** holds the latch width,
-default clearance, and expanded-face sizing. To clear an individual socket
-override, use **Use default**. The 2 × 3 metric-bin PLA test retained native
+the shelf and uses the same latch. Switching to **Flush** keeps the expanded
+face settings for later. Turning **Snap-in labels** off restores ordinary
+shelves and keeps your labels, socket assignments, and fit settings.
+**Advanced fit** holds the latch width, default clearance, and expanded-face
+sizing. To clear an individual socket override, use **Use default**.
+The 2 × 3 metric-bin PLA test retained native
 labels at 0.20, 0.25, and 0.30 mm total clearance. Fit varies with position
 and material.
 

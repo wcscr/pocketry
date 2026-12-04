@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH } from "@shared/gridfinity/snap-label";
+import { SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
 import type { LabelTabSurface } from "@shared/gridfinity/label-tab-surfaces";
-import type { BinSpec } from "@shared/gridfinity/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-
-type Snap = NonNullable<NonNullable<BinSpec["labelTab"]>["snap"]>;
 
 export function snapSocketName(key: string): string {
   const match = /^r(\d+)c(\d+)$/.exec(key);
@@ -76,9 +73,9 @@ function SnapLabelRow({ index, text, socket, sockets, onWordingChange, onSocketC
 
 /** Edit label and socket together while retaining the saved parallel-array format. */
 export function SnapLabelRows({ snap, surfaces, onChange }: {
-  snap: Snap;
+  snap: SnapLabelSettings;
   surfaces: readonly LabelTabSurface[];
-  onChange: (patch: Partial<Snap>) => void;
+  onChange: (patch: Partial<SnapLabelSettings>) => void;
 }): JSX.Element {
   const sockets = surfaces.map(surface => surface.key);
   const tabKeys = snap.labels.map((_, index) => snap.tabKeys?.[index] ?? sockets[index % sockets.length] ?? "outer");

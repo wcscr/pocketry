@@ -117,9 +117,69 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     expect(button("Expanded").getAttribute("aria-checked")).toBe("true");
     const expanded = current().labelTab!.snap!;
     React.act(() => button("Flush").click());
-    expect(current().labelTab?.snap).toEqual({ ...expanded, face: undefined });
+    expect(current().labelTab?.snap).toEqual({ ...expanded, face: { ...expanded.face, enabled: false } });
+    expect(input("snap-face-marginMm")).toBeNull();
     clickBinHistory(page.container, "undo");
     expect(current().labelTab?.snap).toEqual(expanded);
+    clickBinHistory(page.container, "redo");
+    expect(button("Flush").getAttribute("aria-checked")).toBe("true");
+    React.act(() => button("Expanded").click());
+    expect(current().labelTab?.snap).toEqual(expanded);
+    expect(input("snap-face-marginMm").value).toBe("0.8");
+  } finally { page.unmount(); window.history.replaceState(null, "", originalUrl); }
+});
+
+it("keeps both disabled settings through a project reload and restores the labels and fit", async () => {
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, "", "/bin?layout=standard");
+  const snap = { widthMm: 21, clearanceMm: 0.35, clearanceByTab: { r0c1: 0.3 },
+    labels: ["M2 × 8", ""], tabKeys: ["r0c1", "r0c0"],
+    face: { mode: "manual" as const, marginMm: 0.9, widthMm: 24, heightMm: 13, thicknessMm: 0.6, textSizeMm: 2.8 } };
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4, gridY: 4, gridPitch: "half",
+    heightUnits: 4.5, fill: "none", lip: "none", compartments: { rows: 2, columns: 3 },
+    labelTab: { wall: "south", scope: "compartments", snap } });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  let page = renderPage();
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
+  const button = (name: string) => [...page.container.querySelectorAll<HTMLButtonElement>("button")]
+    .find(element => element.getAttribute("aria-label") === name || element.textContent === name)!;
+  const input = (id: string) => page.container.querySelector<HTMLInputElement>(`#${id}`)!;
+  try {
+    await flushHydration(); openTabs(page.container, false);
+    expect(button("Expanded").getAttribute("aria-checked")).toBe("true");
+    React.act(() => button("Flush").click());
+    React.act(() => button("Snap-in labels").click());
+    expect(current().labelTab?.snap).toEqual({ ...snap, enabled: false, face: { ...snap.face, enabled: false } });
+    expect(button("Snap-in labels").getAttribute("aria-checked")).toBe("false");
+    expect(button("Add label")).toBeUndefined();
+
+    const saved = parseProjectDoc({ ...EMPTY_PROJECT, spec: current() })!;
+    page.unmount();
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(saved);
+    page = renderPage({ experimental: false });
+    await flushHydration(); openTabs(page.container, false);
+    expect(button("Snap-in labels")).toBeUndefined();
+    expect(button("Add label")).toBeUndefined();
+    expect(current().labelTab?.snap).toEqual(saved.spec.labelTab?.snap);
+    openSettingsSection(page.container, "export");
+    expect(page.container.querySelector('[data-testid="button-export-snap-labels"]')).toBeNull();
+
+    openTabs(page.container, false);
+    React.act(() => button("Enable experimental tools to edit").click());
+    expect(button("Snap-in labels").getAttribute("aria-checked")).toBe("false");
+    React.act(() => button("Snap-in labels").click());
+    expect(button("Flush").getAttribute("aria-checked")).toBe("true");
+    expect(input("snap-label-wording-0").value).toBe("M2 × 8");
+    expect(input("snap-label-wording-1").value).toBe("");
+    expect(button("Socket for label 1").textContent).toBe("Row 1, column 2");
+    React.act(() => button("Expanded").click());
+    React.act(() => page.container.querySelector<HTMLElement>('[data-testid="snap-label-advanced-fit"] summary')!.click());
+    expect(input("snap-label-width").value).toBe("21");
+    expect(input("snap-label-clearance").value).toBe("0.35");
+    expect(Number(input("snap-clearance-r0c1").value)).toBe(0.3);
+    expect(input("snap-face-marginMm").value).toBe("0.9");
+    expect(input("snap-face-thicknessMm").value).toBe("0.6");
+    expect(current().labelTab?.snap).toEqual({ ...snap, enabled: true, face: { ...snap.face, enabled: true } });
   } finally { page.unmount(); window.history.replaceState(null, "", originalUrl); }
 });
 

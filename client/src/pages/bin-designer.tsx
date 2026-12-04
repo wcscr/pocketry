@@ -1,4 +1,4 @@
-import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_SOCKET_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
 import { DEFAULT_ULTIM8_BODY_THICKNESS_MM, DEFAULT_ULTIM8_FOOTPRINT_MM, ultim8Defaults } from "@shared/gridfinity/ultim8-defaults";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
@@ -266,7 +266,7 @@ function BinDesignerWorkspace(): JSX.Element {
     const settings = issueSettingsTarget(issue.code, issue.snapLabel);
     if (settings) {
       setPanelOpen(true);
-      const needsSnapEditing = issue.code === SNAP_LABEL_PART_ISSUE_CODE || issue.code === "snap-label-socket";
+      const needsSnapEditing = issue.code === SNAP_LABEL_PART_ISSUE_CODE || issue.code === SNAP_LABEL_SOCKET_ISSUE_CODE;
       setSettingsSectionRequest(!experimentalEnabled && needsSnapEditing
         ? { ...settings, focusId: "enable-snap-label-editing" } : settings);
       return;
@@ -572,11 +572,13 @@ function BinDesignerWorkspace(): JSX.Element {
     { spec, layout, gesture: spec !== committedSpec || cutouts !== committedCutouts || fingerHoles !== committedFingerHoles ? committedDoc : undefined },
   );
 
-  // A deleted label no longer needs its stale issue. Exact wall errors replace
+  // Deleted labels and disabled sockets no longer need stale issues. Exact wall errors replace
   // duplicate layout warnings without weakening the worker's export checks.
+  const activeSnap = activeSnapLabelSettings(spec);
   const issues = mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
     (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
-    && (!issue.snapLabel || issue.snapLabel.index < (spec.labelTab?.snap?.labels.length ?? 0))));
+    && (activeSnap !== undefined || (issue.code !== SNAP_LABEL_SOCKET_ISSUE_CODE && issue.code !== SNAP_LABEL_PART_ISSUE_CODE))
+    && (!issue.snapLabel || issue.snapLabel.index < (activeSnap?.labels.length ?? 0))));
   const invalidSurfaceTextIds = new Set(issues.flatMap(issue => issue.severity === "error" ? issue.surfaceTextIds ?? [] : []));
   const editablePockets = useMemo(() => cutouts.flatMap(cutout => {
     const shape = library.shapes.find(shape => shape.id === cutout.shapeId);

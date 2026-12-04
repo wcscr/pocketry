@@ -152,6 +152,8 @@ export const binSpecSchema = z
         width: z.enum(["full", "center", "left", "right"]).default("full"),
         /** Separately printed labels and their retaining sockets. Absent keeps an ordinary shelf. */
         snap: z.object({
+          /** Retain the labels and fit settings when sockets are switched off. */
+          enabled: z.boolean().optional(),
           widthMm: z.number().finite().min(8).max(100),
           clearanceMm: z.number().finite().min(0.05).max(0.5),
           /** Optional fit-test clearances keyed by the stable shelf identity. */
@@ -161,6 +163,8 @@ export const binSpecSchema = z
           labels: z.array(z.string().trim().max(SNAP_LABEL_MAX_TEXT_LENGTH)).max(SNAP_LABEL_MAX_COUNT),
           /** The face sits above the proven latch; auto follows each assigned tab. */
           face: z.object({
+            /** Retain the expanded face settings while printing a flush label. */
+            enabled: z.boolean().optional(),
             mode: z.enum(["auto", "manual"]),
             marginMm: z.number().finite().min(0).max(5),
             widthMm: z.number().finite().min(8).max(100),

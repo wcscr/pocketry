@@ -4,7 +4,7 @@ import { labelTabSurfaces, labelTabWritingArea, type LabelTabSurface } from "@sh
 import type { BinSpec } from "@shared/gridfinity/types";
 import type { ValidationIssue } from "@shared/gridfinity/validate";
 import { wallSlantOutlineMm } from "@shared/gridfinity/wall-slant";
-import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelFace, activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_SOCKET_ISSUE_CODE, type SnapLabelFace } from "@shared/gridfinity/snap-label";
 import type { Kernel } from "@/lib/manifold/runtime";
 import { buildExposedLabelTabFace } from "./label-tab";
 import { roundedRectPolygon } from "./profiles";
@@ -58,13 +58,13 @@ function socketCutter(kernel: Kernel, width: number, clearance: number): Manifol
 export function buildSnapSockets(kernel: Kernel, spec: BinSpec, body: Manifold): {
   body: Manifold; issues: ValidationIssue[];
 } {
-  const snap = spec.labelTab?.snap;
+  const snap = activeSnapLabelSettings(spec);
   if (!snap) return { body, issues: [] };
   const { arena, Manifold } = kernel;
   const surfaces = labelTabSurfaces(spec);
   const issues: ValidationIssue[] = [];
   if (!surfaces.length) {
-    return { body, issues: [{ code: "snap-label-socket", severity: "error",
+    return { body, issues: [{ code: SNAP_LABEL_SOCKET_ISSUE_CODE, severity: "error",
       message: "Snap-in labels need a usable label tab. Increase the tab depth or bin height." }] };
   }
   const cutters: Manifold[] = [];
@@ -85,7 +85,7 @@ export function buildSnapSockets(kernel: Kernel, spec: BinSpec, body: Manifold):
       .extrude(SNAP_LABEL_DEPTH_MM + BACKING_MM)), x, y, z - BACKING_MM, surface.rotationDeg);
     const missingBackingMm3 = arena.track(backing.subtract(body)).volume();
     if (outsideMm2 > 1e-5 || missingBackingMm3 > 0.001) {
-      issues.push({ code: "snap-label-socket", severity: "error",
+      issues.push({ code: SNAP_LABEL_SOCKET_ISSUE_CODE, severity: "error",
         message: `Snap socket ${surface.key} does not fit its shelf with ${SHELF_MARGIN_MM} mm edge and ${BACKING_MM} mm backing. Increase tab depth or bin height, or reduce label width.` });
       continue;
     }
@@ -94,7 +94,7 @@ export function buildSnapSockets(kernel: Kernel, spec: BinSpec, body: Manifold):
   return { body: cutters.length ? arena.track(body.subtract(arena.track(Manifold.union(cutters)))) : body, issues };
 }
 
-function faceSection(kernel: Kernel, spec: BinSpec, surface: LabelTabSurface, face: NonNullable<NonNullable<BinSpec["labelTab"]>["snap"]>["face"] & {},
+function faceSection(kernel: Kernel, spec: BinSpec, surface: LabelTabSurface, face: SnapLabelFace,
   exposedShelf: CrossSection | null): CrossSection {
   const { arena } = kernel;
   if (!exposedShelf) throw new Error(`Tab ${surface.key} has no exposed shelf for the expanded face.`);
@@ -128,11 +128,12 @@ function faceSection(kernel: Kernel, spec: BinSpec, surface: LabelTabSurface, fa
 export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, circularSegments = 64): {
   parts: SnapLabelPart[]; issues: ValidationIssue[];
 } {
-  const snap = spec.labelTab?.snap;
+  const snap = activeSnapLabelSettings(spec);
   if (!snap) return { parts: [], issues: [] };
   const { arena } = kernel;
   const surfaces = labelTabSurfaces(spec);
-  const exposed = snap.face && snap.labels.length ? buildExposedLabelTabFace(kernel, spec, circularSegments) : null;
+  const expandedFace = activeSnapLabelFace(snap);
+  const exposed = expandedFace && snap.labels.length ? buildExposedLabelTabFace(kernel, spec, circularSegments) : null;
   // Project the same exposed face used by the bin's shelf color into the
   // installed label's XY plane, even when the wall and shelf tops are level.
   const exposedShelf = exposed && spec.wallSlant
@@ -148,15 +149,15 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
       const surface = surfaces.find(tab => tab.key === (snap.tabKeys?.[index] ?? surfaces[index % surfaces.length]?.key));
       if (!surface) throw new Error(`${name} needs an existing socket.`);
       control = "face";
-      const face = snap.face ? faceSection(kernel, spec, surface, snap.face, exposedShelf) : null;
+      const face = expandedFace ? faceSection(kernel, spec, surface, expandedFace, exposedShelf) : null;
       const base = labelBase(kernel, snap.widthMm);
-      const faceThickness = snap.face?.thicknessMm ?? 0;
+      const faceThickness = expandedFace?.thicknessMm ?? 0;
       const plate = face ? arena.track(arena.track(face.extrude(faceThickness))
         .translate([0, 0, SNAP_LABEL_DEPTH_MM])) : null;
       let raised: Manifold | null = null;
       if (text) {
         control = "wording";
-        const outline = surfaceTextOutline({ id: text, text, font: "helvetiker-bold", sizeMm: snap.face?.textSizeMm ?? 3.2,
+        const outline = surfaceTextOutline({ id: text, text, font: "helvetiker-bold", sizeMm: expandedFace?.textSizeMm ?? 3.2,
           heightMm: TEXT_HEIGHT_MM, position: { x: 0, y: 0 }, rotationDeg: 0 });
         const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]);
         const letters = arena.track(new kernel.CrossSection(rings.map(ring => ring.map(p =>

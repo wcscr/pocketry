@@ -8,7 +8,7 @@ import { effectiveBottomFilletRadiusMm } from "@shared/gridfinity/bottom-fillet"
 import { SettingsGroup } from "@/components/layout/settings-group";
 import { LabelTabSizeControls } from "./label-tab-size-controls";
 import { SnapLabelRows, snapSocketName } from "./snap-label-rows";
-import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelFace, activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
 import { PocketColorControls } from "./pocket-color-controls";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
 import { useBinObjectContextMenu } from "./object-context-menu";
@@ -504,7 +504,9 @@ export function BinControlsPanel({
   const hasSnapLabelErrors = snapLabelErrors.length > 0;
   // Fit tests and alignment SVGs contain no lettering.
   const hasNonTextErrors = binExportErrors.some(issue => !issue.surfaceTextIds?.length);
-  const snap = spec.labelTab?.snap;
+  const savedSnap = spec.labelTab?.snap;
+  const snap = activeSnapLabelSettings(spec);
+  const expandedFace = snap && activeSnapLabelFace(snap);
   const snapLabelTabs = snap && experimentalEnabled ? labelTabSurfaces(spec) : [];
   const showNoCutoutsWarning = spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
   const [fitCheckDepthMm, setFitCheckDepthMm] = useState(0.6);
@@ -558,8 +560,10 @@ export function BinControlsPanel({
     historyLabel?: string,
   ) => dispatch({ type: "PATCH_SPEC", patch, transient, historyLabel });
 
-  const patchSnap = (patch: Partial<NonNullable<typeof snap>>, transient = false) => {
-    if (spec.labelTab && snap) patchSpec({ labelTab: { ...spec.labelTab, snap: { ...snap, ...patch } } }, transient);
+  const patchSnap = (patch: Partial<SnapLabelSettings>, transient = false) => {
+    if (!spec.labelTab) return;
+    const settings = savedSnap ?? { widthMm: 22, clearanceMm: 0.25, labels: [] };
+    patchSpec({ labelTab: { ...spec.labelTab, snap: { ...settings, ...patch } } }, transient);
   };
 
   const exportIssueList = (errors: ValidationIssue[]) => <ul className="space-y-2">
@@ -2072,7 +2076,7 @@ export function BinControlsPanel({
           <FeatureSwitch label="Label tab"
             description="A sloped shelf under the rim for labelling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
             checked={spec.labelTab !== null}
-            disabled={Boolean(snap) && !experimentalEnabled}
+            disabled={Boolean(savedSnap) && !experimentalEnabled}
             onChange={enabled => {
               patchSpec({ labelTab: enabled ? { wall: automaticLabelWall, autoWall: true, scope: "compartments", width: "full", recessMm: DEFAULT_LABEL_TAB_RECESS_MM, frontRim: true } : null });
               if (!enabled && editorMode === "label-edge") dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
@@ -2164,21 +2168,22 @@ export function BinControlsPanel({
                   {editorMode === "label-edge" ? "Cancel edge selection" : "Choose any edge"}
                 </Button>
                 {experimentalEnabled && <FeatureSwitch label="Snap-in labels"
-                  description="Cut a socket in each tab for a separately printed label. The retaining profile adapts Cullenect Labels v2 by Cullen J Webb (MIT)."
+                  description="Cut a socket in each tab for a separately printed label. Turning this off keeps your label and fit settings. The retaining profile adapts Cullenect Labels v2 by Cullen J Webb (MIT)."
                   checked={!!snap}
-                  onChange={enabled => patchSpec({ labelTab: { ...spec.labelTab!, snap: enabled
-                    ? { widthMm: 22, clearanceMm: 0.25, labels: [] } : null } })} />}
-                {snap && !experimentalEnabled && <div className="rounded-md border px-2.5 py-1.5 text-xs" data-testid="saved-snap-labels">
-                  <p>Saved snap-in labels</p>
+                  onChange={enabled => patchSnap({ enabled })} />}
+                {savedSnap && !experimentalEnabled && <div className="rounded-md border px-2.5 py-1.5 text-xs" data-testid="saved-snap-labels">
+                  <p>{snap ? "Saved snap-in labels" : "Saved snap-in label settings"}</p>
                   <Button id="enable-snap-label-editing" type="button" size="sm" variant="link" className="h-auto min-h-9 whitespace-normal px-0 text-xs"
                     onClick={() => setExperimentalEnabled(true)}>Enable experimental tools to edit</Button>
                 </div>}
                 {snap && experimentalEnabled && <div className="space-y-3 rounded-md border p-2.5" data-testid="snap-label-settings">
                   <div className="space-y-1">
-                    <SettingLabel label="Label face" hint="Flush sits at the socket opening. Expanded follows the shelf and uses the same socket." />
-                    <RadioGroup aria-label="Label face" value={snap.face ? "expanded" : "flush"} className="grid grid-cols-2 gap-2"
-                      onValueChange={style => patchSnap({ face: style === "expanded" ? { mode: "auto", marginMm: 0.6,
-                        widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 } : undefined })}>
+                    <SettingLabel label="Label face" hint="Flush sits at the socket opening. Expanded follows the shelf and uses the same socket. Switching to Flush keeps your expanded-face settings." />
+                    <RadioGroup aria-label="Label face" value={expandedFace ? "expanded" : "flush"} className="grid grid-cols-2 gap-2"
+                      onValueChange={style => patchSnap({ face: {
+                        ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
+                        enabled: style === "expanded",
+                      } })}>
                       <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
                         <RadioGroupItem value="flush" aria-label="Flush" />Flush
                       </Label>
@@ -2202,10 +2207,10 @@ export function BinControlsPanel({
                         value={snap.clearanceMm} min={0.05} max={0.5} step={0.05}
                         onValueChange={clearanceMm => patchSnap({ clearanceMm }, true)} onValueCommit={clearanceMm => patchSnap({ clearanceMm })} />
                     </div>
-                    {snap.face && <div className="space-y-2 border-t pt-2">
+                    {expandedFace && <div className="space-y-2 border-t pt-2">
                       <div className="flex items-center gap-2">
                         <SettingLabel label="Face size" htmlFor="snap-face-mode" hint="Auto follows the exposed shelf. Manual sizes are trimmed to the shelf contour." />
-                        <Select value={snap.face.mode} onValueChange={mode => patchSnap({ face: { ...snap.face!, mode: mode as "auto" | "manual" } })}>
+                        <Select value={expandedFace.mode} onValueChange={mode => patchSnap({ face: { ...expandedFace, mode: mode as "auto" | "manual" } })}>
                           <SelectTrigger id="snap-face-mode" aria-label="Snap face size mode" className="h-8 w-28"><SelectValue /></SelectTrigger>
                           <SelectContent><SelectItem value="auto">Auto</SelectItem><SelectItem value="manual">Manual</SelectItem></SelectContent>
                         </Select>
@@ -2214,15 +2219,15 @@ export function BinControlsPanel({
                         "marginMm", "Edge margin", 0, 5, 0.1,
                       ], ["thicknessMm", "Face thickness", 0.2, 1.2, 0.1],
                       ["textSizeMm", "Text size", 1, 8, 0.1],
-                      ...(snap.face.mode === "manual" ? [
+                      ...(expandedFace.mode === "manual" ? [
                         ["widthMm", "Face width", 8, 100, 0.5], ["heightMm", "Face height", 6, 40, 0.5],
                       ] : [])] as ["marginMm" | "thicknessMm" | "textSizeMm" | "widthMm" | "heightMm", string, number, number, number][]).map(([field, label, min, max, step]) =>
                         <div key={field} className="flex items-center justify-between gap-3">
                           <SettingLabel label={label} htmlFor={`snap-face-${field}`} />
                           <DraftNumberInput id={`snap-face-${field}`} className="h-8 w-20" aria-label={`Snap ${label.toLowerCase()} in millimetres`}
-                            value={snap.face![field]} min={min} max={max} step={step}
-                            onValueChange={value => patchSnap({ face: { ...snap.face!, [field]: value } }, true)}
-                            onValueCommit={value => patchSnap({ face: { ...snap.face!, [field]: value } })} />
+                            value={expandedFace[field]} min={min} max={max} step={step}
+                            onValueChange={value => patchSnap({ face: { ...expandedFace, [field]: value } }, true)}
+                            onValueCommit={value => patchSnap({ face: { ...expandedFace, [field]: value } })} />
                         </div>)}
                     </div>}
                     {snapLabelTabs.length > 0 && <div className="space-y-2 border-t pt-2">
