@@ -92,7 +92,7 @@ function inlineCompute(): AutomationCompute {
 export interface AutomationWorkspace {
   listSvgImports(): Promise<{ imports: { name: string; bytes: number }[]; truncated: boolean }>;
   readSvgImport(name: string, maxBytes: number): Promise<Uint8Array>;
-  savePlan(planId: string, bytes: Uint8Array): Promise<void>;
+  savePlan(planId: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void>;
   readPlan(planId: string, maxBytes: number): Promise<Uint8Array | null>;
 }
 
@@ -119,7 +119,8 @@ function memoryWorkspace(): AutomationWorkspace {
   return {
     async listSvgImports() { return { imports: [], truncated: false }; },
     async readSvgImport(name) { throw new LibraryError("not-found", "SVG import not found.", { svgRef: name }); },
-    async savePlan(planId, bytes) {
+    async savePlan(planId, bytes, signal) {
+      if (signal) checkCancellation(signal);
       if (bytes.byteLength > MAX_STAGED_PLANS_TOTAL_BYTES) {
         throw new LibraryError("resource-limit", "The staged plan exceeds the staged plan byte limit.", { planId });
       }
@@ -760,7 +761,15 @@ export class AutomationService {
     }
     const planId = `plan-${await digest(bytes)}`;
     checkCancellation(signal);
-    await this.workspace.savePlan(planId, bytes);
+    try {
+      await this.workspace.savePlan(planId, bytes, signal);
+    } catch (cause) {
+      if (signal.aborted || (cause instanceof Error && cause.name === "AbortError")) {
+        throw new CommandError("cancelled", "The command stopped before its next operation.");
+      }
+      throw cause;
+    }
+    checkCancellation(signal);
     return planId;
   }
 

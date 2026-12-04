@@ -1,4 +1,5 @@
-import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -224,5 +225,163 @@ describe("NodeLibraryFolder staged-plan retention", () => {
 
     await expect(folder.savePlan(planId, bytes)).rejects.toMatchObject({ code: "resource-limit" });
     expect((await readdir(root)).sort()).toEqual(beforeFiles);
+  });
+
+  it("retries an existing stage_svg_bin at the exact entry limit without creating .pocketry-locks and leaves the library readable", async () => {
+    const maxScanEntries = 8;
+    const folder = await NodeLibraryFolder.connect(root, {
+      stagedPlanLimits: { maxPlans: 4, maxTotalBytes: 1_000_000, maxScanEntries },
+    });
+    const { service } = makeService(folder);
+
+    const created = await service.commands.create_project.execute({
+      name: "Full Library Bin",
+      requestId: "seed-full-library",
+      expectedBase: null,
+      gridX: 1,
+      gridY: 1,
+      heightUnits: 3,
+      fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing seed publication");
+
+    // Stage once, then remove .pocketry-locks and pad up to the exact entry limit to mirror
+    // a readable library at the supported entry cap with an existing staged plan and no lock dir.
+    const first = await service.commands.stage_svg_bin.execute({
+      svg: SAMPLE_SVG,
+      options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    }, new AbortController().signal);
+    await rm(join(root, ".pocketry-locks"), { recursive: true, force: true });
+
+    let current = await readdir(root);
+    for (let i = 0; current.length < maxScanEntries; i++) {
+      await writeFile(join(root, `pad-${i}.txt`), `pad-${i}`);
+      current = await readdir(root);
+    }
+    const beforeFiles = current.sort();
+    expect(beforeFiles).toHaveLength(maxScanEntries);
+    expect(beforeFiles).not.toContain(".pocketry-locks");
+
+    // Retrying the exact same stage_svg_bin request must succeed without creating .pocketry-locks.
+    const retried = await service.commands.stage_svg_bin.execute({
+      svg: SAMPLE_SVG,
+      options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    }, new AbortController().signal);
+    expect(retried.planId).toBe(first.planId);
+    expect((await readdir(root)).sort()).toEqual(beforeFiles);
+
+    // Library remains readable.
+    const listed = await service.commands.list_projects.execute({}, new AbortController().signal);
+    expect(listed.projects).toHaveLength(1);
+    expect(listed.projects[0].heads[0].name).toBe("Full Library Bin");
+  });
+
+  it("accounts for .pocketry-locks before creating it so rejected stages never push a library past the entry limit", async () => {
+    const maxScanEntries = 8;
+    const folder = await NodeLibraryFolder.connect(root, {
+      stagedPlanLimits: { maxPlans: 2, maxTotalBytes: 1_000_000, maxScanEntries },
+    });
+    const { service } = makeService(folder);
+
+    // Case 1: At exact maxScanEntries with 2 staged plans (1 victim available) and no .pocketry-locks.
+    // Creating .pocketry-locks would push the folder to maxScanEntries + 1, so reject before mkdir.
+    for (let i = 0; i < 2; i++) {
+      await writeFile(join(root, `pocketry-plan-0000${i.toString(16).padStart(60, "0")}.json`), JSON.stringify({ i }));
+    }
+    for (let i = 0; i < maxScanEntries - 2; i++) {
+      await writeFile(join(root, `keep-${i}.txt`), `data-${i}`);
+    }
+    const atLimitBefore = (await readdir(root)).sort();
+    expect(atLimitBefore).toHaveLength(maxScanEntries);
+
+    await expect(service.execute("stage_svg_bin", {
+      svg: SAMPLE_SVG,
+      options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    })).rejects.toMatchObject({ code: "resource-limit" });
+    expect((await readdir(root)).sort()).toEqual(atLimitBefore);
+    expect(await service.commands.list_projects.execute({}, new AbortController().signal)).toMatchObject({ projects: [] });
+
+    // Case 2: At maxScanEntries - 1 with 0 staged plans (no victim) and no .pocketry-locks.
+    // Creating .pocketry-locks + writing a new plan would exceed maxScanEntries, so reject before mkdir.
+    for (const file of await readdir(root)) await rm(join(root, file), { recursive: true, force: true });
+    for (let i = 0; i < maxScanEntries - 1; i++) {
+      await writeFile(join(root, `keep-${i}.txt`), `data-${i}`);
+    }
+    const oneBelowBefore = (await readdir(root)).sort();
+    expect(oneBelowBefore).toHaveLength(maxScanEntries - 1);
+
+    await expect(service.execute("stage_svg_bin", {
+      svg: SAMPLE_SVG,
+      options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    })).rejects.toMatchObject({ code: "resource-limit" });
+    expect((await readdir(root)).sort()).toEqual(oneBelowBefore);
+
+    // Case 3: At maxScanEntries - 1 with 2 staged plans (1 victim available) and no .pocketry-locks.
+    // Creating .pocketry-locks (+1), writing the new plan (+1), and evicting 1 victim (-1) stays at maxScanEntries.
+    await rm(join(root, "keep-0.txt"));
+    await rm(join(root, "keep-1.txt"));
+    for (let i = 0; i < 2; i++) {
+      await writeFile(join(root, `pocketry-plan-0000${i.toString(16).padStart(60, "0")}.json`), JSON.stringify({ i }));
+    }
+    expect(await readdir(root)).toHaveLength(maxScanEntries - 1);
+
+    const staged = await service.commands.stage_svg_bin.execute({
+      svg: SAMPLE_SVG,
+      options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    }, new AbortController().signal);
+    const afterStage = await readdir(root);
+    expect(afterStage).toHaveLength(maxScanEntries);
+    expect(afterStage).toContain(".pocketry-locks");
+    expect(afterStage).toContain(stagedPlanFilename(staged.planId));
+
+    // Retrying that staged plan while .pocketry-locks is already present at maxScanEntries also succeeds.
+    const retried = await service.commands.stage_svg_bin.execute({
+      svg: SAMPLE_SVG,
+      options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    }, new AbortController().signal);
+    expect(retried.planId).toBe(staged.planId);
+    expect(await readdir(root)).toHaveLength(maxScanEntries);
+  });
+
+  it("aborts savePlan while waiting for the folder lock without writing or evicting plans after lock release", async () => {
+    const folder = await NodeLibraryFolder.connect(root);
+    const olderTime = new Date(Date.now() - 5_000);
+    const seededNames: string[] = [];
+    for (let i = 0; i < MAX_STAGED_PLANS; i++) {
+      const name = `pocketry-plan-0000${i.toString(16).padStart(60, "0")}.json`;
+      await writeFile(join(root, name), JSON.stringify({ seeded: i }));
+      await utimes(join(root, name), olderTime, olderTime);
+      seededNames.push(name);
+    }
+
+    // Hold `.pocketry-locks/staged-plans.sqlite` locked like a competing process.
+    const sqlite = createRequire(import.meta.url)("node:sqlite") as {
+      Database?: new (path: string, options: { timeout: number }) => { exec(sql: string): void; close(): void };
+      DatabaseSync: new (path: string, options: { timeout: number }) => { exec(sql: string): void; close(): void };
+    };
+    const LockDatabase = sqlite.Database ?? sqlite.DatabaseSync;
+    const lockDir = join(root, ".pocketry-locks");
+    await mkdir(lockDir, { mode: 0o700 });
+    const holder = new LockDatabase(join(lockDir, "staged-plans.sqlite"), { timeout: 0 });
+    holder.exec("PRAGMA journal_mode=MEMORY; PRAGMA cache_spill=OFF; BEGIN IMMEDIATE");
+    holder.exec("CREATE TABLE staged_plan_lock (held INTEGER)");
+
+    const bytes = encode(JSON.stringify({ cancelled: true }));
+    const planId = `plan-${await digest(bytes)}`;
+    const controller = new AbortController();
+    let savePromise: Promise<void>;
+    try {
+      savePromise = folder.savePlan(planId, bytes, controller.signal);
+      await new Promise(resolve => setTimeout(resolve, 30));
+      controller.abort();
+      await expect(savePromise).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      holder.close();
+    }
+
+    // Wait briefly after releasing the lock and verify zero writes and zero evictions occurred.
+    await new Promise(resolve => setTimeout(resolve, 30));
+    const remaining = (await listStagedPlans(root)).map(entry => entry.name);
+    expect(remaining).toEqual(seededNames.sort());
   });
 });

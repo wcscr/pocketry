@@ -47,6 +47,35 @@ function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function createAbortError(): Error {
+  const error = new Error("The staged plan save was cancelled.");
+  error.name = "AbortError";
+  return error;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw createAbortError();
+}
+
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function storageError(error: unknown): Error {
   if (error instanceof LibraryError) return error;
   if (hasCode(error, "EACCES") || hasCode(error, "EPERM") || hasCode(error, "EROFS")) {
@@ -242,12 +271,13 @@ export class NodeLibraryFolder implements LibraryFolder {
   }
 
   /** Persist a content-addressed staged plan directly in the verified library root (`pocketry-plan-<sha256>.json`). */
-  async savePlan(planId: string, bytes: Uint8Array): Promise<void> {
+  async savePlan(planId: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
     const filename = stagedPlanFilename(planId);
     const destination = join(this.root, filename);
     const staging = join(this.root, `.pocketry-plan-incomplete-${randomUUID()}`);
     let staged = false;
     try {
+      throwIfAborted(signal);
       if (bytes.byteLength > this.stagedPlanLimits.maxTotalBytes) {
         throw new LibraryError("resource-limit", "The staged plan exceeds the staged plan byte limit.", { planId });
       }
@@ -258,32 +288,52 @@ export class NodeLibraryFolder implements LibraryFolder {
       }
       const preScan = await this.scanStagedPlans();
       const preVictims = this.selectStagedPlanVictims(preScan.entries, filename, bytes.byteLength);
-      if (!preExisting && preVictims.length === 0 && preScan.totalScanned >= this.stagedPlanLimits.maxScanEntries) {
+      // An idempotent retry of an already-persisted plan with nothing to prune does not need
+      // to create `.pocketry-locks`, keeping a library at the entry limit readable and untouched.
+      if (preExisting && preVictims.length === 0 && !preScan.hasLockDir) {
+        throwIfAborted(signal);
+        return;
+      }
+      const lockDirDelta = preScan.hasLockDir ? 0 : 1;
+      const prePlanDelta = preExisting ? 0 : 1;
+      // Account for `.pocketry-locks` before creating it so a rejected stage never adds an
+      // extra entry that pushes a readable library past maxScanEntries.
+      if (
+        preScan.totalScanned + lockDirDelta > this.stagedPlanLimits.maxScanEntries
+        || preScan.totalScanned + lockDirDelta + prePlanDelta - preVictims.length > this.stagedPlanLimits.maxScanEntries
+      ) {
         throw new LibraryError(
           "resource-limit",
           "Too many entries in the library folder to safely manage staged plans.",
           { planId },
         );
       }
+      throwIfAborted(signal);
 
       // Hold a folder-wide, cross-process lock from inventory through publication and pruning
       // so concurrent CLI/MCP processes cannot scan the same inventory or evict the same plan.
       await this.withStagedPlanLock(async () => {
+        throwIfAborted(signal);
         const existing = await this.readRootFile(filename, bytes.byteLength);
         if (existing && !existing.bytes.equals(bytes)) {
           throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
         }
         const { entries, totalScanned } = await this.scanStagedPlans();
         const victims = this.selectStagedPlanVictims(entries, filename, bytes.byteLength);
-        if (!existing && victims.length === 0 && totalScanned >= this.stagedPlanLimits.maxScanEntries) {
+        const planDelta = existing ? 0 : 1;
+        if (totalScanned + planDelta - victims.length > this.stagedPlanLimits.maxScanEntries) {
           throw new LibraryError(
             "resource-limit",
             "Too many entries in the library folder to safely manage staged plans.",
             { planId },
           );
         }
+        // Re-check cancellation right before the first filesystem mutation so a cancelled
+        // call never publishes a new plan or evicts another caller's plan.
+        throwIfAborted(signal);
         if (!existing) {
           await this.assertRoot();
+          throwIfAborted(signal);
           const file = await open(
             staging,
             constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
@@ -293,12 +343,16 @@ export class NodeLibraryFolder implements LibraryFolder {
           try { await file.writeFile(bytes); }
           finally { await file.close(); }
           await this.assertRoot();
+          throwIfAborted(signal);
           await rename(staging, destination);
           staged = false;
         }
         await this.deleteStagedPlans(victims);
-      });
-    } catch (error) { throw storageError(error); }
+      }, signal);
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw storageError(error);
+    }
     finally {
       if (staged) await this.assertRoot().then(() => unlink(staging)).catch(() => {});
     }
@@ -331,11 +385,13 @@ export class NodeLibraryFolder implements LibraryFolder {
     return path;
   }
 
-  private async withStagedPlanLock<T>(operation: () => Promise<T>): Promise<T> {
+  private async withStagedPlanLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     const deadline = Date.now() + STAGED_PLAN_LOCK_WAIT_MS;
     let delayMs = 5;
     while (true) {
+      throwIfAborted(signal);
       const path = await this.stagedPlanLockPath();
+      throwIfAborted(signal);
       let database: LockDatabase | undefined;
       let release: (() => void) | undefined;
       try {
@@ -350,8 +406,9 @@ export class NodeLibraryFolder implements LibraryFolder {
           ? cause.errcode & 0xff
           : undefined;
         if (code === SQLITE_BUSY) {
+          throwIfAborted(signal);
           if (Date.now() < deadline) {
-            await new Promise(resolve => setTimeout(resolve, delayMs));
+            await sleepWithSignal(delayMs, signal);
             delayMs = Math.min(delayMs * 2, 40);
             continue;
           }
@@ -363,6 +420,7 @@ export class NodeLibraryFolder implements LibraryFolder {
         throw new LibraryError("storage", "The staged-plan lock could not be opened.");
       }
       try {
+        throwIfAborted(signal);
         return await operation();
       } finally {
         release();
@@ -387,10 +445,12 @@ export class NodeLibraryFolder implements LibraryFolder {
   private async scanStagedPlans(): Promise<{
     entries: { name: string; mtimeMs: number; size: number }[];
     totalScanned: number;
+    hasLockDir: boolean;
   }> {
     await this.assertRoot();
     const entries: { name: string; mtimeMs: number; size: number }[] = [];
     let totalScanned = 0;
+    let hasLockDir = false;
     for await (const entry of await opendir(this.root)) {
       if (++totalScanned > this.stagedPlanLimits.maxScanEntries) {
         throw new LibraryError(
@@ -398,13 +458,17 @@ export class NodeLibraryFolder implements LibraryFolder {
           "Too many entries in the library folder to safely manage staged plans.",
         );
       }
+      if (entry.name === ".pocketry-locks") {
+        hasLockDir = true;
+        continue;
+      }
       if (!STAGED_PLAN_FILE.test(entry.name)) continue;
       await this.assertRoot();
       const info = await lstat(join(this.root, entry.name)).catch(() => null);
       if (!info || !info.isFile() || info.nlink !== 1) continue;
       entries.push({ name: entry.name, mtimeMs: info.mtimeMs, size: info.size });
     }
-    return { entries, totalScanned };
+    return { entries, totalScanned, hasLockDir };
   }
 
   private selectStagedPlanVictims(

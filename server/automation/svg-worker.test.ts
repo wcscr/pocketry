@@ -1,11 +1,12 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import type { LibraryFolder } from "../../shared/project-library/adapter";
-import { NodeLibraryFolder } from "../project-library/node-folder";
+import { MAX_STAGED_PLANS, NodeLibraryFolder } from "../project-library/node-folder";
 import { nodeCompute } from "./node-artifacts";
 import { nodeProjectEditLocks } from "./project-locks";
 import { AutomationService, MAX_SVG_BYTES } from "./service";
@@ -288,5 +289,93 @@ if (workerData.svgText.includes("bad-svg")) {
     }
 
     expect(mcp.received.some(msg => msg.id === 2)).toBe(false);
+  });
+
+  it("cancelling stage_svg_bin while waiting for the staged-plan folder lock answers ping and writes or evicts nothing after lock release", async () => {
+    const olderTime = new Date(Date.now() - 5_000);
+    const seededNames: string[] = [];
+    for (let i = 0; i < MAX_STAGED_PLANS; i++) {
+      const name = `pocketry-plan-0000${i.toString(16).padStart(60, "0")}.json`;
+      await writeFile(join(root, name), JSON.stringify({ seeded: i }));
+      await utimes(join(root, name), olderTime, olderTime);
+      seededNames.push(name);
+    }
+
+    // Hold `.pocketry-locks/staged-plans.sqlite` locked so stage_svg_bin enters the lock retry loop.
+    const sqlite = createRequire(import.meta.url)("node:sqlite") as {
+      Database?: new (path: string, options: { timeout: number }) => { exec(sql: string): void; close(): void };
+      DatabaseSync: new (path: string, options: { timeout: number }) => { exec(sql: string): void; close(): void };
+    };
+    const LockDatabase = sqlite.Database ?? sqlite.DatabaseSync;
+    const lockDir = join(root, ".pocketry-locks");
+    await mkdir(lockDir, { mode: 0o700 });
+    const holder = new LockDatabase(join(lockDir, "staged-plans.sqlite"), { timeout: 0 });
+    holder.exec("PRAGMA journal_mode=MEMORY; PRAGMA cache_spill=OFF; BEGIN IMMEDIATE");
+    holder.exec("CREATE TABLE staged_plan_lock (held INTEGER)");
+
+    const saveStarted = Promise.withResolvers<void>();
+    const folder = await NodeLibraryFolder.connect(root);
+    const workspace = {
+      listSvgImports: () => folder.listSvgImports(),
+      readSvgImport: (name: string, maxBytes: number) => folder.readSvgImport(name, maxBytes),
+      readPlan: (planId: string, maxBytes: number) => folder.readPlan(planId, maxBytes),
+      savePlan: (planId: string, bytes: Uint8Array, signal?: AbortSignal) => {
+        saveStarted.resolve();
+        return folder.savePlan(planId, bytes, signal);
+      },
+    };
+    const service = new AutomationService(
+      new ConnectedLibrary(folder),
+      {
+        write: (ext, bytes) => folder.publishArtifact(ext, bytes),
+        model: async () => { throw new Error("Unexpected model export"); },
+      },
+      nodeProjectEditLocks(folder),
+      workspace,
+    );
+    const mcp = createMcpHarness(service);
+    let released = false;
+    const releaseLock = () => {
+      if (released) return;
+      released = true;
+      holder.close();
+    };
+
+    try {
+      mcp.send({ id: 1, method: "initialize", params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1" } } });
+      await mcp.nextReply(1);
+      mcp.send({ method: "notifications/initialized" });
+
+      // Start stage_svg_bin and wait until it is actively waiting on the folder lock.
+      mcp.send({
+        id: 2,
+        method: "tools/call",
+        params: { name: "stage_svg_bin", arguments: { svg: SAMPLE_SVG, options: { objectDepthMm: 8, fingerAccess: { placement: "none" } } } },
+      });
+      await saveStarted.promise;
+      await new Promise(resolve => setTimeout(resolve, 25));
+
+      // Cancel while waiting for the lock and verify ping succeeds immediately.
+      mcp.send({ method: "notifications/cancelled", params: { requestId: 2 } });
+      mcp.send({ id: 3, method: "ping" });
+      expect(await mcp.nextReply(3)).toEqual({ jsonrpc: "2.0", id: 3, result: {} });
+
+      // Release the lock, then run capabilities so any cancelled cleanup has fully settled.
+      releaseLock();
+      mcp.send({ id: 4, method: "tools/call", params: { name: "capabilities", arguments: {} } });
+      const capReply = await mcp.nextReply(4) as { result: { isError: boolean; structuredContent: { ok: boolean } } };
+      expect(capReply.result.isError).toBe(false);
+      expect(capReply.result.structuredContent.ok).toBe(true);
+    } finally {
+      releaseLock();
+      mcp.input.end();
+      await mcp.server;
+      service.close();
+    }
+
+    // Cancelled stage_svg_bin emitted no response, wrote no new plan, and evicted none of the 32 plans.
+    expect(mcp.received.some(msg => msg.id === 2)).toBe(false);
+    const remaining = (await readdir(root)).filter(name => /^pocketry-plan-[0-9a-f]{64}\.json$/.test(name)).sort();
+    expect(remaining).toEqual(seededNames.sort());
   });
 });
