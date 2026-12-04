@@ -1,4 +1,4 @@
-import { EMPTY_PROJECT, binHistoryButton, clickBinHistory, flushHydration, openConstructionGroup, openSettingsSection, renderPage, setBinInterior } from "./bin-designer.test-support";
+import { EMPTY_PROJECT, binHistoryButton, clickBinHistory, experimentalSettings, flushHydration, openConstructionGroup, openSettingsSection, renderPage, setBinInterior } from "./bin-designer.test-support";
 import * as React from "react";
 import { expect, it, vi } from "vitest";
 import { parseBinSpec } from "@shared/gridfinity/types";
@@ -44,6 +44,165 @@ function style(container: HTMLElement, option: string): void {
     .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
   React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(element => element.textContent === option)!.click());
 }
+
+it("gates snap editing and preserves saved blanks, socket assignments, and fit settings", async () => {
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, "", "/bin?layout=standard");
+  const original = parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4, gridY: 4, gridPitch: "half",
+    heightUnits: 3, fill: "none", lip: "none", compartments: { rows: 2, columns: 3 },
+    labelTab: { wall: "south", scope: "compartments", width: "full", recessMm: 0.5, frontRim: true } });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: original });
+  let page = renderPage({ experimental: false });
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
+  const button = (name: string) => [...page.container.querySelectorAll<HTMLButtonElement>("button")]
+    .find(element => element.getAttribute("aria-label") === name || element.textContent === name)!;
+  const input = (id: string) => page.container.querySelector<HTMLInputElement>(`#${id}`)!;
+  try {
+    await flushHydration(); openTabs(page.container, false);
+    expect(button("Snap-in labels")).toBeUndefined();
+    expect(button("Label tab").disabled).toBe(false);
+    React.act(() => experimentalSettings.setEnabled(true));
+    React.act(() => button("Snap-in labels").click());
+    expect(current().labelTab?.snap).toMatchObject({ widthMm: 22, clearanceMm: 0.25, labels: [] });
+    expect(button("Flush").getAttribute("aria-checked")).toBe("true");
+    React.act(() => button("Expanded").click());
+    const advanced = page.container.querySelector<HTMLDetailsElement>('[data-testid="snap-label-advanced-fit"]')!;
+    expect(advanced.open).toBe(false);
+    React.act(() => advanced.querySelector("summary")!.click());
+    const margin = input("snap-face-marginMm");
+    draft(margin, "0.8"); key(margin, "Enter");
+    expect(current().labelTab?.snap?.face?.marginMm).toBe(0.8);
+    clickBinHistory(page.container, "undo");
+    expect(current().labelTab?.snap?.face?.marginMm).toBe(0.6);
+    clickBinHistory(page.container, "redo");
+
+    React.act(() => button("Add label").click());
+    React.act(() => button("Add label").click());
+    const first = input("snap-label-wording-0");
+    const second = input("snap-label-wording-1");
+    draft(first, "M2"); React.act(() => first.blur());
+    draft(second, "M3, brass"); React.act(() => second.blur());
+    expect(current().labelTab?.snap).toMatchObject({ labels: ["M2", "M3, brass"], tabKeys: ["r0c0", "r0c1"] });
+    const socket = button("Socket for label 2");
+    React.act(() => socket.focus());
+    React.act(() => socket.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(option => option.textContent === "Row 1, column 3")!.click());
+    React.act(() => button("Remove label 1").click());
+    expect(current().labelTab?.snap).toMatchObject({ labels: ["M3, brass"], tabKeys: ["r0c2"] });
+    React.act(() => button("Make label 1 blank").click());
+    expect(current().labelTab?.snap).toMatchObject({ labels: [""], tabKeys: ["r0c2"] });
+
+    const clearance = input("snap-clearance-r0c0");
+    draft(clearance, "0.3"); key(clearance, "Enter");
+    expect(current().labelTab?.snap?.clearanceByTab?.r0c0).toBe(0.3);
+    React.act(() => button("Use default clearance for Row 1, column 1").click());
+    expect(current().labelTab?.snap?.clearanceByTab?.r0c0).toBeUndefined();
+    const defaultClearance = input("snap-label-clearance");
+    draft(defaultClearance, "0.35"); key(defaultClearance, "Enter");
+    expect(clearance.value).toBe("0.35");
+
+    const saved = parseProjectDoc({ ...EMPTY_PROJECT, spec: current() })!;
+    page.unmount();
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(saved);
+    page = renderPage({ experimental: false });
+    await flushHydration(); openTabs(page.container, false);
+    expect(button("Snap-in labels")).toBeUndefined();
+    expect(page.container.querySelector('[data-testid="saved-snap-labels"]')).not.toBeNull();
+    expect(input("snap-label-wording-0")).toBeNull();
+    expect(current().labelTab?.snap).toEqual(saved.spec.labelTab?.snap);
+    React.act(() => button("Enable experimental tools to edit").click());
+    expect(input("snap-label-wording-0").value).toBe("");
+    expect(button("Socket for label 1").textContent).toBe("Row 1, column 3");
+    expect(button("Expanded").getAttribute("aria-checked")).toBe("true");
+    const expanded = current().labelTab!.snap!;
+    React.act(() => button("Flush").click());
+    expect(current().labelTab?.snap).toEqual({ ...expanded, face: { ...expanded.face, enabled: false } });
+    expect(input("snap-face-marginMm")).toBeNull();
+    clickBinHistory(page.container, "undo");
+    expect(current().labelTab?.snap).toEqual(expanded);
+    clickBinHistory(page.container, "redo");
+    expect(button("Flush").getAttribute("aria-checked")).toBe("true");
+    React.act(() => button("Expanded").click());
+    expect(current().labelTab?.snap).toEqual(expanded);
+    expect(input("snap-face-marginMm").value).toBe("0.8");
+  } finally { page.unmount(); window.history.replaceState(null, "", originalUrl); }
+});
+
+it("keeps both disabled settings through a project reload and restores the labels and fit", async () => {
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, "", "/bin?layout=standard");
+  const snap = { widthMm: 21, clearanceMm: 0.35, clearanceByTab: { r0c1: 0.3 },
+    labels: ["M2 × 8", ""], tabKeys: ["r0c1", "r0c0"],
+    face: { mode: "manual" as const, marginMm: 0.9, widthMm: 24, heightMm: 13, thicknessMm: 0.6, textSizeMm: 2.8 } };
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4, gridY: 4, gridPitch: "half",
+    heightUnits: 4.5, fill: "none", lip: "none", compartments: { rows: 2, columns: 3 },
+    labelTab: { wall: "south", scope: "compartments", snap } });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  let page = renderPage();
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
+  const button = (name: string) => [...page.container.querySelectorAll<HTMLButtonElement>("button")]
+    .find(element => element.getAttribute("aria-label") === name || element.textContent === name)!;
+  const input = (id: string) => page.container.querySelector<HTMLInputElement>(`#${id}`)!;
+  try {
+    await flushHydration(); openTabs(page.container, false);
+    expect(button("Expanded").getAttribute("aria-checked")).toBe("true");
+    React.act(() => button("Flush").click());
+    React.act(() => button("Snap-in labels").click());
+    expect(current().labelTab?.snap).toEqual({ ...snap, enabled: false, face: { ...snap.face, enabled: false } });
+    expect(button("Snap-in labels").getAttribute("aria-checked")).toBe("false");
+    expect(button("Add label")).toBeUndefined();
+
+    const saved = parseProjectDoc({ ...EMPTY_PROJECT, spec: current() })!;
+    page.unmount();
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(saved);
+    page = renderPage({ experimental: false });
+    await flushHydration(); openTabs(page.container, false);
+    expect(button("Snap-in labels")).toBeUndefined();
+    expect(button("Add label")).toBeUndefined();
+    expect(current().labelTab?.snap).toEqual(saved.spec.labelTab?.snap);
+    openSettingsSection(page.container, "export");
+    expect(page.container.querySelector('[data-testid="button-export-snap-labels"]')).toBeNull();
+
+    openTabs(page.container, false);
+    React.act(() => button("Enable experimental tools to edit").click());
+    expect(button("Snap-in labels").getAttribute("aria-checked")).toBe("false");
+    React.act(() => button("Snap-in labels").click());
+    expect(button("Flush").getAttribute("aria-checked")).toBe("true");
+    expect(input("snap-label-wording-0").value).toBe("M2 × 8");
+    expect(input("snap-label-wording-1").value).toBe("");
+    expect(button("Socket for label 1").textContent).toBe("Row 1, column 2");
+    React.act(() => button("Expanded").click());
+    React.act(() => page.container.querySelector<HTMLElement>('[data-testid="snap-label-advanced-fit"] summary')!.click());
+    expect(input("snap-label-width").value).toBe("21");
+    expect(input("snap-label-clearance").value).toBe("0.35");
+    expect(Number(input("snap-clearance-r0c1").value)).toBe(0.3);
+    expect(input("snap-face-marginMm").value).toBe("0.9");
+    expect(input("snap-face-thicknessMm").value).toBe("0.6");
+    expect(current().labelTab?.snap).toEqual({ ...snap, enabled: true, face: { ...snap.face, enabled: true } });
+  } finally { page.unmount(); window.history.replaceState(null, "", originalUrl); }
+});
+
+it("keeps an over-limit draft editable without committing it to the project", async () => {
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, labelTab: { wall: "south", snap: {
+    widthMm: 22, clearanceMm: 0.25, labels: ["M3"], tabKeys: ["outer"],
+  } } });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  const { container, unmount } = renderPage();
+  try {
+    await flushHydration(); openTabs(container, false);
+    const wording = container.querySelector<HTMLInputElement>("#snap-label-wording-0")!;
+    const tooLong = "Assorted stainless steel machine screws and washers";
+    draft(wording, tooLong); React.act(() => wording.blur());
+    expect(wording.value).toBe(tooLong);
+    expect(wording.getAttribute("aria-invalid")).toBe("true");
+    expect(container.querySelector("#snap-label-wording-0-error")?.textContent).toContain("40 characters");
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].labelTab?.snap?.labels).toEqual(["M3"]);
+    draft(wording, "M3 washers"); key(wording, "Enter");
+    expect(wording.hasAttribute("aria-invalid")).toBe(false);
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].labelTab?.snap?.labels).toEqual(["M3 washers"]);
+  } finally { unmount(); }
+});
 
 it.each(contexts)("enables tabs for every sub-bin, including dividers added later, in $layout (mobile: $mobile)", async ({ layout, mobile }) => {
   const originalUrl = window.location.href;

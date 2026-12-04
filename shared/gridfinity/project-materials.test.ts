@@ -15,7 +15,7 @@ describe("saved project materials", () => {
     const doc = { ...design, materials: { ...DEFAULT_BIN_MATERIALS,
       binColor: "#123456", pocketFloorColor: "#abcdef", stackingRimColor: "#654321",
       labelBackgroundColor: "#eee8da", labelBackgroundThicknessMm: 0.8,
-      colorPocketFloors: false, colorStackingRim: false, colorDividerTops: true,
+      colorPocketFloors: false, colorStackingRim: false, colorDividerTops: true, colorSubBinLabelFrontEdges: true,
       pocketFloorThicknessMm: 1.2, stackingRimThicknessMm: 2.5, borderWidthMm: 3,
     }, history: { index: 0, stack: [{ label: "Opened", doc: {
       spec: design.spec, cutouts: [], fingerHoles: [],
@@ -78,15 +78,15 @@ describe("saved project materials", () => {
 });
 
 it("keeps old saved materials off without losing colors or compound history", () => {
-  const { colorDividerTops: _, ...legacyMaterials } = DEFAULT_BIN_MATERIALS;
+  const { colorDividerTops: _, colorSubBinLabelFrontEdges: _frontEdges, ...legacyMaterials } = DEFAULT_BIN_MATERIALS;
   const legacy = { ...design, materials: legacyMaterials, history: { index: 0, stack: [{
     label: "Colors", doc: { spec: design.spec, cutouts: [], fingerHoles: [] },
     materialChange: { before: legacyMaterials, after: { ...legacyMaterials, stackingRimColor: "#123456" } },
   }] } };
   const before = JSON.stringify(legacy);
   const parsed = parseProjectDoc(legacy)!;
-  expect(parsed.materials!.colorDividerTops).toBe(false);
-  expect(parsed.history!.stack[0].materialChange!.after).toMatchObject({ colorDividerTops: false, stackingRimColor: "#123456" });
+  expect(parsed.materials).toMatchObject({ colorDividerTops: false, colorSubBinLabelFrontEdges: false });
+  expect(parsed.history!.stack[0].materialChange!.after).toMatchObject({ colorDividerTops: false, colorSubBinLabelFrontEdges: false, stackingRimColor: "#123456" });
   expect(JSON.stringify(legacy)).toBe(before);
 });
 

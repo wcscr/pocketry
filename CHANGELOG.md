@@ -2,11 +2,17 @@
 
 ## Unreleased
 
-## 1.28.0 — 2026-12-04
+## 1.29.0 — 2026-12-04
 
 - Expose pocket `cornerRoundMm`, `topFilletMm`, and `bottomFilletMm` in layout reads and pocket edits, and reject pocket depth or fill-height edits that would silently clamp pocket edge fillets.
 - Return created object IDs (`created`) and fill-height-adjusted pocket depths (`adjustedPockets`) from `apply_edits` and `stage_edits`, and expose base hardware, wall slant, and dormant compartment state in `read_project(detail: "layout")`.
 - Report the package version in MCP `serverInfo.version`, decode UTF-16 and UTF-8 BOM SVG imports, fail fast on 3D export layout errors before launching the geometry worker, round fill-height depth adjustments cleanly, and trim redundant MCP schema text to keep `tools/list` compact.
+
+## 1.28.0 — 2026-12-04
+
+- Design experimental snap-in labels and retaining sockets for bin tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Assign blank or lettered labels to sockets and export them separately as 3MF.
+- Use a flush label face by default. Enable an expanded face to follow the rounded shelf contour. Keep label and fit settings when switching faces or turning snap-in labels off.
+- Keep raised sub-bin label front edges in the bin body color by default, with an option to match the rim.
 
 ## 1.27.1 — 2026-12-03
 

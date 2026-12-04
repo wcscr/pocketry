@@ -1,11 +1,14 @@
 import type { FolderRefreshOptions, LibraryStorage } from "@/hooks/use-folder-library";
 import { groupForSelection } from "@shared/gridfinity/object-groups";
 import { expandGroupSelection, type GroupRef } from "@shared/gridfinity/object-groups";
-import { defaultLabelTabWall, DEFAULT_LABEL_TAB_RECESS_MM, labelTabRecessMm, labelTabWidthMm } from "@shared/gridfinity/label-tab";
+import { defaultLabelTabWall, DEFAULT_LABEL_TAB_RECESS_MM, labelTabFrontRimHeightMm, labelTabRecessMm, labelTabWidthMm, usesSubBinLabelTabs } from "@shared/gridfinity/label-tab";
+import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
 import { compartmentLayout, compartmentLayoutError, compartmentsEnabled, MAX_COMPARTMENTS_PER_AXIS, updateCompartmentSettings } from "@shared/gridfinity/compartments";
 import { effectiveBottomFilletRadiusMm } from "@shared/gridfinity/bottom-fillet";
 import { SettingsGroup } from "@/components/layout/settings-group";
 import { LabelTabSizeControls } from "./label-tab-size-controls";
+import { SnapLabelRows, snapSocketName } from "./snap-label-rows";
+import { activeSnapLabelFace, activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
 import { PocketColorControls } from "./pocket-color-controls";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
 import { useBinObjectContextMenu } from "./object-context-menu";
@@ -237,6 +240,7 @@ export interface BinControlsPanelProps {
   previewIsDraft?: boolean;
   exporting: boolean;
   onExport: (format: "3mf" | "3mf-multicolor" | "3mf-bambu" | "3mf-prusa" | "stl", includeProject: boolean) => void;
+  onExportSnapLabels: () => void;
   onExportFitCheck: (cutoutId: string, depthMm: number, includeProject: boolean) => void;
   onExportSurfaceFitCheck: (thicknessMm: number, includeProject: boolean, style: SurfaceFitCheckStyle) => void;
   onExportLayout: (format: "dxf" | "svg", includeProject: boolean) => void;
@@ -282,6 +286,8 @@ export interface BinControlsPanelProps {
   colorStackingRim: boolean;
   colorDividerTops: boolean;
   onColorDividerTopsChange: (enabled: boolean) => void;
+  colorSubBinLabelFrontEdges: boolean;
+  onColorSubBinLabelFrontEdgesChange: (enabled: boolean) => void;
   onColorStackingRimChange: (enabled: boolean) => void;
   stackingRimColor: string;
   onStackingRimColorChange: (color: string) => void;
@@ -316,6 +322,7 @@ export function BinControlsPanel({
   previewIsDraft = false,
   exporting,
   onExport,
+  onExportSnapLabels,
   onExportFitCheck,
   onExportSurfaceFitCheck,
   onExportLayout,
@@ -358,6 +365,8 @@ export function BinControlsPanel({
   onColorStackingRimChange,
   colorDividerTops,
   onColorDividerTopsChange,
+  colorSubBinLabelFrontEdges,
+  onColorSubBinLabelFrontEdgesChange,
   stackingRimColor,
   onStackingRimColorChange,
   stackingRimThicknessMm,
@@ -489,9 +498,16 @@ export function BinControlsPanel({
     });
     return cancel;
   }, [settingsSectionRequest]);
-  const hasErrors = issues.some((issue) => issue.severity === "error");
-  // Fit tests and alignment SVGs contain no lettering, so misplaced labels do not block them.
-  const hasNonTextErrors = issues.some((issue) => issue.severity === "error" && !issue.surfaceTextIds?.length);
+  const binExportErrors = issues.filter(issue => issue.severity === "error" && issue.code !== SNAP_LABEL_PART_ISSUE_CODE);
+  const snapLabelErrors = issues.filter(issue => issue.severity === "error" && issue.code === SNAP_LABEL_PART_ISSUE_CODE);
+  const hasErrors = binExportErrors.length > 0;
+  const hasSnapLabelErrors = snapLabelErrors.length > 0;
+  // Fit tests and alignment SVGs contain no lettering.
+  const hasNonTextErrors = binExportErrors.some(issue => !issue.surfaceTextIds?.length);
+  const savedSnap = spec.labelTab?.snap;
+  const snap = activeSnapLabelSettings(spec);
+  const expandedFace = snap && activeSnapLabelFace(snap);
+  const snapLabelTabs = snap && experimentalEnabled ? labelTabSurfaces(spec) : [];
   const showNoCutoutsWarning = spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
   const [fitCheckDepthMm, setFitCheckDepthMm] = useState(0.6);
   const [surfaceFitCheckThicknessMm, setSurfaceFitCheckThicknessMm] = useState(
@@ -528,7 +544,7 @@ export function BinControlsPanel({
     { id: "input-text-color", label: "Text", color: spec.textColor ?? edgeBandColor },
   ];
   const hasMaterialEdits = Object.entries({
-    binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops,
+    binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
     pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, labelBackgroundColor, labelBackgroundThicknessMm,
   }).some(([key, value]) => value !== DEFAULT_BIN_MATERIALS[key as keyof typeof DEFAULT_BIN_MATERIALS]);
   const hasSelectedMulticolor =
@@ -543,6 +559,22 @@ export function BinControlsPanel({
     transient = false,
     historyLabel?: string,
   ) => dispatch({ type: "PATCH_SPEC", patch, transient, historyLabel });
+
+  const patchSnap = (patch: Partial<SnapLabelSettings>, transient = false) => {
+    if (!spec.labelTab) return;
+    const settings = savedSnap ?? { widthMm: 22, clearanceMm: 0.25, labels: [] };
+    patchSpec({ labelTab: { ...spec.labelTab, snap: { ...settings, ...patch } } }, transient);
+  };
+
+  const exportIssueList = (errors: ValidationIssue[]) => <ul className="space-y-2">
+    {errors.map((issue, index) => <li key={`${issue.code}-${index}`}>
+      <button type="button" className="min-h-11 w-full rounded border bg-background px-3 py-2 text-left text-xs leading-relaxed hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        data-export-issue={issue.code} onClick={() => onRevealIssue(issue)}>
+        {issue.message}<span className="mt-1 block font-medium underline">{issueSettingsTarget(issue.code, issue.snapLabel)?.label
+          ?? (issue.surfaceTextIds?.length ? "Position text in Layout" : "Show settings to fix this")}</span>
+      </button>
+    </li>)}
+  </ul>;
 
   const jigSetup = useMemo(() => {
     if (!ultim8DialogOpen) return null;
@@ -2044,6 +2076,7 @@ export function BinControlsPanel({
           <FeatureSwitch label="Label tab"
             description="A sloped shelf under the rim for labelling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
             checked={spec.labelTab !== null}
+            disabled={Boolean(savedSnap) && !experimentalEnabled}
             onChange={enabled => {
               patchSpec({ labelTab: enabled ? { wall: automaticLabelWall, autoWall: true, scope: "compartments", width: "full", recessMm: DEFAULT_LABEL_TAB_RECESS_MM, frontRim: true } : null });
               if (!enabled && editorMode === "label-edge") dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
@@ -2134,6 +2167,96 @@ export function BinControlsPanel({
                   <MousePointerClick className="h-4 w-4" />
                   {editorMode === "label-edge" ? "Cancel edge selection" : "Choose any edge"}
                 </Button>
+                {experimentalEnabled && <FeatureSwitch label="Snap-in labels"
+                  description="Cut a socket in each tab for a separately printed label. Turning this off keeps your label and fit settings. The retaining profile adapts Cullenect Labels v2 by Cullen J Webb (MIT)."
+                  checked={!!snap}
+                  onChange={enabled => patchSnap({ enabled })} />}
+                {savedSnap && !experimentalEnabled && <div className="rounded-md border px-2.5 py-1.5 text-xs" data-testid="saved-snap-labels">
+                  <p>{snap ? "Saved snap-in labels" : "Saved snap-in label settings"}</p>
+                  <Button id="enable-snap-label-editing" type="button" size="sm" variant="link" className="h-auto min-h-9 whitespace-normal px-0 text-xs"
+                    onClick={() => setExperimentalEnabled(true)}>Enable experimental tools to edit</Button>
+                </div>}
+                {snap && experimentalEnabled && <div className="space-y-3 rounded-md border p-2.5" data-testid="snap-label-settings">
+                  <div className="space-y-1">
+                    <SettingLabel label="Label face" hint="Flush sits at the socket opening. Expanded follows the shelf and uses the same socket. Switching to Flush keeps your expanded-face settings." />
+                    <RadioGroup aria-label="Label face" value={expandedFace ? "expanded" : "flush"} className="grid grid-cols-2 gap-2"
+                      onValueChange={style => patchSnap({ face: {
+                        ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
+                        enabled: style === "expanded",
+                      } })}>
+                      <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                        <RadioGroupItem value="flush" aria-label="Flush" />Flush
+                      </Label>
+                      <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                        <RadioGroupItem value="expanded" aria-label="Expanded" />Expanded
+                      </Label>
+                    </RadioGroup>
+                  </div>
+                  <SnapLabelRows snap={snap} surfaces={snapLabelTabs} onChange={patchSnap} />
+                  <details className="space-y-2 border-t pt-2" data-testid="snap-label-advanced-fit">
+                    <summary className="min-h-8 cursor-pointer text-xs font-medium">Advanced fit</summary>
+                    <div className="flex items-center justify-between gap-3">
+                      <SettingLabel label="Latch width" htmlFor="snap-label-width" hint="Width of the retaining base and socket. The visible face has separate sizing." />
+                      <DraftNumberInput id="snap-label-width" className="h-8 w-20" aria-label="Snap label width in millimetres"
+                        value={snap.widthMm} min={8} max={100} step={0.5}
+                        onValueChange={widthMm => patchSnap({ widthMm }, true)} onValueCommit={widthMm => patchSnap({ widthMm })} />
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <SettingLabel label="Default clearance" htmlFor="snap-label-clearance" hint="Added to both socket dimensions. Start at 0.25 mm and adjust after a physical fit test." />
+                      <DraftNumberInput id="snap-label-clearance" className="h-8 w-20" aria-label="Default snap label clearance in millimetres"
+                        value={snap.clearanceMm} min={0.05} max={0.5} step={0.05}
+                        onValueChange={clearanceMm => patchSnap({ clearanceMm }, true)} onValueCommit={clearanceMm => patchSnap({ clearanceMm })} />
+                    </div>
+                    {expandedFace && <div className="space-y-2 border-t pt-2">
+                      <div className="flex items-center gap-2">
+                        <SettingLabel label="Face size" htmlFor="snap-face-mode" hint="Auto follows the exposed shelf. Manual sizes are trimmed to the shelf contour." />
+                        <Select value={expandedFace.mode} onValueChange={mode => patchSnap({ face: { ...expandedFace, mode: mode as "auto" | "manual" } })}>
+                          <SelectTrigger id="snap-face-mode" aria-label="Snap face size mode" className="h-8 w-28"><SelectValue /></SelectTrigger>
+                          <SelectContent><SelectItem value="auto">Auto</SelectItem><SelectItem value="manual">Manual</SelectItem></SelectContent>
+                        </Select>
+                      </div>
+                      {([[
+                        "marginMm", "Edge margin", 0, 5, 0.1,
+                      ], ["thicknessMm", "Face thickness", 0.2, 1.2, 0.1],
+                      ["textSizeMm", "Text size", 1, 8, 0.1],
+                      ...(expandedFace.mode === "manual" ? [
+                        ["widthMm", "Face width", 8, 100, 0.5], ["heightMm", "Face height", 6, 40, 0.5],
+                      ] : [])] as ["marginMm" | "thicknessMm" | "textSizeMm" | "widthMm" | "heightMm", string, number, number, number][]).map(([field, label, min, max, step]) =>
+                        <div key={field} className="flex items-center justify-between gap-3">
+                          <SettingLabel label={label} htmlFor={`snap-face-${field}`} />
+                          <DraftNumberInput id={`snap-face-${field}`} className="h-8 w-20" aria-label={`Snap ${label.toLowerCase()} in millimetres`}
+                            value={expandedFace[field]} min={min} max={max} step={step}
+                            onValueChange={value => patchSnap({ face: { ...expandedFace, [field]: value } }, true)}
+                            onValueCommit={value => patchSnap({ face: { ...expandedFace, [field]: value } })} />
+                        </div>)}
+                    </div>}
+                    {snapLabelTabs.length > 0 && <div className="space-y-2 border-t pt-2">
+                      <SettingLabel label="Socket clearance overrides" hint="Use a different clearance on individual sockets when printing a fit test." />
+                      {snapLabelTabs.map(({ key }) => {
+                        const name = snapSocketName(key);
+                        const override = snap.clearanceByTab?.[key];
+                        return <div key={key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <SettingLabel label={name} htmlFor={`snap-clearance-${key}`} />
+                          <DraftNumberInput id={`snap-clearance-${key}`} className="h-8 w-20" aria-label={`Clearance for ${name} in millimetres`}
+                            value={override ?? snap.clearanceMm} min={0.05} max={0.5} step={0.05}
+                            onValueChange={clearanceMm => patchSnap({ clearanceByTab: { ...snap.clearanceByTab, [key]: clearanceMm } }, true)}
+                            onValueCommit={clearanceMm => patchSnap({ clearanceByTab: { ...snap.clearanceByTab, [key]: clearanceMm } })} />
+                          {override !== undefined && <Button type="button" variant="link" size="sm" className="h-auto min-h-8 px-0 text-xs"
+                            aria-label={`Use default clearance for ${name}`} onClick={() => {
+                              const clearanceByTab = { ...snap.clearanceByTab };
+                              delete clearanceByTab[key];
+                              patchSnap({ clearanceByTab: Object.keys(clearanceByTab).length ? clearanceByTab : undefined });
+                            }}>Use default</Button>}
+                        </div>;
+                      })}
+                    </div>}
+                    <p className="text-xs text-muted-foreground">
+                      Retaining profile adapted from{" "}
+                      <a href="https://github.com/CullenJWebb/Cullenect-Labels" target="_blank" rel="noreferrer" className="underline underline-offset-2">Cullenect Labels v2</a>{" "}
+                      by Cullen J Webb · <a href="/NOTICE.txt" target="_blank" rel="noreferrer" className="underline underline-offset-2">MIT license</a>
+                    </p>
+                  </details>
+                </div>}
               </div>
             )}
           </SettingsGroup>}
@@ -2317,8 +2440,8 @@ export function BinControlsPanel({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <SettingLabel label={rimColorLabel} hint={spec.lip === "standard"
-                  ? "Separate material below the original rim surface. Raised label-tab front edges share this color and depth; label faces use their separate background setting."
-                  : "Color a band around the top perimeter without adding a stacking lip or changing the bin's height. Raised label-tab front edges share this color and depth; label faces use their separate background setting."} />
+                  ? "Separate material below the original rim surface. Raised outer-wall label edges share this color and depth. Label faces use their own background setting."
+                  : "Color a band around the top perimeter without adding a stacking lip or changing the bin's height. Raised outer-wall label edges share this color and depth. Label faces use their own background setting."} />
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <MaterialColorSwatch
@@ -2374,6 +2497,11 @@ export function BinControlsPanel({
                   Turn on “Color {rimColorLabel.toLowerCase()}” above to use this option. Your divider color choice is retained.
                 </p>}
               </div>}
+            {usesSubBinLabelTabs(spec) && labelTabFrontRimHeightMm(spec) > 0 &&
+              <FeatureSwitch id="color-sub-bin-label-front-edges" label="Match label front edges to rim color"
+                description="Use the rim color and depth on the raised front edges of sub-bin label tabs. Turn on rim or top-border coloring to use this option."
+                checked={colorSubBinLabelFrontEdges} disabled={!colorStackingRim}
+                onChange={onColorSubBinLabelFrontEdgesChange} />}
             {spec.lip === "none" && <div className="flex items-center justify-between gap-3">
               <SettingLabel label="Color width" htmlFor="input-border-width" hint="Width inward from the outer edge. Colors existing material only; hollow bins are limited to their walls." />
               <div className="flex items-center gap-1.5">
@@ -2456,7 +2584,7 @@ export function BinControlsPanel({
           icon={Download}
           tone="emerald"
           summary={
-            hasErrors
+            hasErrors || hasSnapLabelErrors
               ? "Needs attention"
               : issues.length > 0
                 ? `${issues.length} ${issues.length === 1 ? "warning" : "warnings"}`
@@ -2472,7 +2600,7 @@ export function BinControlsPanel({
                   ? "Ready"
                   : "No preview"
           }
-          defaultOpen={!!inspector || hasErrors}
+          defaultOpen={!!inspector || hasErrors || hasSnapLabelErrors}
           className="scroll-mt-16"
         >
           <div className="space-y-1">
@@ -2509,17 +2637,9 @@ export function BinControlsPanel({
           ) : null}
 
           {hasErrors && <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-blocked-reasons">
-            <p className="font-medium">{issues.filter(issue => issue.severity === "error").length} {issues.filter(issue => issue.severity === "error").length === 1 ? "problem blocks" : "problems block"} 3D export</p>
+            <p className="font-medium">{binExportErrors.length} {binExportErrors.length === 1 ? "problem blocks" : "problems block"} 3D export</p>
             <p>Fix these problems before exporting the {bodyNoun} or a fit test.</p>
-            <ul className="space-y-2">
-              {issues.filter(issue => issue.severity === "error").map((issue, index) => <li key={`${issue.code}-${index}`}>
-                <button type="button" className="min-h-11 w-full rounded border bg-background px-3 py-2 text-left text-xs leading-relaxed hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  data-export-issue={issue.code} onClick={() => onRevealIssue(issue)}>
-                  {issue.message}<span className="mt-1 block font-medium underline">{issueSettingsTarget(issue.code)?.label
-                    ?? (issue.surfaceTextIds?.length ? "Position text in Layout" : "Show settings to fix this")}</span>
-                </button>
-              </li>)}
-            </ul>
+            {exportIssueList(binExportErrors)}
           </div>}
 
           <Button
@@ -2569,6 +2689,14 @@ export function BinControlsPanel({
               </Button>
             </div>
           </div>
+          {hasSnapLabelErrors && <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
+            <p className="font-medium">Fix these problems before exporting the snap-in labels.</p>
+            {exportIssueList(snapLabelErrors)}
+          </div>}
+          {!!snap?.labels.length && <Button variant="outline" className="w-full"
+            disabled={exporting || hasErrors || hasSnapLabelErrors} onClick={onExportSnapLabels} data-testid="button-export-snap-labels">
+            <Download className="h-4 w-4" />Save snap labels 3MF
+          </Button>}
 
           {(cutouts.length > 0 || spec.pegBottom) && (
             <div className="space-y-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2.5">

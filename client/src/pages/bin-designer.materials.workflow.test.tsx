@@ -739,25 +739,35 @@ describe("BinDesignerPage", () => {
   });});
 
 
-it.each(["standard", "workflow"])("retains optional divider coloring across construction changes and exports in %s", async layout => {
+it.each(["standard", "workflow"])("retains independent divider and label-edge colors across construction changes and exports in %s", async layout => {
   const url = window.location.href;
   window.history.replaceState(null, "", `/bin?layout=${layout}`);
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT,
-    spec: parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "none", lip: "none", compartments: { rows: 2, columns: 3 } }),
+    spec: parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "none", lip: "none", compartments: { rows: 2, columns: 3 },
+      labelTab: { wall: "south", scope: "compartments", recessMm: 0.5, frontRim: true } }),
   });
   const mesh = { positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), indices: new Uint32Array([0, 1, 2]), normals: null };
   binGeometryMock.buildOnce.mockResolvedValue({ mesh, materialMeshes: { body: mesh, stackingRim: mesh } });
   const { container, unmount } = renderPage();
   const option = () => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Match divider tops to rim color"]');
+  const frontEdges = () => container.querySelector<HTMLButtonElement>("#color-sub-bin-label-front-edges");
   const toggle = (label: string) => React.act(() => container.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`)!.click());
   try {
     await flushHydration(); openSettingsSection(container, "materials");
     expect(option()!.getAttribute("aria-checked")).toBe("false");
     expect(container.querySelector('[data-testid="view-color-row-rim"]')!.contains(option())).toBe(true);
+    expect(frontEdges()!.getAttribute("aria-checked")).toBe("false");
+    expect(option()!.closest("#divider-top-colors")!.nextElementSibling?.contains(frontEdges())).toBe(true);
+    toggle("Match label front edges to rim color");
+    expect(vi.mocked(useBinGeometry).mock.lastCall![4]).toMatchObject({
+      colorDividerTops: false, colorSubBinLabelFrontEdges: true,
+    });
     toggle("Match divider tops to rim color");
     expect(vi.mocked(useBinGeometry).mock.lastCall![4]?.colorDividerTops).toBe(true);
     toggle("Color top border");
     expect(option()!.disabled).toBe(true);
+    expect(frontEdges()!.disabled).toBe(true);
+    expect(frontEdges()!.getAttribute("aria-checked")).toBe("true");
     expect(option()!.getAttribute("aria-checked")).toBe("true");
     toggle("Color top border");
     for (const label of ["Internal compartments", "Solid fill"]) {
@@ -765,16 +775,20 @@ it.each(["standard", "workflow"])("retains optional divider coloring across cons
       openConstructionGroup(container, "compartments");
       if (label === "Solid fill") setBinInterior(container, "solid"); else toggle(label);
       openSettingsSection(container, "materials"); expect(option()).toBeNull();
+      if (label === "Solid fill") expect(frontEdges()).toBeNull();
       openSettingsSection(container, "construction");
       openConstructionGroup(container, "compartments");
       if (label === "Solid fill") setBinInterior(container, "none"); else toggle(label);
       openSettingsSection(container, "materials");
       expect(option()!.getAttribute("aria-checked")).toBe("true");
+      expect(frontEdges()!.getAttribute("aria-checked")).toBe("true");
     }
     openSettingsSection(container, "export");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
     await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.click());
-    expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({ colorDividerTops: true, stackingRimMaterialThicknessMm: 1.25 }));
+    expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
+      colorDividerTops: true, colorSubBinLabelFrontEdges: true, stackingRimMaterialThicknessMm: 1.25,
+    }));
   } finally { unmount(); window.history.replaceState(null, "", url); }
 });
 

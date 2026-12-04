@@ -101,6 +101,7 @@ export interface BinGeometryState {
       labelBackgroundMaterialThicknessMm?: number;
       borderWidthMm?: number;
       colorDividerTops?: boolean;
+      colorSubBinLabelFrontEdges?: boolean;
     },
   ) => Promise<BuildBinResult>;
   /** Builds a standalone filled outline for an inexpensive print-fit check. */
@@ -136,6 +137,7 @@ export function useBinGeometry(
     labelBackgroundThicknessMm?: number;
     borderWidthMm?: number;
     colorDividerTops?: boolean;
+    colorSubBinLabelFrontEdges?: boolean;
   } = {},
   /** Live gesture values for preview only; exports still use the committed arguments above. */
   livePreview?: {
@@ -225,6 +227,7 @@ export function useBinGeometry(
           MULTICOLOR_RIM_THICKNESS_MM,
         borderWidthMm: previewMaterials.borderWidthMm ?? MULTICOLOR_BORDER_WIDTH_MM,
         colorDividerTops: previewMaterials.colorDividerTops ?? false,
+        colorSubBinLabelFrontEdges: previewMaterials.colorSubBinLabelFrontEdges ?? false,
         labelBackgroundThicknessMm: previewMaterials.labelBackgroundThicknessMm,
       }),
     [
@@ -238,6 +241,7 @@ export function useBinGeometry(
       previewMaterials.stackingRimThicknessMm,
       previewMaterials.borderWidthMm,
       previewMaterials.colorDividerTops,
+      previewMaterials.colorSubBinLabelFrontEdges,
       previewMaterials.labelBackgroundThicknessMm,
     ],
   );
@@ -268,7 +272,7 @@ export function useBinGeometry(
     const unroundedKey = JSON.stringify({ ...modelInputs,
       cutouts: previewLayout?.cutouts.map(c => ({ ...c, topFilletMm: 0, bottomFilletMm: 0 })) ?? [] });
     const cavityKey = JSON.stringify({ ...modelInputs,
-      pocketFloorThicknessMm: undefined, stackingRimThicknessMm: undefined, borderWidthMm: undefined, colorDividerTops: undefined, labelBackgroundThicknessMm: undefined,
+      pocketFloorThicknessMm: undefined, stackingRimThicknessMm: undefined, borderWidthMm: undefined, colorDividerTops: undefined, colorSubBinLabelFrontEdges: undefined, labelBackgroundThicknessMm: undefined,
       cutouts: previewLayout?.cutouts.map(c => ({ ...c, colorCoverage: undefined, colorFloorAxis: undefined })) ?? [] });
     const previous = previousKeysRef.current;
     const sectionOnly = previous?.model === modelKey;
@@ -307,6 +311,7 @@ export function useBinGeometry(
         previewMaterials.stackingRimThicknessMm ?? MULTICOLOR_RIM_THICKNESS_MM,
       borderWidthMm: previewMaterials.borderWidthMm ?? MULTICOLOR_BORDER_WIDTH_MM,
       colorDividerTops: previewMaterials.colorDividerTops ?? false,
+      colorSubBinLabelFrontEdges: previewMaterials.colorSubBinLabelFrontEdges ?? false,
       labelBackgroundMaterialThicknessMm: previewMaterials.labelBackgroundThicknessMm,
     };
 
@@ -519,6 +524,7 @@ export function useBinGeometry(
         labelBackgroundMaterialThicknessMm?: number;
         borderWidthMm?: number;
         colorDividerTops?: boolean;
+        colorSubBinLabelFrontEdges?: boolean;
       } = {},
     ): Promise<BuildBinResult> => {
       const request: BuildBinRequest = {
@@ -539,6 +545,7 @@ export function useBinGeometry(
           options.stackingRimMaterialThicknessMm,
         borderWidthMm: options.borderWidthMm,
         colorDividerTops: options.colorDividerTops,
+        colorSubBinLabelFrontEdges: options.colorSubBinLabelFrontEdges,
         labelBackgroundMaterialThicknessMm: options.labelBackgroundMaterialThicknessMm,
       };
       return ensureClient().call<BuildBinResult>(BUILD_BIN_METHOD, request, {

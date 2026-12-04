@@ -79,6 +79,8 @@ export interface ValidationIssue {
   fingerHoleIds?: string[];
   /** Surface label(s) the issue is about, including symbol-only labels. */
   surfaceTextIds?: string[];
+  /** A separately printable label and the control that can fix its issue. */
+  snapLabel?: { index: number; control: "wording" | "socket" | "face" };
 }
 
 export interface ValidationResult {

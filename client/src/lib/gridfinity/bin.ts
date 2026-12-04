@@ -1,6 +1,7 @@
 import { binWidthMm, binLengthMm } from "@shared/gridfinity/bin-size";
 import { validateLayout, type ValidationIssue } from "@shared/gridfinity/validate";
 import { buildSurfaceTexts, type SurfaceTextPart } from "./surface-text";
+import { buildSnapLabels, buildSnapSockets, type SnapLabelPart } from "./snap-label";
 import { validateTiltedSolids } from "./validate-tilted-solids";
 import { validateRetainedMaterial } from "./validate-retained-material";
 import { validateInsertionPaths, type PocketInsertionPath } from "./validate-insertion-paths";
@@ -25,6 +26,7 @@ import {
   binWallThicknessMm,
 } from "@shared/gridfinity/standard";
 import type { BinSpec } from "@shared/gridfinity/types";
+import { usesSubBinLabelTabs } from "@shared/gridfinity/label-tab";
 import { wallSlantExtraSizeMm, wallSlantPointMm, wallSlantCloses, wallSlantHeightMm } from "@shared/gridfinity/wall-slant";
 import { infillHeightMm } from "@shared/gridfinity/fill";
 export { infillHeightMm } from "@shared/gridfinity/fill";
@@ -295,6 +297,7 @@ export interface BuildBinWithCutoutsOptions {
   borderWidthMm?: number;
   /** Share the rim material and depth with internal divider tops. */
   colorDividerTops?: boolean;
+  colorSubBinLabelFrontEdges?: boolean;
 }
 
 /** Keep the color cutter clear of coincident wall and tab faces during CSG. */
@@ -319,6 +322,7 @@ export function buildBinWithCutouts(
   /** Original bin and individual labels for multipart 3MF exports. */
   bodySolid: Manifold;
   textParts: SurfaceTextPart[];
+  snapLabelParts: SnapLabelPart[];
   cutoutReports: CutoutBuildReport[];
   validationIssues: ValidationIssue[];
 } {
@@ -359,6 +363,11 @@ export function buildBinWithCutouts(
     }
     validationIssues.push(...validateRetainedMaterial(kernel, solid, builtCutouts?.retainedGroups ?? [], layout.cutouts, layout.shapesById));
   }
+  const snapSockets = buildSnapSockets(kernel, spec, solid);
+  solid = snapSockets.body;
+  validationIssues.push(...snapSockets.issues);
+  const { parts: snapLabelParts, issues: snapLabelIssues } = buildSnapLabels(kernel, spec, solid, quality.circularSegments);
+  validationIssues.push(...snapLabelIssues);
   const status = solid.status();
   if (status !== "NoError") {
     throw new Error(`buildBinWithCutouts: manifold reported ${status}`);
@@ -444,12 +453,26 @@ export function buildBinWithCutouts(
             .extrude(options.rimInsertThicknessMm))
             .translate([0, 0, topZ - options.rimInsertThicknessMm]),
         ), spec);
+    const colorLabelEdges = !usesSubBinLabelTabs(spec) || options.colorSubBinLabelFrontEdges;
+    if (colorLabelEdges || !base.parts.lip) {
+      const frontRims = buildLabelTabFrontRimRegion(kernel, spec, quality.circularSegments, options.rimInsertThicknessMm);
+      if (frontRims) {
+        const frontEdges = slantBodyPart(kernel, frontRims, spec);
+        if (colorLabelEdges) {
+          requestedRim = arena.track(requestedRim.add(frontEdges));
+        } else {
+          // A wide top band can cover these edges even without a separate
+          // accent. Preserve the wall color where the shelf joins the wall.
+          const wall = wallSlantCloses(spec) ? closingWallPart(kernel, spec, quality) : buildWallRing(kernel, spec, quality.circularSegments);
+          const freeEdges = wall ? arena.track(frontEdges.subtract(wallSlantCloses(spec) ? wall : slantBodyPart(kernel, wall, spec))) : frontEdges;
+          requestedRim = arena.track(requestedRim.subtract(freeEdges));
+        }
+      }
+    }
     if (options.colorDividerTops) {
       const dividerTops = buildDividerTopRegion(kernel, spec, quality.circularSegments, options.rimInsertThicknessMm);
       if (dividerTops) requestedRim = arena.track(requestedRim.add(slantBodyPart(kernel, dividerTops, spec)));
     }
-    const labelFrontRims = buildLabelTabFrontRimRegion(kernel, spec, quality.circularSegments, options.rimInsertThicknessMm);
-    if (labelFrontRims) requestedRim = arena.track(requestedRim.add(slantBodyPart(kernel, labelFrontRims, spec)));
     rimRegion = requestedRim;
     let clippedRim = arena.track(requestedRim.intersect(solid));
     if (pocketFloors) {
@@ -488,7 +511,7 @@ export function buildBinWithCutouts(
   if (textParts.length) solid = arena.track(Manifold.union([bodySolid, ...textParts.map(part => part.solid)]));
   if (layout) validationIssues.push(...validateInsertionPaths(kernel, solid, insertionPaths, layout.cutouts, layout.shapesById,
     textParts.map(part => part.solid)));
-  return { parts: base.parts, solid, bodySolid, textParts, materialParts, cutoutReports: reports, validationIssues };
+  return { parts: base.parts, solid, bodySolid, textParts, snapLabelParts, materialParts, cutoutReports: reports, validationIssues };
 }
 
 /**

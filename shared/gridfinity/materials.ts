@@ -32,6 +32,8 @@ export const binMaterialsSchema = z.object({
   colorStackingRim: z.boolean(),
   /** Extend the rim color across internal divider tops; older designs retain body-colored dividers. */
   colorDividerTops: z.boolean().default(false),
+  /** Apply the rim accent to the raised edges of sub-bin label tabs. */
+  colorSubBinLabelFrontEdges: z.boolean().default(false),
   pocketFloorThicknessMm: z.number().min(MULTICOLOR_MIN_THICKNESS_MM).max(MULTICOLOR_FLOOR_MAX_THICKNESS_MM),
   stackingRimThicknessMm: z.number().min(MULTICOLOR_MIN_THICKNESS_MM).max(MULTICOLOR_RIM_MAX_THICKNESS_MM),
   borderWidthMm: z.number().min(MULTICOLOR_MIN_THICKNESS_MM).max(MULTICOLOR_BORDER_MAX_WIDTH_MM),
@@ -49,6 +51,7 @@ export const DEFAULT_BIN_MATERIALS: Readonly<BinMaterials> = Object.freeze({
   colorPocketFloors: true,
   colorStackingRim: true,
   colorDividerTops: false,
+  colorSubBinLabelFrontEdges: false,
   pocketFloorThicknessMm: MULTICOLOR_FLOOR_THICKNESS_MM,
   stackingRimThicknessMm: MULTICOLOR_RIM_THICKNESS_MM,
   borderWidthMm: MULTICOLOR_BORDER_WIDTH_MM,

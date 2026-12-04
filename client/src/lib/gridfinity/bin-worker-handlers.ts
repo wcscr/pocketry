@@ -1,3 +1,4 @@
+import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { binMaterialsSchema } from "@shared/gridfinity/materials";
 import { hasCompartments } from "@shared/gridfinity/compartments";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
@@ -87,6 +88,7 @@ export function createBinWorkerHandlers(
   ) => {
     const spec = parseBinSpec(payload.spec);
     const colorDividerTops = binMaterialsSchema.shape.colorDividerTops.parse(payload.colorDividerTops);
+    const colorSubBinLabelFrontEdges = binMaterialsSchema.shape.colorSubBinLabelFrontEdges.parse(payload.colorSubBinLabelFrontEdges);
     const floorMaterialThicknessMm = parseMaterialThickness(
       payload.pocketFloorMaterialThicknessMm,
       "Pocket-floor material thickness",
@@ -148,7 +150,7 @@ export function createBinWorkerHandlers(
         const errors = validateLayout(spec, layout.cutouts, layout.shapesById, layout.fingerHoles).filter(issue => issue.severity === "error");
         if (errors.length) throw new Error(errors.map(issue => issue.message).join("\n"));
       }
-      const { solid, bodySolid: binSolid, textParts, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
+      const { solid, bodySolid: binSolid, textParts, snapLabelParts, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
         kernel,
         spec,
         layout,
@@ -161,14 +163,19 @@ export function createBinWorkerHandlers(
           rimInsertThicknessMm: rimMaterialThicknessMm,
           borderWidthMm,
           colorDividerTops,
+          colorSubBinLabelFrontEdges,
         },
       );
-      if (payload.exportTopology && validationIssues.some(issue => issue.severity === "error")) {
-        throw new Error(validationIssues.filter(issue => issue.severity === "error").map(issue => issue.message).join("\n"));
+      const errors = validationIssues.filter(issue => issue.severity === "error");
+      const binErrors = errors.filter(issue => issue.code !== SNAP_LABEL_PART_ISSUE_CODE);
+      if (payload.exportTopology && binErrors.length) {
+        throw new Error(binErrors.map(issue => issue.message).join("\n"));
       }
       if (payload.exportTopology && cutoutReports.some(report => report.emptied)) {
         throw new Error("A pocket collapsed under its clearance or corner-rounding settings. Reduce cornerRoundMm or adjust clearanceMm before exporting.");
       }
+      const labelsForExport = payload.exportTopology && !errors.some(issue => issue.code === SNAP_LABEL_PART_ISSUE_CODE)
+        ? snapLabelParts : [];
       context.progress(0.7);
       if (context.signal.aborted) throw new WorkerCancelledError();
 
@@ -243,8 +250,27 @@ export function createBinWorkerHandlers(
         : undefined;
       context.progress(0.9);
 
+      // Auto faces can have different widths and asymmetric clipped outlines.
+      let nextLabelX = 0;
+      const labelPositions = labelsForExport.map(part => {
+        const box = part.solid.boundingBox();
+        const x = nextLabelX - box.min[0];
+        nextLabelX += box.max[0] - box.min[0] + 5;
+        return x;
+      });
+      const labelCenterX = (nextLabelX - 5) / 2;
+
       const value: BuildBinResult = {
         mesh,
+        ...(labelsForExport.length ? {
+          snapLabelMeshes: labelsForExport.map((part, index) => ({
+            text: part.text,
+            tabKey: part.tabKey,
+            mesh: extractPrintableMeshData(kernel, arena.track(part.solid.translate([
+              labelPositions[index] - labelCenterX, 0, 0,
+            ]))),
+          })),
+        } : {}),
         ...(textParts.length ? {
           ...(payload.exportTopology || !materialMeshes ? {
             bodyMesh: extractPart(payload.exportTopology ? binSolid : displayedPart(binSolid)),
@@ -267,7 +293,8 @@ export function createBinWorkerHandlers(
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];
-      for (const extra of [value.bodyMesh, ...(value.textMeshes?.map(part => part.mesh) ?? [])]) {
+      for (const extra of [value.bodyMesh, ...(value.textMeshes?.map(part => part.mesh) ?? []),
+        ...(value.snapLabelMeshes?.map(part => part.mesh) ?? [])]) {
         if (extra) {
           transfer.push(extra.positions.buffer, extra.indices.buffer);
           if (extra.normals) transfer.push(extra.normals.buffer);

@@ -37,7 +37,7 @@ including when dividers are added later. Saved tabs keep their existing placemen
 older tabs without a saved placement still use the outer wall. The Label tabs group contains
 Front rim, Recess, Style, Tab depth, partial-tab width, Apply to, and On wall.
 Recess accepts 0–10 mm and defaults to
-0.5 mm for newly enabled tabs; zero is flush. Outer tabs use the wall top as
+0.5 mm for newly enabled tabs; zero places the shelf flush with its wall or divider. Outer tabs use the wall top as
 their reference, repeated tabs use the divider top, with or without a stacking
 lip. Wall/divider heights stay unchanged. Text follows the shelf vertically and
 keeps its offset from the shelf center on slanted bins. New lettering defaults
@@ -47,6 +47,10 @@ lettering can extend above the walls. Shallow
 tabs reduce depth to retain support; a recess that leaves no room above the floor
 blocks export. Schema 56 retains this setting in projects and undo history;
 older saved designs without a recess remain flush.
+With experimental features enabled, snap-in labels add a retaining socket to each usable tab and export as separate
+3MF objects. The default face sits flush with the socket opening. Optional
+expanded faces can follow each assigned tab or use manual dimensions. See
+[snap-in labels](snap-in-labels.md) for fit and face controls.
 Tab depth accepts 1–15.85 mm inward from the mounting wall. Center, left, and
 right styles also accept 1–42 mm width along the wall; full width follows the
 available wall and retains the chosen width for switching back. Short bins and
@@ -95,7 +99,13 @@ slanted dividers. Stacking-lip dividers retain their lower clearance height;
 color replaces existing material and does not add height or widen the divider.
 Scoop ramps and label shelves keep their existing materials. Preview and
 multi-color 3MF use the same non-overlapping regions; ordinary STL/3MF geometry
-is unchanged. Saved material settings, resets, and project reloads retain the option.
+is unchanged.
+
+Raised front edges on sub-bin label tabs use the bin body color by default.
+**Match label front edges to rim color**, directly below the divider option,
+uses the same rim color and depth for those edges. It is available when a
+sub-bin label tab has a raised front rim and retains its setting while rim
+coloring is off. Label faces use their own background setting.
 
 Implementation checks: legacy defaults and project/history round trips; invalid
 counts and insufficient space; equal clear widths; 1 by 1 unchanged geometry;
