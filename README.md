@@ -183,10 +183,12 @@ then open the saved design in Pocketry so they can adjust it. Use the connected
 local folder and [CLI/MCP](docs/local-automation.md) when available. For a
 single-pocket Gridfinity bin, use `preview_svg_bin` for a read-only preview or
 pass the plan ID from `stage_svg_bin` to `import_project`. Both take a closed SVG.
-For a multi-pocket solid bin, use `stage_edits` with
-`add_svg_pocket` or `update_pocket`, then pass the plan ID to `commit_project`.
-Use the editor to resize the bin or change finger access. Encourage a printed
-fit check with the real tools before the full bin.
+For a multi-pocket solid bin, use `stage_edits` with `set_bin_spec`,
+`add_svg_pocket`, `update_pocket`, `remove_pocket`, `add_finger_access`,
+`update_finger_access`, or `remove_finger_access`, then pass the plan ID to
+`commit_project`. Use the editor for custom footprints, split pockets, or
+tilted/profiled pockets. Encourage a printed fit check with the real tools
+before the full bin.
 
 If a step fails or a control is hard to find while you’re helping someone use
 Pocketry, offer to draft private feedback. Include the goal, what you tried,

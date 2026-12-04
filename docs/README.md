@@ -80,7 +80,8 @@ issues for remaining work. A proposal is not a shipped feature.
 - [Original dependency review](open-source-review.md).
 - [Preview performance](preview-performance.md), [pocket dragging](pocket-drag-performance.md),
   [geometry export integrity](geometry-export-integrity.md),
-  [surface rounding](pocket-surface-rounding.md), and [label supports](label-tab-support.md).
+  [surface rounding](pocket-surface-rounding.md), [label supports](label-tab-support.md),
+  and [local MCP automation efficiency (2026-12-02)](automation-efficiency-2026-12-02.md).
 - [Detector backend comparison](detector-backend-validation.md) and
   [reflective-photo validation](reflective-photo-validation.md), plus
   [GrabCut and neural-boundary evaluation](photo-refinement-evaluation.md).

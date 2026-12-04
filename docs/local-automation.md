@@ -27,11 +27,12 @@ editable Pocketry backup `document`; the editor can create and save full
 multi-pocket designs to the connected folder. To inspect an existing project's
 IDs, dimensions, pockets, finger access, and labels without dumping polygon
 vertices, call `read_project` with `detail: "layout"`.
-The edit commands cover the settings listed below, including placing calibrated SVG
-pockets (`add_svg_pocket`) and adjusting pocket position, rotation, clearance, and depth
-(`update_pocket`) for multi-pocket solid bins. Use Pocketry in the browser for bin
-resizing, finger-access edits, or other design changes rather than assuming an unsupported
-command exists.
+The edit commands cover the settings listed below, including resizing rectangular Gridfinity
+bins (`set_bin_spec`), placing/adjusting/removing calibrated SVG pockets (`add_svg_pocket`,
+`update_pocket`, `remove_pocket`), and adding/adjusting/removing finger access
+(`add_finger_access`, `update_finger_access`, `remove_finger_access`). Use Pocketry in the
+browser for custom footprints, split pockets, tilted or profiled pockets, or other design
+changes rather than assuming an unsupported command exists.
 
 After a successful publication, check its outcome and validation findings.
 In Pocketry, refresh the connected folder and open the named project in Bin
@@ -188,9 +189,14 @@ tail, as an editor change would. A rejected batch publishes nothing.
 
 | Edit | Supported settings |
 | --- | --- |
+| `set_bin_spec` | Update `gridX`, `gridY`, `heightUnits`, `lip`, `fill`, `fillHeightPercent` (solid bins), or `wallThicknessMm` (hollow bins, or `null` for automatic). `gridX`/`gridY` edits require a rectangular Gridfinity bin (custom footprints and exact-mm bins stay in the editor), switching `fill` to `none` requires removing pockets and finger access first, and settings changes that would shrink or convert existing finger-access cutouts are rejected (update or remove them first). |
 | `set_compartments` | Hollow bins. Update `enabled`, `rows`, `columns`, `dividerThicknessMm`, or `scoop`. Rows run from front to back, columns left to right. Both counts range from 1 to 32. Enabling an otherwise unused grid without counts starts with two rows, as in the editor. Divider thickness ranges from 0.95 to 3 mm under the schema, with layout validation enforcing clear span. |
-| `add_svg_pocket` | Solid bins. Add a calibrated pocket from an `.svg` file directly inside the connected library folder (`svgRef`), with required `depth` (`mm`, `remaining`, or `through`) and optional `positionMm`, `rotationDeg`, `clearanceMm` (default 0.3), `name`, and `widthMm` (when the SVG lacks physical units). `stage_edits` pins the SHA-256 digest of each referenced SVG so replacing or removing the file before `commit_project` / `copy_project` fails with `conflict`. |
+| `add_svg_pocket` | Solid bins. Add a calibrated pocket from an `.svg` file directly inside the connected library folder (`svgRef`), with required `depth` (`mm`, `remaining`, or `through`) and optional `positionMm`, `rotationDeg`, `clearanceMm` (default 0.3), `name`, and `widthMm` (when the SVG lacks physical units). `stage_edits` pins the raw-byte SHA-256 digest of each referenced SVG so replacing or removing the file before `commit_project` / `copy_project` fails with `conflict`. |
 | `update_pocket` | Move, rotate, re-clear, or change the depth of an existing `pocketId` (`positionMm`, `rotationDeg`, `clearanceMm`, or `depth` on non-split pockets). Existing placement-group and linked-design restrictions apply. |
+| `remove_pocket` | Remove an existing `pocketId` from the layout. |
+| `add_finger_access` | Solid bins. Add an independent finger-access cutout at bin-local `centerMm` with optional `kind` (`straight`, `scoop`, `deep-scoop`, `oblong-straight`, `oblong-deep-scoop`, `flat-ended-straight`, or `flat-ended-scoop`), `diameterMm` (6 to 80, default 18), `depthMm` (1 to 120, default 12 or `min(12, diameterMm / 2)` for round `scoop`), `lengthMm` (for elongated slots), `rotationDeg`, `topFilletMm`, `bottomFilletMm`, and `name`. Round `scoop` rejects `depthMm > diameterMm / 2` (use `deep-scoop` for deeper cuts), dimensions that exceed bin limits are rejected rather than silently shrunk, and `topFilletMm`/`bottomFilletMm` values the exporter cannot honor for the cut's depth, opening size, or kind (`bottomFilletMm` applies only to flat-bottom kinds) are rejected. |
+| `update_finger_access` | Update `name`, `centerMm`, `kind`, `diameterMm`, `depthMm`, `lengthMm`, `rotationDeg`, `topFilletMm`, or `bottomFilletMm` on an existing `fingerId`. Existing placement-group, linked-design, bin-dimension, and edge-radius limits apply (lowering `depthMm` or `diameterMm` also requires lowering any `topFilletMm` or `bottomFilletMm` that would otherwise be silently clamped). |
+| `remove_finger_access` | Remove an existing `fingerId` from the layout. |
 | `set_pocket_clearance` | Set the existing `pocketId` clearance in millimeters per side, from -5 to +5. Positive offsets expand the opening. Existing linked-design restrictions apply. |
 | `set_label_text` | Change up to 120 characters for an existing `labelId`. Keep the font, symbol, rotation, and attachment. The font must provide the requested glyphs. |
 | `set_materials` | Set the body, floor, rim, or label-background color and enable or disable existing color regions. Colors are six-digit hex strings. |
@@ -214,9 +220,11 @@ brief operational `instructions`. Explicit read detail and SVG preview responses
 are capped at 4 MiB, `preview_svg_bin` and `stage_svg_bin` accept inline or
 library-folder `.svg` files up to 2 MiB, and staged plans
 (`pocketry-plan-*.json`) retain up to 32 content-addressed files (32 MiB total).
-Automated layout checks cap placed objects and labels at 256. Model
-exports run in a worker with a two-minute timer and a 512 MiB JavaScript
-old-generation limit. WASM and external buffers are outside that heap cap.
+Automated layout checks cap placed objects and labels at 256. SVG planning,
+SVG pocket imports, and `layout-svg` previews run in a cancellable worker with
+a 30-second timer and a 512 MiB JavaScript old-generation limit so MCP stays
+responsive to `ping` and cancellation notifications. Model exports run in a
+worker with a two-minute timer and a 512 MiB JavaScript old-generation limit. WASM and external buffers are outside that heap cap.
 Model artifacts are limited to 192 MiB. Editable backups use the editor’s
 64 MiB import limit. MCP checks cancellation before publishing a project
 revision, including after conflict recovery preflight. It can also terminate

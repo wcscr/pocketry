@@ -1,9 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, opendir, realpath, rename, rm, stat, unlink } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { isAbsolute, join } from "node:path";
 import { assertRevisionBasename, PublicationRejected, type FolderEntry, type LibraryFolder } from "../../shared/project-library/adapter";
 import { digest, encode, FOLDER_LIMITS, LibraryError } from "../../shared/project-library/format";
+
+type LockDatabase = { exec(sql: string): void; close(): void };
+type OpenLockDatabase = new (path: string, options: { timeout: number }) => LockDatabase;
+const sqlite = createRequire(import.meta.url)("node:sqlite") as {
+  Database?: OpenLockDatabase;
+  DatabaseSync: OpenLockDatabase;
+};
+const LockDatabaseCtor = sqlite.Database ?? sqlite.DatabaseSync;
+const SQLITE_BUSY = 5;
+const SQLITE_READONLY = 8;
+const STAGED_PLAN_LOCK_WAIT_MS = 5_000;
 
 export const STAGED_PLAN_PREFIX = "pocketry-";
 export const MAX_STAGED_PLANS = 32;
@@ -35,6 +47,35 @@ function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function createAbortError(): Error {
+  const error = new Error("The staged plan save was cancelled.");
+  error.name = "AbortError";
+  return error;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw createAbortError();
+}
+
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function storageError(error: unknown): Error {
   if (error instanceof LibraryError) return error;
   if (hasCode(error, "EACCES") || hasCode(error, "EPERM") || hasCode(error, "EROFS")) {
@@ -44,17 +85,50 @@ function storageError(error: unknown): Error {
   return new LibraryError("storage", "The configured library folder could not be accessed.");
 }
 
+export interface StagedPlanLimits {
+  maxPlans?: number;
+  maxTotalBytes?: number;
+  maxScanEntries?: number;
+}
+
+interface ResolvedStagedPlanLimits {
+  maxPlans: number;
+  maxTotalBytes: number;
+  maxScanEntries: number;
+}
+
+function resolveStagedPlanLimits(limits?: StagedPlanLimits): ResolvedStagedPlanLimits {
+  const maxPlans = limits?.maxPlans ?? MAX_STAGED_PLANS;
+  const maxTotalBytes = limits?.maxTotalBytes ?? MAX_STAGED_PLANS_TOTAL_BYTES;
+  const maxScanEntries = limits?.maxScanEntries ?? FOLDER_LIMITS.entries;
+  if (!Number.isInteger(maxPlans) || maxPlans < 1) {
+    throw new LibraryError("validation", "Staged plan count limit must be a positive integer.");
+  }
+  if (!Number.isInteger(maxTotalBytes) || maxTotalBytes < 1) {
+    throw new LibraryError("validation", "Staged plan byte limit must be a positive integer.");
+  }
+  if (!Number.isInteger(maxScanEntries) || maxScanEntries < 1) {
+    throw new LibraryError("validation", "Staged plan scan limit must be a positive integer.");
+  }
+  return { maxPlans, maxTotalBytes, maxScanEntries };
+}
+
 export class NodeLibraryFolder implements LibraryFolder {
-  private constructor(readonly root: string, private readonly identity: { dev: bigint; ino: bigint }) {}
+  private constructor(
+    readonly root: string,
+    private readonly identity: { dev: bigint; ino: bigint },
+    private readonly stagedPlanLimits: ResolvedStagedPlanLimits,
+  ) {}
 
   /** The root is selected by the process operator, outside any tool arguments. */
-  static async connect(root: string): Promise<NodeLibraryFolder> {
+  static async connect(root: string, options?: { stagedPlanLimits?: StagedPlanLimits }): Promise<NodeLibraryFolder> {
     if (!isAbsolute(root)) throw new LibraryError("validation", "Configure an absolute library folder path.");
+    const stagedPlanLimits = resolveStagedPlanLimits(options?.stagedPlanLimits);
     try {
       const canonical = await realpath(root);
       const identity = await stat(canonical, { bigint: true });
       if (!identity.isDirectory()) throw new LibraryError("validation", "The library root must be an existing directory.");
-      return new NodeLibraryFolder(canonical, identity);
+      return new NodeLibraryFolder(canonical, identity, stagedPlanLimits);
     } catch (error) { throw storageError(error); }
   }
 
@@ -197,33 +271,160 @@ export class NodeLibraryFolder implements LibraryFolder {
   }
 
   /** Persist a content-addressed staged plan directly in the verified library root (`pocketry-plan-<sha256>.json`). */
-  async savePlan(planId: string, bytes: Uint8Array): Promise<void> {
+  async savePlan(planId: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
     const filename = stagedPlanFilename(planId);
     const destination = join(this.root, filename);
     const staging = join(this.root, `.pocketry-plan-incomplete-${randomUUID()}`);
     let staged = false;
     try {
-      const existing = await this.readRootFile(filename, bytes.byteLength);
-      if (existing) {
-        if (existing.bytes.equals(bytes)) return;
+      throwIfAborted(signal);
+      if (bytes.byteLength > this.stagedPlanLimits.maxTotalBytes) {
+        throw new LibraryError("resource-limit", "The staged plan exceeds the staged plan byte limit.", { planId });
+      }
+      // Fail closed on an already-over-limit directory before creating the lock directory.
+      const preExisting = await this.readRootFile(filename, bytes.byteLength);
+      if (preExisting && !preExisting.bytes.equals(bytes)) {
         throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
       }
-      await this.assertRoot();
-      const file = await open(
-        staging,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-        0o600,
-      );
-      staged = true;
-      try { await file.writeFile(bytes); }
-      finally { await file.close(); }
-      await this.assertRoot();
-      await rename(staging, destination);
-      staged = false;
-      await this.pruneStagedPlans(filename);
-    } catch (error) { throw storageError(error); }
+      const preScan = await this.scanStagedPlans();
+      const preVictims = this.selectStagedPlanVictims(preScan.entries, filename, bytes.byteLength);
+      // An idempotent retry of an already-persisted plan with nothing to prune does not need
+      // to create `.pocketry-locks`, keeping a library at the entry limit readable and untouched.
+      if (preExisting && preVictims.length === 0 && !preScan.hasLockDir) {
+        throwIfAborted(signal);
+        return;
+      }
+      const lockDirDelta = preScan.hasLockDir ? 0 : 1;
+      const prePlanDelta = preExisting ? 0 : 1;
+      // Account for `.pocketry-locks` before creating it so a rejected stage never adds an
+      // extra entry that pushes a readable library past maxScanEntries.
+      if (
+        preScan.totalScanned + lockDirDelta > this.stagedPlanLimits.maxScanEntries
+        || preScan.totalScanned + lockDirDelta + prePlanDelta - preVictims.length > this.stagedPlanLimits.maxScanEntries
+      ) {
+        throw new LibraryError(
+          "resource-limit",
+          "Too many entries in the library folder to safely manage staged plans.",
+          { planId },
+        );
+      }
+      throwIfAborted(signal);
+
+      // Hold a folder-wide, cross-process lock from inventory through publication and pruning
+      // so concurrent CLI/MCP processes cannot scan the same inventory or evict the same plan.
+      await this.withStagedPlanLock(async () => {
+        throwIfAborted(signal);
+        const existing = await this.readRootFile(filename, bytes.byteLength);
+        if (existing && !existing.bytes.equals(bytes)) {
+          throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
+        }
+        const { entries, totalScanned } = await this.scanStagedPlans();
+        const victims = this.selectStagedPlanVictims(entries, filename, bytes.byteLength);
+        const planDelta = existing ? 0 : 1;
+        if (totalScanned + planDelta - victims.length > this.stagedPlanLimits.maxScanEntries) {
+          throw new LibraryError(
+            "resource-limit",
+            "Too many entries in the library folder to safely manage staged plans.",
+            { planId },
+          );
+        }
+        // Re-check cancellation right before the first filesystem mutation so a cancelled
+        // call never publishes a new plan or evicts another caller's plan.
+        throwIfAborted(signal);
+        if (!existing) {
+          await this.assertRoot();
+          throwIfAborted(signal);
+          const file = await open(
+            staging,
+            constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+            0o600,
+          );
+          staged = true;
+          try { await file.writeFile(bytes); }
+          finally { await file.close(); }
+          await this.assertRoot();
+          throwIfAborted(signal);
+          await rename(staging, destination);
+          staged = false;
+        }
+        await this.deleteStagedPlans(victims);
+      }, signal);
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw storageError(error);
+    }
     finally {
       if (staged) await this.assertRoot().then(() => unlink(staging)).catch(() => {});
+    }
+  }
+
+  private async stagedPlanLockPath(): Promise<string> {
+    const directory = join(this.root, ".pocketry-locks");
+    const path = join(directory, "staged-plans.sqlite");
+    await this.assertRoot();
+    await mkdir(directory, { mode: 0o700 }).catch(error => {
+      if (!hasCode(error, "EEXIST")) throw error;
+    });
+    if (!(await lstat(directory)).isDirectory()) {
+      throw new LibraryError("corrupt", "The project lock directory must be a regular directory.");
+    }
+    const entry = await lstat(path).catch(error => {
+      if (!hasCode(error, "ENOENT")) throw error;
+      return null;
+    });
+    if (entry && (!entry.isFile() || entry.nlink !== 1 || entry.size !== 0)) {
+      throw new LibraryError("corrupt", "The staged-plan lock file was replaced. It must be an empty regular file.");
+    }
+    for (const suffix of ["-journal", "-wal", "-shm"]) {
+      const extra = await lstat(path + suffix).catch(error => {
+        if (!hasCode(error, "ENOENT")) throw error;
+        return null;
+      });
+      if (extra) throw new LibraryError("corrupt", "Unexpected staged-plan lock database files.");
+    }
+    return path;
+  }
+
+  private async withStagedPlanLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const deadline = Date.now() + STAGED_PLAN_LOCK_WAIT_MS;
+    let delayMs = 5;
+    while (true) {
+      throwIfAborted(signal);
+      const path = await this.stagedPlanLockPath();
+      throwIfAborted(signal);
+      let database: LockDatabase | undefined;
+      let release: (() => void) | undefined;
+      try {
+        const connection = new LockDatabaseCtor(path, { timeout: 0 });
+        database = connection;
+        connection.exec("PRAGMA journal_mode=MEMORY; PRAGMA cache_spill=OFF; BEGIN IMMEDIATE");
+        connection.exec("CREATE TABLE staged_plan_lock (held INTEGER)");
+        release = () => connection.close();
+      } catch (cause) {
+        database?.close();
+        const code = cause instanceof Error && "errcode" in cause && typeof cause.errcode === "number"
+          ? cause.errcode & 0xff
+          : undefined;
+        if (code === SQLITE_BUSY) {
+          throwIfAborted(signal);
+          if (Date.now() < deadline) {
+            await sleepWithSignal(delayMs, signal);
+            delayMs = Math.min(delayMs * 2, 40);
+            continue;
+          }
+          throw new LibraryError("storage", "Timed out waiting for the staged-plan folder lock.");
+        }
+        if (code === SQLITE_READONLY) {
+          throw new LibraryError("permission", "The staged-plan lock file is read-only.");
+        }
+        throw new LibraryError("storage", "The staged-plan lock could not be opened.");
+      }
+      try {
+        throwIfAborted(signal);
+        return await operation();
+      } finally {
+        release();
+      }
     }
   }
 
@@ -241,32 +442,65 @@ export class NodeLibraryFolder implements LibraryFolder {
     } catch (error) { throw storageError(error); }
   }
 
-  private async pruneStagedPlans(keepFilename: string): Promise<void> {
+  private async scanStagedPlans(): Promise<{
+    entries: { name: string; mtimeMs: number; size: number }[];
+    totalScanned: number;
+    hasLockDir: boolean;
+  }> {
     await this.assertRoot();
     const entries: { name: string; mtimeMs: number; size: number }[] = [];
-    let scanned = 0;
+    let totalScanned = 0;
+    let hasLockDir = false;
     for await (const entry of await opendir(this.root)) {
-      if (++scanned > FOLDER_LIMITS.entries) break;
+      if (++totalScanned > this.stagedPlanLimits.maxScanEntries) {
+        throw new LibraryError(
+          "resource-limit",
+          "Too many entries in the library folder to safely manage staged plans.",
+        );
+      }
+      if (entry.name === ".pocketry-locks") {
+        hasLockDir = true;
+        continue;
+      }
       if (!STAGED_PLAN_FILE.test(entry.name)) continue;
       await this.assertRoot();
       const info = await lstat(join(this.root, entry.name)).catch(() => null);
       if (!info || !info.isFile() || info.nlink !== 1) continue;
       entries.push({ name: entry.name, mtimeMs: info.mtimeMs, size: info.size });
     }
-    entries.sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
-    let retainedCount = 0;
-    let retainedBytes = 0;
+    return { entries, totalScanned, hasLockDir };
+  }
+
+  private selectStagedPlanVictims(
+    entries: readonly { name: string; mtimeMs: number; size: number }[],
+    keepFilename: string,
+    keepSize: number,
+  ): string[] {
+    // Reserve count and byte capacity for the newly staged plan before retaining older plans
+    // so tied timestamps never let older plans fill the quota past either cap.
+    let retainedCount = 1;
+    let retainedBytes = keepSize;
+    const older = entries
+      .filter(entry => entry.name !== keepFilename)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
     const victims: string[] = [];
-    for (const entry of entries) {
-      const mustKeep = entry.name === keepFilename;
-      if (mustKeep || (retainedCount < MAX_STAGED_PLANS && retainedBytes + entry.size <= MAX_STAGED_PLANS_TOTAL_BYTES)) {
+    for (const entry of older) {
+      if (
+        retainedCount < this.stagedPlanLimits.maxPlans
+        && retainedBytes + entry.size <= this.stagedPlanLimits.maxTotalBytes
+      ) {
         retainedCount++;
         retainedBytes += entry.size;
       } else {
         victims.push(entry.name);
       }
     }
+    return victims;
+  }
+
+  private async deleteStagedPlans(victims: readonly string[]): Promise<void> {
     for (const name of victims) {
+      if (!STAGED_PLAN_FILE.test(name)) continue;
       await this.assertRoot();
       const victimPath = join(this.root, name);
       const info = await lstat(victimPath).catch(() => null);

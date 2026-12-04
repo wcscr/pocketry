@@ -341,8 +341,10 @@ describe("current project export compatibility", () => {
         projectId,
         revision: baseRevision,
         edits: [
+          { type: "set_bin_spec", settings: { heightUnits: 6 } },
           { type: "add_svg_pocket", svgRef: "calipers-a.svg", name: "Calipers", positionMm: { x: -28, y: 0 }, depth: { mode: "mm", value: 10 }, clearanceMm: 0.4 },
           { type: "add_svg_pocket", svgRef: "wrench-b.svg", name: "Wrench", positionMm: { x: 26, y: 0 }, depth: { mode: "mm", value: 12 }, clearanceMm: 0.4 },
+          { type: "add_finger_access", name: "Calipers grip", centerMm: { x: -28, y: 12 }, kind: "straight", diameterMm: 18, depthMm: 10 },
         ],
       }, new AbortController().signal);
       expect(staged.validation.ok).toBe(true);
@@ -359,8 +361,10 @@ describe("current project export compatibility", () => {
         projectId, revision, format: "backup",
       }, new AbortController().signal);
       const reopened = readFolderProject(JSON.parse(await readFile(backupExport.artifact.path, "utf8")));
+      expect(reopened.spec.heightUnits).toBe(6);
       expect(reopened.shapes).toHaveLength(2);
       expect(reopened.cutouts).toHaveLength(2);
+      expect(reopened.fingerHoles).toHaveLength(1);
       expect(reopened.shapes[0].bboxMm.maxX - reopened.shapes[0].bboxMm.minX).toBeCloseTo(40, 2);
       expect(reopened.shapes[1].bboxMm.maxX - reopened.shapes[1].bboxMm.minX).toBeCloseTo(30, 2);
 

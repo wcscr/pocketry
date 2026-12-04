@@ -567,4 +567,27 @@ describe("renderProjectLayoutSvg", () => {
       expect(sampled[sampled.length - 1]).toEqual(line[line.length - 1]);
     }
   });
+
+  it("reports effective cut depth in the SVG tooltip for legacy over-deep round scoops", () => {
+    const doc: ProjectDoc = {
+      schemaVersion: PROJECT_SCHEMA_VERSION,
+      name: "Legacy Scoop",
+      spec: parseBinSpec({ ...INITIAL_BIN_SPEC, gridX: 2, gridY: 2, heightUnits: 4, fill: "solid" }),
+      shapes: [],
+      cutouts: [],
+      fingerHoles: [{
+        id: "legacy-scoop",
+        center: { x: 0, y: 0 },
+        kind: "scoop",
+        diameterMm: 18,
+        depthMm: 12,
+        rotationDeg: 0,
+        topFilletMm: 0,
+        bottomFilletMm: 0,
+      }],
+    };
+    const svg = renderProjectLayoutSvg(doc);
+    expect(svg).toContain("<title>Finger access (legacy-scoop) · scoop · Ø18 mm · depth 9 mm</title>");
+    expect(svg).not.toContain("depth 12 mm");
+  });
 });

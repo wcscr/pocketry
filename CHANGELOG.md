@@ -6,6 +6,15 @@
 - Use a flush label face by default. Enable an expanded face to follow the rounded shelf contour on flush or recessed tabs.
 - Keep raised sub-bin label front edges in the bin body color by default, with an option to match the rim.
 
+## 1.27.1 — 2026-12-03
+
+- Enforce local staged-plan count and byte limits even when plan timestamps tie, and reject staging without modifying files if the library directory scan hits its entry limit.
+- Run local CLI and MCP SVG bin planning, SVG pocket import, and 2D `layout-svg` previews in a cancellable worker with a 30-second time limit so MCP remains responsive to `ping` and cancellation.
+
+## 1.27.0 — 2026-12-02
+
+- Resize rectangular Gridfinity bins, remove pockets, and add, update, or remove finger access through the local CLI and MCP.
+
 ## 1.26.0 — 2026-12-02
 
 - Add calibrated SVG pockets to a solid bin and adjust their position, rotation, clearance, and depth through the local CLI or MCP. Staged edits detect changes to their source SVG files before publication.

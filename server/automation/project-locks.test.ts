@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import { folderFixture } from "../project-library/folder.test-support";
-import { NodeLibraryFolder } from "../project-library/node-folder";
+import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../project-library/node-folder";
 import { MCP_VERSION } from "./stdio";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -179,4 +179,42 @@ describe("automation project locks across worker processes", () => {
     expect(await other.call("commit_project", edit)).toMatchObject({ ok: true, result: { outcome: { status: "published" } } });
     expect((await stat(lock)).size).toBe(0);
   }, 20_000);
+
+  it("serializes concurrent stage_edits across two MCP processes so staged plans never exceed the 32-plan limit", async () => {
+    const { owner, other } = await pair();
+    const listPlans = async () => (await readdir(root)).filter(name => /^pocketry-plan-[0-9a-f]{64}\.json$/.test(name));
+
+    for (let round = 0; round < 6; round++) {
+      // Reset to exactly 31 staged plans before each round.
+      for (const existing of await listPlans()) await rm(join(root, existing));
+      const olderTime = new Date(Date.now() - 5_000);
+      for (let i = 0; i < MAX_STAGED_PLANS - 1; i++) {
+        const hex = `${round.toString(16).padStart(4, "0")}${i.toString(16).padStart(60, "0")}`;
+        const fullPath = join(root, `pocketry-plan-${hex}.json`);
+        await writeFile(fullPath, JSON.stringify({ round, i }));
+        await utimes(fullPath, olderTime, olderTime);
+      }
+      expect(await listPlans()).toHaveLength(MAX_STAGED_PLANS - 1);
+
+      const [resA, resB] = await Promise.all([
+        owner.call("stage_edits", {
+          projectId: "tray-a",
+          revision: base,
+          edits: [{ type: "set_compartments", settings: { columns: round + 2, rows: 1 } }],
+        }),
+        other.call("stage_edits", {
+          projectId: "tray-b",
+          revision: base,
+          edits: [{ type: "set_compartments", settings: { columns: round + 2, rows: 2 } }],
+        }),
+      ]);
+      expect(resA).toMatchObject({ ok: true, result: { planId: expect.stringMatching(/^plan-[0-9a-f]{64}$/) } });
+      expect(resB).toMatchObject({ ok: true, result: { planId: expect.stringMatching(/^plan-[0-9a-f]{64}$/) } });
+
+      const remaining = await listPlans();
+      expect(remaining).toHaveLength(MAX_STAGED_PLANS);
+      expect(remaining).toContain(stagedPlanFilename(resA.result.planId));
+      expect(remaining).toContain(stagedPlanFilename(resB.result.planId));
+    }
+  }, 30_000);
 });
