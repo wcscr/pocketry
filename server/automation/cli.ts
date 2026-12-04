@@ -1,7 +1,7 @@
 import { NodeLibraryFolder } from "../project-library/node-folder";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import { AutomationService, commandFailure, CommandError } from "./service";
-import { nodeArtifacts } from "./node-artifacts";
+import { nodeArtifacts, nodeCompute } from "./node-artifacts";
 import { nodeProjectEditLocks } from "./project-locks";
 import { readCliInput, serveMcp } from "./stdio";
 
@@ -14,7 +14,13 @@ try {
     throw new CommandError("invalid-command", "Edit sessions need a persistent MCP connection. The CLI locks each mutation while it runs.");
   }
   const folder = await NodeLibraryFolder.connect(root);
-  const service = new AutomationService(new ConnectedLibrary(folder), nodeArtifacts(folder), nodeProjectEditLocks(folder), folder);
+  const service = new AutomationService(
+    new ConnectedLibrary(folder),
+    nodeArtifacts(folder),
+    nodeProjectEditLocks(folder),
+    folder,
+    nodeCompute(),
+  );
   try {
     if (command === "mcp") await serveMcp(service, process.stdin, process.stdout);
     else {

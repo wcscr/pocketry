@@ -129,7 +129,10 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
       const call = toolCall.safeParse(params);
       if (!call.success) { error(id, -32602, "Use a tool name and an argument object."); continue; }
       if (active?.id === id) { error(id, -32600, "A request with this ID is already active."); continue; }
-      if (active) {
+      if (active?.cancel.signal.aborted) {
+        await active.result;
+      }
+      if (session.active) {
         const failure = commandFailure(new CommandError("busy", "Another command is active. Wait for it before retrying."));
         reply(id, { result: { content: [{ type: "text", text: JSON.stringify(failure) }], structuredContent: failure, isError: true } });
         continue;

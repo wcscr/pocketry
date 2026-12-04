@@ -220,9 +220,11 @@ brief operational `instructions`. Explicit read detail and SVG preview responses
 are capped at 4 MiB, `preview_svg_bin` and `stage_svg_bin` accept inline or
 library-folder `.svg` files up to 2 MiB, and staged plans
 (`pocketry-plan-*.json`) retain up to 32 content-addressed files (32 MiB total).
-Automated layout checks cap placed objects and labels at 256. Model
-exports run in a worker with a two-minute timer and a 512 MiB JavaScript
-old-generation limit. WASM and external buffers are outside that heap cap.
+Automated layout checks cap placed objects and labels at 256. SVG planning,
+SVG pocket imports, and `layout-svg` previews run in a cancellable worker with
+a 30-second timer and a 512 MiB JavaScript old-generation limit so MCP stays
+responsive to `ping` and cancellation notifications. Model exports run in a
+worker with a two-minute timer and a 512 MiB JavaScript old-generation limit. WASM and external buffers are outside that heap cap.
 Model artifacts are limited to 192 MiB. Editable backups use the editor’s
 64 MiB import limit. MCP checks cancellation before publishing a project
 revision, including after conflict recovery preflight. It can also terminate

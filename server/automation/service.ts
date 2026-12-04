@@ -17,6 +17,7 @@ import {
   hasFlatFingerHoleBottom,
   pocketDepths,
   resolvePlacedPocketDepth,
+  type TracedShape,
 } from "../../shared/gridfinity/cutout";
 import { infillTopZ } from "../../shared/gridfinity/fill";
 import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
@@ -27,7 +28,7 @@ import { MAX_PROJECT_EDITS, projectEditSchema, svgRefSchema, type ProjectEdit } 
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
 import { BASE_HEIGHT, binWallThicknessMm, D_WALL, STACKING_LIP_DEPTH } from "../../shared/gridfinity/standard";
 import { surfaceTextSurface } from "../../shared/gridfinity/surface-text";
-import { planSvgBin, svgBinOptionsSchema } from "../../shared/gridfinity/svg-bin";
+import { planSvgBin, svgBinOptionsSchema, type SvgBinOptions, type SvgBinSummary } from "../../shared/gridfinity/svg-bin";
 import { binSpecSchema, parseBinSpec } from "../../shared/gridfinity/types";
 import {
   assignedProjectId, digest, encode, FOLDER_FORMAT_VERSION, FOLDER_LIMITS, inputFingerprint, LibraryError,
@@ -42,6 +43,7 @@ export const MAX_DETAIL_BYTES = 4 * 1024 * 1024;
 export const MAX_SVG_BYTES = 2 * 1024 * 1024;
 export const ARTIFACT_MAX_BYTES = 192 * 1024 * 1024;
 export const EXPORT_TIMEOUT_MS = 120_000;
+export const PREVIEW_TIMEOUT_MS = 30_000;
 const MAX_LAYOUT_OBJECTS = 256;
 const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
@@ -50,6 +52,40 @@ type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json";
 export interface AutomationArtifacts {
   write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
+}
+
+/** Cancellable CPU-bound SVG planning, SVG import, and 2D layout rendering. */
+export interface AutomationCompute {
+  planSvgBin(
+    input: { svgText: string; widthMm?: number; name: string; id: string; options: SvgBinOptions },
+    signal: AbortSignal,
+  ): Promise<{ summary: SvgBinSummary; project: Record<string, unknown> }>;
+  importSvgShape(
+    input: { svgText: string; widthMm?: number; name: string; id: string },
+    signal: AbortSignal,
+  ): Promise<TracedShape>;
+  renderLayoutSvg(project: ProjectDoc, signal: AbortSignal): Promise<string>;
+}
+
+function inlineCompute(): AutomationCompute {
+  return {
+    async planSvgBin({ svgText, widthMm, name, id, options }, signal) {
+      checkCancellation(signal);
+      const shape = importSvgShape(svgText, { widthMm, name, id });
+      checkCancellation(signal);
+      const planned = planSvgBin(shape, options);
+      checkCancellation(signal);
+      return { summary: planned.summary, project: serializeProjectDoc(planned.project) };
+    },
+    async importSvgShape({ svgText, widthMm, name, id }, signal) {
+      checkCancellation(signal);
+      return importSvgShape(svgText, { widthMm, name, id });
+    },
+    async renderLayoutSvg(project, signal) {
+      checkCancellation(signal);
+      return renderProjectLayoutSvg(project);
+    },
+  };
 }
 
 /** Confined auxiliary folder operations (SVG imports inbox and staged plans). */
@@ -421,10 +457,12 @@ function tool<S extends z.ZodType, Output>(
 /** Both transports call these same typed definitions and validated operations. */
 export class AutomationService {
   private readonly workspace: AutomationWorkspace;
+  private readonly compute: AutomationCompute;
 
   constructor(private readonly library: ConnectedLibrary, private readonly artifacts: AutomationArtifacts,
-    private readonly locks: ProjectEditLocks, workspace?: AutomationWorkspace) {
+    private readonly locks: ProjectEditLocks, workspace?: AutomationWorkspace, compute?: AutomationCompute) {
     this.workspace = workspace ?? memoryWorkspace();
+    this.compute = compute ?? inlineCompute();
   }
 
   readonly commands = {
@@ -440,7 +478,7 @@ export class AutomationService {
       limits: {
         ...FOLDER_LIMITS, edits: MAX_PROJECT_EDITS, page: 100, detailBytes: MAX_DETAIL_BYTES,
         svgBytes: MAX_SVG_BYTES, stagedPlans: MAX_STAGED_PLANS, exportTimeoutMs: EXPORT_TIMEOUT_MS,
-        layoutObjects: MAX_LAYOUT_OBJECTS,
+        previewTimeoutMs: PREVIEW_TIMEOUT_MS, layoutObjects: MAX_LAYOUT_OBJECTS,
       },
     })),
     list_projects: tool(z.strictObject({
@@ -504,7 +542,7 @@ export class AutomationService {
         checkCancellation(signal);
         const { resolvedSvgs } = await this.resolveSvgEdits(edits);
         checkCancellation(signal);
-        const result = await this.edit(saved.doc, edits, resolvedSvgs);
+        const result = await this.edit(saved.doc, edits, resolvedSvgs, signal);
         return { projectId, baseRevision: revision, summary: summarize(result.project), validation: result.validation };
       }),
     stage_edits: tool(projectRef.extend({ edits: editList }), "Preview and stage a validated semantic edit batch as a content-addressed plan file in the library folder (pinning SHA-256 digests of any referenced SVG imports). Returns planId (or null if invalid) to pass to commit_project or copy_project without repeating edits.", false,
@@ -513,7 +551,7 @@ export class AutomationService {
         checkCancellation(signal);
         const { resolvedSvgs, svgDigests } = await this.resolveSvgEdits(edits);
         checkCancellation(signal);
-        const result = await this.edit(saved.doc, edits, resolvedSvgs);
+        const result = await this.edit(saved.doc, edits, resolvedSvgs, signal);
         let planId: string | null = null;
         if (result.validation.ok) {
           const planBytes = encode(JSON.stringify({
@@ -595,7 +633,7 @@ export class AutomationService {
             ? { edits: input.edits, resolvedSvgs: (await this.resolveSvgEdits(input.edits)).resolvedSvgs }
             : null;
         const source = await this.library.read(input.projectId, input.revision);
-        const project = resolved ? (await this.edit(source.doc, resolved.edits, resolved.resolvedSvgs)).project : source.doc;
+        const project = resolved ? (await this.edit(source.doc, resolved.edits, resolved.resolvedSvgs, signal)).project : source.doc;
         return {
           project: { ...project, name: input.name },
           parents: [], requireValidLayout: Boolean(resolved),
@@ -611,7 +649,7 @@ export class AutomationService {
             : { edits: input.edits!, resolvedSvgs: (await this.resolveSvgEdits(input.edits!)).resolvedSvgs });
           const source = await this.library.read(input.projectId, input.expectedBase);
           return {
-            project: (await this.edit(source.doc, batch.edits, batch.resolvedSvgs)).project,
+            project: (await this.edit(source.doc, batch.edits, batch.resolvedSvgs, signal)).project,
             parents: [input.expectedBase], requireValidLayout: true,
           };
         }, {
@@ -666,7 +704,7 @@ export class AutomationService {
         const bytes = format === "backup"
           ? encode(JSON.stringify(serializeProjectDoc(saved.doc)))
           : format === "layout-svg"
-            ? encode(renderProjectLayoutSvg(saved.doc))
+            ? encode(await this.compute.renderLayoutSvg(saved.doc, signal))
             : await this.artifacts.model(saved.doc, format, signal, fitCheck);
         checkCancellation(signal);
         const limit = format === "backup" ? FOLDER_LIMITS.projectBytes : format === "layout-svg" ? MAX_DETAIL_BYTES : ARTIFACT_MAX_BYTES;
@@ -706,15 +744,14 @@ export class AutomationService {
     const name = options.name ?? (svgRef ? svgRef.replace(/\.svg$/i, "") : "SVG pocket");
     const id = `svg-${await digest(encode(`${svgText}${JSON.stringify({ widthMm, name })}`))}`;
     checkCancellation(signal);
-    let planned;
     try {
-      const shape = importSvgShape(svgText, { widthMm, name, id });
-      planned = planSvgBin(shape, options);
+      const planned = await this.compute.planSvgBin({ svgText, widthMm, name, id, options }, signal);
+      checkCancellation(signal);
+      return planned;
     } catch (cause) {
       if (cause instanceof LibraryError || cause instanceof CommandError) throw cause;
       throw new LibraryError("validation", cause instanceof Error ? cause.message : "Could not plan a Gridfinity bin from this SVG.");
     }
-    return { summary: planned.summary, project: serializeProjectDoc(planned.project) };
   }
 
   private async stagePlan(bytes: Uint8Array, signal: AbortSignal): Promise<string> {
@@ -814,20 +851,29 @@ export class AutomationService {
     project: ProjectDoc,
     edits: readonly ProjectEdit[],
     resolvedSvgs: ReadonlyMap<string, { text: string; digest: string }> = new Map(),
+    signal: AbortSignal = new AbortController().signal,
   ) {
     checkLayoutSize(project);
     const result = await applyProjectEditBatch(project, edits, {
       resolveSvgPocket: async (edit) => {
+        checkCancellation(signal);
         const resolved = resolvedSvgs.get(edit.svgRef);
         if (resolved === undefined) {
           throw new LibraryError("not-found", "SVG import not found.", { svgRef: edit.svgRef });
         }
         const shapeName = edit.svgRef.replace(/\.[sS][vV][gG]$/, "");
         const id = `svg-${await digest(encode(`${resolved.digest}${JSON.stringify({ widthMm: edit.widthMm })}`))}`;
-        return importSvgShape(resolved.text, { widthMm: edit.widthMm, name: shapeName, id });
+        return await this.compute.importSvgShape({ svgText: resolved.text, widthMm: edit.widthMm, name: shapeName, id }, signal);
       },
     });
-    if (result.error) throw new LibraryError("validation", result.error.message, { editIndex: result.error.index });
+    checkCancellation(signal);
+    if (result.error) {
+      if (result.error.cause instanceof CommandError) throw result.error.cause;
+      if (result.error.cause instanceof LibraryError && result.error.cause.code !== "validation") {
+        throw result.error.cause;
+      }
+      throw new LibraryError("validation", result.error.message, { editIndex: result.error.index });
+    }
     const normalized = readFolderProject(serializeProjectDoc(result.project));
     return { project: normalized, validation: validationFor(normalized) };
   }
