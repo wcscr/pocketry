@@ -34,7 +34,7 @@ import {
   projectIdSchema, projectNameSchema, readFolderProject, requestIdSchema, revisionIdSchema,
 } from "../../shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
-import { MAX_STAGED_PLANS } from "../project-library/node-folder";
+import { MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
 import { ProjectBusyError, type ProjectEditLocks } from "./project-locks";
 
 export const AUTOMATION_VERSION = 1;
@@ -79,17 +79,27 @@ function decodeSvgBytes(bytes: Uint8Array): string {
 
 function memoryWorkspace(): AutomationWorkspace {
   const plans = new Map<string, Uint8Array>();
+  let totalBytes = 0;
   return {
     async listSvgImports() { return { imports: [], truncated: false }; },
     async readSvgImport(name) { throw new LibraryError("not-found", "SVG import not found.", { svgRef: name }); },
     async savePlan(planId, bytes) {
-      plans.delete(planId);
-      plans.set(planId, bytes);
-      while (plans.size > MAX_STAGED_PLANS) {
+      if (bytes.byteLength > MAX_STAGED_PLANS_TOTAL_BYTES) {
+        throw new LibraryError("resource-limit", "The staged plan exceeds the staged plan byte limit.", { planId });
+      }
+      const existing = plans.get(planId);
+      if (existing) {
+        totalBytes -= existing.byteLength;
+        plans.delete(planId);
+      }
+      while (plans.size >= MAX_STAGED_PLANS || totalBytes + bytes.byteLength > MAX_STAGED_PLANS_TOTAL_BYTES) {
         const oldest = plans.keys().next().value;
         if (oldest === undefined) break;
+        totalBytes -= plans.get(oldest)!.byteLength;
         plans.delete(oldest);
       }
+      plans.set(planId, bytes);
+      totalBytes += bytes.byteLength;
     },
     async readPlan(planId) { return plans.get(planId) ?? null; },
   };
@@ -411,7 +421,6 @@ function tool<S extends z.ZodType, Output>(
 /** Both transports call these same typed definitions and validated operations. */
 export class AutomationService {
   private readonly workspace: AutomationWorkspace;
-  private readonly memoryPlans = new Map<string, Uint8Array>();
 
   constructor(private readonly library: ConnectedLibrary, private readonly artifacts: AutomationArtifacts,
     private readonly locks: ProjectEditLocks, workspace?: AutomationWorkspace) {
@@ -708,16 +717,6 @@ export class AutomationService {
     return { summary: planned.summary, project: serializeProjectDoc(planned.project) };
   }
 
-  private rememberPlan(planId: string, bytes: Uint8Array): void {
-    this.memoryPlans.delete(planId);
-    this.memoryPlans.set(planId, bytes);
-    while (this.memoryPlans.size > MAX_STAGED_PLANS) {
-      const oldest = this.memoryPlans.keys().next().value;
-      if (oldest === undefined) break;
-      this.memoryPlans.delete(oldest);
-    }
-  }
-
   private async stagePlan(bytes: Uint8Array, signal: AbortSignal): Promise<string> {
     if (bytes.byteLength > MAX_DETAIL_BYTES) {
       throw new LibraryError("resource-limit", "The staged plan exceeds the byte limit.");
@@ -725,12 +724,11 @@ export class AutomationService {
     const planId = `plan-${await digest(bytes)}`;
     checkCancellation(signal);
     await this.workspace.savePlan(planId, bytes);
-    this.rememberPlan(planId, bytes);
     return planId;
   }
 
   private async readStagedJson(planId: string, missingMessage: string): Promise<Record<string, unknown>> {
-    const planBytes = await this.workspace.readPlan(planId, MAX_DETAIL_BYTES) ?? this.memoryPlans.get(planId) ?? null;
+    const planBytes = await this.workspace.readPlan(planId, MAX_DETAIL_BYTES);
     if (!planBytes) throw new LibraryError("not-found", missingMessage, { planId });
     if (`plan-${await digest(planBytes)}` !== planId) {
       throw new LibraryError("corrupt", "Staged plan content does not match its planId.", { planId });

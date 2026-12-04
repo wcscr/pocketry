@@ -44,17 +44,50 @@ function storageError(error: unknown): Error {
   return new LibraryError("storage", "The configured library folder could not be accessed.");
 }
 
+export interface StagedPlanLimits {
+  maxPlans?: number;
+  maxTotalBytes?: number;
+  maxScanEntries?: number;
+}
+
+interface ResolvedStagedPlanLimits {
+  maxPlans: number;
+  maxTotalBytes: number;
+  maxScanEntries: number;
+}
+
+function resolveStagedPlanLimits(limits?: StagedPlanLimits): ResolvedStagedPlanLimits {
+  const maxPlans = limits?.maxPlans ?? MAX_STAGED_PLANS;
+  const maxTotalBytes = limits?.maxTotalBytes ?? MAX_STAGED_PLANS_TOTAL_BYTES;
+  const maxScanEntries = limits?.maxScanEntries ?? FOLDER_LIMITS.entries;
+  if (!Number.isInteger(maxPlans) || maxPlans < 1) {
+    throw new LibraryError("validation", "Staged plan count limit must be a positive integer.");
+  }
+  if (!Number.isInteger(maxTotalBytes) || maxTotalBytes < 1) {
+    throw new LibraryError("validation", "Staged plan byte limit must be a positive integer.");
+  }
+  if (!Number.isInteger(maxScanEntries) || maxScanEntries < 1) {
+    throw new LibraryError("validation", "Staged plan scan limit must be a positive integer.");
+  }
+  return { maxPlans, maxTotalBytes, maxScanEntries };
+}
+
 export class NodeLibraryFolder implements LibraryFolder {
-  private constructor(readonly root: string, private readonly identity: { dev: bigint; ino: bigint }) {}
+  private constructor(
+    readonly root: string,
+    private readonly identity: { dev: bigint; ino: bigint },
+    private readonly stagedPlanLimits: ResolvedStagedPlanLimits,
+  ) {}
 
   /** The root is selected by the process operator, outside any tool arguments. */
-  static async connect(root: string): Promise<NodeLibraryFolder> {
+  static async connect(root: string, options?: { stagedPlanLimits?: StagedPlanLimits }): Promise<NodeLibraryFolder> {
     if (!isAbsolute(root)) throw new LibraryError("validation", "Configure an absolute library folder path.");
+    const stagedPlanLimits = resolveStagedPlanLimits(options?.stagedPlanLimits);
     try {
       const canonical = await realpath(root);
       const identity = await stat(canonical, { bigint: true });
       if (!identity.isDirectory()) throw new LibraryError("validation", "The library root must be an existing directory.");
-      return new NodeLibraryFolder(canonical, identity);
+      return new NodeLibraryFolder(canonical, identity, stagedPlanLimits);
     } catch (error) { throw storageError(error); }
   }
 
@@ -203,24 +236,39 @@ export class NodeLibraryFolder implements LibraryFolder {
     const staging = join(this.root, `.pocketry-plan-incomplete-${randomUUID()}`);
     let staged = false;
     try {
+      if (bytes.byteLength > this.stagedPlanLimits.maxTotalBytes) {
+        throw new LibraryError("resource-limit", "The staged plan exceeds the staged plan byte limit.", { planId });
+      }
       const existing = await this.readRootFile(filename, bytes.byteLength);
-      if (existing) {
-        if (existing.bytes.equals(bytes)) return;
+      if (existing && !existing.bytes.equals(bytes)) {
         throw new LibraryError("corrupt", "The staged plan destination already contains different bytes.", { planId });
       }
-      await this.assertRoot();
-      const file = await open(
-        staging,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-        0o600,
-      );
-      staged = true;
-      try { await file.writeFile(bytes); }
-      finally { await file.close(); }
-      await this.assertRoot();
-      await rename(staging, destination);
-      staged = false;
-      await this.pruneStagedPlans(filename);
+      // Establish the complete inventory before writing or deleting so a truncated scan
+      // never leaves a new staged plan behind or deletes existing files from partial results.
+      const { entries, totalScanned } = await this.scanStagedPlans();
+      const victims = this.selectStagedPlanVictims(entries, filename, bytes.byteLength);
+      if (!existing && victims.length === 0 && totalScanned >= this.stagedPlanLimits.maxScanEntries) {
+        throw new LibraryError(
+          "resource-limit",
+          "Too many entries in the library folder to safely manage staged plans.",
+          { planId },
+        );
+      }
+      if (!existing) {
+        await this.assertRoot();
+        const file = await open(
+          staging,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+          0o600,
+        );
+        staged = true;
+        try { await file.writeFile(bytes); }
+        finally { await file.close(); }
+        await this.assertRoot();
+        await rename(staging, destination);
+        staged = false;
+      }
+      await this.deleteStagedPlans(victims);
     } catch (error) { throw storageError(error); }
     finally {
       if (staged) await this.assertRoot().then(() => unlink(staging)).catch(() => {});
@@ -241,32 +289,59 @@ export class NodeLibraryFolder implements LibraryFolder {
     } catch (error) { throw storageError(error); }
   }
 
-  private async pruneStagedPlans(keepFilename: string): Promise<void> {
+  private async scanStagedPlans(): Promise<{
+    entries: { name: string; mtimeMs: number; size: number }[];
+    totalScanned: number;
+  }> {
     await this.assertRoot();
     const entries: { name: string; mtimeMs: number; size: number }[] = [];
-    let scanned = 0;
+    let totalScanned = 0;
     for await (const entry of await opendir(this.root)) {
-      if (++scanned > FOLDER_LIMITS.entries) break;
+      if (++totalScanned > this.stagedPlanLimits.maxScanEntries) {
+        throw new LibraryError(
+          "resource-limit",
+          "Too many entries in the library folder to safely manage staged plans.",
+        );
+      }
       if (!STAGED_PLAN_FILE.test(entry.name)) continue;
       await this.assertRoot();
       const info = await lstat(join(this.root, entry.name)).catch(() => null);
       if (!info || !info.isFile() || info.nlink !== 1) continue;
       entries.push({ name: entry.name, mtimeMs: info.mtimeMs, size: info.size });
     }
-    entries.sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
-    let retainedCount = 0;
-    let retainedBytes = 0;
+    return { entries, totalScanned };
+  }
+
+  private selectStagedPlanVictims(
+    entries: readonly { name: string; mtimeMs: number; size: number }[],
+    keepFilename: string,
+    keepSize: number,
+  ): string[] {
+    // Reserve count and byte capacity for the newly staged plan before retaining older plans
+    // so tied timestamps never let older plans fill the quota past either cap.
+    let retainedCount = 1;
+    let retainedBytes = keepSize;
+    const older = entries
+      .filter(entry => entry.name !== keepFilename)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
     const victims: string[] = [];
-    for (const entry of entries) {
-      const mustKeep = entry.name === keepFilename;
-      if (mustKeep || (retainedCount < MAX_STAGED_PLANS && retainedBytes + entry.size <= MAX_STAGED_PLANS_TOTAL_BYTES)) {
+    for (const entry of older) {
+      if (
+        retainedCount < this.stagedPlanLimits.maxPlans
+        && retainedBytes + entry.size <= this.stagedPlanLimits.maxTotalBytes
+      ) {
         retainedCount++;
         retainedBytes += entry.size;
       } else {
         victims.push(entry.name);
       }
     }
+    return victims;
+  }
+
+  private async deleteStagedPlans(victims: readonly string[]): Promise<void> {
     for (const name of victims) {
+      if (!STAGED_PLAN_FILE.test(name)) continue;
       await this.assertRoot();
       const victimPath = join(this.root, name);
       const info = await lstat(victimPath).catch(() => null);
