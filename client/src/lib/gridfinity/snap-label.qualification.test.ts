@@ -40,7 +40,7 @@ it("persists snap settings through project migration and export", () => {
   expect(parseProjectDoc(serializeProjectDoc(published))?.spec.labelTab?.snap?.textStyle).toBe("inset");
 });
 
-it.each([0, 0.2, 0.4, 0.8])("fills to the same face height at %s mm expanded thickness", async thicknessMm => {
+it.each([0, 0.2, 0.4, 0.8])("exports a flush inlay face down at %s mm expanded thickness", async thicknessMm => {
   const previous = spec.labelTab!;
   const face = thicknessMm ? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm, textSizeMm: 3.2 } : undefined;
   const build = (label: string, textStyle: "inset" | "raised") => getHandler()({
@@ -62,12 +62,16 @@ it.each([0, 0.2, 0.4, 0.8])("fills to the same face height at %s mm expanded thi
   const insetText = insetPart.textMesh!;
   const [raisedPart] = raised.snapLabelMeshes!;
   const raisedText = raisedPart.textMesh!;
-  const height = (mesh: typeof insetMesh) => Math.max(...mesh.positions.filter((_, index) => index % 3 === 2));
+  const heights = (mesh: typeof insetMesh) => mesh.positions.filter((_, index) => index % 3 === 2);
   const top = SNAP_LABEL_DEPTH_MM + thicknessMm;
-  expect(height(blankMesh)).toBeCloseTo(top, 5);
-  expect(height(insetMesh)).toBeCloseTo(top, 5);
-  expect(height(insetText)).toBeCloseTo(top, 5);
-  expect(height(raisedText)).toBeCloseTo(top + 0.4, 5);
+  const depth = thicknessMm ? Math.min(0.3, thicknessMm / 2) : 0.3;
+  expect(Math.max(...heights(blankMesh))).toBeCloseTo(top, 5);
+  expect(Math.min(...heights(insetMesh))).toBeCloseTo(0, 5);
+  expect(Math.max(...heights(insetMesh))).toBeCloseTo(top, 5);
+  expect(Math.min(...heights(insetText))).toBeCloseTo(0, 5);
+  expect(Math.max(...heights(insetText))).toBeCloseTo(depth, 5);
+  expect(Math.min(...heights(raisedText))).toBeCloseTo(top, 5);
+  expect(Math.max(...heights(raisedText))).toBeCloseTo(top + 0.4, 5);
   expect(raisedPart.mesh.positions).toEqual(blankMesh.positions);
   expect(previewMeshVolume(insetMesh) + previewMeshVolume(insetText)).toBeCloseTo(previewMeshVolume(blankMesh), 3);
   expect(nonManifoldEdgeCount(insetMesh)).toBe(0);
@@ -78,10 +82,11 @@ it.each([0, 0.2, 0.4, 0.8])("fills to the same face height at %s mm expanded thi
   expect(xml).toContain('<m:color color="#F25A25FF"/>');
   expect(xml).toContain('pid="1" p1="1"');
   expect(xml.match(/<item objectid=/g)).toHaveLength(2);
-  const z = [...xml.matchAll(/<vertex[^>]*\bz="([^"]+)"/g)].map(match => Number(match[1]));
-  const depth = thicknessMm ? Math.min(0.3, thicknessMm / 2) : 0.3;
-  expect(Math.max(...z)).toBeCloseTo(top, 5);
-  expect(z.some(value => Math.abs(value - (top - depth)) < 1e-5)).toBe(true);
+  const labelObject = xml.match(/<object\b[^>]*>.*?<\/object>/s)![0];
+  const z = [...labelObject.matchAll(/<vertex[^>]*\bz="([^"]+)"/g)].map(match => Number(match[1]));
+  const textTriangles = [...labelObject.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="1"/g)];
+  expect(textTriangles.some(([, a, b, c]) =>
+    [a, b, c].every(vertex => Math.abs(z[Number(vertex)]) < 1e-5))).toBe(true);
 });
 
 it("rotates snap-in lettering relative to its socket and previews both color volumes", async () => {
@@ -124,7 +129,7 @@ it("exports a moved symbol-only label and recovers its original shelf after a la
     return (Math.max(...values) + Math.min(...values)) / 2;
   };
   expect(midpoint(0)).toBeCloseTo(3, 4);
-  expect(midpoint(1)).toBeCloseTo(1, 4);
+  expect(midpoint(1)).toBeCloseTo(-1, 4);
   const { value: missing } = await exported(parseBinSpec({ ...original, compartments: { ...original.compartments, columns: 2 } }));
   expect(missing.snapLabelMeshes).toBeUndefined();
   expect(missing.validationIssues).toContainEqual(expect.objectContaining({

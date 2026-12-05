@@ -57,7 +57,9 @@ puts the face top level with the surrounding wall, where geometry permits.
 letter shapes with the text color up to the face. The fill is up to 0.3 mm
 deep and occupies at most half the thickness of an expanded face. Choose
 the lettering color under **Materials & Colors → Text color**. The label
-3MF keeps each label and its lettering together as one item on the plate. The first use of an expanded face selects **Inset** unless you have
+3MF keeps each label and its lettering together as one item on the plate.
+Labels with inset lettering export face down so the first layer contains the
+lettering. The first use of an expanded face selects **Inset** unless you have
 already chosen a lettering style. Saved labels without a style use raised
 lettering. Ordinary **Surface text** on the bin or on an integrated tab also
 supports **Inset** lettering. Use a multi-color 3MF to preserve its text color.
