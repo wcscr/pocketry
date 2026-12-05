@@ -8,11 +8,10 @@ import { wallSlantOffsetMm } from "@shared/gridfinity/wall-slant";
 import { ringBounds } from "@shared/geometry/rings";
 import { withKernel } from "@/lib/manifold/runtime";
 import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
-import { placeSurfaceTextOnTab } from "./surface-text";
 import { SNAP_LABEL_DEPTH_MM, SNAP_LABEL_HEIGHT_MM } from "./snap-label";
 import { buildWallSection } from "./wall";
 import { getHandler, context, nonManifoldEdgeCount, previewMeshVolume } from "./bin-worker-handlers.test-support";
-import { writeSnapLabelModel } from "@/lib/project/model-export";
+import { prepareModelExport, writeSnapLabelModel } from "@/lib/project/model-export";
 
 const spec = parseBinSpec({ gridX: 4, gridY: 4, gridPitch: "half", heightUnits: 3,
   fill: "none", lip: "none", bottomFilletRadiusMm: 8,
@@ -137,20 +136,42 @@ it("exports a moved symbol-only label and recovers its original shelf after a la
   }));
 });
 
-it("keeps fixed lettering dormant while its tab has snap-in sockets", async () => {
-  const tab = spec.labelTab!;
-  const fixedSpec = parseBinSpec({ ...spec, labelTab: { ...tab, snap: { ...tab.snap!, enabled: false } } });
-  const fixed = placeSurfaceTextOnTab(fixedSpec, surfaceTextSchema.parse({
-    id: "fixed-letters", text: "M3", sizeMm: 3.2, position: { x: 0, y: 0 },
-  }));
-  const run = (settings: typeof spec) => getHandler()({ spec: { ...settings, surfaceTexts: [fixed] },
-    quality: EXPORT_QUALITY, exportTopology: true }, context());
-  const { value: snapMode } = await run(spec);
-  expect(snapMode.textMeshes).toBeUndefined();
-  expect(snapMode.snapLabelMeshes).toHaveLength(2);
-  const { value: fixedMode } = await run(fixedSpec);
-  expect(fixedMode.textMeshes?.[0]?.label).toEqual(fixed);
-  expect(fixedMode.snapLabelMeshes).toBeUndefined();
+it("exports fixed lettering from a previously saved bin with snap-in sockets enabled", async () => {
+  const bin = parseBinSpec({
+    gridX: 3, gridY: 2, heightUnits: 4.5, fill: "none", lip: "none",
+    labelTab: { wall: "north", width: "full", scope: "outer",
+      snap: { widthMm: 22, clearanceMm: 0.25, labels: [""] } },
+  });
+  const bounds = ringBounds(labelTabSurfaces(bin)[0].ring)!;
+  // The v63 project has a blank snap-in centered on the shelf and fixed text beside it.
+  const fixed = surfaceTextSchema.parse({
+    id: "fixed-id", text: "ID", font: "helvetiker-bold", sizeMm: 4, heightMm: 0.5,
+    surface: "label-tab", position: { x: bounds.minX + 12, y: (bounds.minY + bounds.maxY) / 2 },
+  });
+  const saved = parseProjectDoc({
+    schemaVersion: 63, spec: { ...bin, surfaceTexts: [fixed] }, shapes: [], cutouts: [], fingerHoles: [],
+  })!;
+  const model = prepareModelExport(saved, "3mf");
+  const build = getHandler();
+  const { value } = await build(model.buildRequest, context());
+  expect(value.validationIssues).toEqual([]);
+  expect(value.textMeshes?.map(part => part.label)).toEqual([fixed]);
+  expect(value.snapLabelMeshes).toHaveLength(1);
+  const xml = strFromU8(unzipSync(model.serialize(value))["3D/3dmodel.model"]);
+  expect(xml).toContain('name="Text: ID"');
+
+  // An automatic expanded face covers the fixed lettering. The lettered bin
+  // stays printable, and the conflicting separate label reports a fit error.
+  const tab = saved.spec.labelTab!;
+  const expanded = parseBinSpec({ ...saved.spec, labelTab: { ...tab, snap: {
+    ...tab.snap!, face: { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 },
+  } } });
+  const { value: withOverhang } = await build({ ...model.buildRequest, spec: expanded }, context());
+  expect(withOverhang.textMeshes?.map(part => part.label)).toEqual([fixed]);
+  expect(withOverhang.snapLabelMeshes).toBeUndefined();
+  expect(withOverhang.validationIssues).toEqual([
+    expect.objectContaining({ code: "snap-label-text", snapLabel: { index: 0, control: "face" } }),
+  ]);
 });
 
 it("lays one label per socket into the sectioned preview while keeping both exports separate", async () => {

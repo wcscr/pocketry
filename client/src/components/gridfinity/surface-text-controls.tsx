@@ -1,4 +1,4 @@
-import { activeSnapLabelSettings, isSurfaceTextActive } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelSettings } from "@shared/gridfinity/snap-label";
 import { useBinObjectContextMenu } from "./object-context-menu";
 import { contextMenuPoint, usesNativeEditingMenu } from "@/components/ui/pointer-context-menu";
 import { HelpHint } from "@/components/ui/help-hint";
@@ -43,14 +43,17 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
   const update = (labels: SurfaceText[], historyLabel: string, transient = false) =>
     dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: labels }, historyLabel, transient });
   const snapMode = !!activeSnapLabelSettings(spec);
-  if (snapMode && spec.fill === "none") return <></>;
-  const labels = spec.surfaceTexts.filter(label => isSurfaceTextActive(spec, label));
-  const shelves = snapMode ? [] : labelTabSurfaces(spec);
-  const locations = [...(spec.fill === "solid" ? ["bin"] : []), ...shelves.map(surface => surface.key)];
+  const canAddFixedText = !snapMode || spec.fill === "solid";
+  const labels = spec.surfaceTexts;
+  if (!canAddFixedText && labels.length === 0) return <></>;
+  const shelves = labelTabSurfaces(spec);
+  const shelfKeys = shelves.map(surface => surface.key);
   return <div className="space-y-3">
     <div className="space-y-1" aria-label="Choose surface text to edit">
       {labels.map((label, index) => {
         const name = surfaceTextName(label);
+        const onTab = surfaceTextSurface(spec, label) === "label-tab";
+        const locations = [...(spec.fill === "solid" ? ["bin"] : []), ...(!snapMode || onTab ? shelfKeys : [])];
         const startRenaming = () => {
           if (!inspector) dispatch({ type: "SELECT_SURFACE_TEXT", id: label.id });
           setRenamingId(label.id);
@@ -60,7 +63,7 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
         data-testid={`surface-text-row-${label.id}`} onContextMenu={event => { if (!usesNativeEditingMenu(event.target) && openObjectMenu?.({ kind: "text", id: label.id }, contextMenuPoint(event))) event.preventDefault(); }}>
         <span aria-hidden="true" className="w-4 text-center text-xs tabular-nums text-muted-foreground">{index + 1}</span>
         <LabelLocationPicker label={`Location for ${name}`}
-          location={surfaceTextSurface(spec, label) === "bin" ? "bin" : surfaceTextTabKey(spec, label, shelves)}
+          location={onTab ? surfaceTextTabKey(spec, label, shelves) : "bin"}
           locations={locations} onChange={location => {
             const { orphanedTab: _anchor, ...placed } = label;
             const next = location === "bin" ? { ...placed, surface: "bin" as const }
@@ -82,7 +85,7 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
         </ObjectActions>
       </div>; })}
     </div>
-    <AddObjectButton className="w-full" disabled={spec.surfaceTexts.length >= 32} onClick={addText} data-testid="button-add-surface-text">Add text</AddObjectButton>
+    {canAddFixedText && <AddObjectButton className="w-full" disabled={labels.length >= 32} onClick={addText} data-testid="button-add-surface-text">Add text</AddObjectButton>}
     {!inspector && <SurfaceTextProperties />}
     {labels.length > 0 && <div className="flex items-center gap-1">
       <Button size="sm" variant="outline" className="flex-1" onClick={onPositionText}>Position text in Layout</Button>
@@ -95,7 +98,7 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
 export function SurfaceTextProperties(): JSX.Element | null {
   const { spec, selectedSurfaceTextId, dispatch } = useBin();
   const inspector = useSelectionInspector();
-  const selected = spec.surfaceTexts.find(label => label.id === selectedSurfaceTextId && isSurfaceTextActive(spec, label));
+  const selected = spec.surfaceTexts.find(label => label.id === selectedSurfaceTextId);
   const update = (labels: SurfaceText[], historyLabel: string, transient = false) =>
     dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: labels }, historyLabel, transient });
   if (selected && (inspector?.tool === "translate" || inspector?.tool === "rotate")) return <SurfaceTextTransformControls mode={inspector.tool} />;
@@ -109,7 +112,7 @@ export function SurfaceTextProperties(): JSX.Element | null {
 /** The phone tray keeps size and relief close at hand; wording and placement stay in their editors. */
 export function SurfaceTextQuickControls(): JSX.Element | null {
   const { spec, selectedSurfaceTextId, dispatch } = useBin();
-  const selected = spec.surfaceTexts.find(label => label.id === selectedSurfaceTextId && isSurfaceTextActive(spec, label));
+  const selected = spec.surfaceTexts.find(label => label.id === selectedSurfaceTextId);
   if (!selected) return null;
   const symbolOnly = !!selected.symbol && !selected.text.trim();
   const heightLabel = selected.style === "inset" ? "Inset depth" : "Raised height";

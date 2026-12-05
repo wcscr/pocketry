@@ -8,7 +8,7 @@ import { effectiveBottomFilletRadiusMm } from "@shared/gridfinity/bottom-fillet"
 import { SettingsGroup } from "@/components/layout/settings-group";
 import { LabelTabSizeControls } from "./label-tab-size-controls";
 import { SnapLabelRows, snapSocketName } from "./snap-label-rows";
-import { activeSnapLabelFace, activeSnapLabelSettings, isSurfaceTextActive, SNAP_LABEL_PART_ISSUE_CODE, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelFace, activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
 import { PocketColorControls } from "./pocket-color-controls";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
 import { useBinObjectContextMenu } from "./object-context-menu";
@@ -517,7 +517,7 @@ export function BinControlsPanel({
   const savedSnap = spec.labelTab?.snap;
   const snap = activeSnapLabelSettings(spec);
   const expandedFace = snap && activeSnapLabelFace(snap);
-  const fixedTextCount = spec.surfaceTexts.filter(label => isSurfaceTextActive(spec, label)).length;
+  const fixedTextCount = spec.surfaceTexts.length;
   const snapLabelTabs = snap && experimentalEnabled ? labelTabSurfaces(spec) : [];
   const showNoCutoutsWarning = spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
   const [fitCheckDepthMm, setFitCheckDepthMm] = useState(0.6);

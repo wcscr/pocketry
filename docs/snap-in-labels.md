@@ -12,8 +12,10 @@ to move a label to another tab. Use **Position in Layout** to drag lettering on
 its face, or enter exact coordinates. Open the label's options to pick a hardware
 symbol, including for symbol-only labels. A blank snap-in label has neither
 wording nor a symbol. Lettering defaults to reading upright with the compartment
-opening below the tab. The rotation control can override that direction. Fixed lettering on a tab is saved while snap-in labels
-are active and returns when snap-in labels are turned off.
+opening below the tab. The rotation control can override that direction.
+Existing fixed lettering stays on the bin when snap-in labels are enabled.
+Use **Layout** to move it clear of a socket or an expanded label face if
+Pocketry reports a fit issue.
 
 New labels start at the first free tab. **Add alternate** creates an extra snap-in
 label for an occupied socket once all sockets have assignments. The 3D preview

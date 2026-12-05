@@ -1,4 +1,3 @@
-import { isSurfaceTextActive } from "@shared/gridfinity/snap-label";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { normalizeSurfaceTextRotation, surfaceTextName, type SurfaceText } from "@shared/gridfinity/surface-text";
 import { binToCanvas } from "@shared/gridfinity/cutout";
@@ -54,7 +53,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
   // Undo, project replacement, or another committed edit ends the old gesture.
   useEffect(() => { drag.current = null; setEditingId(null); }, [history]);
   useEffect(() => { if (!interactive || editingId !== selectedId) setEditingId(null); }, [interactive, selectedId]);
-  const labels = useMemo(() => textLabels.filter(label => adapter || isSurfaceTextActive(spec, label)).map(label => {
+  const labels = useMemo(() => textLabels.map(label => {
     try {
       const outline = surfaceTextOutline(label);
       const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]).map(ring => ring.map(p => binToCanvas(p, spec)));
@@ -98,7 +97,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (!interactive || editingId || !canHandleCanvasShortcut(event) || event.altKey || event.ctrlKey || event.metaKey) return;
-      const label = textLabels.find(item => item.id === selectedId && (adapter || isSurfaceTextActive(spec, item)));
+      const label = textLabels.find(item => item.id === selectedId);
       if (!label) return;
       if (["w", "e"].includes(event.key.toLowerCase())) {
         const tool = event.key.toLowerCase() === "w" ? "translate" : "rotate";

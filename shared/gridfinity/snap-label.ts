@@ -1,7 +1,7 @@
 import { ringBounds } from "../geometry/rings";
 import type { Point } from "../geometry/types";
 import type { LabelTabSurface } from "./label-tab-surfaces";
-import { normalizeSurfaceTextRotation, surfaceTextSurface, type SurfaceText } from "./surface-text";
+import { normalizeSurfaceTextRotation, type SurfaceText } from "./surface-text";
 import type { BinSpec } from "./types";
 
 export type SnapLabelSettings = NonNullable<NonNullable<BinSpec["labelTab"]>["snap"]>;
@@ -69,11 +69,6 @@ export function removeSnapLabel(snap: SnapLabelSettings, tabKeys: readonly strin
   const keep = (_: unknown, i: number) => i !== index;
   return { labels: snap.labels.filter(keep), tabKeys: tabKeys.filter(keep),
     textRotationsDeg: snap.textRotationsDeg?.filter(keep), lettering: snap.lettering?.filter(keep) };
-}
-
-/** The socket and the fixed writing surface are two modes of the same tab. */
-export function isSurfaceTextActive(spec: BinSpec, label: SurfaceText): boolean {
-  return !activeSnapLabelSettings(spec) || surfaceTextSurface(spec, label) !== "label-tab";
 }
 
 export function addSnapLabel(snap: SnapLabelSettings, surfaces: readonly LabelTabSurface[], alternateKey?: string): Partial<SnapLabelSettings> | null {

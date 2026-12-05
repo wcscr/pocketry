@@ -369,9 +369,6 @@ export function buildBinWithCutouts(
   const snapSockets = buildSnapSockets(kernel, spec, solid);
   solid = snapSockets.body;
   validationIssues.push(...snapSockets.issues);
-  const { parts: snapLabelParts, issues: snapLabelIssues, installed: installedSnapLabels } = buildSnapLabels(
-    kernel, spec, solid, quality.circularSegments, options.previewInstalledSnapLabels ? snapSockets.socketKeys : undefined);
-  validationIssues.push(...snapLabelIssues);
   const status = solid.status();
   if (status !== "NoError") {
     throw new Error(`buildBinWithCutouts: manifold reported ${status}`);
@@ -413,6 +410,13 @@ export function buildBinWithCutouts(
   const { parts: textParts, issues: textIssues } = spec.surfaceTexts.length
     ? buildSurfaceTexts(kernel, spec, unletteredBody) : { parts: [], issues: [] };
   validationIssues.push(...textIssues);
+  // Expanded labels must clear the printed bin, including raised fixed lettering.
+  // Inset lettering fills existing material and leaves the same exterior.
+  const raisedParts = textParts.filter(part => part.label.style !== "inset").map(part => part.solid);
+  const printedBody = raisedParts.length ? arena.track(Manifold.union([unletteredBody, ...raisedParts])) : unletteredBody;
+  const { parts: snapLabelParts, issues: snapLabelIssues, installed: installedSnapLabels } = buildSnapLabels(
+    kernel, spec, printedBody, quality.circularSegments, options.previewInstalledSnapLabels ? snapSockets.socketKeys : undefined);
+  validationIssues.push(...snapLabelIssues);
   const insetParts = textParts.filter(part => part.label.style === "inset");
   if (insetParts.length) solid = arena.track(Manifold.difference([solid, ...insetParts.map(part => part.solid)]));
 
@@ -516,11 +520,8 @@ export function buildBinWithCutouts(
   }
 
   const bodySolid = solid;
-  // Single-material geometry retains the original solid where the inset is filled.
-  const raisedParts = textParts.filter(part => part.label.style !== "inset").map(part => part.solid);
-  solid = raisedParts.length ? arena.track(Manifold.union([unletteredBody, ...raisedParts])) : unletteredBody;
-  if (layout) validationIssues.push(...validateInsertionPaths(kernel, solid, insertionPaths, layout.cutouts, layout.shapesById, raisedParts));
-  return { parts: base.parts, solid, bodySolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
+  if (layout) validationIssues.push(...validateInsertionPaths(kernel, printedBody, insertionPaths, layout.cutouts, layout.shapesById, raisedParts));
+  return { parts: base.parts, solid: printedBody, bodySolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
 }
 
 /**
