@@ -29,6 +29,7 @@ import { MaterialColorSwatch } from "./material-color-swatch";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { createPortal } from "react-dom";
 import { ZodError } from "zod";
+import { RefinedMagnetControls } from "./refined-magnet-controls";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { issueSettingsTarget } from "@/lib/gridfinity/issue-settings";
@@ -2038,14 +2039,15 @@ export function BinControlsPanel({
                 label="Magnet holes"
                 description={
                   spec.gridPitch === "full"
-                    ? "⌀6.5 × 2.4 mm, four per cell"
+                    ? spec.magnetStyle === "refined" ? "Side entry with retaining skin" : "⌀6.5 × 2.4 mm, four per cell"
                     : "Available on the full 42 mm pitch"
                 }
                 checked={spec.magnetHoles}
                 disabled={spec.gridPitch !== "full"}
                 onChange={(magnetHoles) => patchSpec({ magnetHoles })}
               />
-              {spec.magnetHoles && (
+              {spec.magnetHoles && <RefinedMagnetControls spec={spec} onChange={patchSpec} />}
+              {spec.magnetHoles && spec.magnetStyle !== "refined" && (
                 <FeatureSwitch
                   label="Crush ribs"
                   description="Press-fit magnets, no glue"
@@ -2061,7 +2063,7 @@ export function BinControlsPanel({
                     : "Available on the full 42 mm pitch"
                 }
                 checked={spec.screwHoles}
-                disabled={spec.gridPitch !== "full"}
+                disabled={spec.gridPitch !== "full" || (spec.magnetHoles && spec.magnetStyle === "refined")}
                 onChange={(screwHoles) => patchSpec({ screwHoles })}
               />
             </>

@@ -1,5 +1,6 @@
 import { compartmentLabelTabPlacements, compartmentLayoutError } from "./compartments";
 import { binWidthMm, binLengthMm } from "./bin-size";
+import { DEFAULT_REFINED_MAGNETS, MIN_REFINED_MAGNET_ROOF_MM, REFINED_MAGNET_HEIGHT_ALLOWANCE_MM } from "./construction";
 import { hasSmoothBase, ultim8PegCenters } from "./peg-bottom";
 import { hasPocketTilt, pocketAxis } from "./pocket-orientation";
 import { hasRigidPocket } from "./rigid-pocket";
@@ -150,6 +151,16 @@ export function validateBinSpec(spec: BinSpec): ValidationResult {
   const compartmentError = compartmentLayoutError(spec);
   if (compartmentError) issues.push({ code: "invalid-compartments", severity: "error", message: compartmentError });
   const wallHeight = binWallHeightMm(spec.heightUnits);
+  if (!hasSmoothBase(spec) && spec.magnetHoles && spec.magnetStyle === "refined") {
+    const settings = spec.refinedMagnet ?? DEFAULT_REFINED_MAGNETS;
+    if (spec.gridPitch !== "full") issues.push({ code: "refined-magnet-pitch", severity: "error",
+      message: "Refined side-entry magnets require full 42 mm sockets." });
+    if (spec.screwHoles || spec.magnetCrushRibs) issues.push({ code: "refined-magnet-conflict", severity: "error",
+      message: "Refined magnets cannot be combined with screw bores or standard crush ribs. Use the refined crush-depth setting instead." });
+    const roof = BASE_PROFILE_HEIGHT - settings.captiveHeightMm - settings.thicknessMm - REFINED_MAGNET_HEIGHT_ALLOWANCE_MM;
+    if (roof < MIN_REFINED_MAGNET_ROOF_MM - 1e-6) issues.push({ code: "refined-magnet-roof", severity: "error",
+      message: `The refined cavity leaves ${roof.toFixed(2)} mm below the top of the foot. Keep at least ${MIN_REFINED_MAGNET_ROOF_MM} mm by reducing cavity or retaining-skin height.` });
+  }
   const heightLabel = spec.arbitrarySizeMm ? `${binHeightMm(spec.heightUnits).toFixed(1)} mm` : `${spec.heightUnits}u`;
   if (spec.pegBottom?.underside === "flat" && (spec.fill === "none" || spec.lip === "standard" || spec.labelTab || spec.surfaceTexts.length)) {
     issues.push({ code: "pegs-up-overhang", severity: "warning", message: "Pegs-up printing places the top face on the bed. The cavity, lip, label tab or raised text can leave bridges or reduce bed contact. Inspect overhangs and first-layer contact in your slicer." });
@@ -629,7 +640,7 @@ function validateAgainstBin(spec: BinSpec, p: PlacedCutout): ValidationIssue[] {
         if (!hasSmoothBase(spec) && spec.magnetHoles && pocket.floorZ < BASE_HEIGHT) {
           issues.push({
             code: "floor-in-base",
-            severity: "warning",
+            severity: spec.magnetStyle === "refined" ? "error" : "warning",
             cutoutIds: [cutout.id],
             message: `“${label}” reaches into the base, where the magnet holes live.`,
           });
