@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Preview snap-in labels installed by default. Edit label locations, wording, offsets, rotation, and hardware symbols in Surface text and Layout. Preserve assignments through compartment changes.
+## 1.30.0 — 2026-12-05
+
+- Preview snap-in labels installed by default. Edit label locations, wording, offsets, rotation, and hardware symbols in Surface text and Layout. Preserve assignments through compartment changes and keep existing fixed lettering on socketed bins.
 - Choose raised or flush color-filled lettering for snap-in labels and ordinary surface text. New tab lettering faces the compartment opening by default. Separate labels with inset lettering export face down.
 
 ## 1.29.0 — 2026-12-04
