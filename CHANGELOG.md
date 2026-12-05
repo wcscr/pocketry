@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional refined side-entry magnet pockets with a retaining skin, removal relief, and friction contacts tuned for 6 × 2 mm magnets.
+
 ## 1.28.0 — 2026-12-04
 
 - Design experimental snap-in labels and retaining sockets for bin tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Assign blank or lettered labels to sockets and export them separately as 3MF.
