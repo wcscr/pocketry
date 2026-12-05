@@ -14,8 +14,12 @@ import {
   effectiveFingerHoleBottomFilletMm,
   effectiveFingerHoleDepthMm,
   effectiveFingerHoleTopFilletMm,
+  effectivePocketBottomFilletMm,
+  effectivePocketSectionBottomFilletMm,
+  effectivePocketTopFilletMm,
   hasFlatFingerHoleBottom,
   pocketDepths,
+  pocketSectionOutlines,
   resolvePlacedPocketDepth,
   type TracedShape,
 } from "../../shared/gridfinity/cutout";
@@ -96,21 +100,31 @@ export interface AutomationWorkspace {
   readPlan(planId: string, maxBytes: number): Promise<Uint8Array | null>;
 }
 
-/** Decode raw SVG bytes read from disk, honoring an explicit XML encoding declaration when present. */
-function decodeSvgBytes(bytes: Uint8Array): string {
-  const prefix = new TextDecoder("latin1").decode(bytes.subarray(0, 256));
-  const declared = prefix.match(/^\s*(?:\uFEFF)?<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().toLowerCase();
+/** Decode raw SVG bytes read from disk, honoring UTF-16/UTF-8 BOMs and explicit XML encoding declarations. */
+export function decodeSvgBytes(bytes: Uint8Array): string {
+  if (bytes.byteLength >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+      return new TextDecoder("utf-16le", { fatal: false }).decode(bytes.subarray(2));
+    }
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+      return new TextDecoder("utf-16be", { fatal: false }).decode(bytes.subarray(2));
+    }
+  }
+  const hasUtf8Bom = bytes.byteLength >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  const payload = hasUtf8Bom ? bytes.subarray(3) : bytes;
+  const prefix = new TextDecoder("latin1").decode(payload.subarray(0, 256));
+  const declared = prefix.match(/^\s*<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().toLowerCase();
   if (declared && declared !== "utf-8" && declared !== "utf8") {
     const label = declared === "iso-8859-1" || declared === "iso8859-1" || declared === "latin1" || declared === "latin-1"
       ? "windows-1252"
       : declared;
     try {
-      return new TextDecoder(label).decode(bytes);
+      return new TextDecoder(label).decode(payload);
     } catch {
       throw new LibraryError("validation", `Unsupported SVG character encoding "${declared}". Save the SVG as UTF-8.`);
     }
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  return new TextDecoder("utf-8", { fatal: false }).decode(payload);
 }
 
 function memoryWorkspace(): AutomationWorkspace {
@@ -297,6 +311,31 @@ function summarize(doc: ProjectDoc) {
   };
 }
 
+function describeEditChanges(before: ProjectDoc, after: ProjectDoc, adjustedPocketIds: readonly string[]) {
+  const beforePocketIds = new Set(before.cutouts.map(cutout => cutout.id));
+  const beforeFingerIds = new Set(before.fingerHoles.map(hole => hole.id));
+  const beforeLabelIds = new Set(before.spec.surfaceTexts.map(label => label.id));
+  const created = {
+    pocketIds: after.cutouts.filter(cutout => !beforePocketIds.has(cutout.id)).map(cutout => cutout.id),
+    fingerIds: after.fingerHoles.filter(hole => !beforeFingerIds.has(hole.id)).map(hole => hole.id),
+    labelIds: after.spec.surfaceTexts.filter(label => !beforeLabelIds.has(label.id)).map(label => label.id),
+  };
+
+  const adjustedSet = new Set(adjustedPocketIds);
+  const adjustedPockets = after.cutouts.flatMap(cutout => {
+    if (!adjustedSet.has(cutout.id)) return [];
+    return [{
+      id: cutout.id,
+      ...(cutout.split ? { splitDepths: cutout.split.depths } : { depth: cutout.depth }),
+    }];
+  });
+
+  return {
+    created,
+    ...(adjustedPockets.length > 0 ? { adjustedPockets } : {}),
+  };
+}
+
 /** Token-efficient, vertex-free object inventory and physical bin envelope. */
 function summarizeLayout(doc: ProjectDoc) {
   const { spec } = doc;
@@ -323,14 +362,22 @@ function summarizeLayout(doc: ProjectDoc) {
         ...(spec.arbitrarySizeMm ? { arbitrarySizeMm: spec.arbitrarySizeMm } : {}),
       },
       bottom: spec.pegBottom ? "peg" : spec.flatBottom ? "flat" : "gridfinity",
+      magnetHoles: spec.magnetHoles,
+      screwHoles: spec.screwHoles,
+      magnetCrushRibs: spec.magnetCrushRibs,
       lip: spec.lip,
       lipIntrusionMm: spec.lip === "standard" ? roundMm(STACKING_LIP_DEPTH - D_WALL) : 0,
       wallThicknessMm: roundMm(wallMm),
+      ...(spec.wallSlant ? { wallSlant: spec.wallSlant } : {}),
       fill: spec.fill,
       fillHeightPercent: spec.fillHeightPercent ?? 100,
+      adjustFixedPocketDepths: spec.adjustFixedPocketDepths,
       infillTopZMm: roundMm(infillTopZ(spec)),
       baseHeightMm: BASE_HEIGHT,
-      compartments: spec.compartments,
+      compartments: {
+        ...spec.compartments,
+        ...(spec.fill === "solid" ? { dormant: true } : {}),
+      },
       ...(spec.labelTab ? { labelTab: spec.labelTab } : {}),
     },
     shapes: doc.shapes.map(shape => {
@@ -362,12 +409,27 @@ function summarizeLayout(doc: ProjectDoc) {
     pockets: doc.cutouts.map(cutout => {
       const shape = shapesById.get(cutout.shapeId);
       const activeDepths = pocketDepths(cutout);
-      const resolvedDepths = activeDepths.map(depth => {
-        const resolved = shape ? resolvePlacedPocketDepth(spec, depth, shape, cutout) : null;
+      const requestedCornerRoundMm = roundMm(cutout.cornerRoundMm);
+      const effectiveCornerRoundMm = cutout.profileBottom ? 0 : requestedCornerRoundMm;
+      const requestedTopFilletMm = roundMm(cutout.topFilletMm);
+      const effectiveTopFilletMm = roundMm(effectivePocketTopFilletMm(spec, cutout, shape));
+      const requestedBottomFilletMm = roundMm(cutout.bottomFilletMm);
+      const effectiveBottomFilletMm = roundMm(effectivePocketBottomFilletMm(spec, cutout, shape));
+      const sectionShapes = pocketSectionOutlines(cutout, shape);
+      const resolvedDepths = activeDepths.map((depth, index) => {
+        const sectionShape = sectionShapes[index];
+        const resolved = sectionShape ? resolvePlacedPocketDepth(spec, depth, sectionShape, cutout) : null;
+        const sectionBottomFilletMm = roundMm(effectivePocketSectionBottomFilletMm(spec, cutout, depth, sectionShape));
         return {
           depth,
           resolvedDepthMm: resolved?.depthMm != null ? roundMm(resolved.depthMm) : null,
           floorZMm: resolved?.floorZ != null ? roundMm(resolved.floorZ) : null,
+          ...(activeDepths.length > 1 && (sectionBottomFilletMm > 0 || requestedBottomFilletMm > 0)
+            ? {
+                bottomFilletMm: sectionBottomFilletMm,
+                ...(sectionBottomFilletMm !== requestedBottomFilletMm ? { requestedBottomFilletMm } : {}),
+              }
+            : {}),
         };
       });
       const single = resolvedDepths.length === 1 ? resolvedDepths[0] : null;
@@ -379,6 +441,18 @@ function summarizeLayout(doc: ProjectDoc) {
         positionMm: { x: roundMm(cutout.position.x), y: roundMm(cutout.position.y) },
         rotationDeg: roundMm(cutout.rotationDeg),
         clearanceMm: cutout.clearanceMm,
+        ...(effectiveCornerRoundMm > 0 || requestedCornerRoundMm > 0 ? {
+          cornerRoundMm: effectiveCornerRoundMm,
+          ...(effectiveCornerRoundMm !== requestedCornerRoundMm ? { requestedCornerRoundMm } : {}),
+        } : {}),
+        ...(effectiveTopFilletMm > 0 || requestedTopFilletMm > 0 ? {
+          topFilletMm: effectiveTopFilletMm,
+          ...(effectiveTopFilletMm !== requestedTopFilletMm ? { requestedTopFilletMm } : {}),
+        } : {}),
+        ...(effectiveBottomFilletMm > 0 || requestedBottomFilletMm > 0 ? {
+          bottomFilletMm: effectiveBottomFilletMm,
+          ...(effectiveBottomFilletMm !== requestedBottomFilletMm ? { requestedBottomFilletMm } : {}),
+        } : {}),
         ...(single
           ? {
               depth: single.depth,
@@ -544,7 +618,13 @@ export class AutomationService {
         const { resolvedSvgs } = await this.resolveSvgEdits(edits);
         checkCancellation(signal);
         const result = await this.edit(saved.doc, edits, resolvedSvgs, signal);
-        return { projectId, baseRevision: revision, summary: summarize(result.project), validation: result.validation };
+        return {
+          projectId,
+          baseRevision: revision,
+          summary: summarize(result.project),
+          ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
+          validation: result.validation,
+        };
       }),
     stage_edits: tool(projectRef.extend({ edits: editList }), "Preview and stage a validated semantic edit batch as a content-addressed plan file in the library folder (pinning SHA-256 digests of any referenced SVG imports). Returns planId (or null if invalid) to pass to commit_project or copy_project without repeating edits.", false,
       async ({ projectId, revision, edits }, signal) => {
@@ -565,7 +645,14 @@ export class AutomationService {
           }));
           planId = await this.stagePlan(planBytes, signal);
         }
-        return { projectId, baseRevision: revision, planId, summary: summarize(result.project), validation: result.validation };
+        return {
+          projectId,
+          baseRevision: revision,
+          planId,
+          summary: summarize(result.project),
+          ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
+          validation: result.validation,
+        };
       }),
     preview_svg_bin: tool(previewSvgBinInput,
       "Read-only preview of a single-pocket Gridfinity bin from svgRef (in the library folder) or inline svg. Writes nothing. Returns summary and project by default (includeProject: false omits project). Use stage_svg_bin for compact planId handoff to import_project.",
@@ -698,6 +785,12 @@ export class AutomationService {
           }
           // Match Bin's surface fit-check gating: non-text layout errors block export, while misplaced labels do not.
           const blocking = projectLayoutIssues(saved.doc).filter(issue => issue.severity === "error" && !issue.surfaceTextIds?.length);
+          if (blocking.length) {
+            throw new LibraryError("validation", blocking.map(issue => issue.message).join("\n"));
+          }
+        } else if (format !== "backup" && format !== "layout-svg") {
+          // Match Bin's 3D export gating: fail fast on layout errors before spawning a Manifold WASM worker.
+          const blocking = projectLayoutIssues(saved.doc).filter(issue => issue.severity === "error");
           if (blocking.length) {
             throw new LibraryError("validation", blocking.map(issue => issue.message).join("\n"));
           }
@@ -884,7 +977,7 @@ export class AutomationService {
       throw new LibraryError("validation", result.error.message, { editIndex: result.error.index });
     }
     const normalized = readFolderProject(serializeProjectDoc(result.project));
-    return { project: normalized, validation: validationFor(normalized) };
+    return { project: normalized, adjustedPocketIds: result.adjustedPocketIds, validation: validationFor(normalized) };
   }
 
   private async publish(

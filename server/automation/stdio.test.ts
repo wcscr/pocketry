@@ -1,5 +1,6 @@
 import { PassThrough, Readable, Writable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import packageJson from "../../package.json" with { type: "json" };
 import type { LibraryFolder } from "../../shared/project-library/adapter";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import { folderFixture, raceFolders } from "../project-library/folder.test-support";
@@ -30,7 +31,11 @@ describe("stdio automation", () => {
     await serveMcp(service, Readable.from(frames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), output);
     expect(received).toEqual([
       expect.objectContaining({ id: 1, error: { code: -32601, message: "Method not found." } }),
-      expect.objectContaining({ id: 2, result: expect.objectContaining({ protocolVersion: MCP_VERSION, instructions: MCP_INSTRUCTIONS }) }),
+      expect.objectContaining({ id: 2, result: expect.objectContaining({
+        protocolVersion: MCP_VERSION,
+        serverInfo: { name: "pocketry", version: packageJson.version },
+        instructions: MCP_INSTRUCTIONS,
+      }) }),
       expect.objectContaining({ id: 3, result: { tools: expect.arrayContaining([
         expect.objectContaining({ name: "commit_project", inputSchema: expect.objectContaining({
           type: "object",
@@ -81,6 +86,8 @@ describe("stdio automation", () => {
     const byName = new Map(tools.map(tool => [tool.name, tool]));
     const serialized = JSON.stringify(tools);
     expect(serialized).not.toContain('"$schema"');
+    // Guard against silent MCP catalog bloat across duplicated edit unions.
+    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(49_000);
 
     // Every edit and SVG tool advertises its full self-contained fields.
     for (const name of ["apply_edits", "stage_edits", "commit_project", "copy_project"] as const) {
@@ -187,11 +194,14 @@ describe("stdio automation", () => {
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: null } }] }, true],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: 2.5 } }] }, true],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: {} }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 10 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 10 }, cornerRoundMm: 1, topFilletMm: 1, bottomFilletMm: 2 }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", depth: { mode: "mm", value: 10 }, bottomFilletMm: 7 }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "CALIPERS.SVG", depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "bad..name.svg", depth: { mode: "mm", value: 10 } }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg" }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { positionMm: { x: 10, y: -5 }, rotationDeg: 90 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { positionMm: { x: 10, y: -5 }, rotationDeg: 90, cornerRoundMm: 0.5, topFilletMm: 1, bottomFilletMm: 2 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { topFilletMm: 6 } }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { cornerRoundMm: -1 } }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: {} }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_pocket", pocketId: "p-1" }] }, true],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_pocket", pocketId: "" }] }, false],

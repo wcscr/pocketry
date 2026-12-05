@@ -38,7 +38,7 @@ export function adjustPocketsForFillHeight(
     if (enabled && axis.z < 0.01) return { error: "Reduce pocket tilt before adjusting fixed pocket depths." };
     const axialDelta = enabled ? (infillTopZ(next) - reference.topZ) / axis.z : 0;
     const resize = (depth: DepthSpec): DepthSpec => depth.mode === "mm"
-      ? { mode: "mm", value: depth.value + axialDelta } : depth;
+      ? { mode: "mm", value: Math.round((depth.value + axialDelta) * 1e12) / 1e12 } : depth;
     const depth = resize(reference.depth);
     const splitDepths = reference.splitDepths ?? cutout.split?.depths;
     const split = cutout.split && splitDepths ? { ...cutout.split,
