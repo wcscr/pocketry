@@ -1,6 +1,10 @@
 import "@/lib/project/mock-storage";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, it, vi } from "vitest";
-import { PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
+import { hasCompartments } from "@shared/gridfinity/compartments";
+import { parseProjectDoc, PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
+import provenance from "../../../../samples/source-files.json";
 import { loadSampleLibrary, parseSampleLibrary } from "./samples";
 import { exportProjectLibrary, importProjectLibrary, loadProjectDoc, saveProjectToLibrary } from "./persist";
 
@@ -17,12 +21,12 @@ beforeEach(async () => { memory.clear(); await loadProjectDoc(); });
 it("loads and migrates every bundled sample without writing to the browser library", async () => {
   const before = new Map(memory);
   const samples = await loadSampleLibrary();
-  expect(samples.projects).toHaveLength(17);
-  expect(new Set(samples.projects.map(project => project.id)).size).toBe(17);
+  expect(samples.projects).toHaveLength(18);
+  expect(new Set(samples.projects.map(project => project.id)).size).toBe(18);
   for (const project of samples.projects) {
     expect(project.doc.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(project.doc.name).toBe(project.name);
-    expect(project.doc.cutouts.length).toBeGreaterThan(0);
+    expect(project.doc.cutouts.length > 0 || hasCompartments(project.doc.spec)).toBe(true);
   }
   expect(memory).toEqual(before);
 });
@@ -34,10 +38,10 @@ it("adds the full collection without replacing an existing project or its active
   const before = await exportProjectLibrary();
   const active = await loadProjectDoc();
   const result = await importProjectLibrary(samples, "merge");
-  expect(result.imported).toBe(17);
+  expect(result.imported).toBe(18);
   expect(result.renamed).toBe(1);
   expect(result.library.activeProjectId).toBe(existing.activeProjectId);
-  expect(result.library.projects).toHaveLength(18);
+  expect(result.library.projects).toHaveLength(19);
   expect(await loadProjectDoc()).toEqual(active);
   const exported = await exportProjectLibrary();
   expect(exported.projects.find(project => project.id === existing.activeProjectId)).toEqual(before.projects[0]);
@@ -46,6 +50,29 @@ it("adds the full collection without replacing an existing project or its active
     expect(imported.doc.shapes).toEqual(sample.doc.shapes);
     expect(imported.doc.cutouts).toEqual(sample.doc.cutouts);
     expect(imported.doc.materials).toEqual(sample.doc.materials);
+  }
+});
+
+it("ships the same experimental metric screw bin in the library and as a download", async () => {
+  const slug = "metric-screw-bin";
+  const read = (file: string) => readFileSync(new URL(`../../../../samples/${slug}/${file}`, import.meta.url));
+  const download = parseProjectDoc(JSON.parse(read(`${slug}.pocketry.json`).toString("utf8")))!;
+  const { projects } = await loadSampleLibrary();
+  expect(projects.find(sample => sample.id === `pocketry-sample-${slug}`)?.doc).toEqual(download);
+  expect(download.name).toBe("Metric Screw Bin (Experimental)");
+  expect(download.spec).toMatchObject({
+    heightUnits: 4.5, compartments: { rows: 2, columns: 3 }, textColor: "#000000",
+  });
+  const snap = download.spec.labelTab!.snap!;
+  expect(snap).toMatchObject({ enabled: true, textStyle: "inset", face: { enabled: true, mode: "auto" } });
+  expect(snap.labels).toEqual(["M1.4x8", "M1.4x6", "M1.4x4", "M1.7x6", "M1.7x5", "M1.7x4", "", "", "", "", "", ""]);
+  expect(new Set(snap.tabKeys!.slice(0, 6)).size).toBe(6);
+  expect(snap.tabKeys!.slice(6)).toEqual(snap.tabKeys!.slice(0, 6));
+  expect(snap.lettering?.map(label => label.symbol)).toEqual(Array(6).fill("countersunk-screw"));
+
+  const assets = provenance.samples.find(sample => sample.directory === slug)!;
+  for (const asset of [assets.model, assets.project, ...assets.previews ?? []]) {
+    expect(createHash("sha256").update(read(asset.file)).digest("hex")).toBe(asset.sha256);
   }
 });
 

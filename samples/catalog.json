@@ -96,6 +96,13 @@
     "keywords": ["multi tool", "multi-tool"],
     "preview": "gerber-multitool-layout.svg"
   },
+  "metric-screw-bin": {
+    "description": "A 4.5U Gridfinity bin for six sizes of small metric screws, with interchangeable snap-in labels. Enable Experimental tools in App settings to edit the snap-in labels.",
+    "tools": ["M1.4 flat-head screws", "M1.7 flat-head screws"],
+    "features": ["Six compartments in a 2 × 3 grid", "One expanded snap-in label with inset lettering and one blank alternate per compartment", "Export the bin and snap-in labels separately"],
+    "keywords": ["hardware", "metric screw organizer", "countersunk screws", "experimental"],
+    "preview": "metric-screw-bin-layout.svg"
+  },
   "craftsman-tape-measure": {
     "description": "A fitted bin for a Craftsman 25-foot tape measure with a belt clip.",
     "tools": ["Craftsman 25-foot tape measure"],
