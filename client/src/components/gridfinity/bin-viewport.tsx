@@ -1,3 +1,4 @@
+import { SNAP_LABEL_BODY_COLOR } from "@shared/gridfinity/snap-label";
 import { useBinObjectContextMenu } from "./object-context-menu";
 import { SurfaceTextTransformScene, type SurfaceTextEditor } from "./surface-text-transform-scene";
 import { SurfaceTextMesh } from "./surface-text-mesh";
@@ -79,6 +80,9 @@ export interface BinViewportProps {
   /** Exact printable material below the label writing surface. */
   labelBackgroundGeometry?: BufferGeometry | null;
   labelBackgroundColor?: string;
+  /** Optional in-place view of the separately printed labels. */
+  installedSnapLabelGeometry?: BufferGeometry | null;
+  installedSnapLabelTextGeometry?: BufferGeometry | null;
   /** Separate raised labels sharing the project text color. */
   textGeometries?: { label: SurfaceText; geometry: BufferGeometry }[];
   textColor?: string;
@@ -287,6 +291,8 @@ export function BinViewport({
   stackingRimGeometry = null,
   labelBackgroundGeometry = null,
   labelBackgroundColor = BIN_BODY_COLOR,
+  installedSnapLabelGeometry = null,
+  installedSnapLabelTextGeometry = null,
   textGeometries = [],
   textColor = STACKING_RIM_COLOR,
   surfaceTextEditor,
@@ -481,6 +487,12 @@ export function BinViewport({
         {labelBackgroundGeometry && <mesh geometry={labelBackgroundGeometry}>
           <meshStandardMaterial color={labelBackgroundColor} roughness={0.55} metalness={0.02}
             polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+        </mesh>}
+        {installedSnapLabelGeometry && <mesh geometry={installedSnapLabelGeometry}>
+          <meshStandardMaterial color={SNAP_LABEL_BODY_COLOR} roughness={0.55} />
+        </mesh>}
+        {installedSnapLabelTextGeometry && <mesh geometry={installedSnapLabelTextGeometry}>
+          <meshStandardMaterial color={textColor} roughness={0.55} />
         </mesh>}
         {textGeometries.map(part => {
           const display = surfaceTextEditor?.label.id === part.label.id ? textPreview ?? surfaceTextEditor.label : part.label;

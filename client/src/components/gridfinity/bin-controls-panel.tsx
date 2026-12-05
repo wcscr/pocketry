@@ -215,6 +215,8 @@ export interface BinControlsPanelProps {
   /** Session UI state survives both inspector navigation and responsive remounts. */
   constructionGroups: ConstructionDisclosureState;
   onConstructionGroupChange: (group: ConstructionGroupId, open: boolean) => void;
+  showInstalledSnapLabels: boolean;
+  onShowInstalledSnapLabelsChange: (show: boolean) => void;
   /** Entry intent is transient; the project spec remains the profile source. */
   ultim8Entry?: boolean;
   onUltim8EntryComplete?: () => void;
@@ -236,6 +238,9 @@ export interface BinControlsPanelProps {
   statsAreStale?: boolean;
   geometryError?: string | null;
   onPositionText: () => void;
+  onPositionSnapLabel: (index: number) => void;
+  onSelectSnapLabel: (index: number | null) => void;
+  selectedSnapLabelIndex: number | null;
   building: boolean;
   previewIsDraft?: boolean;
   exporting: boolean;
@@ -306,6 +311,8 @@ export interface BinControlsPanelProps {
 export function BinControlsPanel({
   constructionGroups,
   onConstructionGroupChange,
+  showInstalledSnapLabels,
+  onShowInstalledSnapLabelsChange,
   ultim8Entry = false,
   onUltim8EntryComplete,
   issues,
@@ -318,6 +325,9 @@ export function BinControlsPanel({
   statsAreStale = false,
   geometryError,
   onPositionText,
+  onPositionSnapLabel,
+  onSelectSnapLabel,
+  selectedSnapLabelIndex,
   building,
   previewIsDraft = false,
   exporting,
@@ -507,6 +517,7 @@ export function BinControlsPanel({
   const savedSnap = spec.labelTab?.snap;
   const snap = activeSnapLabelSettings(spec);
   const expandedFace = snap && activeSnapLabelFace(snap);
+  const fixedTextCount = spec.surfaceTexts.length;
   const snapLabelTabs = snap && experimentalEnabled ? labelTabSurfaces(spec) : [];
   const showNoCutoutsWarning = spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
   const [fitCheckDepthMm, setFitCheckDepthMm] = useState(0.6);
@@ -547,11 +558,13 @@ export function BinControlsPanel({
     binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
     pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, labelBackgroundColor, labelBackgroundThicknessMm,
   }).some(([key, value]) => value !== DEFAULT_BIN_MATERIALS[key as keyof typeof DEFAULT_BIN_MATERIALS]);
+  const textLabelCount = fixedTextCount + (experimentalEnabled && !isJig ? snap?.labels.length ?? 0 : 0);
+  const hasVisibleTextColor = fixedTextCount > 0 || (snap?.labels.some(Boolean) ?? false);
   const hasSelectedMulticolor =
-    hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || spec.surfaceTexts.length > 0;
+    hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || fixedTextCount > 0;
   const activeColorCount =
     new Set([binColor, ...(hasSelectedLabelColor ? [labelBackgroundColor!] : []), ...(hasSelectedFloorColor ? [pocketFloorColor] : []),
-      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(spec.surfaceTexts.length ? [spec.textColor ?? edgeBandColor] : [])]
+      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(hasVisibleTextColor ? [spec.textColor ?? edgeBandColor] : [])]
       .map(color => color.toLowerCase())).size;
 
   const patchSpec = (
@@ -2180,10 +2193,13 @@ export function BinControlsPanel({
                   <div className="space-y-1">
                     <SettingLabel label="Label face" hint="Flush sits at the socket opening. Expanded follows the shelf and uses the same socket. Switching to Flush keeps your expanded-face settings." />
                     <RadioGroup aria-label="Label face" value={expandedFace ? "expanded" : "flush"} className="grid grid-cols-2 gap-2"
-                      onValueChange={style => patchSnap({ face: {
-                        ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
-                        enabled: style === "expanded",
-                      } })}>
+                      onValueChange={style => patchSnap({
+                        ...(!snap.face && style === "expanded" && !snap.textStyle ? { textStyle: "inset" } : {}),
+                        face: {
+                          ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
+                          enabled: style === "expanded",
+                        },
+                      })}>
                       <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
                         <RadioGroupItem value="flush" aria-label="Flush" />Flush
                       </Label>
@@ -2192,7 +2208,12 @@ export function BinControlsPanel({
                       </Label>
                     </RadioGroup>
                   </div>
-                  <SnapLabelRows snap={snap} surfaces={snapLabelTabs} onChange={patchSnap} />
+                  <FeatureSwitch label="Preview installed labels"
+                    description="Show the first printable label for each assigned socket in 3D. Add at least one label to use the preview."
+                    checked={showInstalledSnapLabels} disabled={!snap.labels.length}
+                    onChange={onShowInstalledSnapLabelsChange} />
+                  <Button type="button" variant="outline" size="sm" className="w-full"
+                    onClick={() => onNavigateSettings({ id: "bin-settings-text", focusId: "snap-label-text-editor" })}>Edit label text</Button>
                   <details className="space-y-2 border-t pt-2" data-testid="snap-label-advanced-fit">
                     <summary className="min-h-8 cursor-pointer text-xs font-medium">Advanced fit</summary>
                     <div className="flex items-center justify-between gap-3">
@@ -2311,15 +2332,32 @@ export function BinControlsPanel({
           </div>
         </PanelSection>
 
-        <PanelSection key={spec.surfaceTexts.length ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
-          hint="Add raised text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
-          summary={`${spec.surfaceTexts.length} label${spec.surfaceTexts.length === 1 ? "" : "s"}`} defaultOpen={spec.surfaceTexts.length > 0} className="scroll-mt-16">
+        <PanelSection key={fixedTextCount ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
+          hint="Add text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
+          summary={`${textLabelCount} label${textLabelCount === 1 ? "" : "s"}`} defaultOpen={textLabelCount > 0} className="scroll-mt-16">
           <SurfaceTextControls onPositionText={onPositionText} />
+          {snap && experimentalEnabled && !isJig && <div id="snap-label-text-editor" tabIndex={-1} role="group"
+            aria-label="Snap-in label text" className="space-y-2 border-t pt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div className="text-xs font-medium">Snap-in labels</div>
+            <div className="space-y-1">
+              <SettingLabel label="Lettering" hint="Inset fills the lettering with the text color up to the face. Raised prints it above the face. Leave the wording blank for a smooth label." />
+              <RadioGroup aria-label="Snap-in label lettering" value={snap.textStyle ?? "raised"} className="grid grid-cols-2 gap-2"
+                onValueChange={value => patchSnap({ textStyle: value === "inset" ? "inset" : "raised" })}>
+                <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                  <RadioGroupItem value="inset" aria-label="Inset" />Inset
+                </Label>
+                <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                  <RadioGroupItem value="raised" aria-label="Raised" />Raised
+                </Label>
+              </RadioGroup>
+            </div>
+            <SnapLabelRows snap={snap} surfaces={snapLabelTabs} selectedIndex={selectedSnapLabelIndex} onChange={patchSnap} onPosition={onPositionSnapLabel} onSelect={onSelectSnapLabel} />
+          </div>}
           {/* Misplaced labels are left out of the preview and block export until moved. */}
           {issues.filter(issue => issue.surfaceTextIds?.length).map(issue =>
             <p key={`${issue.code}-${issue.surfaceTextIds!.join(",")}-${issue.message}`} role="alert" className="text-xs text-destructive"
               data-testid="surface-text-issue">{issue.message}</p>)}
-          {geometryError && spec.surfaceTexts.length > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
+          {geometryError && fixedTextCount > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
         </PanelSection>
 
         <PanelSection
@@ -2372,7 +2410,7 @@ export function BinControlsPanel({
           </div>
           <div className="space-y-2 rounded-md border bg-background/60 px-2.5 py-2" data-testid="view-color-row-text">
             <div className="flex items-center justify-between gap-3">
-              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Applies to all surface text in the preview and multi-color 3MF. By default, text matches the edge band." />
+              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Applies to surface text and snap-in lettering in the preview and color 3MF. By default, text matches the edge band." />
               <MaterialColorSwatch id="input-text-color" sources={materialColors} label="Text" value={spec.textColor ?? edgeBandColor}
                 onChange={textColor => dispatch({ type: "PATCH_SPEC", patch: { textColor }, historyLabel: "Change text color" })} />
             </div>
@@ -2677,7 +2715,7 @@ export function BinControlsPanel({
                 disabled={exporting || hasErrors}
                 onClick={() => setPendingExport({
                   title: hasSelectedMulticolor ? "STL will not include your colors" : `Save ${bodyNoun} STL?`,
-                  description: exportDimensions + (spec.surfaceTexts.length ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
+                  description: exportDimensions + (fixedTextCount ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
                     ? "STL stores geometry only. Use multi-color 3MF to preserve your selected material colors."
                     : `Download the complete ${bodyNoun} at print quality.`),
                   confirmLabel: hasSelectedMulticolor ? "Export STL without colors" : "Download STL",
@@ -2944,7 +2982,7 @@ export function BinControlsPanel({
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">Single-color 3MF</span>
                 <span className="block text-[11px] font-normal text-muted-foreground">
-                  {spec.surfaceTexts.length ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
+                  {fixedTextCount ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
                 </span>
               </span>
             </Button>
@@ -2975,7 +3013,7 @@ export function BinControlsPanel({
                           ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
                           : null,
                         hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
-                        spec.surfaceTexts.length ? "colored text parts" : null,
+                        fixedTextCount ? "colored text parts" : null,
                       ]
                         .filter(Boolean)
                         .join(" and ")} for slicer assignment.`

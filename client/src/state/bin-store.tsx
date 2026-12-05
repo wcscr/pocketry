@@ -4,7 +4,7 @@ import type { ProjectDoc } from "@shared/gridfinity/project";
 import { surfaceTextOutline } from "@/lib/gridfinity/surface-text";
 import { extendLocalFont } from "@/lib/gridfinity/local-font";
 import { defaultLabelTabWall } from "@shared/gridfinity/label-tab";
-import { textsAfterLabelTabEdit } from "@shared/gridfinity/label-tab-surfaces";
+import { preserveSnapLabelLocations, textsAfterLabelTabEdit } from "@shared/gridfinity/label-tab-surfaces";
 import { rotatePocketVector } from "@shared/gridfinity/pocket-orientation";
 import { pocketInsertionError } from "@shared/gridfinity/pocket-insertion";
 import { surfaceTextSchema, type SurfaceText } from "@shared/gridfinity/surface-text";
@@ -112,6 +112,7 @@ export interface BinState {
  */
 /** Labels follow their shelves whenever an edit moves them (grid, recess, slant, resize). */
 function withLabelsOnTabs(state: Pick<BinState, "history" | "spec">, spec: BinSpec): BinSpec {
+  preserveSnapLabelLocations(state.spec, spec);
   spec.surfaceTexts = textsAfterLabelTabEdit(getCommittedBinDoc(state).spec, state.spec, spec);
   return spec;
 }
@@ -1104,6 +1105,7 @@ function reduceBin(state: BinState, action: BinAction): BinState {
         doc.spec.labelTab = { ...doc.spec.labelTab, wall: defaultLabelTabWall(doc.spec) };
       }
       if (action.patch.surfaceTexts) {
+        preserveSnapLabelLocations(state.spec, doc.spec);
         doc.spec.surfaceTexts = doc.spec.surfaceTexts.map(label =>
           afterSurfaceTextPlacementEdit(state.spec.surfaceTexts.find(previous => previous.id === label.id), label));
       } else {

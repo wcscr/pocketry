@@ -42,10 +42,10 @@ export function EditableObjectName({ name, kind, onRename, onDone }: {
 }
 
 /** The tree stays readable; less frequent row actions remain keyboard reachable. */
-export function ObjectActions({ name, children }: { name: string; children: ReactNode }): JSX.Element {
+export function ObjectActions({ name, children, compact = false }: { name: string; children: ReactNode; compact?: boolean }): JSX.Element {
   const inspector = useSelectionInspector();
   const pendingAction = useRef<(() => void) | null>(null);
-  if (!inspector) return <>{children}</>;
+  if (!inspector && !compact) return <>{children}</>;
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-9 w-9 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Actions for ${name}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" onCloseAutoFocus={event => {

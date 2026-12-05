@@ -150,7 +150,7 @@ export function createBinWorkerHandlers(
         const errors = validateLayout(spec, layout.cutouts, layout.shapesById, layout.fingerHoles).filter(issue => issue.severity === "error");
         if (errors.length) throw new Error(errors.map(issue => issue.message).join("\n"));
       }
-      const { solid, bodySolid: binSolid, textParts, snapLabelParts, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
+      const { solid, bodySolid: binSolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
         kernel,
         spec,
         layout,
@@ -164,6 +164,7 @@ export function createBinWorkerHandlers(
           borderWidthMm,
           colorDividerTops,
           colorSubBinLabelFrontEdges,
+          previewInstalledSnapLabels: payload.previewInstalledSnapLabels === true && !payload.exportTopology,
         },
       );
       const errors = validationIssues.filter(issue => issue.severity === "error");
@@ -259,17 +260,27 @@ export function createBinWorkerHandlers(
         return x;
       });
       const labelCenterX = (nextLabelX - 5) / 2;
+      const insetSnapLettering = spec.labelTab?.snap?.textStyle === "inset";
+      const installedPreview = installedSnapLabels ? displayedPart(installedSnapLabels.solid) : null;
+      const installedText = installedSnapLabels?.textSolid ? displayedPart(installedSnapLabels.textSolid) : null;
 
       const value: BuildBinResult = {
         mesh,
+        ...(installedPreview && !installedPreview.isEmpty() ? { installedSnapLabelMesh: extractPart(installedPreview) } : {}),
+        ...(installedText && !installedText.isEmpty() ? { installedSnapLabelTextMesh: extractPart(installedText) } : {}),
         ...(labelsForExport.length ? {
-          snapLabelMeshes: labelsForExport.map((part, index) => ({
-            text: part.text,
-            tabKey: part.tabKey,
-            mesh: extractPrintableMeshData(kernel, arena.track(part.solid.translate([
-              labelPositions[index] - labelCenterX, 0, 0,
-            ]))),
-          })),
+          snapLabelMeshes: labelsForExport.map((part, index) => {
+            // Seat the flush color inlay on the build plate with its carrier.
+            const faceDown = insetSnapLettering && part.textSolid !== undefined;
+            const liftMm = faceDown ? part.solid.boundingBox().max[2] : 0;
+            const position: [number, number, number] = [labelPositions[index] - labelCenterX, 0, liftMm];
+            const mesh = (solid: typeof part.solid) => {
+              const oriented = faceDown ? arena.track(solid.rotate([180, 0, 0])) : solid;
+              return extractPrintableMeshData(kernel, arena.track(oriented.translate(position)));
+            };
+            return { text: part.text, tabKey: part.tabKey, mesh: mesh(part.solid),
+              ...(part.textSolid ? { textMesh: mesh(part.textSolid) } : {}) };
+          }),
         } : {}),
         ...(textParts.length ? {
           ...(payload.exportTopology || !materialMeshes ? {
@@ -293,8 +304,9 @@ export function createBinWorkerHandlers(
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];
-      for (const extra of [value.bodyMesh, ...(value.textMeshes?.map(part => part.mesh) ?? []),
-        ...(value.snapLabelMeshes?.map(part => part.mesh) ?? [])]) {
+      for (const extra of [value.bodyMesh, value.installedSnapLabelMesh, value.installedSnapLabelTextMesh,
+        ...(value.textMeshes?.map(part => part.mesh) ?? []),
+        ...(value.snapLabelMeshes?.flatMap(part => [part.mesh, part.textMesh]) ?? [])]) {
         if (extra) {
           transfer.push(extra.positions.buffer, extra.indices.buffer);
           if (extra.normals) transfer.push(extra.normals.buffer);
