@@ -325,7 +325,7 @@ export function buildBinWithCutouts(
   bodySolid: Manifold;
   textParts: SurfaceTextPart[];
   snapLabelParts: SnapLabelPart[];
-  installedSnapLabels: Manifold | null;
+  installedSnapLabels: ReturnType<typeof buildSnapLabels>["installed"];
   cutoutReports: CutoutBuildReport[];
   validationIssues: ValidationIssue[];
 } {
@@ -407,6 +407,14 @@ export function buildBinWithCutouts(
     floorInserts = [...floorInserts, floorRegion];
     floorRegions = [...floorRegions, floorRegion];
   }
+
+  // Inset text replaces original material before any floor, tab, or rim color is clipped.
+  const unletteredBody = solid;
+  const { parts: textParts, issues: textIssues } = spec.surfaceTexts.length
+    ? buildSurfaceTexts(kernel, spec, unletteredBody) : { parts: [], issues: [] };
+  validationIssues.push(...textIssues);
+  const insetParts = textParts.filter(part => part.label.style === "inset");
+  if (insetParts.length) solid = arena.track(Manifold.difference([solid, ...insetParts.map(part => part.solid)]));
 
   let materialParts: BinMaterialParts | null = null;
   let pocketFloors: Manifold | null = null;
@@ -508,13 +516,10 @@ export function buildBinWithCutouts(
   }
 
   const bodySolid = solid;
-  // A misplaced label is reported, not fatal: the bin still previews without it.
-  const { parts: textParts, issues: textIssues } = spec.surfaceTexts.length
-    ? buildSurfaceTexts(kernel, spec, bodySolid) : { parts: [], issues: [] };
-  validationIssues.push(...textIssues);
-  if (textParts.length) solid = arena.track(Manifold.union([bodySolid, ...textParts.map(part => part.solid)]));
-  if (layout) validationIssues.push(...validateInsertionPaths(kernel, solid, insertionPaths, layout.cutouts, layout.shapesById,
-    textParts.map(part => part.solid)));
+  // Single-material geometry retains the original solid where the inset is filled.
+  const raisedParts = textParts.filter(part => part.label.style !== "inset").map(part => part.solid);
+  solid = raisedParts.length ? arena.track(Manifold.union([unletteredBody, ...raisedParts])) : unletteredBody;
+  if (layout) validationIssues.push(...validateInsertionPaths(kernel, solid, insertionPaths, layout.cutouts, layout.shapesById, raisedParts));
   return { parts: base.parts, solid, bodySolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
 }
 

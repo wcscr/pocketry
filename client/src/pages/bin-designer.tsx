@@ -75,8 +75,7 @@ import {
 } from "@/lib/project/export";
 import { generateLayoutDXF, generateLayoutSVG, generateUltim8JigSVG } from "@/lib/export/layout";
 import { writeBinarySTL } from "@/lib/export/stl-writer";
-import { prepareModelExport, type ModelFormat } from "@/lib/project/model-export";
-import { writeThreeMf } from "@/lib/mesh/threemf";
+import { writeSnapLabelModel, prepareModelExport, type ModelFormat } from "@/lib/project/model-export";
 import {
   createDebouncedProjectSaver,
   deleteProjectFromLibrary,
@@ -269,7 +268,7 @@ function BinDesignerWorkspace(): JSX.Element {
       setPanelOpen(true);
       const needsSnapEditing = issue.code === SNAP_LABEL_PART_ISSUE_CODE || issue.code === SNAP_LABEL_SOCKET_ISSUE_CODE;
       setSettingsSectionRequest(!experimentalEnabled && needsSnapEditing
-        ? { ...settings, focusId: "enable-snap-label-editing" } : settings);
+        ? { id: "bin-settings-construction", focusId: "enable-snap-label-editing" } : settings);
       return;
     }
     if (issue.surfaceTextIds?.length) {
@@ -551,6 +550,7 @@ function BinDesignerWorkspace(): JSX.Element {
     stackingRimGeometry,
     labelBackgroundGeometry,
     installedSnapLabelGeometry,
+    installedSnapLabelTextGeometry,
     hasPocketFloor,
     hasStackingRim,
     builtSpec,
@@ -1223,12 +1223,9 @@ function BinDesignerWorkspace(): JSX.Element {
         && issue.code === SNAP_LABEL_PART_ISSUE_CODE) ?? [];
       if (labelErrors.length) throw new Error(labelErrors.map(issue => issue.message).join("\n"));
       const labels = result.snapLabelMeshes ?? [];
-      if (!labels.length) throw new Error("Add printable snap labels in Construction first.");
+      if (!labels.length) throw new Error("Add printable snap-in labels in Surface text first.");
       const project = prepareProjectExport(exportProjectDoc, currentProjectName, "snap-labels");
-      const bytes = writeThreeMf(labels.map((part, index) => ({
-        name: `Snap label ${index + 1}${part.tabKey ? ` (${part.tabKey})` : ""}: ${part.text || "Blank"}`, mesh: part.mesh,
-        material: { name: "Snap label", displayColor: binColor as `#${string}` },
-      })), { title: "Pocketry snap-in labels" });
+      const bytes = writeSnapLabelModel(labels, (exportProjectDoc.spec.textColor ?? edgeBandColor) as `#${string}`);
       downloadModelWithProject(new Blob([bytes], { type: "model/3mf" }), "3mf", project, false);
       toast({ title: "Saved", description: `Exported ${labels.length} separate snap-in label${labels.length === 1 ? "" : "s"} as 3MF.` });
     } catch (cause) {
@@ -1237,7 +1234,7 @@ function BinDesignerWorkspace(): JSX.Element {
     } finally {
       setExporting(false);
     }
-  }, [buildOnce, exportProjectDoc, currentProjectName, binColor, toast]);
+  }, [buildOnce, exportProjectDoc, currentProjectName, edgeBandColor, toast]);
 
   const handleExportFitCheck = useCallback(
     async (cutoutId: string, depthMm: number, includeProject: boolean) => {
@@ -1502,6 +1499,7 @@ function BinDesignerWorkspace(): JSX.Element {
               labelBackgroundGeometry={labelBackgroundGeometry}
               labelBackgroundColor={labelBackgroundColor ?? binColor}
               installedSnapLabelGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelGeometry : null}
+              installedSnapLabelTextGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelTextGeometry : null}
               textGeometries={textGeometries}
               selectedSurfaceTextId={bin.selectedSurfaceTextId}
               onSelectSurfaceText={editSurfaceText}

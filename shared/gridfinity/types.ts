@@ -163,6 +163,8 @@ export const binSpecSchema = z
           labels: z.array(z.string().trim().max(SNAP_LABEL_MAX_TEXT_LENGTH)).max(SNAP_LABEL_MAX_COUNT),
           /** Absent preserves raised lettering on saved labels. */
           textStyle: z.enum(["inset", "raised"]).optional(),
+          /** Per-label rotations relative to the socket, in degrees. */
+          textRotationsDeg: z.array(z.number().finite().min(-180).max(180)).max(SNAP_LABEL_MAX_COUNT).optional(),
           /** The face sits above the proven latch; auto follows each assigned tab. */
           face: z.object({
             /** Retain the expanded face settings while printing a flush label. */

@@ -76,6 +76,28 @@ it.each([
   } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
 });
 
+it("offers a flush inset in the surface text editor and preserves its orientation", async () => {
+  const label = surfaceTextSchema.parse({ id: "inset-label", text: "M3", position: { x: 0, y: 0 }, rotationDeg: 90 });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT,
+    spec: parseBinSpec({ ...EMPTY_PROJECT.spec, surfaceTexts: [label] }) });
+  const { container, unmount } = renderPage({ experimental: false });
+  try {
+    await flushHydration();
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-text-3d-inset-label"]')!.click());
+    const lettering = document.querySelector<HTMLButtonElement>('[aria-label="Surface text lettering"]')!;
+    expect(lettering.textContent).toBe("Raised");
+    React.act(() => {
+      lettering.focus();
+      lettering.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent === "Inset")!.click());
+    expect(document.querySelector<HTMLInputElement>('[aria-label="Inset depth (mm)"]')?.value).toBe("0.5");
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts[0]).toEqual({ ...label, style: "inset" });
+    clickBinHistory(container, "undo");
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts[0]).toEqual(label);
+  } finally { unmount(); }
+});
+
 describe("BinDesignerPage", () => {
 
   it.each([

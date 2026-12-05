@@ -6,7 +6,7 @@ import { boundaryLabelTabProfileMm, labelTabRecessMm, labelTabFrontRimWidthMm, l
 import { BASE_HEIGHT, binHeightMm, binWallHeightMm, D_WALL, stackingLipReachMm } from "./standard";
 import type { BinSpec } from "./types";
 import { wallSlantHeightMm, wallSlantOutlineMm } from "./wall-slant";
-import { surfaceTextPositionSchema, surfaceTextSurface } from "./surface-text";
+import { surfaceTextPositionSchema, surfaceTextRaisedHeight, surfaceTextSurface } from "./surface-text";
 
 /** Shelf tops remain horizontal when the walls lean. */
 export function labelTabTopZ(spec: BinSpec): number {
@@ -131,7 +131,7 @@ export function moveTextsWithLabelTabs(previous: BinSpec, next: BinSpec): BinSpe
     if (label.orphanedTab) {
       const anchor = label.orphanedTab, to = after.get(anchor.key);
       if (!to || to.rotationDeg !== anchor.rotationDeg) return label;
-      const bounds = writingBounds(next, to, label.heightMm);
+      const bounds = writingBounds(next, to, surfaceTextRaisedHeight(label));
       if (!bounds) return label;
       const position = surfaceTextPositionSchema.safeParse({
         x: (bounds.minX + bounds.maxX) / 2 + anchor.offset.x,
@@ -146,14 +146,14 @@ export function moveTextsWithLabelTabs(previous: BinSpec, next: BinSpec): BinSpe
     const from = before.find(surface => pointOnLabelTab(label.position, surface));
     const to = from && after.get(from.key);
     if (!from) return label;
-    const a = writingBounds(previous, from, label.heightMm);
+    const a = writingBounds(previous, from, surfaceTextRaisedHeight(label));
     if (!a) return label;
     if (!to || to.rotationDeg !== from.rotationDeg) {
       moved = true;
       return { ...label, orphanedTab: { key: from.key, rotationDeg: from.rotationDeg,
         offset: { x: label.position.x - (a.minX + a.maxX) / 2, y: label.position.y - (a.minY + a.maxY) / 2 } } };
     }
-    const b = writingBounds(next, to, label.heightMm);
+    const b = writingBounds(next, to, surfaceTextRaisedHeight(label));
     if (!b) return label;
     const dx = (b.minX + b.maxX - a.minX - a.maxX) / 2, dy = (b.minY + b.maxY - a.minY - a.maxY) / 2;
     if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return label;

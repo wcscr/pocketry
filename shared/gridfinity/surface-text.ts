@@ -15,7 +15,7 @@ export const surfaceTextPositionSchema = z.object({
   x: z.number().finite().min(-672).max(672), y: z.number().finite().min(-672).max(672),
 }).strict();
 
-/** Planar raised labels, in the bin's y-up millimetre frame. */
+/** Planar lettering in the bin's y-up millimetre frame. */
 const surfaceTextFields = z.object({
   id: z.string().min(1).max(100),
   /** Optional object-list name, independent of the printed wording. */
@@ -42,7 +42,9 @@ const surfaceTextFields = z.object({
   font: z.union([z.enum(["sans", "sans-bold", "mono", "helvetiker", "helvetiker-bold"]), localFontSchema]).default("sans"),
   /** Font em size; glyph height depends on the characters. */
   sizeMm: z.number().finite().min(2).max(40).default(6),
-  /** Raised lettering depth; matches the default shelf recess for flush tops. */
+  /** Omitted for existing raised lettering. */
+  style: z.enum(["inset", "raised"]).optional(),
+  /** Height above the surface for raised text, depth below it for inset text. */
   heightMm: z.number().finite().min(0.2).max(5).default(0.5),
   rotationDeg: z.number().finite().min(-180).max(180).default(0),
 }).strict();
@@ -58,6 +60,10 @@ export type SurfaceText = z.infer<typeof surfaceTextSchema>;
 /** Hollow bins have no selectable fill surface, including for older saved labels. */
 export function surfaceTextSurface(spec: { fill: "none" | "solid" }, label?: Pick<SurfaceText, "surface">): "bin" | "label-tab" {
   return spec.fill === "none" ? "label-tab" : label?.surface ?? "bin";
+}
+
+export function surfaceTextRaisedHeight(label: SurfaceText): number {
+  return label.style === "inset" ? 0 : label.heightMm;
 }
 
 /** Retain the original spacing for labels without an explicit gap. */

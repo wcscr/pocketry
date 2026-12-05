@@ -22,6 +22,7 @@ export function SurfaceTextMesh({ label, geometry, color, selected, onSelect, on
   }}>
     <mesh geometry={geometry}>
       <meshStandardMaterial flatShading={!geometry.hasAttribute("normal")} color={color} roughness={0.55} metalness={0.02}
+        polygonOffset={label.style === "inset"} polygonOffsetFactor={-2} polygonOffsetUnits={-2}
         emissive={selected ? "#0891b2" : "#000000"} emissiveIntensity={selected ? 0.35 : 0} />
     </mesh>
     {onSelect && bounds && !bounds.isEmpty() && <mesh name="surface-text-hit-area"

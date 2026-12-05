@@ -10,7 +10,7 @@ import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
 import { SNAP_LABEL_DEPTH_MM, SNAP_LABEL_HEIGHT_MM } from "./snap-label";
 import { buildWallSection } from "./wall";
 import { getHandler, context, nonManifoldEdgeCount, previewMeshVolume } from "./bin-worker-handlers.test-support";
-import { writeThreeMf } from "@/lib/mesh/threemf";
+import { writeSnapLabelModel } from "@/lib/project/model-export";
 
 const spec = parseBinSpec({ gridX: 4, gridY: 4, gridPitch: "half", heightUnits: 3,
   fill: "none", lip: "none", bottomFilletRadiusMm: 8,
@@ -38,7 +38,7 @@ it("persists snap settings through project migration and export", () => {
   expect(parseProjectDoc(serializeProjectDoc(published))?.spec.labelTab?.snap?.textStyle).toBe("inset");
 });
 
-it.each([0, 0.2, 0.4, 0.8])("engraves without changing the printable label envelope at %s mm expanded thickness", async thicknessMm => {
+it.each([0, 0.2, 0.4, 0.8])("fills to the same face height at %s mm expanded thickness", async thicknessMm => {
   const previous = spec.labelTab!;
   const face = thicknessMm ? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm, textSizeMm: 3.2 } : undefined;
   const build = (label: string, textStyle: "inset" | "raised") => getHandler()({
@@ -55,22 +55,51 @@ it.each([0, 0.2, 0.4, 0.8])("engraves without changing the printable label envel
   expect(blank.validationIssues).toEqual([]);
   expect(raised.validationIssues).toEqual([]);
   const blankMesh = blank.snapLabelMeshes![0].mesh;
-  const insetMesh = inset.snapLabelMeshes![0].mesh;
-  const raisedMesh = raised.snapLabelMeshes![0].mesh;
+  const [insetPart] = inset.snapLabelMeshes!;
+  const insetMesh = insetPart.mesh;
+  const insetText = insetPart.textMesh!;
+  const [raisedPart] = raised.snapLabelMeshes!;
+  const raisedText = raisedPart.textMesh!;
   const height = (mesh: typeof insetMesh) => Math.max(...mesh.positions.filter((_, index) => index % 3 === 2));
   const top = SNAP_LABEL_DEPTH_MM + thicknessMm;
   expect(height(blankMesh)).toBeCloseTo(top, 5);
   expect(height(insetMesh)).toBeCloseTo(top, 5);
-  expect(height(raisedMesh)).toBeCloseTo(top + 0.4, 5);
-  expect(previewMeshVolume(insetMesh)).toBeLessThan(previewMeshVolume(blankMesh));
+  expect(height(insetText)).toBeCloseTo(top, 5);
+  expect(height(raisedText)).toBeCloseTo(top + 0.4, 5);
+  expect(raisedPart.mesh.positions).toEqual(blankMesh.positions);
+  expect(previewMeshVolume(insetMesh) + previewMeshVolume(insetText)).toBeCloseTo(previewMeshVolume(blankMesh), 3);
   expect(nonManifoldEdgeCount(insetMesh)).toBe(0);
+  expect(nonManifoldEdgeCount(insetText)).toBe(0);
   expect(inset.mesh.positions).toEqual(blank.mesh.positions);
 
-  const xml = strFromU8(unzipSync(writeThreeMf([{ name: "Inset M2", mesh: insetMesh }]))["3D/3dmodel.model"]);
+  const xml = strFromU8(unzipSync(writeSnapLabelModel([insetPart, blank.snapLabelMeshes![0]], "#F25A25"))["3D/3dmodel.model"]);
+  expect(xml).toContain('<m:color color="#F25A25FF"/>');
+  expect(xml).toContain('pid="1" p1="1"');
+  expect(xml.match(/<item objectid=/g)).toHaveLength(2);
   const z = [...xml.matchAll(/<vertex[^>]*\bz="([^"]+)"/g)].map(match => Number(match[1]));
   const depth = thicknessMm ? Math.min(0.3, thicknessMm / 2) : 0.3;
   expect(Math.max(...z)).toBeCloseTo(top, 5);
   expect(z.some(value => Math.abs(value - (top - depth)) < 1e-5)).toBe(true);
+});
+
+it("rotates snap-in lettering relative to its socket and previews both color volumes", async () => {
+  const labelTab = spec.labelTab!;
+  const build = async (angle: number, exportTopology: boolean) => (await getHandler()({
+    spec: parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...labelTab, snap: {
+      ...labelTab.snap!, labels: ["M2"], textStyle: "inset", textRotationsDeg: [angle],
+    } } }),
+    quality: EXPORT_QUALITY, exportTopology, previewInstalledSnapLabels: !exportTopology,
+  }, context())).value;
+  const [straight, rotated, installed] = await Promise.all([build(0, true), build(90, true), build(90, false)]);
+  const width = (mesh: NonNullable<NonNullable<typeof rotated.snapLabelMeshes>[number]["textMesh"]>, axis: number) => {
+    const coordinates = mesh.positions.filter((_, index) => index % 3 === axis);
+    return Math.max(...coordinates) - Math.min(...coordinates);
+  };
+  const a = straight.snapLabelMeshes![0].textMesh!, b = rotated.snapLabelMeshes![0].textMesh!;
+  expect(width(b, 0)).toBeCloseTo(width(a, 1), 5);
+  expect(width(b, 1)).toBeCloseTo(width(a, 0), 5);
+  expect(installed.installedSnapLabelMesh).toBeDefined();
+  expect(previewMeshVolume(installed.installedSnapLabelTextMesh!)).toBeCloseTo(previewMeshVolume(b), 3);
 });
 
 it("lays one label per socket into the sectioned preview while keeping both exports separate", async () => {
@@ -154,7 +183,8 @@ it("cuts six fit-test sockets and builds two separate printable labels", async (
       const face = kernel.arena.track(part.solid.slice(SNAP_LABEL_DEPTH_MM - 0.001)).bounds();
       expect(face.max[0] - face.min[0]).toBeCloseTo(spec.labelTab!.snap!.widthMm, 5);
       expect(face.max[1] - face.min[1]).toBeCloseTo(SNAP_LABEL_HEIGHT_MM, 5);
-      expect(part.solid.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.4, 5);
+      expect(part.solid.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM, 5);
+      expect(part.textSolid!.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.4, 5);
     }
     for (const surface of labelTabSurfaces(spec)) {
       const bounds = ringBounds(surface.ring)!;
@@ -188,8 +218,8 @@ it("fills each assigned tab above the unchanged latch on a flush shelf", async (
     for (const part of built.snapLabelParts) {
       expect(part.widthMm).toBeGreaterThan(24);
       expect(part.solid.decompose().filter(solid => solid.volume() > 1e-5)).toHaveLength(1);
-      const box = part.solid.boundingBox();
-      expect(box.max[2]).toBeCloseTo(2, 5);
+      expect(part.solid.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.4, 5);
+      expect(part.textSolid!.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.8, 5);
     }
     expect(built.snapLabelParts.map(part => part.tabKey)).toEqual(["r0c0", "r0c1"]);
     const widerTabs = parseBinSpec({ ...expanded, gridX: 5 });
@@ -248,7 +278,7 @@ it("exports the socketed bin and flat label meshes through the worker", async ()
     expect(transfer).toContain(part.mesh.positions.buffer);
     expect(Math.min(...part.mesh.positions.filter((_, index) => index % 3 === 2))).toBeCloseTo(0, 5);
   }
-  const file = writeThreeMf(value.snapLabelMeshes!.map(part => ({ name: part.text, mesh: part.mesh })));
+  const file = writeSnapLabelModel(value.snapLabelMeshes!, "#000000");
   expect(file.byteLength).toBeGreaterThan(1000);
 });
 

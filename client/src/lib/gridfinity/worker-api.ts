@@ -100,8 +100,9 @@ export interface BuildBinResult {
   /** One independent mesh and identifying label per text part. */
   textMeshes?: { label: SurfaceText; z: number; mesh: MeshData }[];
   /** Separately printable snap labels, arranged flat beside one another. */
-  snapLabelMeshes?: { text: string; tabKey?: string; mesh: MeshData }[];
+  snapLabelMeshes?: { text: string; tabKey?: string; mesh: MeshData; textMesh?: MeshData }[];
   installedSnapLabelMesh?: MeshData;
+  installedSnapLabelTextMesh?: MeshData;
   /** Complete topology; preview normals are omitted when materialMeshes supplies the view. */
   mesh: MeshData;
   /** Non-overlapping bin material meshes; text always remains separate. */

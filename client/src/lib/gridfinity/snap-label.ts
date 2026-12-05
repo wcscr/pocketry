@@ -23,7 +23,8 @@ const BACKING_MM = 0.8;
 const TEXT_HEIGHT_MM = 0.4;
 const MAX_INSET_TEXT_DEPTH_MM = 0.3;
 
-export interface SnapLabelPart { text: string; solid: Manifold; widthMm: number; tabKey?: string }
+export interface SnapLabelPart { text: string; solid: Manifold; textSolid?: Manifold; widthMm: number; tabKey?: string }
+interface SnapLabelVolumes { solid: Manifold; textSolid?: Manifold }
 
 function section(kernel: Kernel, width: number, height: number): CrossSection {
   return kernel.arena.track(new kernel.CrossSection([roundedRectPolygon(width, height, 0.5, 64)]));
@@ -130,7 +131,7 @@ function faceSection(kernel: Kernel, spec: BinSpec, surface: LabelTabSurface, fa
  * measured latch profile stays unchanged beneath it. */
 export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, circularSegments = 64,
   previewSocketKeys?: ReadonlySet<string>): {
-  parts: SnapLabelPart[]; issues: ValidationIssue[]; installed: Manifold | null;
+  parts: SnapLabelPart[]; issues: ValidationIssue[]; installed: SnapLabelVolumes | null;
 } {
   const snap = activeSnapLabelSettings(spec);
   if (!snap) return { parts: [], issues: [], installed: null };
@@ -146,7 +147,7 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
         .map(({ x, y }) => [x, y] as [number, number])), "NonZero"))
     : exposed?.face ?? null;
   const parts: SnapLabelPart[] = [], issues: ValidationIssue[] = [];
-  const installedBySocket = new Map<string, Manifold>();
+  const installedBySocket = new Map<string, SnapLabelVolumes>();
   for (const [index, text] of snap.labels.entries()) {
     let control: NonNullable<ValidationIssue["snapLabel"]>["control"] = "socket";
     try {
@@ -159,12 +160,14 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
       const faceThickness = expandedFace?.thicknessMm ?? 0;
       const plate = face ? arena.track(arena.track(face.extrude(faceThickness))
         .translate([0, 0, SNAP_LABEL_DEPTH_MM])) : null;
-      let raised: Manifold | null = null;
-      let insetCutter: Manifold | null = null;
+      const carrier = plate ? arena.track(base.add(plate)) : base;
+      let textSolid: Manifold | undefined;
+      let solid = carrier;
+      let complete = carrier;
       if (text) {
         control = "wording";
         const outline = surfaceTextOutline({ id: text, text, font: "helvetiker-bold", sizeMm: expandedFace?.textSizeMm ?? 3.2,
-          heightMm: TEXT_HEIGHT_MM, position: { x: 0, y: 0 }, rotationDeg: 0 });
+          heightMm: TEXT_HEIGHT_MM, position: { x: 0, y: 0 }, rotationDeg: snap.textRotationsDeg?.[index] ?? 0 });
         const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]);
         const letters = arena.track(new kernel.CrossSection(rings.map(ring => ring.map(p =>
           [p.x, p.y] as [number, number])), "NonZero"));
@@ -182,36 +185,47 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
         if (snap.textStyle === "inset") {
           // Keep at least half of a thin overhang intact under the lettering.
           const depth = face ? Math.min(MAX_INSET_TEXT_DEPTH_MM, faceThickness / 2) : MAX_INSET_TEXT_DEPTH_MM;
-          insetCutter = arena.track(arena.track(letters.extrude(depth + 0.01)).translate([0, 0, topZ - depth]));
+          const cutter = arena.track(arena.track(letters.extrude(depth + 0.01)).translate([0, 0, topZ - depth]));
+          textSolid = arena.track(carrier.intersect(cutter));
+          solid = arena.track(carrier.subtract(cutter));
         } else {
-          raised = arena.track(arena.track(letters.extrude(TEXT_HEIGHT_MM)).translate([0, 0, topZ]));
+          textSolid = arena.track(arena.track(letters.extrude(TEXT_HEIGHT_MM)).translate([0, 0, topZ]));
+          const top = plate ? arena.track(plate.add(textSolid)) : textSolid;
+          complete = arena.track(base.add(top));
         }
       }
-      const top = plate && raised ? arena.track(plate.add(raised)) : plate ?? raised;
-      let solid = top ? arena.track(base.add(top)) : base;
-      if (insetCutter) solid = arena.track(solid.subtract(insetCutter));
-      if (solid.status() !== "NoError" || solid.isEmpty()) throw new Error(`Could not build snap label ${index + 1}.`);
-      if (solid.decompose().map(part => arena.track(part)).filter(part => part.volume() > 1e-5).length !== 1) {
+      if (solid.status() !== "NoError" || solid.isEmpty() ||
+          (textSolid && (textSolid.status() !== "NoError" || textSolid.isEmpty()))) {
+        throw new Error(`Could not build snap label ${index + 1}.`);
+      }
+      if (complete.status() !== "NoError" || complete.decompose().map(part => arena.track(part)).filter(part => part.volume() > 1e-5).length !== 1) {
         throw new Error(`${name} is not one connected printable part.`);
       }
       const previewSocket = previewSocketKeys?.has(surface.key) && !installedBySocket.has(surface.key);
       if ((face && body) || previewSocket) {
         control = "face";
         const tabBounds = ringBounds(surface.ring)!;
-        const seated = place(kernel, solid, (tabBounds.minX + tabBounds.maxX) / 2,
+        const seat = (part: Manifold) => place(kernel, part, (tabBounds.minX + tabBounds.maxX) / 2,
           (tabBounds.minY + tabBounds.maxY) / 2, surface.z - SNAP_LABEL_DEPTH_MM, surface.rotationDeg);
-        if (face && body && arena.track(seated.intersect(body)).volume() > 0.001) {
+        if (face && body && arena.track(seat(complete).intersect(body)).volume() > 0.001) {
           throw new Error(`${name} face collides with the bin at tab ${surface.key}.`);
         }
-        if (previewSocket) installedBySocket.set(surface.key, seated);
+        if (previewSocket) installedBySocket.set(surface.key, {
+          solid: seat(solid), ...(textSolid ? { textSolid: seat(textSolid) } : {}),
+        });
       }
       const faceBounds = face?.bounds();
-      parts.push({ text, solid, widthMm: faceBounds ? faceBounds.max[0] - faceBounds.min[0] : snap.widthMm, tabKey: surface.key });
+      parts.push({ text, solid, textSolid, widthMm: faceBounds ? faceBounds.max[0] - faceBounds.min[0] : snap.widthMm, tabKey: surface.key });
     } catch (cause) {
       issues.push({ code: SNAP_LABEL_PART_ISSUE_CODE, severity: "error", snapLabel: { index, control },
         message: cause instanceof Error ? cause.message : `Could not build snap label ${index + 1}.` });
     }
   }
-  const installed = installedBySocket.size ? arena.track(Manifold.union([...installedBySocket.values()])) : null;
+  const installedParts = [...installedBySocket.values()];
+  const textVolumes = installedParts.flatMap(part => part.textSolid ? [part.textSolid] : []);
+  const installed = installedParts.length ? {
+    solid: arena.track(Manifold.union(installedParts.map(part => part.solid))),
+    ...(textVolumes.length ? { textSolid: arena.track(Manifold.union(textVolumes)) } : {}),
+  } : null;
   return { parts, issues, installed };
 }

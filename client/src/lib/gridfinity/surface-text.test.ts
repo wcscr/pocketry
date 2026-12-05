@@ -4,13 +4,14 @@ import { SURFACE_TEXT_FONTS, surfaceTextSchema } from "@shared/gridfinity/surfac
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
 import { withKernel, loadManifold } from "@/lib/manifold/runtime";
+import { prepareModelExport } from "@/lib/project/model-export";
 import { writeThreeMf } from "@/lib/mesh/threemf";
 import type { TransferableResult, HandlerContext } from "@/lib/worker/host";
 import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
 import { createBasicPocket } from "./basic-shape";
 import { createBinWorkerHandlers } from "./bin-worker-handlers";
 import { BUILD_BIN_METHOD, type BuildBinResult, type BuildBinRequest } from "./worker-api";
-import { SURFACE_TEXT_ISSUE_CODE, surfaceTextOutline, surfaceTextZ } from "./surface-text";
+import { SURFACE_TEXT_ISSUE_CODE, placeSurfaceTextOnTab, surfaceTextOutline, surfaceTextZ } from "./surface-text";
 
 /** Misplaced labels are reported and left out; the rest of the bin still builds. */
 function textIssues(result: ReturnType<typeof buildBinWithCutouts>): string {
@@ -75,6 +76,46 @@ describe("surface text", () => {
     expect(parseProjectDoc(JSON.parse(JSON.stringify(current)))).toEqual(current);
     expect(surfaceTextOutline(named)).toEqual(surfaceTextOutline(text));
     expect(surfaceTextSchema.safeParse({ ...text, name: " " }).success).toBe(false);
+  });
+
+  it.each(["bin", "label-tab"] as const)("fills inset lettering to the %s surface with disjoint color volumes", async surface => {
+    const base = parseBinSpec({ ...spec, surfaceTexts: [],
+      ...(surface === "label-tab" ? { fill: "none", labelTab: { wall: "north", recessMm: 0.5 } } : {}),
+    });
+    const inset = { ...text, text: "M2", surface, style: "inset" as const, heightMm: 0.4, rotationDeg: 90 };
+    const label = surface === "label-tab" ? placeSurfaceTextOnTab(base, inset) : inset;
+    const withText = { ...base, surfaceTexts: [label] };
+    const project = parseProjectDoc({ schemaVersion: 64, spec: withText, shapes: [], cutouts: [], fingerHoles: [] })!;
+    expect(project.spec.surfaceTexts[0]).toEqual(label);
+    await withKernel(kernel => {
+      const build = buildBinWithCutouts(kernel, withText, null, EXPORT_QUALITY,
+        surface === "label-tab" ? { labelBackgroundThicknessMm: 0.6 } : {});
+      const blank = buildBinWithCutouts(kernel, base, null, EXPORT_QUALITY);
+      expect(textIssues(build)).toBe("");
+      const [part] = build.textParts;
+      const ink = part.solid;
+      const targetZ = surfaceTextZ(withText, label);
+      expect(ink.boundingBox().max[2]).toBeCloseTo(targetZ, 5);
+      expect(ink.boundingBox().min[2]).toBeCloseTo(targetZ - label.heightMm, 5);
+      expect(kernel.arena.track(ink.intersect(build.bodySolid)).volume()).toBeLessThan(1e-5);
+      expect(build.solid.volume()).toBeCloseTo(blank.solid.volume(), 5);
+      expect(build.bodySolid.volume() + ink.volume()).toBeCloseTo(blank.solid.volume(), 4);
+      if (surface === "label-tab") {
+        const background = build.materialParts!.labelBackground!;
+        expect(background.volume()).toBeGreaterThan(0);
+        expect(kernel.arena.track(ink.intersect(background)).volume()).toBeLessThan(1e-5);
+      }
+    });
+    const exporter = prepareModelExport(project, "3mf-bambu");
+    const handler = createBinWorkerHandlers(loadManifold)[BUILD_BIN_METHOD] as (
+      request: BuildBinRequest, context: HandlerContext
+    ) => Promise<TransferableResult<BuildBinResult>>;
+    const { value } = await handler(exporter.buildRequest, { signal: new AbortController().signal, progress: () => {} });
+    const model = strFromU8(unzipSync(exporter.serialize(value))["3D/3dmodel.model"]);
+    expect(model).toContain('<m:color color="#FF6600FF"/>');
+    const positions = value.textMeshes![0].mesh.positions;
+    const tops = positions.filter((_, index) => index % 3 === 2);
+    expect(tops.reduce((highest, z) => Math.max(highest, z), -Infinity)).toBeCloseTo(surfaceTextZ(withText, label), 5);
   });
 
   it("keeps holes in glyphs and rejects unavailable glyphs", () => {

@@ -551,11 +551,13 @@ export function BinControlsPanel({
     binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
     pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, labelBackgroundColor, labelBackgroundThicknessMm,
   }).some(([key, value]) => value !== DEFAULT_BIN_MATERIALS[key as keyof typeof DEFAULT_BIN_MATERIALS]);
+  const textLabelCount = spec.surfaceTexts.length + (experimentalEnabled && !isJig ? snap?.labels.length ?? 0 : 0);
+  const hasVisibleTextColor = spec.surfaceTexts.length > 0 || (snap?.labels.some(Boolean) ?? false);
   const hasSelectedMulticolor =
     hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || spec.surfaceTexts.length > 0;
   const activeColorCount =
     new Set([binColor, ...(hasSelectedLabelColor ? [labelBackgroundColor!] : []), ...(hasSelectedFloorColor ? [pocketFloorColor] : []),
-      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(spec.surfaceTexts.length ? [spec.textColor ?? edgeBandColor] : [])]
+      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(hasVisibleTextColor ? [spec.textColor ?? edgeBandColor] : [])]
       .map(color => color.toLowerCase())).size;
 
   const patchSpec = (
@@ -2199,23 +2201,12 @@ export function BinControlsPanel({
                       </Label>
                     </RadioGroup>
                   </div>
-                  <div className="space-y-1">
-                    <SettingLabel label="Lettering" hint="Inset cuts letters into the face so nothing protrudes. Raised prints letters on top. Use Blank on a label for a smooth face." />
-                    <RadioGroup aria-label="Snap-in label lettering" value={snap.textStyle ?? "raised"} className="grid grid-cols-2 gap-2"
-                      onValueChange={value => patchSnap({ textStyle: value === "inset" ? "inset" : "raised" })}>
-                      <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
-                        <RadioGroupItem value="inset" aria-label="Inset" />Inset
-                      </Label>
-                      <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
-                        <RadioGroupItem value="raised" aria-label="Raised" />Raised
-                      </Label>
-                    </RadioGroup>
-                  </div>
                   <FeatureSwitch label="Preview installed labels"
                     description="Show the first printable label for each assigned socket in 3D. Add at least one label to use the preview."
                     checked={showInstalledSnapLabels} disabled={!snap.labels.length}
                     onChange={onShowInstalledSnapLabelsChange} />
-                  <SnapLabelRows snap={snap} surfaces={snapLabelTabs} onChange={patchSnap} />
+                  <Button type="button" variant="outline" size="sm" className="w-full"
+                    onClick={() => onNavigateSettings({ id: "bin-settings-text", focusId: "snap-label-text-editor" })}>Edit label text</Button>
                   <details className="space-y-2 border-t pt-2" data-testid="snap-label-advanced-fit">
                     <summary className="min-h-8 cursor-pointer text-xs font-medium">Advanced fit</summary>
                     <div className="flex items-center justify-between gap-3">
@@ -2335,9 +2326,26 @@ export function BinControlsPanel({
         </PanelSection>
 
         <PanelSection key={spec.surfaceTexts.length ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
-          hint="Add raised text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
-          summary={`${spec.surfaceTexts.length} label${spec.surfaceTexts.length === 1 ? "" : "s"}`} defaultOpen={spec.surfaceTexts.length > 0} className="scroll-mt-16">
+          hint="Add text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
+          summary={`${textLabelCount} label${textLabelCount === 1 ? "" : "s"}`} defaultOpen={spec.surfaceTexts.length > 0} className="scroll-mt-16">
           <SurfaceTextControls onPositionText={onPositionText} />
+          {snap && experimentalEnabled && !isJig && <div id="snap-label-text-editor" tabIndex={-1} role="group"
+            aria-label="Snap-in label text" className="space-y-2 border-t pt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div className="text-xs font-medium">Snap-in labels</div>
+            <div className="space-y-1">
+              <SettingLabel label="Lettering" hint="Inset fills the lettering with the text color up to the face. Raised prints it above the face. Leave the wording blank for a smooth label." />
+              <RadioGroup aria-label="Snap-in label lettering" value={snap.textStyle ?? "raised"} className="grid grid-cols-2 gap-2"
+                onValueChange={value => patchSnap({ textStyle: value === "inset" ? "inset" : "raised" })}>
+                <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                  <RadioGroupItem value="inset" aria-label="Inset" />Inset
+                </Label>
+                <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                  <RadioGroupItem value="raised" aria-label="Raised" />Raised
+                </Label>
+              </RadioGroup>
+            </div>
+            <SnapLabelRows snap={snap} surfaces={snapLabelTabs} onChange={patchSnap} />
+          </div>}
           {/* Misplaced labels are left out of the preview and block export until moved. */}
           {issues.filter(issue => issue.surfaceTextIds?.length).map(issue =>
             <p key={`${issue.code}-${issue.surfaceTextIds!.join(",")}-${issue.message}`} role="alert" className="text-xs text-destructive"
@@ -2395,7 +2403,7 @@ export function BinControlsPanel({
           </div>
           <div className="space-y-2 rounded-md border bg-background/60 px-2.5 py-2" data-testid="view-color-row-text">
             <div className="flex items-center justify-between gap-3">
-              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Applies to all surface text in the preview and multi-color 3MF. By default, text matches the edge band." />
+              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Applies to surface text and snap-in lettering in the preview and color 3MF. By default, text matches the edge band." />
               <MaterialColorSwatch id="input-text-color" sources={materialColors} label="Text" value={spec.textColor ?? edgeBandColor}
                 onChange={textColor => dispatch({ type: "PATCH_SPEC", patch: { textColor }, historyLabel: "Change text color" })} />
             </div>

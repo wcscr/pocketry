@@ -95,6 +95,7 @@ export function SurfaceTextQuickControls(): JSX.Element | null {
   const selected = spec.surfaceTexts.find(label => label.id === selectedSurfaceTextId);
   if (!selected) return null;
   const symbolOnly = !!selected.symbol && !selected.text.trim();
+  const heightLabel = selected.style === "inset" ? "Inset depth" : "Raised height";
   const update = (key: "sizeMm" | "symbolSizeMm" | "heightMm", value: number, transient = false) => dispatch({
     type: "PATCH_SPEC", historyLabel: "Edit surface text", transient,
     patch: { surfaceTexts: spec.surfaceTexts.map(label => label.id === selected.id ? { ...label, ...numberPatch(label, key, value) } : label) },
@@ -108,9 +109,9 @@ export function SurfaceTextQuickControls(): JSX.Element | null {
         onValueCommit={value => update(symbolOnly ? "symbolSizeMm" : "sizeMm", value)} />
       </span>
     </Label>
-    <Label className="block min-w-0 space-y-1 text-xs"><span className="block">Raised height · mm</span>
+    <Label className="block min-w-0 space-y-1 text-xs"><span className="block">{heightLabel} · mm</span>
       <span className="grid">
-      <DraftNumberInput aria-label="Raised height (mm)" className="h-11 w-full text-base" value={selected.heightMm} min={0.2} max={5} step={0.2} displayPrecision={2}
+      <DraftNumberInput aria-label={`${heightLabel} (mm)`} className="h-11 w-full text-base" value={selected.heightMm} min={0.2} max={5} step={0.2} displayPrecision={2}
         onValueChange={value => update("heightMm", value, true)} onValueCommit={value => update("heightMm", value)} />
       </span>
     </Label>
@@ -192,8 +193,19 @@ function TextEditor({ label, index, onChange, onRemove }: {
         <HelpHint label="text surface">Hollow bins place text on label tabs. Bin surface is available with solid fill. Label tabs places text on the horizontal shelves, including with slanted walls. Drag text over a shelf in Layout.</HelpHint>
       </div>
       {spec.fill === "none" && !spec.labelTab && <p className="text-xs text-muted-foreground">Enable label tabs in Construction to support this text.</p>}
+      <div className="flex items-center gap-2">
+        <Label htmlFor={`${id}-style`} className="shrink-0 text-xs">Lettering</Label>
+        <Select value={label.style ?? "raised"} onValueChange={(style: "inset" | "raised") => onChange({ style })}>
+          <SelectTrigger id={`${id}-style`} aria-label="Surface text lettering" className="h-8 min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="raised">Raised</SelectItem>
+            <SelectItem value="inset">Inset</SelectItem>
+          </SelectContent>
+        </Select>
+        <HelpHint label="lettering style">Inset fills the lettering with the text color up to the surface. Raised prints it above the surface.</HelpHint>
+      </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
-        {numeric("heightMm", "Raised height", "mm", 0.2, 5, 0.2)}
+        {numeric("heightMm", label.style === "inset" ? "Inset depth" : "Raised height", "mm", 0.2, 5, 0.2)}
         {numeric("rotationDeg", "Label rotation", "°", -180, 180, 5)}
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">

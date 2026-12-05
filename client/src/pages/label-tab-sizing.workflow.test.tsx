@@ -68,9 +68,12 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     expect(button("Flush").getAttribute("aria-checked")).toBe("true");
     expect(button("Preview installed labels").disabled).toBe(true);
     React.act(() => button("Expanded").click());
+    React.act(() => button("Edit label text").click());
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("snap-label-text-editor"));
     expect(button("Inset").getAttribute("aria-checked")).toBe("true");
     React.act(() => button("Raised").click());
     expect(current().labelTab?.snap?.textStyle).toBe("raised");
+    openTabs(page.container, false);
     const advanced = page.container.querySelector<HTMLDetailsElement>('[data-testid="snap-label-advanced-fit"]')!;
     expect(advanced.open).toBe(false);
     React.act(() => advanced.querySelector("summary")!.click());
@@ -81,6 +84,7 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     expect(current().labelTab?.snap?.face?.marginMm).toBe(0.6);
     clickBinHistory(page.container, "redo");
 
+    openSettingsSection(page.container, "text");
     React.act(() => button("Add label").click());
     React.act(() => button("Add label").click());
     const first = input("snap-label-wording-0");
@@ -88,6 +92,7 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     draft(first, "M2"); React.act(() => first.blur());
     draft(second, "M3, brass"); React.act(() => second.blur());
     expect(current().labelTab?.snap).toMatchObject({ labels: ["M2", "M3, brass"], tabKeys: ["r0c0", "r0c1"] });
+    openTabs(page.container, false);
     const designBeforePreview = current();
     expect(vi.mocked(useBinGeometry).mock.lastCall![5]?.includeInstalledSnapLabels).toBe(true);
     React.act(() => button("Preview installed labels").click());
@@ -95,16 +100,25 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     React.act(() => button("Preview installed labels").click());
     expect(button("Preview installed labels").getAttribute("aria-checked")).toBe("false");
     expect(current()).toEqual(designBeforePreview);
+    openSettingsSection(page.container, "text");
     const socket = button("Socket for label 2");
     React.act(() => socket.focus());
     React.act(() => socket.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
     React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
       .find(option => option.textContent === "Row 1, column 3")!.click());
-    React.act(() => button("Remove label 1").click());
-    expect(current().labelTab?.snap).toMatchObject({ labels: ["M3, brass"], tabKeys: ["r0c2"] });
-    React.act(() => button("Make label 1 blank").click());
+    React.act(() => button("Label 2 options").click());
+    const rotation = document.querySelector<HTMLInputElement>('[aria-label="Label 2 text rotation (°)"]')!;
+    draft(rotation, "90"); key(rotation, "Enter");
+    expect(current().labelTab?.snap?.textRotationsDeg).toEqual([0, 90]);
+    React.act(() => button("Label 2 options").click());
+    React.act(() => button("Label 1 options").click());
+    React.act(() => document.querySelector<HTMLButtonElement>('[aria-label="Remove label 1"]')!.click());
+    expect(current().labelTab?.snap).toMatchObject({ labels: ["M3, brass"], tabKeys: ["r0c2"], textRotationsDeg: [90] });
+    React.act(() => button("Label 1 options").click());
+    React.act(() => document.querySelector<HTMLButtonElement>('[aria-label="Make label 1 blank"]')!.click());
     expect(current().labelTab?.snap).toMatchObject({ labels: [""], tabKeys: ["r0c2"] });
 
+    openTabs(page.container, false);
     const clearance = input("snap-clearance-r0c0");
     draft(clearance, "0.3"); key(clearance, "Enter");
     expect(current().labelTab?.snap?.clearanceByTab?.r0c0).toBe(0.3);
@@ -126,8 +140,11 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     expect(input("snap-label-wording-0")).toBeNull();
     expect(current().labelTab?.snap).toEqual(saved.spec.labelTab?.snap);
     React.act(() => button("Enable experimental tools to edit").click());
+    openSettingsSection(page.container, "text");
     expect(input("snap-label-wording-0").value).toBe("");
-    expect(button("Socket for label 1").textContent).toBe("Row 1, column 3");
+    expect(button("Socket for label 1").textContent).toBe("R1 C3");
+    expect(saved.spec.labelTab?.snap?.textRotationsDeg).toEqual([90]);
+    openTabs(page.container, false);
     expect(button("Expanded").getAttribute("aria-checked")).toBe("true");
     const expanded = current().labelTab!.snap!;
     React.act(() => button("Flush").click());
@@ -183,9 +200,11 @@ it("keeps both disabled settings through a project reload and restores the label
     expect(button("Snap-in labels").getAttribute("aria-checked")).toBe("false");
     React.act(() => button("Snap-in labels").click());
     expect(button("Flush").getAttribute("aria-checked")).toBe("true");
+    openSettingsSection(page.container, "text");
     expect(input("snap-label-wording-0").value).toBe("M2 × 8");
     expect(input("snap-label-wording-1").value).toBe("");
-    expect(button("Socket for label 1").textContent).toBe("Row 1, column 2");
+    expect(button("Socket for label 1").textContent).toBe("R1 C2");
+    openTabs(page.container, false);
     React.act(() => button("Expanded").click());
     React.act(() => page.container.querySelector<HTMLElement>('[data-testid="snap-label-advanced-fit"] summary')!.click());
     expect(input("snap-label-width").value).toBe("21");
@@ -204,7 +223,7 @@ it("keeps an over-limit draft editable without committing it to the project", as
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
   const { container, unmount } = renderPage();
   try {
-    await flushHydration(); openTabs(container, false);
+    await flushHydration(); openSettingsSection(container, "text");
     const wording = container.querySelector<HTMLInputElement>("#snap-label-wording-0")!;
     const tooLong = "Assorted stainless steel machine screws and washers";
     draft(wording, tooLong); React.act(() => wording.blur());

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Preview installed snap-in labels in 3D and choose inset or raised lettering for separately printed labels.
+- Preview installed snap-in labels in 3D and edit their wording, socket assignment, and rotation in Surface text.
+- Choose raised or flush color-filled lettering for snap-in labels and ordinary surface text.
 
 ## 1.29.0 — 2026-12-04
 

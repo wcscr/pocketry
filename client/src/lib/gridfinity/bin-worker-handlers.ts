@@ -260,19 +260,20 @@ export function createBinWorkerHandlers(
         return x;
       });
       const labelCenterX = (nextLabelX - 5) / 2;
-      const installedPreview = installedSnapLabels ? displayedPart(installedSnapLabels) : null;
+      const installedPreview = installedSnapLabels ? displayedPart(installedSnapLabels.solid) : null;
+      const installedText = installedSnapLabels?.textSolid ? displayedPart(installedSnapLabels.textSolid) : null;
 
       const value: BuildBinResult = {
         mesh,
         ...(installedPreview && !installedPreview.isEmpty() ? { installedSnapLabelMesh: extractPart(installedPreview) } : {}),
+        ...(installedText && !installedText.isEmpty() ? { installedSnapLabelTextMesh: extractPart(installedText) } : {}),
         ...(labelsForExport.length ? {
-          snapLabelMeshes: labelsForExport.map((part, index) => ({
-            text: part.text,
-            tabKey: part.tabKey,
-            mesh: extractPrintableMeshData(kernel, arena.track(part.solid.translate([
-              labelPositions[index] - labelCenterX, 0, 0,
-            ]))),
-          })),
+          snapLabelMeshes: labelsForExport.map((part, index) => {
+            const position: [number, number, number] = [labelPositions[index] - labelCenterX, 0, 0];
+            const mesh = (solid: typeof part.solid) => extractPrintableMeshData(kernel, arena.track(solid.translate(position)));
+            return { text: part.text, tabKey: part.tabKey, mesh: mesh(part.solid),
+              ...(part.textSolid ? { textMesh: mesh(part.textSolid) } : {}) };
+          }),
         } : {}),
         ...(textParts.length ? {
           ...(payload.exportTopology || !materialMeshes ? {
@@ -296,8 +297,9 @@ export function createBinWorkerHandlers(
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];
-      for (const extra of [value.bodyMesh, value.installedSnapLabelMesh, ...(value.textMeshes?.map(part => part.mesh) ?? []),
-        ...(value.snapLabelMeshes?.map(part => part.mesh) ?? [])]) {
+      for (const extra of [value.bodyMesh, value.installedSnapLabelMesh, value.installedSnapLabelTextMesh,
+        ...(value.textMeshes?.map(part => part.mesh) ?? []),
+        ...(value.snapLabelMeshes?.flatMap(part => [part.mesh, part.textMesh]) ?? [])]) {
         if (extra) {
           transfer.push(extra.positions.buffer, extra.indices.buffer);
           if (extra.normals) transfer.push(extra.normals.buffer);
