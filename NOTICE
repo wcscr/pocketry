@@ -584,3 +584,24 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+Notched stacking lip — GPL-3.0-only
+================================================================================
+
+client/src/lib/gridfinity/notched-lip.ts adapts the per-cell receiving-cavity
+construction from Gridfinity Extended by ostat, pinned to
+94d5a3e2d39e0b90894c042a255fc487cfcc9197:
+https://github.com/ostat/gridfinity_extended_openscad
+modules/module_gridfinity.scad and module_lip.scad. The adapted module retains
+GPL-3.0-only; its license text is included at
+client/public/licenses/GridfinityExtended-GPL-3.0.txt and ships as
+licenses/GridfinityExtended-GPL-3.0.txt in the browser distribution. Manifold
+construction and the integration with Pocketry's native foot and lip heights
+are new. This is not a byte-for-byte Extended geometry export.
+
+Compatibility review: GPLv3 section 13 expressly permits combining GPLv3 code
+with AGPLv3 code into one work. The adapted module retains GPLv3; AGPLv3's
+section 13 network-interaction requirements apply to the combined application.
+No new runtime dependency or OpenSCAD binary is bundled. Preserve this notice,
+both license texts, and corresponding source when distributing the application.

@@ -1871,6 +1871,11 @@ export function BinControlsPanel({
             disabled={spec.wallSlant !== null || spec.heightUnits < 1}
             onChange={(on) => patchSpec({ lip: on ? "standard" : "none" })}
           />}
+          {!isJig && <FeatureSwitch label="Top notches"
+            description="Per-cell receiving relief in the stacking rim"
+            checked={spec.lipNotches ?? false}
+            disabled={spec.lip !== "standard" || spec.gridPitch !== "full" || !!spec.arbitrarySizeMm}
+            onChange={lipNotches => patchSpec({ lipNotches })} />}
             {!isJig && (spec.wallSlant !== null || spec.heightUnits < 1) && <p className="text-xs text-muted-foreground">{spec.wallSlant ? "Slanted walls require a flush rim." : "Stacking lips require a height of at least 1u."}</p>}
           {experimentalEnabled && <div className="space-y-3"><FeatureSwitch
             label="Slanted walls (prototype)"

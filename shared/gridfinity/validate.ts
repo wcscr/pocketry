@@ -150,6 +150,8 @@ export function validateBinSpec(spec: BinSpec): ValidationResult {
   const compartmentError = compartmentLayoutError(spec);
   if (compartmentError) issues.push({ code: "invalid-compartments", severity: "error", message: compartmentError });
   const wallHeight = binWallHeightMm(spec.heightUnits);
+  if (spec.lip === "standard" && spec.lipNotches && (spec.gridPitch !== "full" || spec.arbitrarySizeMm)) issues.push({
+    code: "notched-lip-pitch", severity: "error", message: "Top notches require full 42 mm grid-based dimensions." });
   const heightLabel = spec.arbitrarySizeMm ? `${binHeightMm(spec.heightUnits).toFixed(1)} mm` : `${spec.heightUnits}u`;
   if (spec.pegBottom?.underside === "flat" && (spec.fill === "none" || spec.lip === "standard" || spec.labelTab || spec.surfaceTexts.length)) {
     issues.push({ code: "pegs-up-overhang", severity: "warning", message: "Pegs-up printing places the top face on the bed. The cavity, lip, label tab or raised text can leave bridges or reduce bed contact. Inspect overhangs and first-layer contact in your slicer." });

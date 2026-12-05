@@ -17,6 +17,7 @@ import type { Kernel } from "@/lib/manifold/runtime";
 
 import { roundedRectPolygon, stackingLipProfilePolygon } from "./profiles";
 import { sweepRounded } from "./sweep";
+import { notchedStackingLip } from "./notched-lip";
 import { footprintInteriorSection, footprintOuterSection } from "./footprint-section";
 
 /**
@@ -41,6 +42,7 @@ export interface WallSpec {
   heightUnits: number;
   fill?: "none" | "solid";
   lip?: "standard" | "none";
+  lipNotches?: boolean;
   wallThicknessMm?: number | null;
 }
 
@@ -136,13 +138,15 @@ export function buildStackingLip(
 
   const profile = stackingLipProfilePolygon({ wallHeightMm, circularSegments });
   if (spec.footprint?.kind === "custom") {
-    return buildCustomStackingLip(
+    const lip = buildCustomStackingLip(
       kernel,
       spec,
       profile,
       circularSegments,
       profileStepMm,
     );
+    return spec.lipNotches && (spec.gridPitch ?? "full") === "full" && !spec.arbitrarySizeMm
+      ? notchedStackingLip(kernel, spec, lip, circularSegments) : lip;
   }
   const widthMm = binWidthMm(spec);
   const lengthMm = binLengthMm(spec);
@@ -155,7 +159,9 @@ export function buildStackingLip(
     },
     circularSegments,
   );
-  return arena.track(swept.translate([0, 0, BASE_HEIGHT]));
+  const lip = arena.track(swept.translate([0, 0, BASE_HEIGHT]));
+  return spec.lipNotches && (spec.gridPitch ?? "full") === "full" && !spec.arbitrarySizeMm
+    ? notchedStackingLip(kernel, spec, lip, circularSegments) : lip;
 }
 
 function buildCustomStackingLip(
