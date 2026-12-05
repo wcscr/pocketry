@@ -86,18 +86,22 @@ it.each([0, 0.2, 0.4, 0.8])("fills to the same face height at %s mm expanded thi
 
 it("rotates snap-in lettering relative to its socket and previews both color volumes", async () => {
   const labelTab = spec.labelTab!;
-  const build = async (angle: number, exportTopology: boolean) => (await getHandler()({
+  const build = async (angle: number | null, exportTopology: boolean) => (await getHandler()({
     spec: parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...labelTab, snap: {
       ...labelTab.snap!, labels: ["M2"], textStyle: "inset", textRotationsDeg: [angle],
     } } }),
     quality: EXPORT_QUALITY, exportTopology, previewInstalledSnapLabels: !exportTopology,
   }, context())).value;
-  const [straight, rotated, installed] = await Promise.all([build(0, true), build(90, true), build(90, false)]);
+  const [straight, rotated, installed, automatic, facingOpening] = await Promise.all([
+    build(0, true), build(90, true), build(90, false), build(null, true), build(180, true),
+  ]);
   const width = (mesh: NonNullable<NonNullable<typeof rotated.snapLabelMeshes>[number]["textMesh"]>, axis: number) => {
     const coordinates = mesh.positions.filter((_, index) => index % 3 === axis);
     return Math.max(...coordinates) - Math.min(...coordinates);
   };
   const a = straight.snapLabelMeshes![0].textMesh!, b = rotated.snapLabelMeshes![0].textMesh!;
+  expect(automatic.snapLabelMeshes![0].textMesh!.positions).toEqual(facingOpening.snapLabelMeshes![0].textMesh!.positions);
+  expect(automatic.snapLabelMeshes![0].textMesh!.positions).not.toEqual(a.positions);
   expect(width(b, 0)).toBeCloseTo(width(a, 1), 5);
   expect(width(b, 1)).toBeCloseTo(width(a, 0), 5);
   expect(installed.installedSnapLabelMesh).toBeDefined();

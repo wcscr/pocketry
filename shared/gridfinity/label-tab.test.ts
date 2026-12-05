@@ -1,3 +1,4 @@
+import { snapLabelTextInLayout, snapLabelTextRotation } from "./snap-label";
 import { describe, expect, it } from "vitest";
 import { defaultLabelTabWall, labelTabProfileMm, labelTabRecessMm, labelTabFrontRimWidthMm, labelTabProfileWithFrontRim,
   labelTabDepthMm, labelTabWidthMm } from "./label-tab";
@@ -311,4 +312,20 @@ it("keeps snap-in assignments, symbols, and offsets through fewer or disabled ta
   expect(restored.labelTab?.snap).toEqual(shrunk.labelTab?.snap);
   expect(restored.disabledSnapLabelTab).toBeUndefined();
   expect(labelTabSurfaces(restored).map(surface => surface.key)).toContain("r1c2");
+});
+
+it.each([
+  { wall: "north", reading: 0, local: 0 },
+  { wall: "south", reading: -180, local: 180 },
+  { wall: "east", reading: -90, local: -180 },
+  { wall: "west", reading: 90, local: 0 },
+] as const)("faces the $wall compartment opening by default while respecting a saved snap rotation", ({ wall, reading, local }) => {
+  const snap = { widthMm: 22, clearanceMm: 0.25, labels: ["F", "F"], textRotationsDeg: [null, 0] };
+  const bin = parseBinSpec({ gridX: 3, gridY: 3, fill: "none", heightUnits: 4.5,
+    compartments: { enabled: true, rows: 2, columns: 2 }, labelTab: { wall, scope: "compartments", snap },
+  });
+  const [first, second] = labelTabSurfaces(bin);
+  expect(snapLabelTextRotation(snap, 0, first)).toBe(local);
+  expect(snapLabelTextInLayout(snap, 0, first).rotationDeg).toBe(reading);
+  expect(snapLabelTextInLayout(snap, 1, second).rotationDeg).toBe(second.rotationDeg);
 });

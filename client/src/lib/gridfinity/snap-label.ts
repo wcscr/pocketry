@@ -149,11 +149,11 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
   const parts: SnapLabelPart[] = [], issues: ValidationIssue[] = [];
   const installedBySocket = new Map<string, SnapLabelVolumes>();
   const keys = snapLabelTabKeys(snap, surfaces);
-  for (const index of snap.labels.keys()) {
-    const label = snapLabelText(snap, index);
+  for (const [index, wording] of snap.labels.entries()) {
+    const symbol = snap.lettering?.[index]?.symbol;
     let control: NonNullable<ValidationIssue["snapLabel"]>["control"] = "socket";
     try {
-      const text = label.text || (label.symbol ? hardwareSymbol(label.symbol).name : "");
+      const text = wording || (symbol ? hardwareSymbol(symbol).name : "");
       const name = text ? `Snap label “${text}”` : `Blank snap label ${index + 1}`;
       const surface = surfaces.find(tab => tab.key === keys[index]);
       if (!surface) throw new Error(`${name} is assigned to a missing tab. Restore the tab or choose a new location.`);
@@ -169,7 +169,7 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
       let complete = carrier;
       if (text) {
         control = "wording";
-        const outline = surfaceTextOutline(label);
+        const outline = surfaceTextOutline(snapLabelText(snap, index, surface));
         const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]);
         const letters = arena.track(new kernel.CrossSection(rings.map(ring => ring.map(p =>
           [p.x, p.y] as [number, number])), "NonZero"));

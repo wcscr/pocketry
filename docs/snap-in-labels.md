@@ -11,7 +11,8 @@ snap-in label rows show their number, location, and wording. Choose the location
 to move a label to another tab. Use **Position in Layout** to drag lettering on
 its face, or enter exact coordinates. Open the label's options to pick a hardware
 symbol, including for symbol-only labels. A blank snap-in label has neither
-wording nor a symbol. Fixed lettering on a tab is saved while snap-in labels
+wording nor a symbol. Lettering defaults to reading upright with the compartment
+opening below the tab. The rotation control can override that direction. Fixed lettering on a tab is saved while snap-in labels
 are active and returns when snap-in labels are turned off.
 
 New labels start at the first free tab. **Add alternate** creates an extra snap-in

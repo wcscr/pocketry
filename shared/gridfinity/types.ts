@@ -83,8 +83,8 @@ const labelTabSchema = z
       labels: z.array(z.string().trim().max(SNAP_LABEL_MAX_TEXT_LENGTH)).max(SNAP_LABEL_MAX_COUNT),
       /** Absent preserves raised lettering on saved labels. */
       textStyle: z.enum(["inset", "raised"]).optional(),
-      /** Per-label rotations relative to the socket, in degrees. */
-      textRotationsDeg: z.array(z.number().finite().min(-180).max(180)).max(SNAP_LABEL_MAX_COUNT).optional(),
+      /** Rotation relative to the socket. Null uses the tab's reading direction. */
+      textRotationsDeg: z.array(z.number().finite().min(-180).max(180).nullable()).max(SNAP_LABEL_MAX_COUNT).optional(),
       /** Lettering offsets and symbols parallel to the separately printable labels. */
       lettering: z.array(z.object({
         offset: surfaceTextPositionSchema.optional(),

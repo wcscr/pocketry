@@ -1,7 +1,7 @@
 import { hardwareSymbol } from "@shared/gridfinity/hardware-symbols";
 import { useEffect, useRef, useState } from "react";
 import { Ellipsis, Trash2 } from "lucide-react";
-import { addSnapLabel, removeSnapLabel, SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH, snapLabelTabKeys, type SnapLabelLettering, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
+import { addSnapLabel, removeSnapLabel, SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH, snapLabelTabKeys, snapLabelTextRotation, type SnapLabelLettering, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
 import type { LabelTabSurface } from "@shared/gridfinity/label-tab-surfaces";
 import { Button } from "@/components/ui/button";
 import { DraftNumberInput } from "@/components/ui/draft-number-input";
@@ -117,14 +117,14 @@ export function SnapLabelRows({ snap, surfaces, selectedIndex, onChange, onPosit
 
   return <div className="space-y-2">
     {snap.labels.map((text, index) => <SnapLabelRow key={index} index={index} text={text} socket={tabKeys[index]} sockets={sockets}
-      rotationDeg={snap.textRotationsDeg?.[index] ?? 0} lettering={lettering[index]} selected={selectedIndex === index}
+      rotationDeg={snapLabelTextRotation(snap, index, surfaces.find(surface => surface.key === tabKeys[index]))} lettering={lettering[index]} selected={selectedIndex === index}
       onWordingChange={(wording, clearSymbol) => onChange({
         labels: snap.labels.map((label, i) => i === index ? wording : label), tabKeys,
         ...(clearSymbol && snap.lettering ? { lettering: lettering.map((entry, i) => i === index ? { offset: entry.offset } : entry) } : {}),
       })}
       onSocketChange={socket => onChange({ tabKeys: tabKeys.map((key, i) => i === index ? socket : key) })}
       onRotate={(degrees, transient) => onChange({
-        textRotationsDeg: snap.labels.map((_, i) => i === index ? degrees : snap.textRotationsDeg?.[i] ?? 0),
+        textRotationsDeg: snap.labels.map((_, i) => i === index ? degrees : snap.textRotationsDeg?.[i] ?? null),
       }, transient)}
       onLetteringChange={(patch, transient) => onChange({
         lettering: lettering.map((entry, i) => i === index ? { ...entry, ...patch } : entry),

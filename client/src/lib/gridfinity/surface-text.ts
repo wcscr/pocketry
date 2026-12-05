@@ -34,8 +34,10 @@ export function surfaceTextZ(spec: BinSpec, label?: SurfaceText): number {
  * Only newly created/explicitly retargeted labels move; saved positions stay intact. */
 export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetKey?: string): SurfaceText {
   const original = label;
-  const previousTab = label.orphanedTab ?? (surfaceTextSurface(spec, label) === "label-tab"
-    ? labelTabSurfaces(spec).find(surface => pointOnLabelTab(label.position, surface)) : undefined);
+  const previousTab = surfaceTextSurface(spec, label) === "label-tab"
+    ? labelTabSurfaces(spec).find(surface => label.orphanedTab ? surface.key === label.orphanedTab.key : pointOnLabelTab(label.position, surface))
+    : undefined;
+  const previousDirection = previousTab?.textRotationDeg ?? label.orphanedTab?.rotationDeg ?? 0;
   if (label.orphanedTab) {
     const { orphanedTab: _anchor, ...placed } = label;
     label = placed;
@@ -50,7 +52,7 @@ export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetK
     const position = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
     if (!pointInLabelTabWritingArea(position, surface, area)) continue;
     const placed = { ...label, surface: "label-tab" as const, position,
-      rotationDeg: targetKey ? normalizeSurfaceTextRotation(label.rotationDeg + surface.rotationDeg - (previousTab?.rotationDeg ?? 0)) : surface.rotationDeg };
+      rotationDeg: targetKey ? normalizeSurfaceTextRotation(label.rotationDeg + surface.textRotationDeg - previousDirection) : surface.textRotationDeg };
     if (targetKey) return placed;
     const textBounds = outlineBounds(surfaceTextOutline(placed))!;
     const scale = Math.min(1, (bounds.maxX - bounds.minX - 2) / (textBounds.maxX - textBounds.minX),

@@ -3,7 +3,7 @@ import type { Bounds, Point, Ring } from "../geometry/types";
 import { clipRingToConvex, pointInRing, ringBounds, signedArea } from "../geometry/rings";
 import { compartmentHeightMm, compartmentLabelTabPlacements } from "./compartments";
 import { edgeForWall, footprintInsetRingMm, footprintInteriorRingMm, footprintOuterRingMm, resolveBoundaryRun } from "./footprint";
-import { boundaryLabelTabProfileMm, defaultLabelTabWall, labelTabRecessMm, labelTabFrontRimWidthMm, labelTabWidthMm } from "./label-tab";
+import { boundaryLabelTabProfileMm, defaultLabelTabWall, labelTabRecessMm, labelTabFrontRimWidthMm, labelTabRotationDeg, labelTabWidthMm } from "./label-tab";
 import { BASE_HEIGHT, binHeightMm, binWallHeightMm, D_WALL, stackingLipReachMm } from "./standard";
 import type { BinSpec } from "./types";
 import { wallSlantHeightMm, wallSlantOutlineMm } from "./wall-slant";
@@ -20,7 +20,10 @@ export interface LabelTabSurface {
   /** Rounded/custom boundary that clips the rectangular shelf in Layout. */
   clip: Ring;
   z: number;
+  /** Unsigned rotation for the symmetric socket geometry. */
   rotationDeg: 0 | 90;
+  /** Text baseline rotation that puts the compartment opening below the letters. */
+  textRotationDeg: ReturnType<typeof labelTabRotationDeg>;
   /** Stable identity across edits: "outer" for the boundary tab, "r{row}c{column}" for sub-bin tabs. */
   key: string;
 }
@@ -33,7 +36,7 @@ export function labelTabSurfaces(spec: BinSpec): LabelTabSurface[] {
   const z = labelTabTopZ(spec);
   if (z > wallSlantHeightMm(spec) + 1e-8 || z <= BASE_HEIGHT) return [];
   const compartments = tab.scope === "compartments" && spec.fill === "none";
-  let placements: { x: number; y: number; start: number; length: number; depth: number; rotation: number; key: string }[];
+  let placements: { x: number; y: number; start: number; length: number; depth: number; rotation: LabelTabSurface["textRotationDeg"]; key: string }[];
   if (compartments) {
     placements = compartmentLabelTabPlacements(spec).map(tab => ({ ...tab, key: `r${tab.row}c${tab.column}` }));
   } else {
@@ -49,7 +52,7 @@ export function labelTabSurfaces(spec: BinSpec): LabelTabSurface[] {
       y: (run.start.y + run.end.y) / 2 + (edge.side === "south" ? D_WALL : edge.side === "north" ? -D_WALL : 0),
       start: tab.width === "left" ? -chord / 2 : tab.width === "right" ? chord / 2 - length : -length / 2,
       length, depth: profile.depthMm,
-      rotation: edge.side === "north" ? 0 : edge.side === "east" ? -90 : edge.side === "south" ? 180 : 90,
+      rotation: labelTabRotationDeg(edge.side),
       key: "outer",
     }];
   }
@@ -62,7 +65,7 @@ export function labelTabSurfaces(spec: BinSpec): LabelTabSurface[] {
       { x: start + length, y: -depth }, { x: start, y: -depth },
     ].map(p => ({ x: x + p.x * Math.cos(angle) - p.y * Math.sin(angle),
       y: y + p.x * Math.sin(angle) + p.y * Math.cos(angle) })), z);
-    return Math.abs(signedArea(ring)) < 1e-8 ? [] : [{ ring, clip, z, rotationDeg: Math.abs(rotation) === 90 ? 90 : 0, key }];
+    return Math.abs(signedArea(ring)) < 1e-8 ? [] : [{ ring, clip, z, rotationDeg: Math.abs(rotation) === 90 ? 90 : 0, textRotationDeg: rotation, key }];
   });
 }
 

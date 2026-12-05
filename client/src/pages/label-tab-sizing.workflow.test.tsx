@@ -110,7 +110,7 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     React.act(() => button("Label 2 options").click());
     const rotation = document.querySelector<HTMLInputElement>('[aria-label="Label 2 text rotation (°)"]')!;
     draft(rotation, "90"); key(rotation, "Enter");
-    expect(current().labelTab?.snap?.textRotationsDeg).toEqual([0, 90]);
+    expect(current().labelTab?.snap?.textRotationsDeg).toEqual([null, 90]);
     React.act(() => button("Label 2 options").click());
     React.act(() => button("Label 1 options").click());
     React.act(() => document.querySelector<HTMLButtonElement>('[aria-label="Remove label 1"]')!.click());
@@ -244,6 +244,7 @@ it("adds a symbol and moves the lettering on one snap-in label in Layout", async
     React.act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
     expect(current().lettering?.[0]?.offset?.x).toBe(3);
     expect(current().lettering?.[1]?.offset).toBeUndefined();
+    expect(current().textRotationsDeg).toBeUndefined();
     clickBinHistory(container, "undo");
     expect(current().lettering?.[0]?.offset?.x).toBe(2);
   } finally { unmount(); }

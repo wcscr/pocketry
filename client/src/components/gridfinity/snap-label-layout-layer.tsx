@@ -42,14 +42,18 @@ export function SnapLabelLayoutLayer({ selection, interactive, edgeBandColor, in
         const index = indexOf(label.id);
         const shelf = shelves.find(item => item.key === keys[index]);
         if (!shelf) return;
-        const point = snapLabelTextOffset(label.position, shelf);
-        const clamp = (value: number) => Math.max(-672, Math.min(672, Number(value.toFixed(2))));
-        const offset = { x: clamp(point.x), y: clamp(point.y) };
-        const rotation = normalizeSurfaceTextRotation(label.rotationDeg - shelf.rotationDeg);
-        patch({ tabKeys: keys,
-          lettering: snap.labels.map((_, i) => i === index ? { ...snap.lettering?.[i], offset } : snap.lettering?.[i] ?? {}),
-          textRotationsDeg: snap.labels.map((_, i) => i === index ? rotation : snap.textRotationsDeg?.[i] ?? 0),
-        }, transient, historyLabel.replace("surface text", "snap-in lettering"));
+        const snapHistoryLabel = historyLabel.replace("surface text", "snap-in lettering");
+        if (historyLabel === "Rotate surface text") {
+          const rotation = normalizeSurfaceTextRotation(label.rotationDeg - shelf.rotationDeg);
+          patch({ tabKeys: keys, textRotationsDeg: snap.labels.map((_, i) => i === index ? rotation : snap.textRotationsDeg?.[i] ?? null) },
+            transient, snapHistoryLabel);
+        } else {
+          const point = snapLabelTextOffset(label.position, shelf);
+          const clamp = (value: number) => Math.max(-672, Math.min(672, Number(value.toFixed(2))));
+          const offset = { x: clamp(point.x), y: clamp(point.y) };
+          patch({ tabKeys: keys, lettering: snap.labels.map((_, i) => i === index ? { ...snap.lettering?.[i], offset } : snap.lettering?.[i] ?? {}) },
+            transient, snapHistoryLabel);
+        }
       },
       remove: id => {
         patch(removeSnapLabel(snap, keys, indexOf(id)), false, "Remove snap-in label");

@@ -34,19 +34,24 @@ export function snapLabelTabKeys(snap: SnapLabelSettings, surfaces: readonly Lab
 
 export const SNAP_LABEL_RAISED_HEIGHT_MM = 0.4;
 
-export function snapLabelText(snap: SnapLabelSettings, index: number): SurfaceText {
+/** Angle in the socket's local frame, including the tab's default reading direction. */
+export function snapLabelTextRotation(snap: SnapLabelSettings, index: number, surface?: LabelTabSurface): number {
+  return snap.textRotationsDeg?.[index] ?? (surface ? surface.textRotationDeg - surface.rotationDeg : 0);
+}
+
+export function snapLabelText(snap: SnapLabelSettings, index: number, surface: LabelTabSurface): SurfaceText {
   const { offset, ...symbol } = snap.lettering?.[index] ?? {};
   return {
     ...symbol,
     id: `snap-label-${index}`, text: snap.labels[index], font: "helvetiker-bold",
     sizeMm: activeSnapLabelFace(snap)?.textSizeMm ?? 3.2, heightMm: SNAP_LABEL_RAISED_HEIGHT_MM,
-    position: offset ?? { x: 0, y: 0 }, rotationDeg: snap.textRotationsDeg?.[index] ?? 0,
+    position: offset ?? { x: 0, y: 0 }, rotationDeg: snapLabelTextRotation(snap, index, surface),
   };
 }
 
 /** Translate between the socket-centered writing plane and the bin's Layout. */
 export function snapLabelTextInLayout(snap: SnapLabelSettings, index: number, surface: LabelTabSurface): SurfaceText {
-  const label = snapLabelText(snap, index);
+  const label = snapLabelText(snap, index, surface);
   const { minX, minY, maxX, maxY } = ringBounds(surface.ring)!;
   const { x, y } = label.position;
   return { ...label, rotationDeg: normalizeSurfaceTextRotation(label.rotationDeg + surface.rotationDeg),

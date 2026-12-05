@@ -90,7 +90,7 @@ describe("label-tab text placement", () => {
     const placed = placeSurfaceTextOnTab(spec, { ...label, text: "Text", sizeMm: 20 });
     expect(placed.surface).toBe("label-tab");
     expect(placed.sizeMm).toBeLessThan(20);
-    expect(placed.rotationDeg).toBe(wall === "east" || wall === "west" ? 90 : 0);
+    expect(placed.rotationDeg).toBe({ north: 0, south: 180, east: -90, west: 90 }[wall]);
     expect(pointOnLabelTab(placed.position, labelTabSurfaces(spec)[0])).toBe(true);
   });
 
