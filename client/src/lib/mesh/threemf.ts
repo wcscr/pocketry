@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from "fflate";
+import { escapeXml } from "@shared/xml-text";
 import { prusaColorProject } from "./prusa-color-project";
 
 /**
@@ -460,13 +461,4 @@ function coord(value: number): string {
   }
   const text = value.toString();
   return text === "-0" ? "0" : text;
-}
-
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }

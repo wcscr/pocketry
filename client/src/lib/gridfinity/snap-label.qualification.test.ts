@@ -145,7 +145,7 @@ it("exports fixed lettering from a previously saved bin with snap-in sockets ena
   const bounds = ringBounds(labelTabSurfaces(bin)[0].ring)!;
   // The v63 project has a blank snap-in centered on the shelf and fixed text beside it.
   const fixed = surfaceTextSchema.parse({
-    id: "fixed-id", text: "ID", font: "helvetiker-bold", sizeMm: 4, heightMm: 0.5,
+    id: "fixed-id", name: "Fixed\u0001 ID & <outer>", text: "ID", font: "helvetiker-bold", sizeMm: 4, heightMm: 0.5,
     surface: "label-tab", position: { x: bounds.minX + 12, y: (bounds.minY + bounds.maxY) / 2 },
   });
   const saved = parseProjectDoc({
@@ -157,8 +157,13 @@ it("exports fixed lettering from a previously saved bin with snap-in sockets ena
   expect(value.validationIssues).toEqual([]);
   expect(value.textMeshes?.map(part => part.label)).toEqual([fixed]);
   expect(value.snapLabelMeshes).toHaveLength(1);
-  const xml = strFromU8(unzipSync(model.serialize(value))["3D/3dmodel.model"]);
-  expect(xml).toContain('name="Text: ID"');
+  const files = unzipSync(model.serialize(value));
+  const xml = strFromU8(files["3D/3dmodel.model"]);
+  const config = strFromU8(files["Metadata/model_settings.config"]);
+  const safeName = "Fixed ID &amp; &lt;outer&gt;";
+  expect([...xml.matchAll(/<object[^>]* name="([^"]*)"/g)].map(([, name]) => name)).toContain(safeName);
+  expect([...config.matchAll(/key="name" value="([^"]*)"/g)].map(([, name]) => name)).toContain(safeName);
+  expect(xml.includes("\u0001") || config.includes("\u0001")).toBe(false);
 
   // An automatic expanded face covers the fixed lettering. The lettered bin
   // stays printable, and the conflicting separate label reports a fit error.
