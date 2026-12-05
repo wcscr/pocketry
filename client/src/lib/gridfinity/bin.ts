@@ -298,6 +298,8 @@ export interface BuildBinWithCutoutsOptions {
   /** Share the rim material and depth with internal divider tops. */
   colorDividerTops?: boolean;
   colorSubBinLabelFrontEdges?: boolean;
+  /** Assemble a separate overlay for the 3D preview. */
+  previewInstalledSnapLabels?: boolean;
 }
 
 /** Keep the color cutter clear of coincident wall and tab faces during CSG. */
@@ -323,6 +325,7 @@ export function buildBinWithCutouts(
   bodySolid: Manifold;
   textParts: SurfaceTextPart[];
   snapLabelParts: SnapLabelPart[];
+  installedSnapLabels: Manifold | null;
   cutoutReports: CutoutBuildReport[];
   validationIssues: ValidationIssue[];
 } {
@@ -366,7 +369,8 @@ export function buildBinWithCutouts(
   const snapSockets = buildSnapSockets(kernel, spec, solid);
   solid = snapSockets.body;
   validationIssues.push(...snapSockets.issues);
-  const { parts: snapLabelParts, issues: snapLabelIssues } = buildSnapLabels(kernel, spec, solid, quality.circularSegments);
+  const { parts: snapLabelParts, issues: snapLabelIssues, installed: installedSnapLabels } = buildSnapLabels(
+    kernel, spec, solid, quality.circularSegments, options.previewInstalledSnapLabels ? snapSockets.socketKeys : undefined);
   validationIssues.push(...snapLabelIssues);
   const status = solid.status();
   if (status !== "NoError") {
@@ -511,7 +515,7 @@ export function buildBinWithCutouts(
   if (textParts.length) solid = arena.track(Manifold.union([bodySolid, ...textParts.map(part => part.solid)]));
   if (layout) validationIssues.push(...validateInsertionPaths(kernel, solid, insertionPaths, layout.cutouts, layout.shapesById,
     textParts.map(part => part.solid)));
-  return { parts: base.parts, solid, bodySolid, textParts, snapLabelParts, materialParts, cutoutReports: reports, validationIssues };
+  return { parts: base.parts, solid, bodySolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
 }
 
 /**

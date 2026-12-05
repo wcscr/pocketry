@@ -7,7 +7,10 @@ notice, and full license text are in [NOTICE](../NOTICE).
 Enable experimental features in **App settings** to create or edit snap-in
 labels. In **Construction → Label tabs**, turn on **Snap-in labels** to cut a
 socket in each tab. Add each label with its socket and wording. Use **Blank**
-for a plain label face.
+for a smooth face you can mark or print separately. Turn on **Preview installed
+labels** to see the labels seated in the bin in 3D. If multiple labels share a
+socket, the preview shows the first printable one. The separate label export
+includes every variant once the labels pass validation.
 
 **Flush** seats the face at the socket opening. **Expanded** follows more of
 the shelf and uses the same latch. Switching to **Flush** keeps the expanded
@@ -36,7 +39,11 @@ The tab **Recess** control is independent. Set it to 0 mm for a shelf at the
 wall or divider top. An expanded label face rests on that shelf and therefore
 projects above it by its chosen thickness. A recess equal to the face thickness
 puts the face top level with the surrounding wall, where geometry permits.
-The raised text projects another 0.4 mm above the face.
+**Raised** lettering projects 0.4 mm above the face. **Inset** cuts into the
+face by up to 0.3 mm and preserves at least half the thickness of an expanded
+face. The first use of an expanded face selects **Inset** unless you have
+already chosen a lettering style. Saved labels without a style use raised
+lettering.
 
 Auto sizing and collision validation describe printable geometry, not a physical
 fit guarantee for a new material, nozzle, orientation, or tab design. Confirm

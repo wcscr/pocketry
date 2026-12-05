@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { strFromU8, unzipSync } from "fflate";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION, serializeProjectDoc } from "@shared/gridfinity/project";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
@@ -8,7 +9,7 @@ import { withKernel } from "@/lib/manifold/runtime";
 import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
 import { SNAP_LABEL_DEPTH_MM, SNAP_LABEL_HEIGHT_MM } from "./snap-label";
 import { buildWallSection } from "./wall";
-import { getHandler, context, nonManifoldEdgeCount } from "./bin-worker-handlers.test-support";
+import { getHandler, context, nonManifoldEdgeCount, previewMeshVolume } from "./bin-worker-handlers.test-support";
 import { writeThreeMf } from "@/lib/mesh/threemf";
 
 const spec = parseBinSpec({ gridX: 4, gridY: 4, gridPitch: "half", heightUnits: 3,
@@ -31,6 +32,71 @@ it("persists snap settings through project migration and export", () => {
   expect(parseProjectDoc(serializeProjectDoc(migrated))?.spec.labelTab?.snap).toEqual(spec.labelTab?.snap);
   const previous = parseProjectDoc({ ...input, schemaVersion: 62 })!;
   expect(previous.spec.labelTab?.snap?.face).toBeUndefined();
+  const published = parseProjectDoc({ ...input, schemaVersion: 63 })!;
+  expect(published.spec.labelTab?.snap?.textStyle).toBeUndefined();
+  published.spec.labelTab!.snap!.textStyle = "inset";
+  expect(parseProjectDoc(serializeProjectDoc(published))?.spec.labelTab?.snap?.textStyle).toBe("inset");
+});
+
+it.each([0, 0.2, 0.4, 0.8])("engraves without changing the printable label envelope at %s mm expanded thickness", async thicknessMm => {
+  const previous = spec.labelTab!;
+  const face = thicknessMm ? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm, textSizeMm: 3.2 } : undefined;
+  const build = (label: string, textStyle: "inset" | "raised") => getHandler()({
+    spec: parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...previous,
+      snap: { ...previous.snap!, labels: [label], face, textStyle },
+    } }),
+    quality: EXPORT_QUALITY,
+    exportTopology: true,
+  }, context());
+  const { value: blank } = await build("", "inset");
+  const { value: inset } = await build("M2", "inset");
+  const { value: raised } = await build("M2", "raised");
+  expect(inset.validationIssues).toEqual([]);
+  expect(blank.validationIssues).toEqual([]);
+  expect(raised.validationIssues).toEqual([]);
+  const blankMesh = blank.snapLabelMeshes![0].mesh;
+  const insetMesh = inset.snapLabelMeshes![0].mesh;
+  const raisedMesh = raised.snapLabelMeshes![0].mesh;
+  const height = (mesh: typeof insetMesh) => Math.max(...mesh.positions.filter((_, index) => index % 3 === 2));
+  const top = SNAP_LABEL_DEPTH_MM + thicknessMm;
+  expect(height(blankMesh)).toBeCloseTo(top, 5);
+  expect(height(insetMesh)).toBeCloseTo(top, 5);
+  expect(height(raisedMesh)).toBeCloseTo(top + 0.4, 5);
+  expect(previewMeshVolume(insetMesh)).toBeLessThan(previewMeshVolume(blankMesh));
+  expect(nonManifoldEdgeCount(insetMesh)).toBe(0);
+  expect(inset.mesh.positions).toEqual(blank.mesh.positions);
+
+  const xml = strFromU8(unzipSync(writeThreeMf([{ name: "Inset M2", mesh: insetMesh }]))["3D/3dmodel.model"]);
+  const z = [...xml.matchAll(/<vertex[^>]*\bz="([^"]+)"/g)].map(match => Number(match[1]));
+  const depth = thicknessMm ? Math.min(0.3, thicknessMm / 2) : 0.3;
+  expect(Math.max(...z)).toBeCloseTo(top, 5);
+  expect(z.some(value => Math.abs(value - (top - depth)) < 1e-5)).toBe(true);
+});
+
+it("lays one label per socket into the sectioned preview while keeping both exports separate", async () => {
+  const labelTab = spec.labelTab!;
+  const bin = parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...labelTab,
+    snap: { ...labelTab.snap!, labels: ["", "M2", ""], tabKeys: ["r0c0", "r0c0", "r1c2"] },
+  } });
+  const request = { spec: bin, quality: EXPORT_QUALITY };
+  const { value: plain } = await getHandler()(request, context());
+  const { value: preview, transfer } = await getHandler()({ ...request, previewInstalledSnapLabels: true }, context());
+  const { value: sectioned } = await getHandler()({
+    ...request, previewInstalledSnapLabels: true, section: { axis: "x", offsetMm: 0 },
+  }, context());
+  const { value: exported } = await getHandler()({ ...request, previewInstalledSnapLabels: true, exportTopology: true }, context());
+  expect(plain.installedSnapLabelMesh).toBeUndefined();
+  expect(preview.mesh.positions).toEqual(plain.mesh.positions);
+  expect(preview.stats.volumeMm3).toBe(plain.stats.volumeMm3);
+  expect(preview.snapLabelMeshes).toBeUndefined();
+  expect(exported.installedSnapLabelMesh).toBeUndefined();
+  expect(exported.snapLabelMeshes?.map(part => part.tabKey)).toEqual(["r0c0", "r0c0", "r1c2"]);
+  const [first, , last] = exported.snapLabelMeshes!;
+  const installed = preview.installedSnapLabelMesh!;
+  expect(transfer).toContain(installed.positions.buffer);
+  expect(previewMeshVolume(installed)).toBeCloseTo(previewMeshVolume(first.mesh) + previewMeshVolume(last.mesh), 2);
+  expect(previewMeshVolume(sectioned.installedSnapLabelMesh!)).toBeCloseTo(previewMeshVolume(first.mesh), 2);
+  expect(installed.positions.filter((_, index) => index % 3 === 2).every(z => z > 20)).toBe(true);
 });
 
 it("ignores disabled socket settings in preview and export even when the saved fit is invalid", async () => {

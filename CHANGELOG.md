@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview installed snap-in labels in 3D and choose inset or raised lettering for separately printed labels.
+
 ## 1.29.0 — 2026-12-04
 
 - Expose pocket `cornerRoundMm`, `topFilletMm`, and `bottomFilletMm` in layout reads and pocket edits, and reject pocket depth or fill-height edits that would silently clamp pocket edge fillets.

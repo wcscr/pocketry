@@ -215,6 +215,8 @@ export interface BinControlsPanelProps {
   /** Session UI state survives both inspector navigation and responsive remounts. */
   constructionGroups: ConstructionDisclosureState;
   onConstructionGroupChange: (group: ConstructionGroupId, open: boolean) => void;
+  showInstalledSnapLabels: boolean;
+  onShowInstalledSnapLabelsChange: (show: boolean) => void;
   /** Entry intent is transient; the project spec remains the profile source. */
   ultim8Entry?: boolean;
   onUltim8EntryComplete?: () => void;
@@ -306,6 +308,8 @@ export interface BinControlsPanelProps {
 export function BinControlsPanel({
   constructionGroups,
   onConstructionGroupChange,
+  showInstalledSnapLabels,
+  onShowInstalledSnapLabelsChange,
   ultim8Entry = false,
   onUltim8EntryComplete,
   issues,
@@ -2180,10 +2184,13 @@ export function BinControlsPanel({
                   <div className="space-y-1">
                     <SettingLabel label="Label face" hint="Flush sits at the socket opening. Expanded follows the shelf and uses the same socket. Switching to Flush keeps your expanded-face settings." />
                     <RadioGroup aria-label="Label face" value={expandedFace ? "expanded" : "flush"} className="grid grid-cols-2 gap-2"
-                      onValueChange={style => patchSnap({ face: {
-                        ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
-                        enabled: style === "expanded",
-                      } })}>
+                      onValueChange={style => patchSnap({
+                        ...(!snap.face && style === "expanded" && !snap.textStyle ? { textStyle: "inset" } : {}),
+                        face: {
+                          ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
+                          enabled: style === "expanded",
+                        },
+                      })}>
                       <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
                         <RadioGroupItem value="flush" aria-label="Flush" />Flush
                       </Label>
@@ -2192,6 +2199,22 @@ export function BinControlsPanel({
                       </Label>
                     </RadioGroup>
                   </div>
+                  <div className="space-y-1">
+                    <SettingLabel label="Lettering" hint="Inset cuts letters into the face so nothing protrudes. Raised prints letters on top. Use Blank on a label for a smooth face." />
+                    <RadioGroup aria-label="Snap-in label lettering" value={snap.textStyle ?? "raised"} className="grid grid-cols-2 gap-2"
+                      onValueChange={value => patchSnap({ textStyle: value === "inset" ? "inset" : "raised" })}>
+                      <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                        <RadioGroupItem value="inset" aria-label="Inset" />Inset
+                      </Label>
+                      <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                        <RadioGroupItem value="raised" aria-label="Raised" />Raised
+                      </Label>
+                    </RadioGroup>
+                  </div>
+                  <FeatureSwitch label="Preview installed labels"
+                    description="Show the first printable label for each assigned socket in 3D. Add at least one label to use the preview."
+                    checked={showInstalledSnapLabels} disabled={!snap.labels.length}
+                    onChange={onShowInstalledSnapLabelsChange} />
                   <SnapLabelRows snap={snap} surfaces={snapLabelTabs} onChange={patchSnap} />
                   <details className="space-y-2 border-t pt-2" data-testid="snap-label-advanced-fit">
                     <summary className="min-h-8 cursor-pointer text-xs font-medium">Advanced fit</summary>

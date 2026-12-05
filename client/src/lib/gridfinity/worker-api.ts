@@ -72,6 +72,8 @@ export interface BuildBinRequest {
   exportTopology?: boolean;
   /** Fast preview: true omits pocket rounding; rounded keeps coarser fillets. Ignored for exports. */
   previewDraft?: boolean | "rounded";
+  /** Return a separate 3D overlay of labels installed in their sockets. */
+  previewInstalledSnapLabels?: boolean;
   /** Split this depth below pocket floors or the interior floor of a hollow bin. */
   pocketFloorMaterialThicknessMm?: number;
   /** Split a printable layer beneath exposed label-tab faces. */
@@ -99,6 +101,7 @@ export interface BuildBinResult {
   textMeshes?: { label: SurfaceText; z: number; mesh: MeshData }[];
   /** Separately printable snap labels, arranged flat beside one another. */
   snapLabelMeshes?: { text: string; tabKey?: string; mesh: MeshData }[];
+  installedSnapLabelMesh?: MeshData;
   /** Complete topology; preview normals are omitted when materialMeshes supplies the view. */
   mesh: MeshData;
   /** Non-overlapping bin material meshes; text always remains separate. */

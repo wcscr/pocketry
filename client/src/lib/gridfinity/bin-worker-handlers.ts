@@ -150,7 +150,7 @@ export function createBinWorkerHandlers(
         const errors = validateLayout(spec, layout.cutouts, layout.shapesById, layout.fingerHoles).filter(issue => issue.severity === "error");
         if (errors.length) throw new Error(errors.map(issue => issue.message).join("\n"));
       }
-      const { solid, bodySolid: binSolid, textParts, snapLabelParts, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
+      const { solid, bodySolid: binSolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
         kernel,
         spec,
         layout,
@@ -164,6 +164,7 @@ export function createBinWorkerHandlers(
           borderWidthMm,
           colorDividerTops,
           colorSubBinLabelFrontEdges,
+          previewInstalledSnapLabels: payload.previewInstalledSnapLabels === true && !payload.exportTopology,
         },
       );
       const errors = validationIssues.filter(issue => issue.severity === "error");
@@ -259,9 +260,11 @@ export function createBinWorkerHandlers(
         return x;
       });
       const labelCenterX = (nextLabelX - 5) / 2;
+      const installedPreview = installedSnapLabels ? displayedPart(installedSnapLabels) : null;
 
       const value: BuildBinResult = {
         mesh,
+        ...(installedPreview && !installedPreview.isEmpty() ? { installedSnapLabelMesh: extractPart(installedPreview) } : {}),
         ...(labelsForExport.length ? {
           snapLabelMeshes: labelsForExport.map((part, index) => ({
             text: part.text,
@@ -293,7 +296,7 @@ export function createBinWorkerHandlers(
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];
-      for (const extra of [value.bodyMesh, ...(value.textMeshes?.map(part => part.mesh) ?? []),
+      for (const extra of [value.bodyMesh, value.installedSnapLabelMesh, ...(value.textMeshes?.map(part => part.mesh) ?? []),
         ...(value.snapLabelMeshes?.map(part => part.mesh) ?? [])]) {
         if (extra) {
           transfer.push(extra.positions.buffer, extra.indices.buffer);

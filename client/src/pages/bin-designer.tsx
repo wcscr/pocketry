@@ -134,6 +134,7 @@ function BinDesignerWorkspace(): JSX.Element {
   const projectActivity = useProjectActivityActions();
   const [activityVisit, setActivityVisit] = useState(() => Symbol("Bin visit"));
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
+  const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(false);
   const { panelOpen, setPanelOpen, libraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
   const [depthRequest, setDepthRequest] = useState(0);
@@ -541,12 +542,15 @@ function BinDesignerWorkspace(): JSX.Element {
     [layout],
   );
 
+  const activeSnap = activeSnapLabelSettings(spec);
+  const canPreviewInstalledSnapLabels = experimentalEnabled && !isJig && !!activeSnap?.labels.length;
   const {
     geometry,
     textGeometries,
     pocketFloorGeometry,
     stackingRimGeometry,
     labelBackgroundGeometry,
+    installedSnapLabelGeometry,
     hasPocketFloor,
     hasStackingRim,
     builtSpec,
@@ -569,12 +573,12 @@ function BinDesignerWorkspace(): JSX.Element {
     section,
     { pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, colorDividerTops, colorSubBinLabelFrontEdges,
       labelBackgroundThicknessMm: labelBackgroundColor !== null ? labelBackgroundThicknessMm : undefined },
-    { spec, layout, gesture: spec !== committedSpec || cutouts !== committedCutouts || fingerHoles !== committedFingerHoles ? committedDoc : undefined },
+    { spec, layout, includeInstalledSnapLabels: canPreviewInstalledSnapLabels,
+      gesture: spec !== committedSpec || cutouts !== committedCutouts || fingerHoles !== committedFingerHoles ? committedDoc : undefined },
   );
 
   // Deleted labels and disabled sockets no longer need stale issues. Exact wall errors replace
   // duplicate layout warnings without weakening the worker's export checks.
-  const activeSnap = activeSnapLabelSettings(spec);
   const issues = mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
     (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
     && (activeSnap !== undefined || (issue.code !== SNAP_LABEL_SOCKET_ISSUE_CODE && issue.code !== SNAP_LABEL_PART_ISSUE_CODE))
@@ -1353,6 +1357,11 @@ function BinDesignerWorkspace(): JSX.Element {
         <BinControlsPanel
           constructionGroups={constructionGroups}
           onConstructionGroupChange={(group, open) => setConstructionGroups(current => ({ ...current, [group]: open }))}
+          showInstalledSnapLabels={showInstalledSnapLabels && canPreviewInstalledSnapLabels}
+          onShowInstalledSnapLabelsChange={show => {
+            setShowInstalledSnapLabels(show);
+            if (show) dispatch({ type: "SET_VIEW_MODE", viewMode: "3d" });
+          }}
           ultim8Entry={ultim8Entry}
           onUltim8EntryComplete={() => navigate("/bin", { replace: true })}
           exportOnly={isMobile && settingsSectionRequest?.id === "bin-settings-export"}
@@ -1492,6 +1501,7 @@ function BinDesignerWorkspace(): JSX.Element {
               stackingRimGeometry={stackingRimGeometry}
               labelBackgroundGeometry={labelBackgroundGeometry}
               labelBackgroundColor={labelBackgroundColor ?? binColor}
+              installedSnapLabelGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelGeometry : null}
               textGeometries={textGeometries}
               selectedSurfaceTextId={bin.selectedSurfaceTextId}
               onSelectSurfaceText={editSurfaceText}

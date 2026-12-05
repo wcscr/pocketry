@@ -60,12 +60,17 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
   try {
     await flushHydration(); openTabs(page.container, false);
     expect(button("Snap-in labels")).toBeUndefined();
+    expect(button("Preview installed labels")).toBeUndefined();
     expect(button("Label tab").disabled).toBe(false);
     React.act(() => experimentalSettings.setEnabled(true));
     React.act(() => button("Snap-in labels").click());
     expect(current().labelTab?.snap).toMatchObject({ widthMm: 22, clearanceMm: 0.25, labels: [] });
     expect(button("Flush").getAttribute("aria-checked")).toBe("true");
+    expect(button("Preview installed labels").disabled).toBe(true);
     React.act(() => button("Expanded").click());
+    expect(button("Inset").getAttribute("aria-checked")).toBe("true");
+    React.act(() => button("Raised").click());
+    expect(current().labelTab?.snap?.textStyle).toBe("raised");
     const advanced = page.container.querySelector<HTMLDetailsElement>('[data-testid="snap-label-advanced-fit"]')!;
     expect(advanced.open).toBe(false);
     React.act(() => advanced.querySelector("summary")!.click());
@@ -83,6 +88,13 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     draft(first, "M2"); React.act(() => first.blur());
     draft(second, "M3, brass"); React.act(() => second.blur());
     expect(current().labelTab?.snap).toMatchObject({ labels: ["M2", "M3, brass"], tabKeys: ["r0c0", "r0c1"] });
+    const designBeforePreview = current();
+    expect(vi.mocked(useBinGeometry).mock.lastCall![5]?.includeInstalledSnapLabels).toBe(true);
+    React.act(() => button("Preview installed labels").click());
+    expect(button("Preview installed labels").getAttribute("aria-checked")).toBe("true");
+    React.act(() => button("Preview installed labels").click());
+    expect(button("Preview installed labels").getAttribute("aria-checked")).toBe("false");
+    expect(current()).toEqual(designBeforePreview);
     const socket = button("Socket for label 2");
     React.act(() => socket.focus());
     React.act(() => socket.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
@@ -108,6 +120,8 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     page = renderPage({ experimental: false });
     await flushHydration(); openTabs(page.container, false);
     expect(button("Snap-in labels")).toBeUndefined();
+    expect(button("Preview installed labels")).toBeUndefined();
+    expect(vi.mocked(useBinGeometry).mock.lastCall![5]?.includeInstalledSnapLabels).toBe(false);
     expect(page.container.querySelector('[data-testid="saved-snap-labels"]')).not.toBeNull();
     expect(input("snap-label-wording-0")).toBeNull();
     expect(current().labelTab?.snap).toEqual(saved.spec.labelTab?.snap);
