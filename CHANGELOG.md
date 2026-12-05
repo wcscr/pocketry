@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional top notches to the stacking lip, giving each stacked cell its own receiving pocket to reduce wobble.
+
 ## 1.28.0 — 2026-12-04
 
 - Design experimental snap-in labels and retaining sockets for bin tabs, adapting [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels) by Cullen J Webb. Assign blank or lettered labels to sockets and export them separately as 3MF.

@@ -73,6 +73,8 @@ export const binSpecSchema = z
     heightUnits: z.number().min(2 / 7).max(MAX_HEIGHT_UNITS),
     /** Stacking lip on the rim. `none` gives a flush top. */
     lip: z.enum(["standard", "none"]).default("standard"),
+    /** Per-cell relief in the receiving rim; absent preserves the standard lip. */
+    lipNotches: z.boolean().optional(),
     /**
      * Interior fill. `solid` fills to the selected height, ready for
      * cutouts to be subtracted — the Pocketry pocket workflow, hence the
