@@ -1,3 +1,5 @@
+import { activeSnapLabelSettings, SNAP_LABEL_MAX_COUNT } from "@shared/gridfinity/snap-label";
+import { useExperimentalFeatures } from "@/state/experimental-features";
 import { useState } from "react";
 import { SvgPocketDialog } from "./svg-pocket-dialog";
 import { BasicPocketDialog } from "./basic-pocket-dialog";
@@ -17,6 +19,9 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
 }): JSX.Element {
   const { spec, dispatch } = useBin();
   const addSurfaceText = useAddSurfaceText(onStart);
+  const { enabled: experimentalEnabled } = useExperimentalFeatures();
+  const snap = spec.fill === "none" ? activeSnapLabelSettings(spec) : undefined;
+  const atTextLimit = snap ? !experimentalEnabled || snap.labels.length >= SNAP_LABEL_MAX_COUNT : spec.surfaceTexts.length >= 32;
   const { setPanelOpen } = usePanelState();
   const isMobile = useIsMobile();
   const addFingerAccess = useAddFingerAccess(onStart);
@@ -53,7 +58,7 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
         <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" onSelect={addFingerAccess}>
           <CircleDot className="mr-2 h-4 w-4" />Finger access
         </DropdownMenuItem>
-        <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" disabled={spec.surfaceTexts.length >= 32} onSelect={addSurfaceText}>
+        <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" disabled={atTextLimit} onSelect={addSurfaceText}>
           <Type className="mr-2 h-4 w-4" />Surface text
         </DropdownMenuItem>
       </>}

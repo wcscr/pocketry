@@ -107,10 +107,11 @@ export { serializeProjectDoc } from "./project-font-sources";
  * Version 63 adds auto/manual expanded label faces and per-label tab assignments.
  * Version 64 adds inset lettering for snap-in labels.
  * Version 65 adds snap-in text rotations and inset surface lettering.
+ * Version 66 adds snap-in lettering position and hardware symbols.
  * A preview curve branch also used version 60; its optional curves are retained.
  */
 
-export const PROJECT_SCHEMA_VERSION = 65 as const;
+export const PROJECT_SCHEMA_VERSION = 66 as const;
 
 const projectFields = {
   shapes: z.array(tracedShapeSchema),
@@ -431,7 +432,7 @@ function parseProjectInput(input: unknown): ProjectDoc | null {
     input = expandProjectFontSources(input);
   }
   if (input && typeof input === "object" && !Array.isArray(input)
-      && [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64].includes((input as Record<string, unknown>).schemaVersion as number)) {
+      && [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65].includes((input as Record<string, unknown>).schemaVersion as number)) {
     // Strict current schemas still reject unsupported data from version-27 prototypes.
     const legacy = input as Record<string, unknown>;
     const cleaned = legacy.schemaVersion === 37 ? removePreviewPegDensity(legacy) : legacy;

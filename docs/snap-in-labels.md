@@ -6,13 +6,24 @@ notice, and full license text are in [NOTICE](../NOTICE).
 
 Enable experimental features in **App settings** to create or edit snap-in
 labels. In **Construction → Label tabs**, turn on **Snap-in labels** to cut a
-socket in each tab. Use **Edit label text** or open **Surface text → Snap-in
-labels**. Each row has the label number, socket, and wording. Open the row's
-options to rotate its text, make it blank, or remove it. Leave the wording
-blank for a smooth face you can mark or print separately. Turn on **Preview installed
-labels** to see the labels seated in the bin in 3D. If multiple labels share a
-socket, the preview shows the first printable one. The separate label export
-includes every variant once the labels pass validation.
+socket in each tab. Use **Edit label text** or open **Surface text**. Fixed and
+snap-in label rows show their number, location, and wording. Choose the location
+to move a label to another tab. Use **Position in Layout** to drag lettering on
+its face, or enter exact coordinates. Open the label's options to pick a hardware
+symbol, including for symbol-only labels. A blank snap-in label has neither
+wording nor a symbol. Fixed lettering on a tab is saved while snap-in labels
+are active and returns when snap-in labels are turned off.
+
+New labels start at the first free tab. **Add alternate** creates an extra snap-in
+label for an occupied socket once all sockets have assignments. The 3D preview
+defaults to on with snap-in labels enabled and shows the first printable label
+in each socket. Select an alternate in **Layout** to edit its lettering. The label
+3MF includes every valid variant.
+
+Grid changes preserve each label's row and column. A missing tab keeps its
+label, symbols, and position. Restore the tab or choose a new location before
+exporting the affected labels. Removing a label leaves other assignments in
+place. Turning off label tabs retains snap-in designs for when tabs are restored.
 
 **Flush** seats the face at the socket opening. **Expanded** follows more of
 the shelf and uses the same latch. Switching to **Flush** keeps the expanded

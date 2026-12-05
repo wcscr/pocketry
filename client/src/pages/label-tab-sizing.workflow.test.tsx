@@ -95,10 +95,11 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     openTabs(page.container, false);
     const designBeforePreview = current();
     expect(vi.mocked(useBinGeometry).mock.lastCall![5]?.includeInstalledSnapLabels).toBe(true);
-    React.act(() => button("Preview installed labels").click());
     expect(button("Preview installed labels").getAttribute("aria-checked")).toBe("true");
     React.act(() => button("Preview installed labels").click());
     expect(button("Preview installed labels").getAttribute("aria-checked")).toBe("false");
+    React.act(() => button("Preview installed labels").click());
+    expect(button("Preview installed labels").getAttribute("aria-checked")).toBe("true");
     expect(current()).toEqual(designBeforePreview);
     openSettingsSection(page.container, "text");
     const socket = button("Socket for label 2");
@@ -214,6 +215,60 @@ it("keeps both disabled settings through a project reload and restores the label
     expect(input("snap-face-thicknessMm").value).toBe("0.6");
     expect(current().labelTab?.snap).toEqual({ ...snap, enabled: true, face: { ...snap.face, enabled: true } });
   } finally { page.unmount(); window.history.replaceState(null, "", originalUrl); }
+});
+
+it("adds a symbol and moves the lettering on one snap-in label in Layout", async () => {
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, heightUnits: 4.5, fill: "none",
+    labelTab: { wall: "south", snap: { widthMm: 22, clearanceMm: 0.25, labels: ["", "M3"], tabKeys: ["outer", "outer"] } },
+  });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  const { container, unmount } = renderPage();
+  const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")]
+    .find(element => element.getAttribute("aria-label") === name || element.textContent === name)!;
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0].labelTab!.snap!;
+  try {
+    await flushHydration(); openSettingsSection(container, "text");
+    expect(button("Add alternate")).toBeTruthy();
+    React.act(() => button("Label 1 options").click());
+    React.act(() => button("Hardware symbol").click());
+    React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(option => option.textContent?.trim() === "Hex nut")!.click());
+    expect(current().lettering?.[0]?.symbol).toBe("hex-nut");
+    expect(current().labels).toEqual(["", "M3"]);
+    if (!button("Position in Layout")) React.act(() => button("Label 1 options").click());
+    const x = document.querySelector<HTMLInputElement>('[aria-label="X offset (mm)"]')!;
+    draft(x, "2"); key(x, "Enter");
+    expect(current().lettering?.[0]?.offset).toEqual({ x: 2, y: 0 });
+    React.act(() => button("Position in Layout").click());
+    expect(container.querySelector('[data-testid="snap-label-text-layer"] [data-testid="surface-text-snap-label-0"]')?.getAttribute("d")).toBeTruthy();
+    React.act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(current().lettering?.[0]?.offset?.x).toBe(3);
+    expect(current().lettering?.[1]?.offset).toBeUndefined();
+    clickBinHistory(container, "undo");
+    expect(current().lettering?.[0]?.offset?.x).toBe(2);
+  } finally { unmount(); }
+});
+
+it("uses the selected tab type for editing and restores fixed text when snap-in labels are turned off", async () => {
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, heightUnits: 4.5, fill: "none",
+    labelTab: { wall: "south", snap: { widthMm: 22, clearanceMm: 0.25, labels: ["M2"] } },
+    surfaceTexts: [surfaceTextSchema.parse({ id: "fixed", text: "Fixed", surface: "label-tab",
+      position: { x: 0, y: -33 } })],
+  });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  const { container, unmount } = renderPage();
+  const fixedRow = () => container.querySelector('[data-testid="surface-text-row-fixed"]');
+  try {
+    await flushHydration(); openSettingsSection(container, "text");
+    expect(fixedRow()).toBeNull();
+    expect(container.querySelector('#snap-label-wording-0')).not.toBeNull();
+    openTabs(container, false);
+    React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Snap-in labels"]')!.click());
+    openSettingsSection(container, "text");
+    expect(fixedRow()).not.toBeNull();
+    expect(container.querySelector('#snap-label-wording-0')).toBeNull();
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].labelTab?.snap?.labels).toEqual(["M2"]);
+  } finally { unmount(); }
 });
 
 it("keeps an over-limit draft editable without committing it to the project", async () => {

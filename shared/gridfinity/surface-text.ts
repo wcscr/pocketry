@@ -15,6 +15,14 @@ export const surfaceTextPositionSchema = z.object({
   x: z.number().finite().min(-672).max(672), y: z.number().finite().min(-672).max(672),
 }).strict();
 
+/** Optional settings for a symbol placed with lettering. */
+export const surfaceTextSymbolFields = {
+  symbol: hardwareSymbolIdSchema.optional(),
+  symbolRotationDeg: z.number().finite().min(-180).max(180).optional(),
+  symbolSizeMm: z.number().finite().min(2).max(40).optional(),
+  symbolGapMm: z.number().finite().min(0).max(40).optional(),
+};
+
 /** Planar lettering in the bin's y-up millimetre frame. */
 const surfaceTextFields = z.object({
   id: z.string().min(1).max(100),
@@ -22,14 +30,7 @@ const surfaceTextFields = z.object({
   name: z.string().trim().min(1).optional(),
   text: z.string().max(120)
     .refine(value => !/[\u0000-\u001f\u007f]/.test(value), "Use a single line of text."),
-  /** Optional bundled hardware outline before the wording. */
-  symbol: hardwareSymbolIdSchema.optional(),
-  /** Independent symbol angle; absent keeps the catalog's default orientation. */
-  symbolRotationDeg: z.number().finite().min(-180).max(180).optional(),
-  /** Unrotated symbol height; absent preserves the legacy shared text size. */
-  symbolSizeMm: z.number().finite().min(2).max(40).optional(),
-  /** Gap before any leading text spaces; absent keeps the quarter-em spacing. */
-  symbolGapMm: z.number().finite().min(0).max(40).optional(),
+  ...surfaceTextSymbolFields,
   position: surfaceTextPositionSchema,
   /** Absent uses solid fill when available; hollow bins always use label tabs. */
   surface: z.enum(["bin", "label-tab"]).optional(),

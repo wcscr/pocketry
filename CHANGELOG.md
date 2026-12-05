@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Preview installed snap-in labels in 3D and edit their wording, socket assignment, and rotation in Surface text.
+- Preview snap-in labels installed by default. Edit label locations, wording, offsets, rotation, and hardware symbols in Surface text and Layout. Preserve assignments through compartment changes.
 - Choose raised or flush color-filled lettering for snap-in labels and ordinary surface text.
 
 ## 1.29.0 — 2026-12-04

@@ -20,9 +20,11 @@ import { describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { parseProjectDoc } from "@shared/gridfinity/project";
 import { fingerHoleSchema, parseCutoutPlacement } from "@shared/gridfinity/cutout";
+import { surfaceTextTabKey } from "@shared/gridfinity/label-tab-surfaces";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { downloadBlob } from "@/lib/download";
 import { useBinGeometry } from "@/lib/gridfinity/use-bin-geometry";
+import { placeSurfaceTextOnTab } from "@/lib/gridfinity/surface-text";
 import { createBasicPocket } from "@/lib/gridfinity/basic-shape";
 import * as ProjectPersistence from "@/lib/project/persist";
 
@@ -95,6 +97,34 @@ it("offers a flush inset in the surface text editor and preserves its orientatio
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts[0]).toEqual({ ...label, style: "inset" });
     clickBinHistory(container, "undo");
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts[0]).toEqual(label);
+  } finally { unmount(); }
+});
+
+it("reassigns fixed lettering by row and column from the compact label list", async () => {
+  const bin = parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "none", gridX: 2, gridY: 2,
+    compartments: { enabled: true, rows: 2, columns: 3 }, labelTab: { scope: "compartments", wall: "south" },
+  });
+  const label = placeSurfaceTextOnTab(bin, surfaceTextSchema.parse({
+    id: "fixed-label", text: "M3", symbol: "hex-nut", sizeMm: 3, position: { x: 0, y: 0 },
+  }));
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: { ...bin, surfaceTexts: [label] } });
+  const { container, unmount } = renderPage({ experimental: false });
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
+  try {
+    await flushHydration(); openSettingsSection(container, "text");
+    expect(surfaceTextTabKey(current(), current().surfaceTexts[0])).toBe("r0c0");
+    const location = container.querySelector<HTMLButtonElement>('[aria-label="Location for M3"]')!;
+    React.act(() => {
+      location.focus();
+      location.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(option => option.textContent === "Row 2, column 3")!.click());
+    expect(surfaceTextTabKey(current(), current().surfaceTexts[0])).toBe("r1c2");
+    expect(current().surfaceTexts[0].symbol).toBe("hex-nut");
+    expect(current().surfaceTexts[0].sizeMm).toBe(label.sizeMm);
+    clickBinHistory(container, "undo");
+    expect(surfaceTextTabKey(current(), current().surfaceTexts[0])).toBe("r0c0");
   } finally { unmount(); }
 });
 

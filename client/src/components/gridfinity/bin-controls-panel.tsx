@@ -8,7 +8,7 @@ import { effectiveBottomFilletRadiusMm } from "@shared/gridfinity/bottom-fillet"
 import { SettingsGroup } from "@/components/layout/settings-group";
 import { LabelTabSizeControls } from "./label-tab-size-controls";
 import { SnapLabelRows, snapSocketName } from "./snap-label-rows";
-import { activeSnapLabelFace, activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelFace, activeSnapLabelSettings, isSurfaceTextActive, SNAP_LABEL_PART_ISSUE_CODE, type SnapLabelSettings } from "@shared/gridfinity/snap-label";
 import { PocketColorControls } from "./pocket-color-controls";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
 import { useBinObjectContextMenu } from "./object-context-menu";
@@ -238,6 +238,9 @@ export interface BinControlsPanelProps {
   statsAreStale?: boolean;
   geometryError?: string | null;
   onPositionText: () => void;
+  onPositionSnapLabel: (index: number) => void;
+  onSelectSnapLabel: (index: number | null) => void;
+  selectedSnapLabelIndex: number | null;
   building: boolean;
   previewIsDraft?: boolean;
   exporting: boolean;
@@ -322,6 +325,9 @@ export function BinControlsPanel({
   statsAreStale = false,
   geometryError,
   onPositionText,
+  onPositionSnapLabel,
+  onSelectSnapLabel,
+  selectedSnapLabelIndex,
   building,
   previewIsDraft = false,
   exporting,
@@ -511,6 +517,7 @@ export function BinControlsPanel({
   const savedSnap = spec.labelTab?.snap;
   const snap = activeSnapLabelSettings(spec);
   const expandedFace = snap && activeSnapLabelFace(snap);
+  const fixedTextCount = spec.surfaceTexts.filter(label => isSurfaceTextActive(spec, label)).length;
   const snapLabelTabs = snap && experimentalEnabled ? labelTabSurfaces(spec) : [];
   const showNoCutoutsWarning = spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
   const [fitCheckDepthMm, setFitCheckDepthMm] = useState(0.6);
@@ -551,10 +558,10 @@ export function BinControlsPanel({
     binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
     pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, labelBackgroundColor, labelBackgroundThicknessMm,
   }).some(([key, value]) => value !== DEFAULT_BIN_MATERIALS[key as keyof typeof DEFAULT_BIN_MATERIALS]);
-  const textLabelCount = spec.surfaceTexts.length + (experimentalEnabled && !isJig ? snap?.labels.length ?? 0 : 0);
-  const hasVisibleTextColor = spec.surfaceTexts.length > 0 || (snap?.labels.some(Boolean) ?? false);
+  const textLabelCount = fixedTextCount + (experimentalEnabled && !isJig ? snap?.labels.length ?? 0 : 0);
+  const hasVisibleTextColor = fixedTextCount > 0 || (snap?.labels.some(Boolean) ?? false);
   const hasSelectedMulticolor =
-    hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || spec.surfaceTexts.length > 0;
+    hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || fixedTextCount > 0;
   const activeColorCount =
     new Set([binColor, ...(hasSelectedLabelColor ? [labelBackgroundColor!] : []), ...(hasSelectedFloorColor ? [pocketFloorColor] : []),
       ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(hasVisibleTextColor ? [spec.textColor ?? edgeBandColor] : [])]
@@ -2325,9 +2332,9 @@ export function BinControlsPanel({
           </div>
         </PanelSection>
 
-        <PanelSection key={spec.surfaceTexts.length ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
+        <PanelSection key={fixedTextCount ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
           hint="Add text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
-          summary={`${textLabelCount} label${textLabelCount === 1 ? "" : "s"}`} defaultOpen={spec.surfaceTexts.length > 0} className="scroll-mt-16">
+          summary={`${textLabelCount} label${textLabelCount === 1 ? "" : "s"}`} defaultOpen={textLabelCount > 0} className="scroll-mt-16">
           <SurfaceTextControls onPositionText={onPositionText} />
           {snap && experimentalEnabled && !isJig && <div id="snap-label-text-editor" tabIndex={-1} role="group"
             aria-label="Snap-in label text" className="space-y-2 border-t pt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -2344,13 +2351,13 @@ export function BinControlsPanel({
                 </Label>
               </RadioGroup>
             </div>
-            <SnapLabelRows snap={snap} surfaces={snapLabelTabs} onChange={patchSnap} />
+            <SnapLabelRows snap={snap} surfaces={snapLabelTabs} selectedIndex={selectedSnapLabelIndex} onChange={patchSnap} onPosition={onPositionSnapLabel} onSelect={onSelectSnapLabel} />
           </div>}
           {/* Misplaced labels are left out of the preview and block export until moved. */}
           {issues.filter(issue => issue.surfaceTextIds?.length).map(issue =>
             <p key={`${issue.code}-${issue.surfaceTextIds!.join(",")}-${issue.message}`} role="alert" className="text-xs text-destructive"
               data-testid="surface-text-issue">{issue.message}</p>)}
-          {geometryError && spec.surfaceTexts.length > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
+          {geometryError && fixedTextCount > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
         </PanelSection>
 
         <PanelSection
@@ -2708,7 +2715,7 @@ export function BinControlsPanel({
                 disabled={exporting || hasErrors}
                 onClick={() => setPendingExport({
                   title: hasSelectedMulticolor ? "STL will not include your colors" : `Save ${bodyNoun} STL?`,
-                  description: exportDimensions + (spec.surfaceTexts.length ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
+                  description: exportDimensions + (fixedTextCount ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
                     ? "STL stores geometry only. Use multi-color 3MF to preserve your selected material colors."
                     : `Download the complete ${bodyNoun} at print quality.`),
                   confirmLabel: hasSelectedMulticolor ? "Export STL without colors" : "Download STL",
@@ -2975,7 +2982,7 @@ export function BinControlsPanel({
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">Single-color 3MF</span>
                 <span className="block text-[11px] font-normal text-muted-foreground">
-                  {spec.surfaceTexts.length ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
+                  {fixedTextCount ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
                 </span>
               </span>
             </Button>
@@ -3006,7 +3013,7 @@ export function BinControlsPanel({
                           ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
                           : null,
                         hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
-                        spec.surfaceTexts.length ? "colored text parts" : null,
+                        fixedTextCount ? "colored text parts" : null,
                       ]
                         .filter(Boolean)
                         .join(" and ")} for slicer assignment.`

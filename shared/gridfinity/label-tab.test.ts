@@ -3,7 +3,7 @@ import { defaultLabelTabWall, labelTabProfileMm, labelTabRecessMm, labelTabFront
   labelTabDepthMm, labelTabWidthMm } from "./label-tab";
 import { compartmentLayout, compartmentLabelTabPlacements } from "./compartments";
 import { parseBinSpec } from "./types";
-import { labelTabTopZ, labelTabSurfaces, moveTextsWithLabelTabs, pointOnLabelTab, textsAfterLabelTabEdit } from "./label-tab-surfaces";
+import { labelTabTopZ, labelTabSurfaces, moveTextsWithLabelTabs, pointOnLabelTab, preserveSnapLabelLocations, textsAfterLabelTabEdit } from "./label-tab-surfaces";
 import { validateBinSpec, labelTabStripMm } from "./validate";
 import { ringBounds } from "../geometry/rings";
 import { surfaceTextSchema } from "./surface-text";
@@ -287,4 +287,28 @@ describe("tab size edits keep text in place", () => {
     const cols4 = parseBinSpec({ ...committed, compartments: { ...committed.compartments, columns: 4 } });
     expect(moved[0].position.x).toBeCloseTo(textsAfterLabelTabEdit(committed, committed, cols4)[0].position.x);
   });
+});
+
+
+it("keeps snap-in assignments, symbols, and offsets through fewer or disabled tabs", () => {
+  const original = parseBinSpec({ gridX: 4, gridY: 4, heightUnits: 4.5, fill: "none",
+    compartments: { enabled: true, rows: 2, columns: 3 },
+    labelTab: { wall: "south", scope: "compartments", snap: {
+      widthMm: 22, clearanceMm: 0.25, labels: ["A", "B", "C", "D", "E", ""],
+      lettering: [{}, {}, {}, {}, {}, { symbol: "hex-nut", offset: { x: 2, y: -1 } }],
+    } },
+  });
+  const shrunk = parseBinSpec({ ...original, compartments: { ...original.compartments, columns: 2 } });
+  preserveSnapLabelLocations(original, shrunk);
+  expect(shrunk.labelTab?.snap?.tabKeys).toEqual(["r0c0", "r0c1", "r0c2", "r1c0", "r1c1", "r1c2"]);
+  expect(labelTabSurfaces(shrunk).map(surface => surface.key)).not.toContain("r1c2");
+  const off = parseBinSpec({ ...shrunk, labelTab: null });
+  preserveSnapLabelLocations(shrunk, off);
+  expect(labelTabSurfaces(off)).toEqual([]);
+  expect(off.disabledSnapLabelTab).toEqual(shrunk.labelTab);
+  const restored = parseBinSpec({ ...off, compartments: original.compartments, labelTab: { wall: "north" } });
+  preserveSnapLabelLocations(off, restored);
+  expect(restored.labelTab?.snap).toEqual(shrunk.labelTab?.snap);
+  expect(restored.disabledSnapLabelTab).toBeUndefined();
+  expect(labelTabSurfaces(restored).map(surface => surface.key)).toContain("r1c2");
 });

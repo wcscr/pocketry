@@ -1,4 +1,4 @@
-import { activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_SOCKET_ISSUE_CODE } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelSettings, isSurfaceTextActive, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_SOCKET_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
 import { DEFAULT_ULTIM8_BODY_THICKNESS_MM, DEFAULT_ULTIM8_FOOTPRINT_MM, ultim8Defaults } from "@shared/gridfinity/ultim8-defaults";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
@@ -133,7 +133,7 @@ function BinDesignerWorkspace(): JSX.Element {
   const projectActivity = useProjectActivityActions();
   const [activityVisit, setActivityVisit] = useState(() => Symbol("Bin visit"));
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
-  const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(false);
+  const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(true);
   const { panelOpen, setPanelOpen, libraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
   const [depthRequest, setDepthRequest] = useState(0);
@@ -171,6 +171,24 @@ function BinDesignerWorkspace(): JSX.Element {
   };
   const isMobile = useIsMobile();
   const [textPositionRequest, setTextPositionRequest] = useState(0);
+  const [selectedSnapLabelIndex, setSelectedSnapLabelIndex] = useState<number | null>(null);
+  const selectSnapLabel = (index: number | null, edit = false) => {
+    setSelectedSnapLabelIndex(index);
+    if (index !== null && bin.selectedSurfaceTextId) dispatch({ type: "SELECT_SURFACE_TEXT", id: null });
+    if (edit && index !== null) {
+      setSettingsSectionRequest({ id: "bin-settings-text", focusId: `snap-label-wording-${index}` });
+      setPanelOpen(true);
+    }
+  };
+  const positionSnapLabel = (index: number) => {
+    setSelectedSnapLabelIndex(index);
+    dispatch({ type: "SELECT_SURFACE_TEXT", id: null });
+    dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
+    dispatch({ type: "SET_VIEW_MODE", viewMode: "2d" });
+    setTextPositionRequest(request => request + 1);
+    setPanelOpen(!isMobile);
+  };
+  useEffect(() => { if (bin.selectedSurfaceTextId) setSelectedSnapLabelIndex(null); }, [bin.selectedSurfaceTextId]);
   const editSurfaceText = (id: string, inline = false) => {
     dispatch({ type: "SELECT_SURFACE_TEXT", id });
     if (!isMobile && inspectorPrototype) setPocketEditorRequest(request => request + 1);
@@ -542,6 +560,17 @@ function BinDesignerWorkspace(): JSX.Element {
   );
 
   const activeSnap = activeSnapLabelSettings(spec);
+  const snapPreviewAvailable = experimentalEnabled && !!activeSnap && !isJig;
+  useEffect(() => {
+    if (snapPreviewAvailable) setShowInstalledSnapLabels(true);
+    else setSelectedSnapLabelIndex(null);
+  }, [snapPreviewAvailable, destinationKey]);
+  const fixedText = spec.surfaceTexts.filter(label => isSurfaceTextActive(spec, label));
+  useEffect(() => {
+    if (bin.selectedSurfaceTextId && !spec.surfaceTexts.some(label => label.id === bin.selectedSurfaceTextId && isSurfaceTextActive(spec, label))) {
+      dispatch({ type: "SELECT_SURFACE_TEXT", id: null });
+    }
+  }, [bin.selectedSurfaceTextId, spec, dispatch]);
   const canPreviewInstalledSnapLabels = experimentalEnabled && !isJig && !!activeSnap?.labels.length;
   const {
     geometry,
@@ -580,7 +609,7 @@ function BinDesignerWorkspace(): JSX.Element {
   // Deleted labels and disabled sockets no longer need stale issues. Exact wall errors replace
   // duplicate layout warnings without weakening the worker's export checks.
   const issues = mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
-    (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
+    (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => fixedText.some(label => label.id === id)))
     && (activeSnap !== undefined || (issue.code !== SNAP_LABEL_SOCKET_ISSUE_CODE && issue.code !== SNAP_LABEL_PART_ISSUE_CODE))
     && (!issue.snapLabel || issue.snapLabel.index < (activeSnap?.labels.length ?? 0))));
   const invalidSurfaceTextIds = new Set(issues.flatMap(issue => issue.severity === "error" ? issue.surfaceTextIds ?? [] : []));
@@ -1375,6 +1404,9 @@ function BinDesignerWorkspace(): JSX.Element {
           stats={stats}
           geometryError={error}
           onPositionText={positionText}
+          onPositionSnapLabel={positionSnapLabel}
+          onSelectSnapLabel={selectSnapLabel}
+          selectedSnapLabelIndex={selectedSnapLabelIndex}
           statsAreStale={statsAreStale}
           building={building}
           previewIsDraft={previewIsDraft}
@@ -1503,7 +1535,7 @@ function BinDesignerWorkspace(): JSX.Element {
               textGeometries={textGeometries}
               selectedSurfaceTextId={bin.selectedSurfaceTextId}
               onSelectSurfaceText={editSurfaceText}
-              surfaceTextEditor={bin.selectedSurfaceTextId && spec.surfaceTexts.some(label => label.id === bin.selectedSurfaceTextId) ? {
+              surfaceTextEditor={bin.selectedSurfaceTextId && fixedText.some(label => label.id === bin.selectedSurfaceTextId) ? {
                 tool: bin.textTool, snap: bin.textSnap,
                 onToolChange: tool => dispatch({ type: "SET_TEXT_TOOL", tool }),
                 onSnapChange: snap => dispatch({ type: "SET_TEXT_SNAP", snap }),
@@ -1526,7 +1558,7 @@ function BinDesignerWorkspace(): JSX.Element {
               progress={progress}
               error={error}
               onRetryPreview={retryPreview}
-              onPositionText={spec.surfaceTexts.length > 0 ? positionText : undefined}
+              onPositionText={fixedText.length > 0 ? positionText : undefined}
               fitSize={fitSize}
               measurementOutlines={measurementOutlines}
               measurementSplitBoundaries={measurementSplitBoundaries}
@@ -1534,6 +1566,7 @@ function BinDesignerWorkspace(): JSX.Element {
             />
           ) : (
             <LayoutCanvas onEditPocket={editSelectedPocket} onSelectSurfaceText={editSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
+              snapLabelSelection={snapPreviewAvailable ? { index: selectedSnapLabelIndex, select: selectSnapLabel } : undefined}
               invalidSurfaceTextIds={invalidSurfaceTextIds} />
           )}
           <ViewToggle

@@ -1,10 +1,11 @@
+import { hardwareSymbol } from "@shared/gridfinity/hardware-symbols";
 import type { CrossSection, Manifold } from "manifold-3d";
 import { ringBounds } from "@shared/geometry/rings";
 import { labelTabSurfaces, labelTabWritingArea, type LabelTabSurface } from "@shared/gridfinity/label-tab-surfaces";
 import type { BinSpec } from "@shared/gridfinity/types";
 import type { ValidationIssue } from "@shared/gridfinity/validate";
 import { wallSlantOutlineMm } from "@shared/gridfinity/wall-slant";
-import { activeSnapLabelFace, activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_SOCKET_ISSUE_CODE, type SnapLabelFace } from "@shared/gridfinity/snap-label";
+import { activeSnapLabelFace, activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_RAISED_HEIGHT_MM, SNAP_LABEL_SOCKET_ISSUE_CODE, snapLabelTabKeys, snapLabelText, type SnapLabelFace } from "@shared/gridfinity/snap-label";
 import type { Kernel } from "@/lib/manifold/runtime";
 import { buildExposedLabelTabFace } from "./label-tab";
 import { roundedRectPolygon } from "./profiles";
@@ -20,7 +21,6 @@ const RIB_HEIGHT_MM = 0.4;
 const RIB_BOTTOM_MM = 0.2;
 const SHELF_MARGIN_MM = 0.8;
 const BACKING_MM = 0.8;
-const TEXT_HEIGHT_MM = 0.4;
 const MAX_INSET_TEXT_DEPTH_MM = 0.3;
 
 export interface SnapLabelPart { text: string; solid: Manifold; textSolid?: Manifold; widthMm: number; tabKey?: string }
@@ -105,7 +105,7 @@ function faceSection(kernel: Kernel, spec: BinSpec, surface: LabelTabSurface, fa
   const bounds = ringBounds(surface.ring)!;
   const x = (bounds.minX + bounds.maxX) / 2, y = (bounds.minY + bounds.maxY) / 2;
   const outer = arena.track(new kernel.CrossSection([surface.ring.map(p => [p.x, p.y] as [number, number])], "NonZero"));
-  const writing = labelTabWritingArea(spec, surface, face.thicknessMm + TEXT_HEIGHT_MM);
+  const writing = labelTabWritingArea(spec, surface, face.thicknessMm + SNAP_LABEL_RAISED_HEIGHT_MM);
   if (!writing) throw new Error(`Tab ${surface.key} has no usable area above the shelf.`);
   const clip = arena.track(new kernel.CrossSection([writing.clip.map(p => [p.x, p.y] as [number, number])], "NonZero"));
   const writingArea = arena.track(outer.intersect(clip));
@@ -148,12 +148,15 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
     : exposed?.face ?? null;
   const parts: SnapLabelPart[] = [], issues: ValidationIssue[] = [];
   const installedBySocket = new Map<string, SnapLabelVolumes>();
-  for (const [index, text] of snap.labels.entries()) {
+  const keys = snapLabelTabKeys(snap, surfaces);
+  for (const index of snap.labels.keys()) {
+    const label = snapLabelText(snap, index);
     let control: NonNullable<ValidationIssue["snapLabel"]>["control"] = "socket";
     try {
+      const text = label.text || (label.symbol ? hardwareSymbol(label.symbol).name : "");
       const name = text ? `Snap label “${text}”` : `Blank snap label ${index + 1}`;
-      const surface = surfaces.find(tab => tab.key === (snap.tabKeys?.[index] ?? surfaces[index % surfaces.length]?.key));
-      if (!surface) throw new Error(`${name} needs an existing socket.`);
+      const surface = surfaces.find(tab => tab.key === keys[index]);
+      if (!surface) throw new Error(`${name} is assigned to a missing tab. Restore the tab or choose a new location.`);
       control = "face";
       const face = expandedFace ? faceSection(kernel, spec, surface, expandedFace, exposedShelf) : null;
       const base = labelBase(kernel, snap.widthMm);
@@ -166,8 +169,7 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
       let complete = carrier;
       if (text) {
         control = "wording";
-        const outline = surfaceTextOutline({ id: text, text, font: "helvetiker-bold", sizeMm: expandedFace?.textSizeMm ?? 3.2,
-          heightMm: TEXT_HEIGHT_MM, position: { x: 0, y: 0 }, rotationDeg: snap.textRotationsDeg?.[index] ?? 0 });
+        const outline = surfaceTextOutline(label);
         const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]);
         const letters = arena.track(new kernel.CrossSection(rings.map(ring => ring.map(p =>
           [p.x, p.y] as [number, number])), "NonZero"));
@@ -177,8 +179,8 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
           if (safeText.isEmpty() || arena.track(letters.subtract(safeText)).area() > 1e-4) {
             throw new Error(`${name} text does not fit inside the face on tab ${surface.key}.`);
           }
-        } else if (bounds.max[0] - bounds.min[0] > snap.widthMm - 2 ||
-            bounds.max[1] - bounds.min[1] > SNAP_LABEL_HEIGHT_MM - 2) {
+        } else if (bounds.min[0] < -snap.widthMm / 2 + 1 || bounds.max[0] > snap.widthMm / 2 - 1 ||
+            bounds.min[1] < -SNAP_LABEL_HEIGHT_MM / 2 + 1 || bounds.max[1] > SNAP_LABEL_HEIGHT_MM / 2 - 1) {
           throw new Error(`${name} is too large for its ${snap.widthMm} mm base.`);
         }
         const topZ = SNAP_LABEL_DEPTH_MM + faceThickness;
@@ -189,7 +191,7 @@ export function buildSnapLabels(kernel: Kernel, spec: BinSpec, body?: Manifold, 
           textSolid = arena.track(carrier.intersect(cutter));
           solid = arena.track(carrier.subtract(cutter));
         } else {
-          textSolid = arena.track(arena.track(letters.extrude(TEXT_HEIGHT_MM)).translate([0, 0, topZ]));
+          textSolid = arena.track(arena.track(letters.extrude(SNAP_LABEL_RAISED_HEIGHT_MM)).translate([0, 0, topZ]));
           const top = plate ? arena.track(plate.add(textSolid)) : textSolid;
           complete = arena.track(base.add(top));
         }

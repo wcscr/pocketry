@@ -2,11 +2,13 @@ import { expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION, serializeProjectDoc } from "@shared/gridfinity/project";
+import { surfaceTextSchema } from "@shared/gridfinity/surface-text";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
 import { wallSlantOffsetMm } from "@shared/gridfinity/wall-slant";
 import { ringBounds } from "@shared/geometry/rings";
 import { withKernel } from "@/lib/manifold/runtime";
 import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
+import { placeSurfaceTextOnTab } from "./surface-text";
 import { SNAP_LABEL_DEPTH_MM, SNAP_LABEL_HEIGHT_MM } from "./snap-label";
 import { buildWallSection } from "./wall";
 import { getHandler, context, nonManifoldEdgeCount, previewMeshVolume } from "./bin-worker-handlers.test-support";
@@ -100,6 +102,46 @@ it("rotates snap-in lettering relative to its socket and previews both color vol
   expect(width(b, 1)).toBeCloseTo(width(a, 0), 5);
   expect(installed.installedSnapLabelMesh).toBeDefined();
   expect(previewMeshVolume(installed.installedSnapLabelTextMesh!)).toBeCloseTo(previewMeshVolume(b), 3);
+});
+
+it("exports a moved symbol-only label and recovers its original shelf after a layout reduction", async () => {
+  const tab = spec.labelTab!;
+  const snap = { ...tab.snap!, labels: [""], tabKeys: ["r1c2"], textStyle: "inset" as const,
+    lettering: [{ symbol: "hex-nut" as const, offset: { x: 3, y: 1 } }] };
+  const original = parseBinSpec({ ...spec, labelTab: { ...tab, snap } });
+  const exported = (bin: typeof original) => getHandler()({ spec: bin, quality: EXPORT_QUALITY, exportTopology: true }, context());
+  const { value: restored } = await exported(original);
+  const part = restored.snapLabelMeshes![0];
+  expect(part.text).toBe("Hex nut");
+  expect(part.tabKey).toBe("r1c2");
+  expect(nonManifoldEdgeCount(part.textMesh!)).toBe(0);
+  const midpoint = (axis: number) => {
+    const values = part.textMesh!.positions.filter((_, index) => index % 3 === axis);
+    return (Math.max(...values) + Math.min(...values)) / 2;
+  };
+  expect(midpoint(0)).toBeCloseTo(3, 4);
+  expect(midpoint(1)).toBeCloseTo(1, 4);
+  const { value: missing } = await exported(parseBinSpec({ ...original, compartments: { ...original.compartments, columns: 2 } }));
+  expect(missing.snapLabelMeshes).toBeUndefined();
+  expect(missing.validationIssues).toContainEqual(expect.objectContaining({
+    code: "snap-label-text", snapLabel: { index: 0, control: "socket" },
+  }));
+});
+
+it("keeps fixed lettering dormant while its tab has snap-in sockets", async () => {
+  const tab = spec.labelTab!;
+  const fixedSpec = parseBinSpec({ ...spec, labelTab: { ...tab, snap: { ...tab.snap!, enabled: false } } });
+  const fixed = placeSurfaceTextOnTab(fixedSpec, surfaceTextSchema.parse({
+    id: "fixed-letters", text: "M3", sizeMm: 3.2, position: { x: 0, y: 0 },
+  }));
+  const run = (settings: typeof spec) => getHandler()({ spec: { ...settings, surfaceTexts: [fixed] },
+    quality: EXPORT_QUALITY, exportTopology: true }, context());
+  const { value: snapMode } = await run(spec);
+  expect(snapMode.textMeshes).toBeUndefined();
+  expect(snapMode.snapLabelMeshes).toHaveLength(2);
+  const { value: fixedMode } = await run(fixedSpec);
+  expect(fixedMode.textMeshes?.[0]?.label).toEqual(fixed);
+  expect(fixedMode.snapLabelMeshes).toBeUndefined();
 });
 
 it("lays one label per socket into the sectioned preview while keeping both exports separate", async () => {

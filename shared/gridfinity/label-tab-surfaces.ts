@@ -1,8 +1,9 @@
+import { snapLabelTabKeys } from "./snap-label";
 import type { Bounds, Point, Ring } from "../geometry/types";
 import { clipRingToConvex, pointInRing, ringBounds, signedArea } from "../geometry/rings";
 import { compartmentHeightMm, compartmentLabelTabPlacements } from "./compartments";
 import { edgeForWall, footprintInsetRingMm, footprintInteriorRingMm, footprintOuterRingMm, resolveBoundaryRun } from "./footprint";
-import { boundaryLabelTabProfileMm, labelTabRecessMm, labelTabFrontRimWidthMm, labelTabWidthMm } from "./label-tab";
+import { boundaryLabelTabProfileMm, defaultLabelTabWall, labelTabRecessMm, labelTabFrontRimWidthMm, labelTabWidthMm } from "./label-tab";
 import { BASE_HEIGHT, binHeightMm, binWallHeightMm, D_WALL, stackingLipReachMm } from "./standard";
 import type { BinSpec } from "./types";
 import { wallSlantHeightMm, wallSlantOutlineMm } from "./wall-slant";
@@ -202,4 +203,38 @@ export function textsAfterLabelTabEdit(committed: BinSpec, current: BinSpec, nex
     return { ...rest, position: placement.position, ...(placement.orphanedTab ? { orphanedTab: placement.orphanedTab } : {}) };
   });
   return changed ? texts : next.surfaceTexts;
+}
+
+/** Resolve an existing fixed label's row/column, including a temporarily removed tab. */
+export function surfaceTextTabKey(spec: BinSpec, label: BinSpec["surfaceTexts"][number], surfaces = labelTabSurfaces(spec)): string | undefined {
+  if (surfaceTextSurface(spec, label) !== "label-tab") return undefined;
+  return label.orphanedTab?.key ?? surfaces.find(surface => pointOnLabelTab(label.position, surface))?.key;
+}
+
+/** Restore temporarily disabled shelves and stabilize legacy assignments before the layout changes. */
+export function preserveSnapLabelLocations(previous: BinSpec, next: BinSpec): void {
+  const before = previous.labelTab?.snap;
+  const tab = next.labelTab;
+  if (before && previous.labelTab && !tab) {
+    const oldShelves = labelTabSurfaces(previous);
+    next.disabledSnapLabelTab = { ...previous.labelTab, snap: {
+      ...before, tabKeys: oldShelves.length ? snapLabelTabKeys(before, oldShelves) : before.tabKeys,
+    } };
+    return;
+  }
+  const disabled = previous.disabledSnapLabelTab;
+  if (tab && !tab.snap && !previous.labelTab && disabled?.snap) {
+    next.labelTab = { ...disabled, wall: disabled.autoWall && !disabled.edge ? defaultLabelTabWall(next) : disabled.wall };
+    delete next.disabledSnapLabelTab;
+    return;
+  }
+  const snap = tab?.snap;
+  if (!before || !tab || !snap?.labels.length || snap.tabKeys?.length === snap.labels.length ||
+      before.labels.length !== snap.labels.length) return;
+  const oldShelves = labelTabSurfaces(previous);
+  if (!oldShelves.length) return;
+  const keys = snapLabelTabKeys(before, oldShelves);
+  const current = snapLabelTabKeys(snap, labelTabSurfaces(next));
+  const tabKeys = keys.map((key, index) => snap.tabKeys?.[index] ?? key);
+  if (tabKeys.some((key, index) => key !== current[index])) next.labelTab = { ...tab, snap: { ...snap, tabKeys } };
 }
