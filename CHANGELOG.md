@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Surface fit tests now default to **Full surface** when a bin has finger access and no tool pockets, keeping export immediately usable instead of starting in a disabled state.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.

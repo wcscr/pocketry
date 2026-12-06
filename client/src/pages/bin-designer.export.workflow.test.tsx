@@ -526,4 +526,23 @@ describe("BinDesignerPage", () => {
     ).not.toBeNull();
     expect(document.body.textContent).toContain("Use multi-color 3MF");
     unmount();
-  });});
+  });
+
+  it("defaults surface fit test to Full surface when only finger access is present without pockets", async () => {
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
+      ...EMPTY_PROJECT,
+      fingerHoles: [fingerHoleSchema.parse({ id: "finger-1", center: { x: 0, y: 0 }, diameterMm: 20, depthMm: 10 })],
+    });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "check-fit");
+      const styleTrigger = container.querySelector('[data-testid="select-surface-fit-test-style"]')!;
+      expect(styleTrigger.textContent).toBe("Full surface");
+      const exportButton = container.querySelector<HTMLButtonElement>('[data-testid="button-export-surface-fit-test"]')!;
+      expect(exportButton.disabled).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+});
