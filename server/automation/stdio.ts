@@ -3,7 +3,7 @@ import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import packageJson from "../../package.json" with { type: "json" };
 import { LibraryError } from "../../shared/project-library/format";
-import { commandFailure, CommandError, type AutomationService } from "./service";
+import { commandFailure, CommandError, commitProjectMcpInput, copyProjectMcpInput, type AutomationService } from "./service";
 
 export const MCP_VERSION = "2025-11-25";
 export const MCP_LINE_BYTES = 8 * 1024 * 1024;
@@ -13,9 +13,51 @@ export const MCP_INSTRUCTIONS =
   "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"), or export a fast 2D top-down preview via export_revision format:\"layout-svg\". " +
   "To create a single-pocket Gridfinity bin from an SVG without echoing geometry, call list_imports and pass svgRef (an .svg file in the library folder) or inline svg to stage_svg_bin, " +
   "then pass the returned planId directly to import_project (preview_svg_bin is read-only and returns project JSON by default for import_project document; pass includeProject:false for a sizing-only preview). " +
-  "To preview and stage edits without repeating the edits array (including set_bin_spec, add_svg_pocket, add_basic_pocket, arrange_layout, update_pocket, remove_pocket, finger-access edits, set_label_tab, and add/update/remove_label), call stage_edits and pass its returned planId to commit_project or copy_project (apply_edits is strictly read-only). " +
+  "To edit an existing project (set_bin_spec, set_compartments, add_svg_pocket, add_basic_pocket, arrange_layout, update_pocket, remove_pocket, finger-access edits, set_label_tab, add/update/remove_label, set_materials), preview with apply_edits (strictly read-only) or publish directly with commit_project. To edit a copy, call copy_project then commit_project. " +
   "Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
   "open the saved project in Pocketry for review, and recommend a thin surface fit-check print (export_revision format:\"fit-check-stl\") before printing the full bin.";
+
+export interface McpCommandEntry {
+  description: string;
+  schema: z.ZodType;
+  readOnly: boolean;
+}
+
+/**
+ * MCP exposes a lean edit surface so the large self-contained edit union is
+ * advertised only twice (`apply_edits` read-only preview + `commit_project`
+ * direct publish) while `copy_project` stays a pure copy and `stage_edits`
+ * remains CLI-only. Both `tools/list` and `tools/call` validate through this
+ * registry so advertised JSON Schemas match runtime Zod validation exactly.
+ */
+export function mcpToolRegistry(service: AutomationService): ReadonlyMap<string, McpCommandEntry> {
+  const entries = new Map<string, McpCommandEntry>();
+  for (const [name, command] of Object.entries(service.commands)) {
+    if (name === "stage_edits") continue;
+    if (name === "commit_project") {
+      entries.set(name, {
+        description: "Apply a validated semantic edit batch to an existing project and publish one new revision. Provide expectedBase equal to the saved revision (and editToken inside a begin_edit session).",
+        schema: commitProjectMcpInput,
+        readOnly: false,
+      });
+      continue;
+    }
+    if (name === "copy_project") {
+      entries.set(name, {
+        description: "Copy a saved project revision under a new project ID and name. To modify the copy, follow with commit_project.",
+        schema: copyProjectMcpInput,
+        readOnly: false,
+      });
+      continue;
+    }
+    entries.set(name, {
+      description: command.description,
+      schema: command.schema,
+      readOnly: command.readOnly,
+    });
+  }
+  return entries;
+}
 
 function stripDraftHeader(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(stripDraftHeader);
@@ -30,7 +72,7 @@ function stripDraftHeader(node: unknown): unknown {
 
 /** Build self-contained MCP tool definitions whose advertised JSON Schemas match runtime Zod validation. */
 export function mcpToolDefinitions(service: AutomationService) {
-  return Object.entries(service.commands).map(([name, command]) => ({
+  return [...mcpToolRegistry(service).entries()].map(([name, command]) => ({
     name,
     description: command.description,
     inputSchema: stripDraftHeader(z.toJSONSchema(command.schema, { io: "input" })) as Record<string, unknown>,
@@ -96,7 +138,19 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
     output.write(JSON.stringify({ jsonrpc: "2.0", id, ...body }) + "\n");
   };
   const error = (id: string | number | null, code: number, message: string) => reply(id, { error: { code, message } });
+  const registry = mcpToolRegistry(service);
   const tools = mcpToolDefinitions(service);
+  const executeMcpTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal) => {
+    const command = registry.get(name);
+    if (!command) throw new CommandError("invalid-command", `Unknown command: ${name}`);
+    const parsed = command.schema.safeParse(args);
+    if (!parsed.success) {
+      throw new LibraryError("validation", "Invalid command arguments.", {
+        issues: parsed.error.issues.slice(0, 25).map(issue => ({ path: issue.path.join("."), message: issue.message })),
+      });
+    }
+    return await service.execute(name, parsed.data, signal);
+  };
 
   try {
     for await (const line of lines(input)) {
@@ -147,7 +201,7 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
       const result = priorCleanup.catch(() => {})
         .then(() => {
           if (cancel.signal.aborted) return;
-          return service.execute(call.data.name, call.data.arguments ?? {}, cancel.signal)
+          return executeMcpTool(call.data.name, call.data.arguments ?? {}, cancel.signal)
             .then(outcome => ({ ok: true as const, result: outcome }))
             .catch(commandFailure)
             .then(outcome => {

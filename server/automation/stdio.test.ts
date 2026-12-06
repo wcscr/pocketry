@@ -6,7 +6,7 @@ import { ConnectedLibrary } from "../../shared/project-library/library";
 import { folderFixture, raceFolders } from "../project-library/folder.test-support";
 import { AutomationService } from "./service";
 import { ProjectEditLocks } from "./project-locks";
-import { MCP_INSTRUCTIONS, MCP_VERSION, mcpToolDefinitions, readCliInput, serveMcp } from "./stdio";
+import { MCP_INSTRUCTIONS, MCP_VERSION, mcpToolDefinitions, mcpToolRegistry, readCliInput, serveMcp } from "./stdio";
 
 const artifacts = {
   async write() { throw new Error("Unexpected artifact"); },
@@ -37,13 +37,16 @@ describe("stdio automation", () => {
         instructions: MCP_INSTRUCTIONS,
       }) }),
       expect.objectContaining({ id: 3, result: { tools: expect.arrayContaining([
-        expect.objectContaining({ name: "commit_project", inputSchema: expect.objectContaining({
+        expect.objectContaining({ name: "commit_project", annotations: expect.objectContaining({ readOnlyHint: false }), inputSchema: expect.objectContaining({
           type: "object",
-          required: expect.arrayContaining(["requestId", "projectId", "expectedBase"]),
-          properties: expect.objectContaining({ planId: expect.any(Object), edits: expect.any(Object) }),
+          required: expect.arrayContaining(["requestId", "projectId", "expectedBase", "edits"]),
+          properties: expect.objectContaining({ edits: expect.any(Object) }),
+        }) }),
+        expect.objectContaining({ name: "copy_project", annotations: expect.objectContaining({ readOnlyHint: false }), inputSchema: expect.objectContaining({
+          type: "object",
+          required: expect.arrayContaining(["requestId", "projectId", "revision", "name", "expectedBase"]),
         }) }),
         expect.objectContaining({ name: "apply_edits", annotations: expect.objectContaining({ readOnlyHint: true }) }),
-        expect.objectContaining({ name: "stage_edits", annotations: expect.objectContaining({ readOnlyHint: false }) }),
         expect.objectContaining({ name: "list_imports", annotations: expect.objectContaining({ readOnlyHint: true }) }),
         expect.objectContaining({ name: "read_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({
           detail: expect.objectContaining({ enum: expect.arrayContaining(["summary", "layout", "geometry", "history"]) }),
@@ -79,18 +82,40 @@ describe("stdio automation", () => {
       }) }),
     ]);
     expect(JSON.stringify(previewReplies[1])).not.toContain("outlineMm");
+
+    // CLI-only stage_edits is rejected on MCP with invalid-command.
+    const cliOnlyFrames = [
+      request(1, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }),
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      request(2, "tools/call", { name: "stage_edits", arguments: {
+        projectId: "bin-1", revision: "a".repeat(64), edits: [{ type: "set_compartments", settings: { rows: 2 } }],
+      } }),
+    ];
+    const cliOnlyReplies: unknown[] = [];
+    const cliOnlyOutput = new Writable({ write(chunk, _encoding, callback) { cliOnlyReplies.push(JSON.parse(chunk.toString())); callback(); } });
+    await serveMcp(service, Readable.from(cliOnlyFrames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), cliOnlyOutput);
+    expect(cliOnlyReplies[1]).toEqual(expect.objectContaining({
+      id: 2,
+      result: expect.objectContaining({
+        isError: true,
+        structuredContent: expect.objectContaining({ ok: false, error: expect.objectContaining({ code: "invalid-command" }) }),
+      }),
+    }));
   });
 
   it("publishes self-contained MCP input schemas that agree with runtime Zod validation", () => {
+    const registry = mcpToolRegistry(service);
     const tools = mcpToolDefinitions(service);
     const byName = new Map(tools.map(tool => [tool.name, tool]));
     const serialized = JSON.stringify(tools);
     expect(serialized).not.toContain('"$schema"');
-    // Guard against silent MCP catalog bloat across duplicated edit unions (17 self-contained edits across 4 tools).
-    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(72_000);
+    expect(byName.has("stage_edits")).toBe(false);
+    // Guard against silent MCP catalog bloat (Option 1B: 17 self-contained edits advertised only on apply_edits + commit_project).
+    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(44_000);
 
-    // Every edit and SVG tool advertises its full self-contained fields.
-    for (const name of ["apply_edits", "stage_edits", "commit_project", "copy_project"] as const) {
+    // Only apply_edits and commit_project advertise the full edit union; copy_project stays a pure copy.
+    expect(JSON.stringify(byName.get("copy_project")!.inputSchema)).not.toContain("set_compartments");
+    for (const name of ["apply_edits", "commit_project"] as const) {
       const schemaText = JSON.stringify(byName.get(name)!.inputSchema);
       expect(schemaText).toContain("set_compartments");
       expect(schemaText).toContain("add_svg_pocket");
@@ -194,70 +219,70 @@ describe("stdio automation", () => {
       ["stage_svg_bin", { svgRef: "Mixed.Svg", options: { objectDepthMm: 10 } }, true],
       ["stage_svg_bin", { svg: validSvg, svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, false],
 
-      // stage_edits & apply_edits: full edit union validation, including Phase 6A/6B/6C edits.
-      ["stage_edits", { projectId: "bin-1", revision, edits: [validEdit] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { gridX: 3, gridY: 2, heightUnits: 5, lip: "none", fill: "solid", fillHeightPercent: 85, magnetHoles: true, screwHoles: true, magnetCrushRibs: true, adjustFixedPocketDepths: true } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { gridPitch: "half", flatBottom: true } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: { width: 100, length: 65 } } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: { width: 5, length: 65 } } }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: null } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: 2.5 } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: {} }] }, false],
+      // apply_edits: full edit union validation, including Phase 6A/6B/6C edits.
+      ["apply_edits", { projectId: "bin-1", revision, edits: [validEdit] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { gridX: 3, gridY: 2, heightUnits: 5, lip: "none", fill: "solid", fillHeightPercent: 85, magnetHoles: true, screwHoles: true, magnetCrushRibs: true, adjustFixedPocketDepths: true } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { gridPitch: "half", flatBottom: true } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: { width: 100, length: 65 } } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: { width: 5, length: 65 } } }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: null } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: 2.5 } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: {} }] }, false],
       ["create_project", { name: "Arbitrary", requestId: "req-arb", expectedBase: null, arbitrarySizeMm: { width: 90, length: 50 }, heightUnits: 2, flatBottom: true }, true],
       ["create_project", { name: "Magnets", requestId: "req-mag", expectedBase: null, gridX: 2, gridY: 2, gridPitch: "full", heightUnits: 4, magnetHoles: true, magnetCrushRibs: true, screwHoles: false, lip: "none" }, true],
       ["create_project", { name: "BadPitch", requestId: "req-bad", expectedBase: null, gridPitch: "eighth" }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "rectangle", widthMm: 30, lengthMm: 15, depth: { mode: "mm", value: 10 } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "rounded-rectangle", widthMm: 30, lengthMm: 15, cornerRadiusMm: 3, depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "circle", diameterMm: 18, depth: { mode: "through" }, topFilletMm: 1 }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "triangle", widthMm: 20, lengthMm: 20, depth: { mode: "mm", value: 8 } }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout" }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout", keepBinSize: true }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout", extra: 1 }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: { enabled: true, wall: "north", width: "full", recessMm: 0.5, frontRim: true } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: { enabled: false } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: {} }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4 × 12", symbol: "socket-bolt", surface: "label-tab", font: "helvetiker", style: "inset", sizeMm: 5, heightMm: 0.5 }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4", symbol: "not-a-symbol" }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4", style: "engraved" }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_label", labelId: "label-1", settings: { text: "M5", symbol: null, style: "raised", positionMm: { x: 0, y: 12 }, rotationDeg: 90 } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_label", labelId: "label-1", settings: {} }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_label", labelId: "label-1" }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: "#112233" } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: null } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: "red" } }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 10 }, cornerRoundMm: 1, topFilletMm: 1, bottomFilletMm: 2 }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", depth: { mode: "mm", value: 10 }, bottomFilletMm: 7 }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "CALIPERS.SVG", depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "bad..name.svg", depth: { mode: "mm", value: 10 } }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg" }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { positionMm: { x: 10, y: -5 }, rotationDeg: 90, cornerRoundMm: 0.5, topFilletMm: 1, bottomFilletMm: 2 } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { topFilletMm: 6 } }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { cornerRoundMm: -1 } }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: {} }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_pocket", pocketId: "p-1" }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_pocket", pocketId: "" }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 10 }, kind: "oblong-straight", diameterMm: 18, depthMm: 10, lengthMm: 30, rotationDeg: 90 }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, diameterMm: 95 }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_finger_access", diameterMm: 18 }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: { centerMm: { x: 5, y: 0 }, depthMm: 14 } }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: {} }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_finger_access", fingerId: "finger-1" }] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_compartments", settings: {} }] }, false],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "unknown_edit" }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "rectangle", widthMm: 30, lengthMm: 15, depth: { mode: "mm", value: 10 } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "rounded-rectangle", widthMm: 30, lengthMm: 15, cornerRadiusMm: 3, depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "circle", diameterMm: 18, depth: { mode: "through" }, topFilletMm: 1 }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "triangle", widthMm: 20, lengthMm: 20, depth: { mode: "mm", value: 8 } }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout" }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout", keepBinSize: true }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout", extra: 1 }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: { enabled: true, wall: "north", width: "full", recessMm: 0.5, frontRim: true } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: { enabled: false } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: {} }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4 × 12", symbol: "socket-bolt", surface: "label-tab", font: "helvetiker", style: "inset", sizeMm: 5, heightMm: 0.5 }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4", symbol: "not-a-symbol" }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4", style: "engraved" }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_label", labelId: "label-1", settings: { text: "M5", symbol: null, style: "raised", positionMm: { x: 0, y: 12 }, rotationDeg: 90 } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_label", labelId: "label-1", settings: {} }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_label", labelId: "label-1" }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: "#112233" } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: null } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: "red" } }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 10 }, cornerRoundMm: 1, topFilletMm: 1, bottomFilletMm: 2 }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", depth: { mode: "mm", value: 10 }, bottomFilletMm: 7 }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "CALIPERS.SVG", depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "bad..name.svg", depth: { mode: "mm", value: 10 } }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg" }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { positionMm: { x: 10, y: -5 }, rotationDeg: 90, cornerRoundMm: 0.5, topFilletMm: 1, bottomFilletMm: 2 } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { topFilletMm: 6 } }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: { cornerRoundMm: -1 } }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_pocket", pocketId: "p-1", settings: {} }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_pocket", pocketId: "p-1" }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_pocket", pocketId: "" }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 10 }, kind: "oblong-straight", diameterMm: 18, depthMm: 10, lengthMm: 30, rotationDeg: 90 }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_finger_access", centerMm: { x: 0, y: 0 }, diameterMm: 95 }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "add_finger_access", diameterMm: 18 }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: { centerMm: { x: 5, y: 0 }, depthMm: 14 } }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "update_finger_access", fingerId: "finger-1", settings: {} }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_finger_access", fingerId: "finger-1" }] }, true],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_compartments", settings: {} }] }, false],
+      ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "unknown_edit" }] }, false],
       ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: {} }] }, false],
 
-      // commit_project: XOR planId / edits.
-      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, planId }, true],
+      // commit_project (MCP): direct edits required (stage_edits is CLI-only).
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, edits: [validEdit] }, true],
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, planId }, false],
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision }, false],
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, planId, edits: [validEdit] }, false],
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, edits: [{ type: "bad" }] }, false],
 
-      // copy_project: optional planId or edits, never both.
+      // copy_project (MCP): pure copy without inline edits or planId.
       ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null }, true],
-      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, planId }, true],
-      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, edits: [validEdit] }, true],
+      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, planId }, false],
+      ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, edits: [validEdit] }, false],
       ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, planId, edits: [validEdit] }, false],
       ["copy_project", { requestId: "r2", projectId: "bin-1", revision, name: "Copy", expectedBase: null, edits: [{ type: "bad" }] }, false],
 
@@ -279,7 +304,7 @@ describe("stdio automation", () => {
     for (const [toolName, payload, expected] of cases) {
       const advertised = byName.get(toolName)!.inputSchema;
       const schemaAccepted = matchesJsonSchema(advertised, payload);
-      const runtimeAccepted = service.commands[toolName].schema.safeParse(payload).success;
+      const runtimeAccepted = registry.get(toolName)!.schema.safeParse(payload).success;
       expect({ toolName, payload, schemaAccepted, runtimeAccepted }).toEqual({
         toolName, payload, schemaAccepted: expected, runtimeAccepted: expected,
       });
