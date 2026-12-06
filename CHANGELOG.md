@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mobile Quick Adjust now matches desktop finger-access depth limits, legacy scoop promotion, fixed pocket minimum depth (`1 mm`), undo labels, and the **Adjust fixture** heading for ULTIM8 fixtures.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.

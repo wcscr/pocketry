@@ -2,7 +2,7 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { parseCutoutPlacement } from "@shared/gridfinity/cutout";
+import { effectiveFingerHoleDepthMm, fingerHoleSchema, fingerHoleSizeLimits, parseCutoutPlacement } from "@shared/gridfinity/cutout";
 import { MAX_HEIGHT_UNITS } from "@shared/gridfinity/types";
 import { BinProvider, useBin, type BinStore } from "@/state/bin-store";
 import { ShapeLibraryProvider } from "@/state/shape-library";
@@ -105,4 +105,61 @@ it("describes hole protection and offsets in mobile adjustment controls", () => 
     expect(store.cutouts[0].clearanceMm).toBeCloseTo(0.1);
     expect(store.history.stack.at(-1)!.label).toBe("Change hole offset");
   } finally { React.act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); }
+});
+
+it("matches desktop finger-access depth bounds, legacy scoop promotion, and undo label", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  let store!: BinStore;
+  function Probe() {
+    store = useBin();
+    return <MobileBinActions open onOpenChange={() => {}} onMore={() => {}} onExport={() => {}} />;
+  }
+  try {
+    React.act(() => root.render(<ShapeLibraryProvider><BinProvider><Probe /></BinProvider></ShapeLibraryProvider>));
+    // Legacy scoop with stored depthMm (20) exceeding its radius (10).
+    const scoop = fingerHoleSchema.parse({ id: "legacy-scoop", kind: "scoop", diameterMm: 20, depthMm: 20, center: { x: 0, y: 0 } });
+    React.act(() => store.dispatch({ type: "ADD_FINGER_HOLE", hole: scoop }));
+    const slider = host.querySelector<HTMLElement>('#quick-finger-depth [role="slider"]')!;
+    const limits = fingerHoleSizeLimits(scoop, store.spec);
+    expect(slider.getAttribute("aria-valuenow")).toBe(String(effectiveFingerHoleDepthMm(scoop)));
+    expect(slider.getAttribute("aria-valuemin")).toBe("1");
+    expect(slider.getAttribute("aria-valuemax")).toBe(String(limits.depthMm));
+    const historyCountBefore = store.history.stack.length;
+    React.act(() => slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(store.fingerHoles[0].kind).toBe("deep-scoop");
+    expect(store.fingerHoles[0].depthMm).toBe(10.5);
+    expect(store.history.stack.length).toBe(historyCountBefore + 1);
+    expect(store.history.stack.at(-1)!.label).toBe("Change finger access depth");
+    React.act(() => store.dispatch({ type: "UNDO" }));
+    expect(store.fingerHoles[0].kind).toBe("scoop");
+    expect(store.fingerHoles[0].depthMm).toBe(20);
+  } finally {
+    React.act(() => root.unmount()); host.remove(); vi.unstubAllGlobals();
+  }
+});
+
+it("uses desktop min=1 for fixed pocket depth and shows Adjust fixture for ULTIM8 fixtures", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  let store!: BinStore;
+  function Probe() {
+    store = useBin();
+    return <MobileBinActions open onOpenChange={() => {}} onMore={() => {}} onExport={() => {}} />;
+  }
+  try {
+    React.act(() => root.render(<ShapeLibraryProvider><BinProvider><Probe /></BinProvider></ShapeLibraryProvider>));
+    React.act(() => store.dispatch({ type: "PATCH_SPEC", patch: { pegBottom: {} } }));
+    expect(host.textContent).toContain("Adjust fixture");
+    const pocket = parseCutoutPlacement({ id: "fixed-pocket", shapeId: "source", position: { x: 0, y: 0 }, depth: { mode: "mm", value: 8 } });
+    React.act(() => store.dispatch({ type: "ADD_PLACED", cutouts: [pocket], gridX: 2, gridY: 2 }));
+    const slider = host.querySelector<HTMLElement>('#quick-pocket-depth [role="slider"]')!;
+    expect(slider.getAttribute("aria-valuemin")).toBe("1");
+  } finally {
+    React.act(() => root.unmount()); host.remove(); vi.unstubAllGlobals();
+  }
 });
