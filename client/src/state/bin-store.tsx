@@ -1,10 +1,10 @@
 import { updateCompartmentSettings } from "@shared/gridfinity/compartments";
-import { arbitrarySizePatch, gridSizeFromArbitrary } from "@shared/gridfinity/bin-size";
+import { arbitrarySizePatch, binLengthMm, binWidthMm, gridCellsForMm } from "@shared/gridfinity/bin-size";
 import { changeBinGridPitchPreservingSize } from "@shared/gridfinity/grid-pitch";
 import type { ProjectEdit } from "@shared/gridfinity/project-edits";
 import type { ProjectDoc } from "@shared/gridfinity/project";
-import { placeSurfaceTextOnTab, surfaceTextOutline } from "@/lib/gridfinity/surface-text";
-import { placeSurfaceTextOnSurface, surfaceTextObstacles } from "@/lib/gridfinity/surface-text-placement";
+import { surfaceTextOutline, tryPlaceSurfaceTextOnTab } from "@/lib/gridfinity/surface-text";
+import { surfaceTextObstacles, tryPlaceSurfaceTextOnSurface } from "@/lib/gridfinity/surface-text-placement";
 import { createParametricBasicShape, type ParametricBasicPocketSpec } from "@/lib/gridfinity/basic-shape";
 import { extendLocalFont } from "@/lib/gridfinity/local-font";
 import { DEFAULT_LABEL_TAB_RECESS_MM, defaultLabelTabWall } from "@shared/gridfinity/label-tab";
@@ -761,28 +761,31 @@ export async function applyProjectEditBatch(
           } else if (settings.arbitrarySizeMm === null) {
             if (state.spec.arbitrarySizeMm !== null) {
               const targetPitch = settings.gridPitch ?? state.spec.gridPitch;
-              if (!changesGrid) {
-                const probeSpec: BinSpec = {
-                  ...state.spec,
-                  ...(settings.heightUnits !== undefined ? { heightUnits: settings.heightUnits } : {}),
-                };
-                const converted = gridSizeFromArbitrary(probeSpec, targetPitch);
-                if (!converted) {
-                  throw new Error("Current exact-millimeter dimensions do not match an exact Gridfinity grid; provide gridX, gridY, and a 0.5u heightUnits.");
-                }
-                Object.assign(patch, converted, {
-                  ...(settings.flatBottom !== undefined
-                    ? { flatBottom: settings.flatBottom, autoFlatBottom: false }
-                    : {}),
-                });
-              } else {
-                Object.assign(patch, {
-                  arbitrarySizeMm: null,
-                  gridPitch: targetPitch,
-                  flatBottom: settings.flatBottom ?? (state.spec.autoFlatBottom ? false : state.spec.flatBottom),
-                  autoFlatBottom: false,
-                });
+              const widthMm = binWidthMm(state.spec);
+              const lengthMm = binLengthMm(state.spec);
+              const resolvedGridX = settings.gridX ?? gridCellsForMm(widthMm, targetPitch);
+              const resolvedGridY = settings.gridY ?? gridCellsForMm(lengthMm, targetPitch);
+              if (resolvedGridX === null && resolvedGridY === null) {
+                throw new Error(`Current exact-millimeter dimensions (${widthMm} × ${lengthMm} mm) do not match an exact ${targetPitch}-pitch Gridfinity grid; provide gridX and gridY explicitly.`);
               }
+              if (resolvedGridX === null) {
+                throw new Error(`Current width (${widthMm} mm) does not match an exact ${targetPitch}-pitch Gridfinity grid; provide gridX explicitly.`);
+              }
+              if (resolvedGridY === null) {
+                throw new Error(`Current length (${lengthMm} mm) does not match an exact ${targetPitch}-pitch Gridfinity grid; provide gridY explicitly.`);
+              }
+              const nextHeightUnits = settings.heightUnits ?? state.spec.heightUnits;
+              if (nextHeightUnits < 1 || Math.abs(nextHeightUnits * 2 - Math.round(nextHeightUnits * 2)) > 1e-7) {
+                throw new Error("Current heightUnits does not match a Gridfinity 0.5u height of at least 1u; provide heightUnits explicitly.");
+              }
+              Object.assign(patch, {
+                gridX: resolvedGridX,
+                gridY: resolvedGridY,
+                gridPitch: targetPitch,
+                arbitrarySizeMm: null,
+                flatBottom: settings.flatBottom ?? (state.spec.autoFlatBottom ? false : state.spec.flatBottom),
+                autoFlatBottom: false,
+              });
             }
           } else if (state.spec.arbitrarySizeMm !== null) {
             if (changesGrid || settings.gridPitch !== undefined) {
@@ -1297,15 +1300,26 @@ export async function applyProjectEditBatch(
           surfaceTextOutline(fresh);
           let placed = fresh;
           if (edit.positionMm === undefined) {
+            const preserveRotation = edit.rotationDeg !== undefined;
             if (wantsTab) {
-              placed = placeSurfaceTextOnTab(state.spec, fresh);
+              const onTab = tryPlaceSurfaceTextOnTab(state.spec, fresh, { preserveRotation });
+              if (!onTab) {
+                throw new Error("Could not auto-place label on a free label tab. Pass positionMm, reduce sizeMm, or free a tab.");
+              }
+              placed = onTab;
             } else if (edit.surface === "bin" || snapActive) {
-              placed = placeSurfaceTextOnSurface(state.spec, fresh, surfaceTextObstacles(state.spec, state.cutouts, shapes, state.fingerHoles));
+              const onSurface = tryPlaceSurfaceTextOnSurface(state.spec, fresh, surfaceTextObstacles(state.spec, state.cutouts, shapes, state.fingerHoles));
+              if (!onSurface) {
+                throw new Error("Could not auto-place label on a clear area of the bin surface. Pass positionMm, reduce sizeMm, or make room.");
+              }
+              placed = onSurface;
             } else {
-              const onTab = placeSurfaceTextOnTab(state.spec, fresh);
-              placed = onTab === fresh
-                ? placeSurfaceTextOnSurface(state.spec, fresh, surfaceTextObstacles(state.spec, state.cutouts, shapes, state.fingerHoles))
-                : onTab;
+              const onTab = tryPlaceSurfaceTextOnTab(state.spec, fresh, { preserveRotation });
+              const candidate = onTab ?? tryPlaceSurfaceTextOnSurface(state.spec, fresh, surfaceTextObstacles(state.spec, state.cutouts, shapes, state.fingerHoles));
+              if (!candidate) {
+                throw new Error("Could not auto-place label on a free label tab or clear area of the bin surface. Pass positionMm, reduce sizeMm, or make room.");
+              }
+              placed = candidate;
             }
           }
           const parsed = surfaceTextSchema.parse(placed);
@@ -1361,10 +1375,17 @@ export async function applyProjectEditBatch(
               ...state.spec,
               surfaceTexts: state.spec.surfaceTexts.filter(item => item.id !== existing.id),
             };
-            parsed = settings.surface === "label-tab"
-              ? placeSurfaceTextOnTab(specWithoutCurrent, parsed)
-              : placeSurfaceTextOnSurface(specWithoutCurrent, parsed, surfaceTextObstacles(specWithoutCurrent, state.cutouts, shapes, state.fingerHoles));
-            parsed = surfaceTextSchema.parse(parsed);
+            const moved = settings.surface === "label-tab"
+              ? tryPlaceSurfaceTextOnTab(specWithoutCurrent, parsed, { preserveRotation: settings.rotationDeg !== undefined })
+              : tryPlaceSurfaceTextOnSurface(specWithoutCurrent, parsed, surfaceTextObstacles(specWithoutCurrent, state.cutouts, shapes, state.fingerHoles));
+            if (!moved) {
+              throw new Error(
+                settings.surface === "label-tab"
+                  ? "Could not auto-place label on a free label tab. Pass positionMm, reduce sizeMm, or free a tab."
+                  : "Could not auto-place label on a clear area of the bin surface. Pass positionMm, reduce sizeMm, or make room.",
+              );
+            }
+            parsed = surfaceTextSchema.parse(moved);
             surfaceTextOutline(parsed);
           }
           state = binReducer(state, {

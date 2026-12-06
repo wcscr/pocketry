@@ -565,7 +565,7 @@ describe("current project export compatibility", () => {
           // Give the bin a second row so the north label tab sits clear of the centered pockets.
           { type: "set_bin_spec", settings: { gridY: 2 } },
           { type: "set_label_tab", settings: { enabled: true, wall: "north", width: "center", widthMm: 36, recessMm: 0.5, frontRim: true } },
-          { type: "add_label", text: "M4", symbol: "socket-bolt", surface: "label-tab", sizeMm: 4.5 },
+          { type: "add_label", text: "M4", symbol: "socket-bolt", surface: "label-tab", sizeMm: 4.5, rotationDeg: 180 },
           { type: "add_label", text: "BITS", surface: "bin", sizeMm: 5 },
         ],
       }, signal);
@@ -580,6 +580,8 @@ describe("current project export compatibility", () => {
       }, signal);
       if (committed.outcome.status !== "published") throw new Error("Expected committed Phase 6 bin");
       const revision = committed.outcome.publications[0].revision;
+      const saved = await library.read(projectId, revision);
+      expect(saved.doc.spec.surfaceTexts[0]).toMatchObject({ text: "M4", rotationDeg: 180 });
 
       const svgExport = await service.commands.export_revision.execute({
         projectId, revision, format: "layout-svg",

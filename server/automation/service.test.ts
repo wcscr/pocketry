@@ -2070,7 +2070,65 @@ describe("local automation commands", () => {
     await expect(service.commands.apply_edits.execute({
       projectId, revision,
       edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null } }],
-    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/do not match an exact Gridfinity grid/i) });
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/do not match an exact .*Gridfinity grid/i) });
+
+    // Returning to grid with one explicit axis derives the omitted axis from its current mm size (never reusing stale gridY/gridX) or rejects if non-representable.
+    const rectTray = await service.commands.create_project.execute({
+      name: "Exact Arbitrary Tray",
+      requestId: "p6a-exact-tray",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 83.5, length: 125.5 },
+      heightUnits: 4,
+      flatBottom: true,
+    }, signal);
+    if (rectTray.outcome.status !== "published") throw new Error("Expected exact arbitrary tray");
+    const rectTrayId = rectTray.outcome.publications[0].projectIds[0];
+    const rectTrayRev = rectTray.outcome.publications[0].revision;
+
+    const partialReturn = await service.commands.commit_project.execute({
+      requestId: "p6a-partial-return",
+      projectId: rectTrayId,
+      expectedBase: rectTrayRev,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null, gridX: 2 } }],
+    }, signal);
+    if (partialReturn.outcome.status !== "published") throw new Error("Expected partial-axis grid return");
+    const partialReturnLayout = await service.commands.read_project.execute({
+      projectId: rectTrayId, revision: partialReturn.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { envelope: { grid: { x: number; y: number }; outerMm: { widthMm: number; lengthMm: number } } } };
+    expect(partialReturnLayout.layout.envelope).toMatchObject({
+      grid: { x: 2, y: 3 },
+      outerMm: { widthMm: 83.5, lengthMm: 125.5 },
+    });
+
+    const mixedTray = await service.commands.create_project.execute({
+      name: "Non-Grid Length Tray",
+      requestId: "p6a-mixed-tray",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 83.5, length: 100 },
+      heightUnits: 4,
+      flatBottom: true,
+    }, signal);
+    if (mixedTray.outcome.status !== "published") throw new Error("Expected mixed arbitrary tray");
+    await expect(service.commands.apply_edits.execute({
+      projectId: mixedTray.outcome.publications[0].projectIds[0],
+      revision: mixedTray.outcome.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null, gridX: 2 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Current length \(100 mm\).*provide gridY/i) });
+
+    const mixedWidthTray = await service.commands.create_project.execute({
+      name: "Non-Grid Width Tray",
+      requestId: "p6a-mixed-width-tray",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 100, length: 125.5 },
+      heightUnits: 4,
+      flatBottom: true,
+    }, signal);
+    if (mixedWidthTray.outcome.status !== "published") throw new Error("Expected mixed width tray");
+    await expect(service.commands.apply_edits.execute({
+      projectId: mixedWidthTray.outcome.publications[0].projectIds[0],
+      revision: mixedWidthTray.outcome.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null, gridY: 3 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Current width \(100 mm\).*provide gridX/i) });
 
     // Returning with explicit gridX/gridY + enabling flatBottom: false + magnetHoles succeeds.
     const backToGrid = await service.commands.commit_project.execute({
@@ -2487,5 +2545,96 @@ describe("local automation commands", () => {
       projectId: "snap-bin", revision: snapToggled.outcome.publications[0].revision, detail: "layout",
     }, signal) as unknown as { layout: { envelope: { labelTab?: { wall: string; depthMm?: number } } } };
     expect(snapToggledLayout.layout.envelope.labelTab).toMatchObject({ wall: "south", depthMm: 12 });
+
+    // 4. Auto-placement fails cleanly before staging a planId when no free shelf or clear surface exists,
+    //    and tab auto-placement preserves explicit rotationDeg while defaulting to the shelf's reading direction when omitted.
+    const singleShelf = await service.commands.create_project.execute({
+      name: "Single Shelf Hollow",
+      requestId: "p6c-single-shelf",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "none",
+    }, signal);
+    if (singleShelf.outcome.status !== "published") throw new Error("Expected single-shelf hollow bin");
+    const singleShelfId = singleShelf.outcome.publications[0].projectIds[0];
+    const singleShelfRev = singleShelf.outcome.publications[0].revision;
+
+    const firstLabelCommit = await service.commands.commit_project.execute({
+      requestId: "p6c-single-shelf-m4",
+      projectId: singleShelfId,
+      expectedBase: singleShelfRev,
+      edits: [
+        { type: "set_label_tab", settings: { enabled: true, wall: "north", width: "full", scope: "outer", recessMm: 0.5, frontRim: true } },
+        { type: "add_label", text: "M4", rotationDeg: 180 },
+      ],
+    }, signal);
+    if (firstLabelCommit.outcome.status !== "published") throw new Error("Expected M4 label commit");
+    const singleShelfRev2 = firstLabelCommit.outcome.publications[0].revision;
+
+    const singleShelfLayout = await service.commands.read_project.execute({
+      projectId: singleShelfId, revision: singleShelfRev2, detail: "layout",
+    }, signal) as unknown as { layout: { labels: Array<{ id: string; text: string; surface: string; rotationDeg?: number }> } };
+    expect(singleShelfLayout.layout.labels).toMatchObject([
+      { id: "label-1", text: "M4", surface: "label-tab", rotationDeg: 180 },
+    ]);
+
+    // Adding a second auto-placed label when the sole shelf is already occupied must fail before issuing a planId.
+    await expect(service.commands.stage_edits.execute({
+      projectId: singleShelfId,
+      revision: singleShelfRev2,
+      edits: [{ type: "add_label", text: "M5" }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Could not auto-place label on a free label tab/i) });
+
+    // Omitting rotationDeg on a south shelf uses the shelf's default reading orientation (180°), while explicit 0° is preserved.
+    const southShelf = await service.commands.create_project.execute({
+      name: "South Shelf Rotation",
+      requestId: "p6c-south-shelf",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "none",
+    }, signal);
+    if (southShelf.outcome.status !== "published") throw new Error("Expected south-shelf hollow bin");
+    const southId = southShelf.outcome.publications[0].projectIds[0];
+    const southCommitted = await service.commands.commit_project.execute({
+      requestId: "p6c-south-commit",
+      projectId: southId,
+      expectedBase: southShelf.outcome.publications[0].revision,
+      edits: [
+        { type: "set_compartments", settings: { enabled: true, rows: 1, columns: 2 } },
+        { type: "set_label_tab", settings: { enabled: true, wall: "south", width: "full", scope: "compartments", recessMm: 0.5, frontRim: true } },
+        { type: "add_label", text: "A" },
+        { type: "add_label", text: "B", rotationDeg: 0 },
+      ],
+    }, signal);
+    if (southCommitted.outcome.status !== "published") throw new Error("Expected south-shelf labels commit");
+    const southLayout = await service.commands.read_project.execute({
+      projectId: southId, revision: southCommitted.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { labels: Array<{ id: string; text: string; rotationDeg?: number }> } };
+    expect(southLayout.layout.labels[0]).toMatchObject({ id: "label-1", text: "A", rotationDeg: 180 });
+    expect(southLayout.layout.labels[1].rotationDeg).toBeUndefined();
+
+    // Auto-placement on a completely covered solid bin surface also rejects cleanly before staging a planId.
+    const crowdedSolid = await service.commands.create_project.execute({
+      name: "Crowded Solid",
+      requestId: "p6c-crowded-solid",
+      expectedBase: null,
+      gridX: 1,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "solid",
+    }, signal);
+    if (crowdedSolid.outcome.status !== "published") throw new Error("Expected crowded solid bin");
+    await expect(service.commands.stage_edits.execute({
+      projectId: crowdedSolid.outcome.publications[0].projectIds[0],
+      revision: crowdedSolid.outcome.publications[0].revision,
+      edits: [
+        { type: "add_basic_pocket", shape: "rectangle", widthMm: 30, lengthMm: 30, depth: { mode: "mm", value: 10 } },
+        { type: "add_label", text: "NO ROOM", surface: "bin", sizeMm: 8 },
+      ],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Could not auto-place label on a clear area/i) });
   });
 });
