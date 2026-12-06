@@ -1016,6 +1016,64 @@ describe("BinDesignerPage", () => {
     }
   });
 
+  it("passively detects a newer local folder version on tab focus without changing the open draft", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    localStorage.setItem("pocketry:library-storage", "folder");
+    const projectId = "proj-focus";
+    const originalRev = "a".repeat(64);
+    const newerRev = "b".repeat(64);
+    const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+    const initialDoc: ProjectDoc = { ...EMPTY_PROJECT, name: "Focus tray" };
+    const initialProject: FolderProject = {
+      projectId, conflicted: false,
+      heads: [{ revision: originalRev, name: "Focus tray", updatedAt: "2026-12-06T10:00:00Z", deleted: false }],
+    };
+    let currentHeads: FolderProject[] = [initialProject];
+    const browse = vi.spyOn(ConnectedLibrary.prototype, "browse").mockImplementation(async () => ({
+      projects: currentHeads, hasPublishedRevisions: true, canRecoverLegacy: false,
+    }));
+    const list = vi.spyOn(ConnectedLibrary.prototype, "list").mockImplementation(async () => currentHeads);
+    const read = vi.spyOn(ConnectedLibrary.prototype, "read").mockResolvedValue({
+      doc: initialDoc, name: "Focus tray", revision: originalRev, project: initialProject, updatedAt: "2026-12-06T10:00:00Z",
+    });
+    const mocks = [
+      vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true),
+      vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder),
+      vi.spyOn(folder, "canWrite").mockResolvedValue(true),
+      vi.spyOn(folder, "pending").mockResolvedValue([]),
+    ];
+    const { container, unmount } = renderPageWithHeader();
+    const click = async (target: HTMLElement) => React.act(async () => { target.click(); });
+    try {
+      await flushHydration();
+      await React.act(async () => experimentalSettings.setEnabled(true));
+      await click([...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(anchor => anchor.textContent === "Library")!);
+      await vi.waitFor(() => expect(browse).toHaveBeenCalled());
+      await click(document.querySelector<HTMLButtonElement>('[aria-label="Open Focus tray"]')!);
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+
+      expect(container.querySelector('[data-testid="folder-newer-version-banner"]')).toBeNull();
+      // External writer commits a newer revision.
+      currentHeads = [{
+        projectId, conflicted: false,
+        heads: [{ revision: newerRev, name: "Focus tray", updatedAt: "2026-12-06T12:00:00Z", deleted: false }],
+      }];
+      await React.act(async () => { window.dispatchEvent(new Event("focus")); });
+      await vi.waitFor(() => expect(container.querySelector('[data-testid="folder-newer-version-banner"]')).not.toBeNull());
+      const banner = container.querySelector('[data-testid="folder-newer-version-banner"]')!;
+      expect(banner.textContent).toContain("Newer version available");
+      // Open draft was not reloaded automatically.
+      expect(read).toHaveBeenCalledOnce();
+      // Choosing Keep editing dismisses the banner cleanly.
+      const keepEditing = [...banner.querySelectorAll("button")].find(b => b.textContent === "Keep editing")!;
+      await click(keepEditing);
+      expect(container.querySelector('[data-testid="folder-newer-version-banner"]')).toBeNull();
+    } finally {
+      unmount();
+      for (const mock of [read, list, browse, ...mocks]) mock.mockRestore();
+    }
+  });
+
   it.each(["browser", "folder"] as const)("downloads a compact project and library from %s storage", async mode => {
     vi.stubGlobal("crypto", webcrypto);
     localStorage.setItem("pocketry:library-storage", mode);

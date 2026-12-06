@@ -66,9 +66,13 @@ export function FolderLibraryContent({ library, active, busy, hasDraft, onOpen, 
     <FolderFeedback library={library} />
     {library.canWrite && !library.legacyFolder && <>
       {library.pending.map(intent => <div className="space-y-2 rounded-md border p-3 text-sm" key={folderRequestId(intent)}>
-        <p className="break-all">{intent.kind === "batch"
+        <p>{intent.kind === "batch"
           ? intent.action === "import" ? "Library import incomplete" : "Browser project copy incomplete"
-          : `Check pending request ${folderRequestId(intent)}`}</p>
+          : "A previous folder save needs verification."}</p>
+        {intent.kind !== "batch" && <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none">Technical details</summary>
+          <p className="mt-1 break-all font-mono">Request ID: {folderRequestId(intent)}</p>
+        </details>}
         <Button size="sm" variant="outline" className="min-h-11" disabled={disabled} onClick={() => void onResume(intent)}>Check and resume</Button>
       </div>)}
       <div className="flex flex-wrap gap-2">
@@ -143,6 +147,10 @@ function FolderFeedback({ library }: { library: FolderLibrary }) {
   return <>
     {library.error && <p role="alert" className="break-words text-sm text-destructive">{library.error}</p>}
     {library.message && <p role="status" className="break-words text-sm">{library.message}</p>}
+    {library.errorDetail && <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer select-none">Technical details</summary>
+      <pre className="mt-1 whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-[11px]">{library.errorDetail}</pre>
+    </details>}
   </>;
 }
 

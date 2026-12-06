@@ -14,8 +14,9 @@ import { TraceEditingWorkspace } from "@/components/trace/trace-editing-workspac
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { TraceHandoffOptions, useTraceHandoff } from "@/components/trace/trace-handoff";
 import { MobileTraceActions } from "@/components/trace/mobile-trace-actions";
-import { useFolderLibrary } from "@/hooks/use-folder-library";
+import { useFolderLibrary, useLibraryStorage } from "@/hooks/use-folder-library";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { ToastAction } from "@/components/ui/toast";
 import { TraceCanvas, type OutlineToolRequest } from "@/components/trace/trace-canvas";
 import { TracePhotoBoundsControl } from "@/components/trace/trace-photo-bounds-control";
 import { TracePhotoReport } from "@/components/trace/trace-photo-report";
@@ -120,7 +121,9 @@ function TraceWorkspace(): JSX.Element {
   const { panelOpen, setPanelOpen, setSampleLibraryRequested } = usePanelState();
   const isMobile = useIsMobile();
   const { enabled: advancedEditing, inspectorEnabled, straightRunTolerance } = useExperimentalFeatures();
-  const folderLibrary = useFolderLibrary(advancedEditing);
+  const [preferredLibraryStorage] = useLibraryStorage();
+  const usingLocalFolder = advancedEditing && preferredLibraryStorage === "folder";
+  const folderLibrary = useFolderLibrary(usingLocalFolder);
   const workflowLayout = inspectorEnabled && !isMobile;
   const editingOutline = store.outline.length > 0 && (store.mode === "edit" || store.mode === "remove");
   useEffect(() => {
@@ -793,6 +796,14 @@ function TraceWorkspace(): JSX.Element {
         toast({
           title: "Saved to local folder",
           description: `Saved ${result.filename} to ${result.folderName}. Ready for local CLI/MCP (svgRef: "${result.filename}").`,
+          action: (
+            <ToastAction
+              altText="Copy filename"
+              onClick={() => { void navigator.clipboard?.writeText(result.filename); }}
+            >
+              Copy filename
+            </ToastAction>
+          ),
         });
       } else {
         toast({ title: "Could not save SVG to folder", description: result.error, variant: "destructive" });
@@ -938,6 +949,8 @@ function TraceWorkspace(): JSX.Element {
         mobileActions={<MobileTraceActions
           onAddToBin={handoff.addToBin}
           onExport={requestExport}
+          onSaveSvgToFolder={usingLocalFolder && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
+          saveSvgToFolderBusy={folderLibrary.busy}
           addToBinReady={handoff.ready}
           addToBinHint={<TraceHandoffOptions handoff={handoff} />}
           onChoosePhoto={() => photoInputRef.current?.click()}
@@ -960,9 +973,9 @@ function TraceWorkspace(): JSX.Element {
             onStartOver={startOver}
             onRotateImage={handleRotateImage}
             onExport={requestExport}
-            onSaveSvgToFolder={advancedEditing && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
+            onSaveSvgToFolder={usingLocalFolder && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
             saveSvgToFolderBusy={folderLibrary.busy}
-            connectedFolderName={folderLibrary.folder?.name}
+            connectedFolderName={usingLocalFolder ? folderLibrary.folder?.name : undefined}
             onReprocess={(settings) => void runDetection(settings)}
             onDetectMarkers={() => void detectMarkers(true)}
             onDetectPaperCorners={() => void findPageCorners()}

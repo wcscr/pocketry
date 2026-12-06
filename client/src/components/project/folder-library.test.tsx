@@ -237,3 +237,36 @@ it("offers direct Refresh and shows timestamps and copy semantics for competing 
     rootNode.remove();
   }
 });
+
+it("shows actionable error copy and keeps raw error details in a collapsible block", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const rootNode = document.createElement("div");
+  document.body.append(rootNode);
+  const root = createRoot(rootNode);
+  const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+  vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+  vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
+  vi.spyOn(folder, "canWrite").mockResolvedValue(true);
+  vi.spyOn(folder, "pending").mockResolvedValue([]);
+  vi.spyOn(ConnectedLibrary.prototype, "browse").mockRejectedValue(
+    new LibraryError("storage", "", { rawId: "deadbeef1234" }),
+  );
+  try {
+    function Harness() {
+      const library = useFolderLibrary();
+      return <FolderLibraryContent library={library} active={null} busy={false}
+        hasDraft={false} onOpen={vi.fn()} onOpened={vi.fn()} onRenameDraft={vi.fn()} onExportDraft={vi.fn()} onExportCompact={vi.fn()}
+        onResume={vi.fn()} onSave={vi.fn()} />;
+    }
+    await act(async () => root.render(<TooltipProvider><Harness /></TooltipProvider>));
+    await vi.waitFor(() => expect(rootNode.querySelector('[role="alert"]')).not.toBeNull());
+    expect(rootNode.querySelector('[role="alert"]')?.textContent).toContain("Check that the folder is still available");
+    const details = rootNode.querySelector("details")!;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("deadbeef1234");
+  } finally {
+    await act(async () => root.unmount());
+    rootNode.remove();
+  }
+});

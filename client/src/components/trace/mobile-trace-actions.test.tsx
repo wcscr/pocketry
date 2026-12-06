@@ -415,4 +415,34 @@ describe("Mobile trace progression", () => {
     expect(host.querySelector("#mobile-ruler-length")).not.toBeNull();
     expect(button("Confirm scale")).toBeDefined();
   });
+  it("exposes Save SVG to local folder in mobile outline adjustments when a handler is provided", () => {
+    const onSaveSvgToFolder = vi.fn();
+    React.act(() => root.render(
+      <MobileCanvasOverlayContext.Provider value={overlay}>
+        <PanelProvider>
+          <TraceProvider>
+            <ExperimentalFeaturesProvider>
+              <MobileTraceActions onExport={exportOutline} onSaveSvgToFolder={onSaveSvgToFolder} onAddToBin={addToBin}
+                onChoosePhoto={choosePhoto} onOpenSettings={openSettings} onApplyPerspective={applyPerspective}
+                onReprocess={reprocess} onDetectMarkers={detectMarkers} onStartOver={startOver} />
+              <ProbeRef />
+            </ExperimentalFeaturesProvider>
+          </TraceProvider>
+        </PanelProvider>
+      </MobileCanvasOverlayContext.Provider>,
+    ));
+    readyOutline();
+    React.act(() => button("Adjust").click());
+    const saveButton = host.querySelector<HTMLButtonElement>('[data-testid="mobile-button-save-svg-folder"]')!;
+    expect(saveButton).not.toBeNull();
+    expect(saveButton.textContent).toBe("Save SVG to local folder");
+    expect(saveButton.disabled).toBe(false);
+    React.act(() => saveButton.click());
+    expect(onSaveSvgToFolder).toHaveBeenCalledOnce();
+  });
 });
+
+function ProbeRef(): null {
+  trace = useTrace();
+  return null;
+}
