@@ -326,13 +326,13 @@ describe("writeThreeMf", () => {
     );
   });
 
-  it("escapes XML in names and titles", () => {
+  it("escapes XML and removes invalid characters while preserving valid Unicode", () => {
     const { model } = unzipModel(
-      writeThreeMf([{ name: 'a<b>&"c"', mesh: TRIANGLE.mesh }], {
-        title: "2×3 <bin> & lid",
+      writeThreeMf([{ name: 'a\u0001<b>&"c"🔩\ud800', mesh: TRIANGLE.mesh }], {
+        title: "2×3 \uffff<bin> & lid",
       }),
     );
-    expect(model).toContain('name="a&lt;b&gt;&amp;&quot;c&quot;"');
+    expect(model).toContain('name="a&lt;b&gt;&amp;&quot;c&quot;🔩"');
     expect(model).toContain("2×3 &lt;bin&gt; &amp; lid");
   });
 

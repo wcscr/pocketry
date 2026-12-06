@@ -250,7 +250,7 @@ it("adds a symbol and moves the lettering on one snap-in label in Layout", async
   } finally { unmount(); }
 });
 
-it("uses the selected tab type for editing and restores fixed text when snap-in labels are turned off", async () => {
+it("keeps fixed lettering editable with snap-in labels enabled", async () => {
   const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, heightUnits: 4.5, fill: "none",
     labelTab: { wall: "south", snap: { widthMm: 22, clearanceMm: 0.25, labels: ["M2"] } },
     surfaceTexts: [surfaceTextSchema.parse({ id: "fixed", text: "Fixed", surface: "label-tab",
@@ -261,13 +261,17 @@ it("uses the selected tab type for editing and restores fixed text when snap-in 
   const fixedRow = () => container.querySelector('[data-testid="surface-text-row-fixed"]');
   try {
     await flushHydration(); openSettingsSection(container, "text");
-    expect(fixedRow()).toBeNull();
+    expect(fixedRow()).not.toBeNull();
     expect(container.querySelector('#snap-label-wording-0')).not.toBeNull();
+    expect(container.querySelector('[data-testid="button-add-surface-text"]')).toBeNull();
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-surface-text-fixed"]')!.click());
+    expect(container.querySelector('[data-testid="surface-text-editor"]')).not.toBeNull();
     openTabs(container, false);
     React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Snap-in labels"]')!.click());
     openSettingsSection(container, "text");
     expect(fixedRow()).not.toBeNull();
     expect(container.querySelector('#snap-label-wording-0')).toBeNull();
+    expect(container.querySelector('[data-testid="button-add-surface-text"]')).not.toBeNull();
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].labelTab?.snap?.labels).toEqual(["M2"]);
   } finally { unmount(); }
 });

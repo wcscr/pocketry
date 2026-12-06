@@ -1,4 +1,3 @@
-import { isSurfaceTextActive } from "@shared/gridfinity/snap-label";
 import type { CrossSection, Manifold } from "manifold-3d";
 import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
 import sans from "three/examples/fonts/droid/droid_sans_regular.typeface.json";
@@ -153,7 +152,7 @@ export const SURFACE_TEXT_ISSUE_CODES: ReadonlySet<string> = new Set([SURFACE_TE
 export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold): { parts: SurfaceTextPart[]; issues: ValidationIssue[] } {
   const { arena, CrossSection } = kernel;
   const supports = new Map<number, ReturnType<typeof body.slice>>();
-  const labels = spec.surfaceTexts.filter(label => isSurfaceTextActive(spec, label));
+  const labels = spec.surfaceTexts;
   const tabsAvailable = !labels.some(label => surfaceTextSurface(spec, label) === "label-tab") || labelTabSurfaces(spec).length > 0;
   const occupied: { label: SurfaceText; solid: Manifold; section: CrossSection; z: number }[] = [];
   const parts: SurfaceTextPart[] = [];
