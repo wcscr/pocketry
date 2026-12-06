@@ -12,6 +12,8 @@
 
 - Improved feedback and disabled-control clarity: failed **Add to bin** contour normalization now shows an error toast, Trace detection failures report once instead of twice, Trace announces active tasks with a **Cancel** action for abortable detection, the Bambu Studio multi-color warning appears only when multi-color export is active, and disabled workflow steps and controls explain the next required action inline.
 
+- Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, fixed `/ultim8`, `/bin/`, and 404 route labels/titles, bound the `[` panel-toggle shortcut, and updated in-app Help.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.

@@ -647,7 +647,7 @@ describe("Trace detection workflow", () => {
       expect(host.querySelector('[role="button"][aria-label="Choose a photo"]')).toBeNull();
       await React.act(async () => route.navigate("/bin"));
       const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === label)!;
-      if (action === "Done") React.act(() => button("To bin floor").click());
+      if (action === "Done") React.act(() => button("Keep floor thickness").click());
       React.act(() => button(action).click());
       const placed = bin.cutouts, history = bin.history, shapes = library.shapes;
       React.act(() => panel.setPanelOpen(true));

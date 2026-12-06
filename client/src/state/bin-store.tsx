@@ -503,14 +503,14 @@ export function binReducer(state: BinState, action: BinAction): BinState {
   if (!action.fieldEditToken) state = finishFieldEdit(state, restoring);
   else state = { ...state, ...getCommittedBinDoc(state) };
   if (!state.experimentalEditing && ["LINK_DESIGNS", "UNLINK_DESIGNS", "SET_LINKED_TILT", "DUPLICATE_LINKED"].includes(action.type)) {
-    return { ...state, editError: "Enable experimental tools to edit this shared design. Your change was not applied." };
+    return { ...state, editError: "Enable experimental features to edit this shared design. Your change was not applied." };
   }
   if (!state.experimentalEditing && ["GROUP_SELECTION", "UNGROUP_SELECTION"].includes(action.type)) {
-    return { ...state, editError: "Enable experimental tools to group or ungroup objects. Your change was not applied." };
+    return { ...state, editError: "Enable experimental features to group or ungroup objects. Your change was not applied." };
   }
   let next = reduceBin(state, action);
   if (!state.experimentalEditing && !restoring && !(action.type === "UPDATE_OBJECTS" && action.edits.placementOnly) && changesLinkedDesign(state, next)) {
-    return { ...state, editError: "Enable experimental tools to change a linked design. This change affects linked copies and was not applied." };
+    return { ...state, editError: "Enable experimental features to change a linked design. This change affects linked copies and was not applied." };
   }
   if (next.selectedSurfaceTextId && (next.selection.length > 0 || !next.spec.surfaceTexts.some(label => label.id === next.selectedSurfaceTextId))) {
     next = { ...next, selectedSurfaceTextId: null };
@@ -804,7 +804,7 @@ function reduceBin(state: BinState, action: BinAction): BinState {
             ...((source as CutoutPlacement).profileBottom && c.profileBottom ? { profileBottom: { ...(source as CutoutPlacement).profileBottom!, elevationMm: c.profileBottom.elevationMm } } : {}) } : c) }
         : { spec: state.spec, cutouts: state.cutouts, fingerHoles: clampLinkedFingerHoles(state.fingerHoles.map(h => ids.has(h.id)
           ? { ...h, ...fingerDesign(source as FingerHole), designLink } : h), state.spec, ids) };
-      return commit(state, doc, `Link ${action.kind === "pocket" ? "pocket" : "thumb-access"} designs`);
+      return commit(state, doc, `Link ${action.kind === "pocket" ? "pocket" : "finger-access"} designs`);
     }
     case "UNLINK_DESIGNS": {
       const ids = new Set(action.ids);

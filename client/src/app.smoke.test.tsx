@@ -311,13 +311,50 @@ describe("App", () => {
     expect(container.querySelector('[aria-label="Hide controls"]')).toBeNull();
   });
 
-  it("no longer registers the retired Baseplate route", () => {
+  it("renders a themed 404 page with Trace and Bin links for retired or unknown routes", () => {
     window.history.replaceState(null, "", "/baseplate");
     renderApp();
-    expect(container.textContent).toContain("404 Page Not Found");
+    expect(container.textContent).toContain("Page not found");
+    expect(document.title).toBe("Page not found · Pocketry");
+    expect(container.querySelector('main a[href="/"]')?.textContent).toContain("Open Trace");
+    expect(container.querySelector('main a[href="/bin"]')?.textContent).toContain("Open Bin");
     expect(container.querySelector("nav")?.textContent).not.toContain(
       "Baseplate",
     );
+  });
+
+  it.each([
+    { path: "/bin/", title: "Untitled project · Bin · Pocketry", workspace: "Bin", newLabel: "New project" },
+    { path: "/ultim8", title: "Untitled project · Fixture · Pocketry", workspace: "Bin", newLabel: "New project" },
+    { path: "/", title: "Untitled project · Trace · Pocketry", workspace: "Trace", newLabel: "New bin project" },
+  ])("shows accurate title, active workspace, and new-project label on $path", ({ path, title, workspace, newLabel }) => {
+    window.history.replaceState(null, "", path);
+    renderApp();
+    expect(document.title).toBe(title);
+    expect(container.querySelector('nav[aria-label="Workspaces"] a[aria-current="page"]')?.textContent?.trim()).toBe(workspace);
+    const statusBar = container.querySelector('[data-testid="global-project-status"]');
+    expect(statusBar?.textContent).toContain(newLabel);
+  });
+
+  it("toggles the desktop controls panel with [ and ignores it inside text inputs", () => {
+    renderApp();
+    expect(container.querySelector('[aria-label="Hide controls"]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "[", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Show controls"]')).not.toBeNull();
+    const input = document.createElement("input");
+    container.appendChild(input);
+    input.focus();
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "[", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Show controls"]')).not.toBeNull();
+    input.remove();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "[", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Hide controls"]')).not.toBeNull();
   });
 
   it("shows the empty state before an image is loaded", () => {

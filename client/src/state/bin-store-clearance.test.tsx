@@ -182,7 +182,7 @@ it("retains first-tilt acknowledgment through undo and rejects opted-out linked 
   ui.dispatch({ type: "SET_EDITING_CAPABILITY", enabled: false });
   const doc = getCommittedBinDoc(ui.bin());
   ui.dispatch({ type: "APPLY_POCKET_CLEARANCE", checkpoint: pending.checkpoint, edits: { cutouts: [{ ...ui.bin().cutouts[0], insertionMode: "vertical" }], fingerHoles: [] } });
-  expect(getCommittedBinDoc(ui.bin())).toBe(doc); expect(ui.bin().editError).toContain("Enable experimental tools");
+  expect(getCommittedBinDoc(ui.bin())).toBe(doc); expect(ui.bin().editError).toContain("Enable experimental features");
   expect(ui.bin().pendingPocketClearance).toBe(pending);
 });
 

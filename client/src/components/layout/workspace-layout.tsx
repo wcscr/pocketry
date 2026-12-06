@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { canHandleCanvasShortcut } from "@/lib/canvas-keyboard";
 import { InspectorWorkspace } from "./inspector-workspace";
 import { MobileCanvasOverlayContext } from "./mobile-canvas-overlay";
 import { CanvasReturnButton } from "./canvas-return-button";
@@ -171,6 +172,17 @@ function WorkspaceShell({
     if (panelOpen) handle.expand();
     else handle.collapse();
   }, [panelOpen, isMobile, collapsed, !!inspector]);
+
+  React.useEffect(() => {
+    if (isMobile) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "[" || event.metaKey || event.ctrlKey || event.altKey || !canHandleCanvasShortcut(event)) return;
+      event.preventDefault();
+      onPanelOpenChange(!panelOpen);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isMobile, panelOpen, onPanelOpenChange]);
 
   if (inspector) return <InspectorWorkspace panel={panel} canvas={canvas} inspector={inspector}
     panelOpen={panelOpen} onPanelOpenChange={onPanelOpenChange} panelTitle={inspectorPanelTitle}

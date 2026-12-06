@@ -37,7 +37,7 @@ it.each([
     expect(current()).toEqual(grouped);
     const status = container.querySelector('[aria-label="Object grouping"]')!;
     expect(status.textContent).toContain("Grouped objects");
-    expect(status.textContent).toContain("Enable experimental tools");
+    expect(status.textContent).toContain("Enable experimental features");
     expect(openObjectContext(row()).textContent).not.toMatch(/Group objects|Ungroup/);
     contextCommand("Properties");
     React.act(() => status.querySelector<HTMLButtonElement>('button')!.click());

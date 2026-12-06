@@ -1611,7 +1611,7 @@ export function BinControlsPanel({
           (cutouts.some(c => c.designLink) || fingerHoles.some(h => h.designLink)) && "linked designs",
           (cutouts.some(c => c.placementGroup) || fingerHoles.some(h => h.placementGroup)) && "grouped objects",
         ].filter(Boolean).join(", ")}. Preserved in previews and exports.</p>
-        <Button size="sm" variant="link" className="min-h-11 whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental tools</Button>
+        <Button size="sm" variant="link" className="min-h-11 whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental features</Button>
       </div>}
       {inspector ? <div className="shrink-0 border-b py-3 pl-3 pr-9">
         <h2 className="text-xs font-semibold">{isJig ? <>Wham Bam Systems <Ultim8Link />-compatible fixture <span className="ml-1 rounded border px-1 text-[10px] font-normal">Beta</span></> : "Design workflow"}</h2>
@@ -1954,7 +1954,7 @@ export function BinControlsPanel({
               {matchedPocketSlant && <Button size="sm" variant="outline" className="w-full" onClick={() => patchSpec({ wallSlant: { ...spec.wallSlant, ...matchedPocketSlant }, lip: "none" })}>Match selected pocket angle</Button>}
             </div>}
           </div>}
-            {!experimentalEnabled && spec.wallSlant && <p className="text-xs text-muted-foreground">Saved slant: {spec.wallSlant.angleDeg}°. Enable experimental tools in App settings to edit it.</p>}
+            {!experimentalEnabled && spec.wallSlant && <p className="text-xs text-muted-foreground">Saved slant: {spec.wallSlant.angleDeg}°. Enable experimental features in App settings to edit it.</p>}
           </SettingsGroup>
           <SettingsGroup title="Compartments" {...constructionGroup("compartments")}
             summary={spec.fill !== "none" ? "Available with Hollow interior" : compartmentError ? "Check compartment size" : internalCompartmentsOn ? `${spec.compartments.rows} × ${spec.compartments.columns} grid` : "Off"}>
@@ -2226,7 +2226,7 @@ export function BinControlsPanel({
                 {savedSnap && !experimentalEnabled && <div className="rounded-md border px-2.5 py-1.5 text-xs" data-testid="saved-snap-labels">
                   <p>{snap ? "Saved snap-in labels" : "Saved snap-in label settings"}</p>
                   <Button id="enable-snap-label-editing" type="button" size="sm" variant="link" className="h-auto min-h-9 whitespace-normal px-0 text-xs"
-                    onClick={() => setExperimentalEnabled(true)}>Enable experimental tools to edit</Button>
+                    onClick={() => setExperimentalEnabled(true)}>Enable experimental features to edit</Button>
                 </div>}
                 {snap && experimentalEnabled && <div className="space-y-3 rounded-md border p-2.5" data-testid="snap-label-settings">
                   <div className="space-y-1">

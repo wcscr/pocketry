@@ -106,7 +106,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               When the outline looks right, choose <strong>Add to Bin</strong>{" "}
               to place it immediately. Objects traced together keep their relative positions, including overlaps.
               Holes remain separate objects in Bin: select one to move, resize, edit its contour, or remove it.
-              New pockets default to <strong>To bin floor</strong>.{" "}
+              New pockets default to <strong>Keep floor thickness</strong>.{" "}
               Adjust the depth in Bin as needed before printable export.
               Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, or STL. Choose <strong>New photo</strong> to trace another tool for this bin. The current trace clears after confirmation; pockets already added to Bin stay in the project.
             </p>
@@ -195,8 +195,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
 
         <div className="space-y-2 border-t pt-3 text-sm text-muted-foreground">
           <p>
-            <strong>On a phone:</strong> switch between Trace, Bin, and Library
-            using the workspace menu at the top. In Bin, use <strong>Workflow</strong>{" "}
+            <strong>On a phone:</strong> open <strong>Library</strong> directly from the top bar, or switch between Trace and Bin
+            using the workspace menu beside it. In Bin, use <strong>Workflow</strong>{" "}
             to find a section, <strong>Adjust</strong> for quick changes, or
             <strong> All properties</strong> for the full editor. Use <strong>Back to Canvas</strong> at the top to return. Move and Rotate
             keep the canvas clear; <strong>Adjust</strong> opens their exact values
@@ -214,8 +214,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             Right-click a pocket, finger access, text label, or traced contour for its available actions. Right-clicking a selected object keeps the current multi-selection. In contour editing mode, right-click a point to remove it immediately. The regular controls remain available.
           </p>
           <p>
-            <strong>Optional tools:</strong> slanted walls and linked
-            designs require <strong>App settings → Enable
+            <strong>Experimental features:</strong> advanced Trace editing (Correct brushes, smoothing, and contour transforms), slanted bin walls, snap-in labels, linked pockets and finger access, grouped objects, and local folder storage require <strong>App settings → Enable
             experimental features</strong>. The steps above work without them.
             Opening a project keeps your preference; existing experimental
             geometry stays visible and exportable.

@@ -55,7 +55,15 @@ export function AppHeader({
   const [location] = useLocation();
   const { setLibraryRequested } = usePanelState();
   const { enabled: experimentalEnabled, inspectorEnabled, setSettingsOpen } = useExperimentalFeatures();
-  const currentWorkspace = WORKSPACES.find(workspace => workspace.path === location);
+  const isBinRoute = /^\/(?:bin|ultim8)\/?$/.test(location);
+  const currentWorkspace = isBinRoute
+    ? WORKSPACES.find(workspace => workspace.path === "/bin")
+    : WORKSPACES.find(workspace => workspace.path === location);
+  const routeLabel = currentWorkspace?.label
+    ?? (location === "/help/ultim8" ? "Help"
+      : location === "/feedback" ? "Feedback"
+      : isAbout ? "About"
+      : "Menu");
 
   return (
     <>
@@ -115,13 +123,13 @@ export function AppHeader({
         </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-11 gap-1 px-2" aria-label={`Workspace: ${currentWorkspace?.label ?? (location === "/help/ultim8" ? "Help" : "About")}`}>
-              {currentWorkspace?.label ?? (location === "/help/ultim8" ? "Help" : "About")}<ChevronDown className="h-4 w-4" aria-hidden />
+            <Button variant="ghost" className="h-11 gap-1 px-2" aria-label={`Workspace: ${routeLabel}`}>
+              {routeLabel}<ChevronDown className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {WORKSPACES.map(workspace => <DropdownMenuItem key={workspace.path} asChild className="min-h-11">
-              <Link href={workspace.path} aria-current={location === workspace.path ? "page" : undefined} onClick={() => onPanelOpenChange(false)}>
+              <Link href={workspace.path} aria-current={currentWorkspace?.path === workspace.path ? "page" : undefined} onClick={() => onPanelOpenChange(false)}>
                 <workspace.icon className="mr-2 h-4 w-4" aria-hidden />{workspace.label}
               </Link>
             </DropdownMenuItem>)}
@@ -133,7 +141,7 @@ export function AppHeader({
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" className="h-11 w-11 p-0" aria-label="More options"><Ellipsis className="h-5 w-5" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {currentWorkspace && !(location === "/bin" && inspectorEnabled) && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
+            {currentWorkspace && !(isBinRoute && inspectorEnabled) && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
             <DropdownMenuItem className="min-h-11" onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" />App settings{experimentalEnabled && <span className="ml-auto pl-3 text-xs text-muted-foreground">Experimental on</span>}</DropdownMenuItem>
             <DropdownMenuItem className="min-h-11" onSelect={onHelpClick}><CircleHelp className="mr-2 h-4 w-4" />Help</DropdownMenuItem>
             <DropdownMenuItem asChild className="min-h-11"><Link href="/about"><Info className="mr-2 h-4 w-4" />About Pocketry</Link></DropdownMenuItem>
@@ -198,7 +206,9 @@ function WorkspaceLink({
   path: string;
   children: React.ReactNode;
 }): JSX.Element {
-  const [isActive] = useRoute(path);
+  const [location] = useLocation();
+  const [matchesRoute] = useRoute(path);
+  const isActive = path === "/bin" ? /^\/(?:bin|ultim8)\/?$/.test(location) : matchesRoute;
   return (
     <Link
       href={path}

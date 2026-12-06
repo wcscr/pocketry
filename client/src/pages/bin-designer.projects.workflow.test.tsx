@@ -578,7 +578,8 @@ describe("BinDesignerPage", () => {
     try {
       await flushHydration();
       const openNew = async () => {
-        React.act(() => [...container.querySelectorAll('[data-testid="global-project-status"] button')].find(button => button.textContent === "New project")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+        const expectedLabel = path === "/" ? "New bin project" : "New project";
+        React.act(() => [...container.querySelectorAll('[data-testid="global-project-status"] button')].find(button => button.textContent === expectedLabel)!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
         await flushHydration();
       };
       await openNew();

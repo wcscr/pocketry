@@ -70,7 +70,7 @@ export function PocketDepthQuestion({ spec, name, count = 1, draft, onDraftChang
       </svg>
     </div>
       <div className="grid grid-cols-3 gap-1" role="group" aria-label="Pocket depth options">
-        {([ ["mm", "Fixed depth"], ["remaining", "To bin floor"], ["through", "Through — no bottom"] ] as const).map(([choice, label]) =>
+        {([ ["mm", "Fixed depth"], ["remaining", "Keep floor thickness"], ["through", "Through — no bottom"] ] as const).map(([choice, label]) =>
           <Button key={choice} type="button" size="sm" className="h-auto min-h-11 whitespace-normal px-2 py-1 text-xs leading-tight" variant={mode === choice ? "secondary" : "outline"}
             aria-pressed={mode === choice} onClick={() => onDraftChange({ ...draft, mode: choice })}>{label}</Button>)}
       </div>

@@ -159,8 +159,8 @@ function BinDesignerWorkspace(): JSX.Element {
   const { toast } = useToast();
   const bin = useBin();
   useEffect(() => {
-    if (bin.editError?.startsWith("Enable experimental tools")) toast({ title: "Change not applied", description: bin.editError,
-      action: <ToastAction altText="Enable experimental tools" onClick={() => setExperimentalEnabled(true)}>Enable tools</ToastAction> });
+    if (bin.editError?.startsWith("Enable experimental features")) toast({ title: "Change not applied", description: bin.editError,
+      action: <ToastAction altText="Enable experimental features" onClick={() => setExperimentalEnabled(true)}>Enable features</ToastAction> });
     else if (bin.editError?.startsWith("No clear space was found.")) toast({ title: "Linked copy placed on its source", description: bin.editError });
   }, [bin.editError, setExperimentalEnabled, toast]);
   const { spec, cutouts, fingerHoles, viewMode, dispatch } = bin;
