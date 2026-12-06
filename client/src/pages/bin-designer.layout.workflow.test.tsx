@@ -712,7 +712,7 @@ it("preserves restored linked designs and standard selection while opted out", a
     expect(container.querySelector('[data-testid="pocket-3d-controls"]')).toBeNull();
 
     React.act(() => experimentalSettings.setEnabled(true));
-    expect(container.querySelector('[aria-label="Linked geometry"]')).not.toBeNull();
+    expect(container.querySelector(`#pocket-status-${cutouts[0].id}`)?.textContent).toContain("Linked geometry");
     expect(container.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(2);
     React.act(() => container.querySelector<HTMLInputElement>('[aria-label="Include Target 0 in selection"]')!.click());
     React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Object controls"]')!.click());
@@ -722,7 +722,7 @@ it("preserves restored linked designs and standard selection while opted out", a
 
     React.act(() => experimentalSettings.setEnabled(false));
     expect(container.querySelector('[data-experimental-editor="true"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="Linked geometry"]')).not.toBeNull();
+    expect(container.querySelector(`#pocket-status-${cutouts[0].id}`)?.textContent).toContain("Linked geometry");
     expect(vi.mocked(useBinGeometry).mock.lastCall![2]).toEqual(before);
     expect(container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.disabled).toBe(true);
     openSettingsSection(container, "project");
@@ -1352,4 +1352,64 @@ it.each([false, true])("shows one exact wall error for a raised pocket and keeps
     expect(document.querySelector('[data-testid="export-blocked-reasons"] [data-export-issue="tilted-pocket-wall"]')).not.toBeNull();
     expect(document.querySelector('[data-export-issue="wall-breach"]')).toBeNull();
   } finally { unmount(); }
+});
+
+it("exposes ViewToggle group/pressed semantics and row status badges via aria-describedby", async () => {
+  const shape = rectangularShape("badge-shape", "Socket");
+  const placementGroup = {
+    id: "grp-1",
+    pivot: { x: 0, y: 0, z: 0 },
+    origin: { x: 0, y: 0, z: 0 },
+    rotation: [0, 0, 0, 1] as [number, number, number, number],
+  };
+  const cutout = parseCutoutPlacement({
+    id: "badge-pocket",
+    shapeId: shape.id,
+    role: "hole",
+    depthPending: true,
+    placementGroup,
+    designLink: { id: "lnk-1" },
+    position: { x: 0, y: 0 },
+  });
+  const finger = fingerHoleSchema.parse({
+    id: "badge-finger",
+    name: "Notch",
+    placementGroup,
+    designLink: { id: "lnk-2" },
+    center: { x: 20, y: 0 },
+  });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
+    ...EMPTY_PROJECT,
+    shapes: [shape],
+    cutouts: [cutout],
+    fingerHoles: [finger],
+  });
+  const { container, unmount } = renderPage();
+  try {
+    await flushHydration();
+    const viewGroup = container.querySelector('[role="group"][aria-label="View mode"]')!;
+    expect(viewGroup).not.toBeNull();
+    const btn3d = viewGroup.querySelector<HTMLButtonElement>('[data-testid="view-toggle-3d"]')!;
+    const btn2d = viewGroup.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!;
+    expect(btn3d.getAttribute("aria-pressed")).toBe("true");
+    expect(btn2d.getAttribute("aria-pressed")).toBe("false");
+    React.act(() => btn2d.click());
+    expect(btn3d.getAttribute("aria-pressed")).toBe("false");
+    expect(btn2d.getAttribute("aria-pressed")).toBe("true");
+
+    const pocketBtn = container.querySelector<HTMLButtonElement>('[data-testid="button-select-badge-pocket"]')!;
+    const pocketDescId = pocketBtn.getAttribute("aria-describedby")!;
+    expect(pocketDescId).toBeTruthy();
+    const pocketDesc = document.getElementById(pocketDescId)!;
+    expect(pocketDesc.textContent).toBe("Hole, Depth needed, Grouped, Linked geometry");
+
+    openSettingsSection(container, "finger-holes");
+    const fingerBtn = container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-badge-finger"]')!;
+    const fingerDescId = fingerBtn.getAttribute("aria-describedby")!;
+    expect(fingerDescId).toBeTruthy();
+    const fingerDesc = document.getElementById(fingerDescId)!;
+    expect(fingerDesc.textContent).toBe("Grouped, Linked geometry");
+  } finally {
+    unmount();
+  }
 });

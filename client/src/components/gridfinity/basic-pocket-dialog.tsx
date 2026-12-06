@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +16,7 @@ export function BasicPocketDialog({ kind, onClose, onDraw }: {
   const { spec, dispatch } = useBin();
   const { storeShape } = useShapeLibrary();
   const keyboard = useKeyboardViewport();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [width, setWidth] = useState("30");
   const [length, setLength] = useState("50");
   const [depth, setDepth] = useState(String(Math.min(12, spec.heightUnits * 7 - 1)));
@@ -37,9 +38,9 @@ export function BasicPocketDialog({ kind, onClose, onDraw }: {
     onClose();
   };
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="max-w-sm" onOpenAutoFocus={event => event.preventDefault()}
+    <DialogContent className="max-w-sm" onOpenAutoFocus={event => { event.preventDefault(); titleRef.current?.focus(); }}
       style={keyboard ? { top: keyboard.top + keyboard.height / 2, maxHeight: Math.max(1, keyboard.height - 32) } : undefined}>
-      <DialogHeader><DialogTitle>Add {BASIC_POCKET_LABELS[kind].toLowerCase()} pocket</DialogTitle>
+      <DialogHeader><DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">Add {BASIC_POCKET_LABELS[kind].toLowerCase()} pocket</DialogTitle>
         <DialogDescription>Enter dimensions or draw on the canvas.</DialogDescription></DialogHeader>
       <form className="space-y-3" onSubmit={event => { event.preventDefault(); add(); }}>
         <label className="block space-y-1 text-sm">{kind === "circle" ? "Diameter" : kind === "square" ? "Side" : "Width"} (mm)

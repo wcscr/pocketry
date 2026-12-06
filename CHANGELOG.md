@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Improved keyboard and screen-reader accessibility: basic and SVG pocket dialogs now move initial focus into the dialog title, the **3D / Layout** view toggle exposes `role="group"` and `aria-pressed`, pocket and finger-access status badges are exposed via `aria-describedby`, and desktop header links expose `aria-current="page"` and experimental status cleanly.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.

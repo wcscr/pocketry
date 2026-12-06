@@ -91,3 +91,11 @@ it("ignores stale reads when a different SVG is selected", async () => {
   expect(document.body.textContent).toContain("30.00 × 20.00 mm");
   submit(); expect(mocks.storeShape.mock.calls[0][0].name).toBe("second");
 });
+
+it("moves initial focus onto the dialog title inside the modal", () => {
+  render();
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const title = dialog.querySelector("h2")!;
+  expect(document.activeElement).toBe(title);
+  expect(title.getAttribute("tabindex")).toBe("-1");
+});

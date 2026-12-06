@@ -904,31 +904,44 @@ export function BinControlsPanel({
                       onChange={() => { inspector?.keepObjectsOpen(); dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: true }); }} /></label>}
                     {renamingPocketId === cutout.id && shape ? (
                       <EditableObjectName key={cutout.id} name={name} kind="shape" onRename={(name) => dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { name }, historyLabel: cutout.role === "hole" ? "Rename hole" : "Rename pocket" })} onDone={() => setRenamingPocketId(null)} />
-                    ) : (
-                    <button
-                      type="button"
-                      className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
-                      aria-label={`${name} — edit ${cutout.role === "hole" ? "hole" : "pocket"} properties`}
-                      aria-pressed={isSelected}
-                      aria-controls="pocket-properties"
-                      data-testid={`button-select-${cutout.id}`}
-                      title="Double-click to rename"
-                      onDoubleClick={startRenaming}
-                      onClick={event => {
-                        // Keep the name under the pointer for a possible second click.
-                        selectingPocketFromList.current = selectedCutoutId !== cutout.id;
-                        dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) });
-                        if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen();
-                        else inspector?.setTool("properties");
-                      }}
-                    >
-                      <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}>{name}</span>
-                      {cutout.role === "hole" && <span className="text-[10px] text-muted-foreground">Hole</span>}
-                      {cutout.depthPending && <span className="text-[10px] text-muted-foreground">Depth needed</span>}
-                      {cutout.placementGroup && <span className="text-[10px] text-muted-foreground">Grouped</span>}
-                      {cutout.designLink && <Link2 className="h-3 w-3 shrink-0" aria-label="Linked geometry" />}
-                    </button>
-                    )}
+                    ) : (() => {
+                      const statusBadges = [
+                        cutout.role === "hole" ? "Hole" : null,
+                        cutout.depthPending ? "Depth needed" : null,
+                        cutout.placementGroup ? "Grouped" : null,
+                        cutout.designLink ? "Linked geometry" : null,
+                      ].filter((badge): badge is string => badge !== null);
+                      const statusId = statusBadges.length > 0 ? `pocket-status-${cutout.id}` : undefined;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                            aria-label={`${name} — edit ${cutout.role === "hole" ? "hole" : "pocket"} properties`}
+                            aria-describedby={statusId}
+                            aria-pressed={isSelected}
+                            aria-controls="pocket-properties"
+                            data-testid={`button-select-${cutout.id}`}
+                            title="Double-click to rename"
+                            onDoubleClick={startRenaming}
+                            onClick={event => {
+                              // Keep the name under the pointer for a possible second click.
+                              selectingPocketFromList.current = selectedCutoutId !== cutout.id;
+                              dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) });
+                              if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen();
+                              else inspector?.setTool("properties");
+                            }}
+                          >
+                            <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}>{name}</span>
+                            {cutout.role === "hole" && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Hole</span>}
+                            {cutout.depthPending && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Depth needed</span>}
+                            {cutout.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
+                            {cutout.designLink && <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                          </button>
+                          {statusId && <span id={statusId} className="sr-only">{statusBadges.join(", ")}</span>}
+                        </>
+                      );
+                    })()}
                     <ObjectActions name={name}>
                     <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Rename ${name}`} disabled={!shape} data-testid={`button-rename-${cutout.id}`} onClick={startRenaming}>
                       <Pencil className="h-3.5 w-3.5" />
@@ -965,19 +978,29 @@ export function BinControlsPanel({
                         <EditableObjectName key={hole.id} name={name} kind="finger-hole"
                           onRename={(name) => dispatch({ type: "UPDATE_FINGER_HOLE", id: hole.id, patch: { name }, historyLabel: "Rename finger access" })}
                           onDone={() => setRenamingFingerId(null)} />
-                      ) : (
-                        <button type="button"
-                          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          aria-label={`${name} — edit finger access properties`} aria-pressed={isSelected} aria-controls="finger-access-properties"
-                          data-testid={`button-select-finger-hole-${hole.id}`}
-                          title="Double-click to rename"
-                          onDoubleClick={startRenaming}
-                          onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else inspector?.setTool("properties"); }}>
-                          <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}>{name}</span>
-                          {hole.placementGroup && <span className="text-[10px] text-muted-foreground">Grouped</span>}
-                          {hole.designLink && <Link2 className="h-3 w-3 shrink-0" aria-label="Linked geometry" />}
-                        </button>
-                      )}
+                      ) : (() => {
+                        const statusBadges = [
+                          hole.placementGroup ? "Grouped" : null,
+                          hole.designLink ? "Linked geometry" : null,
+                        ].filter((badge): badge is string => badge !== null);
+                        const statusId = statusBadges.length > 0 ? `finger-status-${hole.id}` : undefined;
+                        return (
+                          <>
+                            <button type="button"
+                              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              aria-label={`${name} — edit finger access properties`} aria-describedby={statusId} aria-pressed={isSelected} aria-controls="finger-access-properties"
+                              data-testid={`button-select-finger-hole-${hole.id}`}
+                              title="Double-click to rename"
+                              onDoubleClick={startRenaming}
+                              onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else inspector?.setTool("properties"); }}>
+                              <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}>{name}</span>
+                              {hole.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
+                              {hole.designLink && <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                            </button>
+                            {statusId && <span id={statusId} className="sr-only">{statusBadges.join(", ")}</span>}
+                          </>
+                        );
+                      })()}
                       <ObjectActions name={name}>
                       <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         aria-label={`Rename ${name}`} data-testid={`button-rename-finger-hole-${hole.id}`}
