@@ -10,6 +10,8 @@
 
 - Improved local folder handoff: Trace now honors the active Library storage mode, exposes **Save SVG to local folder** on mobile with a **Copy filename** toast action, moves raw folder request IDs and hashes into collapsible technical details with actionable error text, and passively checks for newer folder revisions on tab focus without disturbing the open draft.
 
+- Improved feedback and disabled-control clarity: failed **Add to bin** contour normalization now shows an error toast, Trace detection failures report once instead of twice, Trace announces active tasks with a **Cancel** action for abortable detection, the Bambu Studio multi-color warning appears only when multi-color export is active, and disabled workflow steps and controls explain the next required action inline.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.

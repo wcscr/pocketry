@@ -1259,4 +1259,29 @@ describe("Trace detection workflow", () => {
     await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="commit-new-region"]')!.click());
     expect(processImageMock.mock.lastCall![1].detect.occlusions).toEqual([[{ x: 20, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 60 }, { x: 20, y: 60 }]]);
   });
+
+  it("announces active outline detection and aborts it when Cancel is clicked", async () => {
+    let signal: AbortSignal | undefined;
+    processImageMock.mockImplementation((_img, opts) => {
+      signal = opts?.detect?.signal;
+      return new Promise(() => {});
+    });
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><TracePage /></TraceProvider></PanelProvider>));
+    await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="set-region"]')!.click());
+    await React.act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="run-detection"]')!.click();
+      await Promise.resolve();
+    });
+    const status = host.querySelector('[data-testid="trace-processing-status"]')!;
+    expect(status).not.toBeNull();
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.textContent).toContain("Detecting tool outline…");
+    const cancel = host.querySelector<HTMLButtonElement>('[data-testid="button-cancel-trace-processing"]')!;
+    expect(cancel).not.toBeNull();
+    expect(signal?.aborted).toBe(false);
+    await React.act(async () => cancel.click());
+    expect(signal?.aborted).toBe(true);
+    expect(host.querySelector('[data-testid="trace-processing-status"]')).toBeNull();
+  });
 });

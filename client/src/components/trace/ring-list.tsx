@@ -53,7 +53,7 @@ function RingListContent(): JSX.Element {
   const changeRole = async (ref: RingRef, role: "pocket" | "hole") => {
     if (processing || pendingSource.current !== null) return;
     pendingSource.current = sourceRevision;
-    dispatch({ type: "SET_PROCESSING", processing: true });
+    dispatch({ type: "SET_PROCESSING", processing: true, task: "updating-contour" });
     setChangingRole(true);
     setRoleError(null);
     try {

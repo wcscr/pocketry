@@ -6,12 +6,14 @@ import { normalizeTracedShapeWithPlacement } from "@/lib/gridfinity/traced-shape
 import { useShapeLibrary } from "@/state/shape-library";
 import { hasPendingManualCalibration, useTrace } from "@/state/trace-store";
 import { useProjectActivity } from "@/state/project-activity";
+import { useToast } from "@/hooks/use-toast";
 
 /** Place pockets to the destination bin's floor; depth can be edited in Bin. */
 export function useTraceHandoff(onCanvasInteraction?: () => void) {
   const trace = useTrace();
   const destination = useProjectActivity();
   const library = useShapeLibrary();
+  const { toast } = useToast();
   const [, navigate] = useLocation();
   const adding = useRef(false);
   const scale = exportScale(trace.calibration, trace.imageSize.height);
@@ -31,7 +33,14 @@ export function useTraceHandoff(onCanvasInteraction?: () => void) {
       const normalized = normalizeTracedShapeWithPlacement(part.outline, scale, name, part.curves);
       return normalized ? { ...normalized, role: part.role } : null;
     });
-    if (shapes.some(shape => !shape)) return;
+    if (shapes.some(shape => !shape)) {
+      toast({
+        title: "Could not add outline to bin",
+        description: "One or more contours are too small or collapsed to form a valid pocket. Adjust the outline or remove tiny contours and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
     adding.current = true;
     const target = destination ? { key: destination.destinationKey ?? `project:${destination.activeProjectId}`, name: destination.name ?? "Untitled project" } : undefined;
     for (const entry of shapes) {

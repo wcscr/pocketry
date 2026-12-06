@@ -783,7 +783,7 @@ export function TraceControlsPanel({
           title="Region"
           icon={Crop}
           tone="rose"
-          summary={region ? `${Math.round(region.width)} × ${Math.round(region.height)}` : "Not set"}
+          summary={!scale.mmPerPx ? "Set scale first" : reviewingScale ? "Finish scale first" : region ? `${Math.round(region.width)} × ${Math.round(region.height)}` : "Not set"}
           defaultOpen={guidedSection === "region" || (guidedSection === null && region !== null)}
           attention={guidedSection === "region"}
           className="scroll-mt-16"
@@ -838,11 +838,15 @@ export function TraceControlsPanel({
           icon={Settings2}
           tone="blue"
           summary={
-            sensitivity === 128
-              ? "Auto"
-              : sensitivity < 128
-                ? `+${128 - sensitivity}`
-                : `${128 - sensitivity}`
+            !scale.mmPerPx || reviewingScale
+              ? "Set scale first"
+              : !hasDetectionRegion
+                ? "Set region first"
+                : sensitivity === 128
+                  ? "Auto"
+                  : sensitivity < 128
+                    ? `+${128 - sensitivity}`
+                    : `${128 - sensitivity}`
           }
           defaultOpen={
             guidedSection === "detection" ||
@@ -906,7 +910,7 @@ export function TraceControlsPanel({
           title="Margin"
           icon={Expand}
           tone="violet"
-          summary={margin ? `${margin.toFixed(1)} mm` : "No margin"}
+          summary={!scale.mmPerPx || reviewingScale ? "Set scale first" : !hasOutline ? "Detect outline first" : margin ? `${margin.toFixed(1)} mm` : "No margin"}
           defaultOpen={false}
           className="scroll-mt-16"
           disabled={!hasOutline || !scale.mmPerPx || reviewingScale}

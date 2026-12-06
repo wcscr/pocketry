@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { TraceRestartDialog } from "./trace-restart-dialog";
 import type { PerspectiveProposal } from "@/lib/calibrate/perspective";
 import type { TemplateVariant } from "@/lib/calibrate/template";
-import { hasPendingManualCalibration, useTrace } from "@/state/trace-store";
+import { hasPendingManualCalibration, processingTaskLabel, useTrace } from "@/state/trace-store";
 import { AutoCalibrationOptions } from "./auto-calibration-options";
 import { TraceDetectionControls, type DetectionSettings } from "./trace-detection-controls";
 import { RulerLengthInput, useRulerConfirmation } from "./ruler-length-input";
@@ -79,7 +79,7 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, onSave
 
   let guidance = "Set the photo's real size to continue.";
   if (step === "photo") guidance = "Keep this photo or choose a different one.";
-  else if (processing) guidance = "Analyzing photo…";
+  else if (processing) guidance = processingTaskLabel(trace.processingTask);
   else if (reviewingCorners) guidance = hasPageCorners
     ? "Drag any corner to adjust it. Confirm the paper size below." : `Tap the page corners clockwise from the top-left (${trace.manualPerspectivePoints.length}/4).`;
   else if (step === "scale" && calibration && !replacingRuler) guidance = "Scale is set. Keep it or redraw the ruler.";
