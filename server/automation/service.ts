@@ -379,6 +379,7 @@ function summarizeLayout(doc: ProjectDoc) {
         ...(spec.fill === "solid" ? { dormant: true } : {}),
       },
       ...(spec.labelTab ? { labelTab: spec.labelTab } : {}),
+      ...(spec.textColor ? { textColor: spec.textColor } : {}),
     },
     shapes: doc.shapes.map(shape => {
       let outerCount = 0;
@@ -502,9 +503,15 @@ function summarizeLayout(doc: ProjectDoc) {
       text: label.text,
       surface: surfaceTextSurface(spec, label),
       positionMm: { x: roundMm(label.position.x), y: roundMm(label.position.y) },
+      font: typeof label.font === "string" ? label.font : label.font.name,
+      style: label.style ?? "raised",
       sizeMm: label.sizeMm,
+      heightMm: label.heightMm,
       ...(label.rotationDeg ? { rotationDeg: roundMm(label.rotationDeg) } : {}),
       ...(label.symbol ? { symbol: label.symbol } : {}),
+      ...(label.symbolRotationDeg !== undefined ? { symbolRotationDeg: roundMm(label.symbolRotationDeg) } : {}),
+      ...(label.symbolSizeMm !== undefined ? { symbolSizeMm: label.symbolSizeMm } : {}),
+      ...(label.symbolGapMm !== undefined ? { symbolGapMm: label.symbolGapMm } : {}),
     })),
     materials: doc.materials ?? null,
   };
@@ -683,15 +690,67 @@ export class AutomationService {
       expectedBase: z.null(),
       gridX: binSpecSchema.in.shape.gridX.optional(),
       gridY: binSpecSchema.in.shape.gridY.optional(),
-      heightUnits: binSpecSchema.in.shape.heightUnits.optional().describe("Body height in 7 mm units. Grid bins use 0.5 unit increments."),
+      gridPitch: binSpecSchema.in.shape.gridPitch.removeDefault().optional(),
+      arbitrarySizeMm: binSpecSchema.in.shape.arbitrarySizeMm.removeDefault().optional(),
+      heightUnits: binSpecSchema.in.shape.heightUnits.optional().describe("Body height in 7 mm units. Grid bins use 0.5u increments."),
+      lip: binSpecSchema.in.shape.lip.removeDefault().optional(),
       fill: z.enum(["none", "solid"]).optional(),
-    }), "Create and commit an empty Gridfinity project with a new stable ID.", false,
+      adjustFixedPocketDepths: z.boolean().optional(),
+      flatBottom: z.boolean().optional(),
+      magnetHoles: z.boolean().optional(),
+      screwHoles: z.boolean().optional(),
+      magnetCrushRibs: z.boolean().optional(),
+    }), "Create and commit an empty Gridfinity or exact-mm project with a new stable ID.", false,
       async (input, signal) => this.publish("create_project", input, signal, async () => {
-        const { name, gridX, gridY, heightUnits, fill } = input;
+        const {
+          name, gridX, gridY, gridPitch, arbitrarySizeMm, heightUnits, lip, fill,
+          adjustFixedPocketDepths, flatBottom, magnetHoles, screwHoles, magnetCrushRibs,
+        } = input;
+        const nextFill = fill ?? INITIAL_BIN_SPEC.fill;
+        if (adjustFixedPocketDepths !== undefined && nextFill !== "solid") {
+          throw new LibraryError("validation", "adjustFixedPocketDepths requires a solid-fill bin.");
+        }
+        const isArbitrary = arbitrarySizeMm !== undefined && arbitrarySizeMm !== null;
+        if (isArbitrary) {
+          if (gridX !== undefined || gridY !== undefined || gridPitch !== undefined) {
+            throw new LibraryError("validation", "Do not mix gridX, gridY, or gridPitch with arbitrarySizeMm.");
+          }
+          if (flatBottom === false) {
+            throw new LibraryError("validation", "Arbitrary sizes require flatBottom: true.");
+          }
+          if (magnetHoles || screwHoles || magnetCrushRibs) {
+            throw new LibraryError("validation", "Magnet and screw holes apply only to Gridfinity feet, not arbitrary-size bins.");
+          }
+        }
+        const nextFlatBottom = isArbitrary ? true : (flatBottom ?? INITIAL_BIN_SPEC.flatBottom);
+        const nextAutoFlatBottom = isArbitrary && flatBottom === undefined;
+        const nextPitch = gridPitch ?? INITIAL_BIN_SPEC.gridPitch;
+        if (magnetHoles || screwHoles || magnetCrushRibs) {
+          if (nextFlatBottom) {
+            throw new LibraryError("validation", "Magnet and screw holes apply only to Gridfinity feet, not flat-bottom bins.");
+          }
+          if (nextPitch !== "full") {
+            throw new LibraryError("validation", "Magnet and screw holes require the full 42 mm grid pitch.");
+          }
+        }
+        if (magnetCrushRibs && !magnetHoles) {
+          throw new LibraryError("validation", "magnetCrushRibs requires magnetHoles: true.");
+        }
         const spec = parseBinSpec({
           ...INITIAL_BIN_SPEC,
-          gridX: gridX ?? INITIAL_BIN_SPEC.gridX, gridY: gridY ?? INITIAL_BIN_SPEC.gridY,
-          heightUnits: heightUnits ?? INITIAL_BIN_SPEC.heightUnits, fill: fill ?? INITIAL_BIN_SPEC.fill,
+          gridX: gridX ?? INITIAL_BIN_SPEC.gridX,
+          gridY: gridY ?? INITIAL_BIN_SPEC.gridY,
+          gridPitch: nextPitch,
+          arbitrarySizeMm: arbitrarySizeMm ?? null,
+          heightUnits: heightUnits ?? INITIAL_BIN_SPEC.heightUnits,
+          lip: lip ?? INITIAL_BIN_SPEC.lip,
+          fill: nextFill,
+          adjustFixedPocketDepths: adjustFixedPocketDepths ?? INITIAL_BIN_SPEC.adjustFixedPocketDepths,
+          flatBottom: nextFlatBottom,
+          autoFlatBottom: nextAutoFlatBottom,
+          magnetHoles: magnetHoles ?? false,
+          screwHoles: screwHoles ?? false,
+          magnetCrushRibs: magnetCrushRibs ?? false,
         });
         const project = { schemaVersion: PROJECT_SCHEMA_VERSION, name, spec, shapes: [], cutouts: [], fingerHoles: [] };
         return { project, parents: [], requireValidLayout: true };

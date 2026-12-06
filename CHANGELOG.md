@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add base and hardware controls (`magnetHoles`, `screwHoles`, `magnetCrushRibs`, `flatBottom`, `gridPitch`, `arbitrarySizeMm`, and `adjustFixedPocketDepths`) to local automation `create_project` and `set_bin_spec` with Bin UI validation parity.
+- Add parametric basic pockets (`add_basic_pocket`: `rectangle`, `rounded-rectangle`, `circle`) and non-overlapping multi-pocket auto-arrange (`arrange_layout`) to local CLI and MCP edit batches.
+- Add full label-tab and surface-label authoring (`set_label_tab`, `add_label`, `update_label`, `remove_label`, raised/inset lettering styles, hardware symbols, auto-placement, and `set_materials.textColor`) to local CLI and MCP automation.
+
 ## 1.30.0 — 2026-12-05
 
 - Preview snap-in labels installed by default. Edit label locations, wording, offsets, rotation, and hardware symbols in Surface text and Layout. Preserve assignments through compartment changes and keep existing fixed lettering on socketed bins.
