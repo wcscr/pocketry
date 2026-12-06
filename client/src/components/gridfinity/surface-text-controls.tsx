@@ -191,7 +191,7 @@ function TextEditor({ label, index, onChange, onRemove }: {
       <Input id={id} type="text" value={draft} maxLength={120} className="h-8 min-w-0 flex-1" aria-invalid={!!error}
         onChange={event => change(event.target.value)} onBlur={commit}
         onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-      <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Remove text ${index + 1}`} onClick={onRemove}><Trash2 className="h-4 w-4" /></Button>
+      <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Remove text ${index + 1}`} onClick={onRemove}><Trash2 className="h-4 w-4" /></Button>
     </div>
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] items-end gap-3">

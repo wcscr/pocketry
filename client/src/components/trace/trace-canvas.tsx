@@ -1198,6 +1198,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
             {correctionMode ? <CorrectionTools tool={correctionMode} busy={processing} atLimit={atMarkLimit} hasMarks={store.detectionHints.length > 0}
               onTool={tool => { cancelStroke(); setSelectedBrush(tool); }} onClear={() => onCorrection?.([])}
               onDone={finishCorrection} /> : isMobile ? <>
+              <ModeButton mode="pan" icon={MousePointer2} label="Select" />
               <ModeButton mode="navigate" icon={Hand} label="Pan photo" />
               {mode === "measure" ? <ModeButton mode="measure" icon={Ruler} label="Measure distance" />
                 : !calibration || mode === "calibrate" || mode === "perspective" ? <ModeButton mode="calibrate" icon={Scaling} label="Set scale" />
@@ -1207,12 +1208,17 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-11 w-11" aria-label="More trace tools"><Ellipsis className="h-4 w-4" /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   {([
+                    { mode: "pan", label: "Select", icon: MousePointer2, disabled: false },
                     { mode: "region", label: "Region", icon: Crop, disabled: !canSelectRegion },
                     { mode: "edit", label: "Edit outline", icon: Spline, disabled: outline.length === 0 },
                     { mode: "calibrate", label: "Set scale", icon: Scaling, disabled: false },
                     { mode: "measure", label: "Measure distance", icon: Ruler, disabled: measurementMmPerPx === null },
                   ] as const).map(tool => <DropdownMenuItem key={tool.mode} className="min-h-11" disabled={tool.disabled}
-                    onSelect={() => { dispatch({ type: "SET_MODE", mode: tool.mode }); if (tool.mode === "edit") focusContour(); }}><tool.icon className="mr-2 h-4 w-4" />{tool.label}</DropdownMenuItem>)}
+                    onSelect={() => {
+                      if (hasPendingManualCalibration(store) && tool.mode !== "calibrate") dispatch({ type: "CANCEL_MANUAL_CALIBRATION" });
+                      dispatch({ type: "SET_MODE", mode: tool.mode });
+                      if (tool.mode === "edit") focusContour();
+                    }}><tool.icon className="mr-2 h-4 w-4" />{tool.label}</DropdownMenuItem>)}
                 </DropdownMenuContent>
               </DropdownMenu>
             </> : <>

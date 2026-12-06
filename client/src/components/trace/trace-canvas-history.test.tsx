@@ -2420,3 +2420,48 @@ it.each(["mouse", "touch"])("keeps Correct behind the experimental detection con
     expect(launch()!.disabled).toBe(true);
   } finally { React.act(() => root.unmount()); restore(); }
 });
+
+it("exposes a 44 px Select tool on mobile Trace to return from Pan photo to mode pan", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  let trace!: ReturnType<typeof useTrace>;
+  function Probe() { trace = useTrace(); return null; }
+  try {
+    React.act(() => {
+      root.render(
+        <TooltipProvider>
+          <TraceProvider>
+            <Probe />
+            <TraceCanvas onReprocess={vi.fn()} />
+          </TraceProvider>
+        </TooltipProvider>,
+      );
+    });
+    React.act(() => {
+      trace.dispatch({ type: "SOURCE_LOADED", imageUrl: "data:image/png;base64,AA==", fileName: "tool.png" });
+      trace.dispatch({ type: "SOURCE_READY", imageSize: { width: 200, height: 100 } });
+      trace.dispatch({ type: "SET_MODE", mode: "navigate" });
+    });
+    expect(trace.mode).toBe("navigate");
+    const selectButton = host.querySelector<HTMLButtonElement>('[aria-label="Select"]')!;
+    expect(selectButton).not.toBeNull();
+    expect(selectButton.className).toContain("h-11 w-11");
+    expect(selectButton.getAttribute("aria-pressed")).toBe("false");
+    React.act(() => selectButton.click());
+    expect(trace.mode).toBe("pan");
+    expect(selectButton.getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    React.act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

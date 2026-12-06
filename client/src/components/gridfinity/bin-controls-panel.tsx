@@ -953,7 +953,7 @@ export function BinControlsPanel({
                     <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={cutout.placementGroup ? `Duplicate group containing ${name}` : `Duplicate ${name}`} data-testid={`button-duplicate-${cutout.id}`} onClick={() => cutout.placementGroup ? groupAction({ kind: "pocket", id: cutout.id }, "duplicate") : dispatch({ type: "DUPLICATE_CUTOUT", id: cutout.id, newId: crypto.randomUUID(), labels: new Map(cutouts.map(c => [c.id, pocketName(c, shapesById.get(c.shapeId))])) })}>
                       <Copy className="h-3.5 w-3.5" />
                     </button>
-                    <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={cutout.placementGroup ? `Remove group containing ${name}` : `Remove ${name}`} data-testid={`button-remove-${cutout.id}`} onClick={() => cutout.placementGroup ? groupAction({ kind: "pocket", id: cutout.id }, "remove") : dispatch({ type: "REQUEST_REMOVE_CUTOUT", id: cutout.id })}>
+                    <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:ml-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={cutout.placementGroup ? `Remove group containing ${name}` : `Remove ${name}`} data-testid={`button-remove-${cutout.id}`} onClick={() => cutout.placementGroup ? groupAction({ kind: "pocket", id: cutout.id }, "remove") : dispatch({ type: "REQUEST_REMOVE_CUTOUT", id: cutout.id })}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                     </ObjectActions>
@@ -1012,7 +1012,7 @@ export function BinControlsPanel({
                         onClick={startRenaming}>
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:ml-1"
                         title={`Remove ${name}`}
                         aria-label={hole.placementGroup ? `Remove group containing ${name}` : `Remove ${name}`} onClick={() => hole.placementGroup ? groupAction({ kind: "finger", id: hole.id }, "remove") : dispatch({ type: "REMOVE_FINGER_HOLE", id: hole.id })}>
                         <Trash2 className="h-3.5 w-3.5" />
