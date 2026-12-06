@@ -34,14 +34,15 @@ portable copy of a bin design. Keep the source photo separately.
    (`preview_svg_bin` is read-only and returns `project` JSON by default). Prefer `read_project`
    with `detail: "layout"` to inspect IDs, dimensions, and pockets without
    loading raw polygon vertices, or export a 2D top-down preview with
-   `export_revision` (`format: "layout-svg"`, no 3D build). To preview and stage edits without repeating
-   the `edits` array, call `stage_edits` and pass its returned `planId` to
-   `commit_project` or `copy_project` (`apply_edits` is read-only). `create_project` makes an empty Gridfinity bin
+   `export_revision` (`format: "layout-svg"`, no 3D build). To preview edits without writing,
+   call `apply_edits` (read-only), then publish directly with `commit_project` (or call `copy_project`
+   followed by `commit_project` to edit a copy; on the CLI you may also use `stage_edits` to stage a
+   `planId`). `create_project` makes an empty Gridfinity or exact-mm bin
    (set `fill: "solid"` for a multi-pocket bin), and `import_project` can also save a full editable backup.
-   The current edit commands can resize rectangular Gridfinity bins (`set_bin_spec`), add calibrated SVG pockets
-   by `svgRef` (`add_svg_pocket`), place/rotate/re-depth/remove pockets (`update_pocket`, `remove_pocket`,
+   The current edit commands can configure bin size, pitch, base hardware, and fill (`set_bin_spec`), add calibrated SVG pockets
+   by `svgRef` (`add_svg_pocket`) or parametric basic pockets (`add_basic_pocket`), auto-arrange pockets (`arrange_layout`), place/rotate/re-depth/remove pockets (`update_pocket`, `remove_pocket`,
    `set_pocket_clearance`), add/update/remove finger access (`add_finger_access`, `update_finger_access`,
-   `remove_finger_access`), and edit compartments, labels, and materials. Make custom-footprint, split-pocket,
+   `remove_finger_access`), and edit compartments, label tabs, raised/inset labels (`set_label_tab`, `add_label`, `update_label`, `remove_label`), and materials. Make custom-footprint, split-pocket,
    or tilted/profiled-pocket changes in the editor or in a valid backup before import. See the local automation guide below.
 5. Check validation findings, then refresh the connected folder in Pocketry and
    open the named design in Bin. Review Layout and 3D with the person and let

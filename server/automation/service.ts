@@ -225,14 +225,25 @@ const stagedEditPlanSchema = z.strictObject({
   svgDigests: z.record(svgRefSchema, svgDigestSchema).optional(),
 });
 
-const copyProjectInput = projectRef.extend({
+export const copyProjectMcpInput = projectRef.extend({
   requestId: requestIdSchema,
   name: projectNameSchema,
   expectedBase: z.null(),
+});
+
+const copyProjectInput = copyProjectMcpInput.extend({
   planId: editPlanIdSchema.optional(),
   edits: editList.optional(),
 }).refine(input => !(input.planId && input.edits), "Provide either planId or edits, not both.").meta({
   not: { required: ["planId", "edits"] },
+});
+
+export const commitProjectMcpInput = z.strictObject({
+  requestId: requestIdSchema,
+  projectId: projectIdSchema,
+  expectedBase: revisionIdSchema,
+  edits: editList,
+  editToken: editTokenSchema.optional(),
 });
 
 const commitProjectInput = z.strictObject({
