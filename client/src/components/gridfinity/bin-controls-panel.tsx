@@ -3098,6 +3098,8 @@ interface LibraryStorageControls {
   canSave: boolean;
   busy: boolean;
   error: string;
+  errorCode?: string | null;
+  clearFeedback?: () => void;
 }
 
 interface FolderLibraryActions {
@@ -3465,13 +3467,21 @@ function ProjectControls({
   const renderNameDialog = (project?: ProjectLibraryItem): JSX.Element => {
     const renaming = !!project || (!usingFolder && !!activeProjectId);
     const updatingFolderProject = usingFolder && openedInFolder && !project;
+    const staleFolderBase = usingFolder && !project && libraryStorage?.errorCode === "stale-base";
     const saveAction = usingFolder ? "Save to local folder" : renaming ? "Rename project" : "Save to library";
     const setOpen = (open: boolean) => {
       if (project) setRenameProjectId(open ? project.id : null);
-      else if (open) requestSave();
-      else setSaveOpen(false);
+      else if (open) { libraryStorage?.clearFeedback?.(); requestSave(); }
+      else { libraryStorage?.clearFeedback?.(); setSaveOpen(false); }
       if (open) setProjectName(project?.name ?? currentProjectName ?? "");
       else returnAfterNaming();
+    };
+    const reviewLatestInLibrary = () => {
+      returnToLibrary.current = false;
+      libraryStorage?.clearFeedback?.();
+      setSaveOpen(false);
+      setLibraryOpen(true);
+      refreshSelectedLibrary();
     };
     return (
       <Dialog open={project ? renameProjectId === project.id : saveOpen} onOpenChange={setOpen}>
@@ -3495,7 +3505,7 @@ function ProjectControls({
           <form className="contents" onSubmit={async (event) => {
             event.preventDefault();
             if (busy || folderBusy) return;
-            const asNew = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save-as-new";
+            const asNew = staleFolderBase || ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save-as-new";
             const saved = project ? await onRenameProject(project.id, projectName) : await onSaveProject(projectName, asNew);
             if (saved) setOpen(false);
           }}>
@@ -3522,14 +3532,23 @@ function ProjectControls({
               />
             </div>
             {usingFolder && libraryStorage?.error && <p role="alert" className="break-words text-sm text-destructive">{libraryStorage.error}</p>}
-            {folderSaveBlocked && <Button type="button" variant="outline" onClick={() => { setOpen(false); setLibraryOpen(true); }}>Check folder in Library</Button>}
-            <DialogFooter>
+            {folderSaveBlocked && <Button type="button" variant="outline" onClick={reviewLatestInLibrary}>Check folder in Library</Button>}
+            <DialogFooter className="flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
-                {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
-              </Button>
-              {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
-                disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
+              {staleFolderBase ? <>
+                <Button type="button" variant="outline" onClick={reviewLatestInLibrary} data-testid="button-review-latest-library">
+                  Review latest in Library
+                </Button>
+                <Button type="submit" value="save-as-new" disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()} data-testid="button-save-edits-as-new">
+                  {busy ? "Saving…" : "Save my edits as a new project"}
+                </Button>
+              </> : <>
+                <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
+                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
+                </Button>
+                {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
+                  disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
+              </>}
             </DialogFooter>
           </form>
         </DialogContent>

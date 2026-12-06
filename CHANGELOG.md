@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Local folder saves that hit a newer external revision now show plain recovery choices (**Review latest in Library** and **Save my edits as a new project**), **Project Library** includes a direct **Refresh** button, and competing revisions display timestamps and clarify that other live versions are kept as copies.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.

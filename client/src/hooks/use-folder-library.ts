@@ -35,22 +35,37 @@ export function useFolderLibrary(enabled = true) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<LibraryError["code"] | null>(null);
   const running = useRef(false);
   const refreshing = useRef<{ requestAccess: boolean } | null>(null);
   const supported = BrowserLibraryFolder.supported();
+
+  const clearFeedback = useCallback(() => {
+    setError("");
+    setErrorCode(null);
+    setMessage("");
+  }, []);
 
   const run = useCallback(async <Result,>(operation: () => Promise<Result>) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setError("");
+    setErrorCode(null);
     setMessage("");
     try { return await operation(); }
     catch (cause) {
-      if (cause instanceof LibraryError && cause.code === "permission") setCanWrite(false);
+      if (cause instanceof LibraryError) {
+        setErrorCode(cause.code);
+        if (cause.code === "permission") setCanWrite(false);
+      }
       if (cause instanceof LegacyFolderError) setLegacyFolder(true);
       if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-        setError(cause instanceof Error ? cause.message : "The folder operation failed.");
+        const plainStaleBase = cause instanceof LibraryError && cause.code === "stale-base"
+          && cause.message.includes("expected project heads");
+        setError(plainStaleBase
+          ? "A newer version of this project was saved outside Pocketry. Review the latest version in Library, or save your edits as a new project."
+          : cause instanceof Error ? cause.message : "The folder operation failed.");
       }
     } finally {
       running.current = false;
@@ -278,7 +293,7 @@ export function useFolderLibrary(enabled = true) {
 
   return {
     supported, folder, projects, pending, canWrite, legacyFolder, canRecoverLegacy: legacyFolder || mixedFolder,
-    busy, message, error, refresh, save, copyBrowserProjects, withProject, changeProject,
+    busy, message, error, errorCode, clearFeedback, refresh, save, copyBrowserProjects, withProject, changeProject,
     importBackup,
     recoverLegacy: () => run(async () => {
       if (!folder || (!legacyFolder && !mixedFolder)) return;
