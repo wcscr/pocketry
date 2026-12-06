@@ -35,8 +35,9 @@ portable copy of a bin design. Keep the source photo separately.
    with `detail: "layout"` to inspect IDs, dimensions, and pockets without
    loading raw polygon vertices, or export a 2D top-down preview with
    `export_revision` (`format: "layout-svg"`, no 3D build). To preview edits without writing,
-   call `apply_edits` (read-only), then publish directly with `commit_project` (or call `copy_project`
-   followed by `commit_project` to edit a copy; on the CLI you may also use `stage_edits` to stage a
+   call `apply_edits` (read-only, returns `previewToken` binding the revision, edits, and SVG digests),
+   then publish directly with `commit_project` (passing `previewToken` so any changed SVG fails with `conflict`,
+   or call `copy_project` followed by `commit_project` to edit a copy; on the CLI you may also use `stage_edits` to stage a
    `planId`). `create_project` makes an empty Gridfinity or exact-mm bin
    (set `fill: "solid"` for a multi-pocket bin), and `import_project` can also save a full editable backup.
    The current edit commands can configure bin size, pitch, base hardware, and fill (`set_bin_spec`), add calibrated SVG pockets

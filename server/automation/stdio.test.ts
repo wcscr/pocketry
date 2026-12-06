@@ -274,8 +274,10 @@ describe("stdio automation", () => {
       ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "unknown_edit" }] }, false],
       ["apply_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: {} }] }, false],
 
-      // commit_project (MCP): direct edits required (stage_edits is CLI-only).
+      // commit_project (MCP): direct edits required (stage_edits is CLI-only), optional previewToken from apply_edits.
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, edits: [validEdit] }, true],
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, edits: [validEdit], previewToken: `preview-${hex64}` }, true],
+      ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, edits: [validEdit], previewToken: "not-a-preview-token" }, false],
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, planId }, false],
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision }, false],
       ["commit_project", { requestId: "r1", projectId: "bin-1", expectedBase: revision, planId, edits: [validEdit] }, false],
@@ -380,5 +382,168 @@ describe("stdio automation", () => {
     expect(await library.inspect("cancelled-recovery")).toMatchObject({ status: "not-found" });
     expect(await library.list()).toEqual(original);
     expect(files.size).toBe(3);
+  });
+
+  it("preserves issue.path arrays on MCP validation errors and enforces previewToken across SVG edits", async () => {
+    const request = (id: number, method: string, params?: object) => ({ jsonrpc: "2.0", id, method, params });
+
+    // Validation errors over MCP must preserve issue.path as an array (matching service.ts and CLI).
+    const validationInput = new PassThrough();
+    const invalidReplies: Array<{ id: number; result?: { isError?: boolean; structuredContent?: unknown } }> = [];
+    let validationWaiter: (() => void) | null = null;
+    const invalidOutput = new Writable({
+      write(chunk, _encoding, done) {
+        invalidReplies.push(JSON.parse(chunk.toString()));
+        validationWaiter?.();
+        validationWaiter = null;
+        done();
+      },
+    });
+    const sendValidationAndWait = async (frame: object) => {
+      const before = invalidReplies.length;
+      const done = new Promise<void>(resolve => { validationWaiter = resolve; });
+      validationInput.write(JSON.stringify(frame) + "\n");
+      if (invalidReplies.length === before) await done;
+      return invalidReplies.at(-1)!;
+    };
+    const validationServer = serveMcp(service, validationInput, invalidOutput);
+    try {
+      await sendValidationAndWait(request(1, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }));
+      validationInput.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+
+      const limitReply = await sendValidationAndWait(request(2, "tools/call", { name: "list_projects", arguments: { limit: 0 } }));
+      expect(limitReply.result).toMatchObject({
+        isError: true,
+        structuredContent: {
+          ok: false,
+          error: {
+            code: "validation",
+            details: {
+              issues: [expect.objectContaining({ path: ["limit"], message: expect.any(String) })],
+            },
+          },
+        },
+      });
+
+      const nestedReply = await sendValidationAndWait(request(3, "tools/call", {
+        name: "apply_edits",
+        arguments: {
+          projectId: "bin-1",
+          revision: "a".repeat(64),
+          edits: [{ type: "add_basic_pocket", shape: "rectangle", widthMm: -5, lengthMm: 10, depth: { mode: "mm", value: 8 } }],
+        },
+      }));
+      expect(nestedReply.result).toMatchObject({
+        isError: true,
+        structuredContent: {
+          ok: false,
+          error: {
+            code: "validation",
+            details: {
+              issues: expect.arrayContaining([
+                expect.objectContaining({ path: ["edits", 0, "widthMm"], message: expect.any(String) }),
+              ]),
+            },
+          },
+        },
+      });
+    } finally {
+      validationInput.end();
+      await validationServer;
+    }
+
+    // End-to-end MCP previewToken check: replacing an SVG between apply_edits and commit_project fails with conflict.
+    const files = new Map<string, Uint8Array>();
+    const folder: LibraryFolder = {
+      async *entries() { for (const name of files.keys()) yield { name, kind: "file" }; },
+      async read(name) { return files.has(name) ? { bytes: files.get(name)!, modifiedAt: 0 } : null; },
+      async publish(name, bytes) { files.set(name, bytes); },
+    };
+    const svg20 = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><rect x="0" y="0" width="20" height="10"/></svg>';
+    const svg32 = '<svg xmlns="http://www.w3.org/2000/svg" width="32mm" height="10mm" viewBox="0 0 32 10"><rect x="0" y="0" width="32" height="10"/></svg>';
+    let currentSvg = svg20;
+    const liveService = new AutomationService(
+      new ConnectedLibrary(folder),
+      artifacts,
+      new ProjectEditLocks(async () => () => {}),
+      {
+        async listSvgImports() { return { imports: [{ name: "tool.svg", bytes: Buffer.byteLength(currentSvg) }], truncated: false }; },
+        async readSvgImport(name) {
+          if (name !== "tool.svg") throw new Error("unexpected svg");
+          return Buffer.from(currentSvg, "utf8");
+        },
+        async savePlan() { throw new Error("apply_edits must not stage files"); },
+        async readPlan() { return null; },
+      },
+    );
+
+    const created = await liveService.commands.create_project.execute({
+      name: "MCP Preview Token", requestId: "mcp-pt-create", expectedBase: null, gridX: 2, gridY: 1, heightUnits: 4, fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing publication");
+    const projectId = created.outcome.publications[0].projectIds[0];
+    const baseRevision = created.outcome.publications[0].revision;
+    const edits = [{ type: "add_svg_pocket", svgRef: "tool.svg", depth: { mode: "mm", value: 10 } }];
+
+    const input = new PassThrough();
+    const replies: Array<{ id: number; result?: { isError?: boolean; structuredContent?: { ok: boolean; result?: Record<string, unknown>; error?: { code: string } } } }> = [];
+    let waiter: (() => void) | null = null;
+    const output = new Writable({
+      write(chunk, _encoding, done) {
+        replies.push(JSON.parse(chunk.toString()));
+        waiter?.();
+        waiter = null;
+        done();
+      },
+    });
+    const sendAndWait = async (frame: object) => {
+      const before = replies.length;
+      const done = new Promise<void>(resolve => { waiter = resolve; });
+      input.write(JSON.stringify(frame) + "\n");
+      if (replies.length === before) await done;
+      return replies.at(-1)!;
+    };
+    const server = serveMcp(liveService, input, output);
+    try {
+      await sendAndWait(request(1, "initialize", { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } }));
+      input.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+
+      const preview = await sendAndWait(request(2, "tools/call", {
+        name: "apply_edits",
+        arguments: { projectId, revision: baseRevision, edits },
+      }));
+      expect(preview.result?.isError).toBe(false);
+      const token20 = preview.result?.structuredContent?.result?.previewToken;
+      expect(token20).toMatch(/^preview-[0-9a-f]{64}$/);
+
+      // Replace the SVG file (20 mm -> 32 mm) and try committing with the 20 mm previewToken.
+      currentSvg = svg32;
+      const conflicted = await sendAndWait(request(3, "tools/call", {
+        name: "commit_project",
+        arguments: { requestId: "mcp-pt-drift", projectId, expectedBase: baseRevision, edits, previewToken: token20 },
+      }));
+      expect(conflicted.result).toMatchObject({
+        isError: true,
+        structuredContent: { ok: false, error: { code: "conflict" } },
+      });
+
+      // Re-preview the 32 mm SVG and commit with the fresh previewToken.
+      const preview32 = await sendAndWait(request(4, "tools/call", {
+        name: "apply_edits",
+        arguments: { projectId, revision: baseRevision, edits },
+      }));
+      const token32 = preview32.result?.structuredContent?.result?.previewToken;
+      expect(token32).toMatch(/^preview-[0-9a-f]{64}$/);
+      expect(token32).not.toBe(token20);
+
+      const committed = await sendAndWait(request(5, "tools/call", {
+        name: "commit_project",
+        arguments: { requestId: "mcp-pt-commit-32", projectId, expectedBase: baseRevision, edits, previewToken: token32 },
+      }));
+      expect(committed.result?.isError).toBe(false);
+    } finally {
+      input.end();
+      await server;
+    }
   });
 });

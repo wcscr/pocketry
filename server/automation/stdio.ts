@@ -13,7 +13,7 @@ export const MCP_INSTRUCTIONS =
   "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"), or export a fast 2D top-down preview via export_revision format:\"layout-svg\". " +
   "To create a single-pocket Gridfinity bin from an SVG without echoing geometry, call list_imports and pass svgRef (an .svg file in the library folder) or inline svg to stage_svg_bin, " +
   "then pass the returned planId directly to import_project (preview_svg_bin is read-only and returns project JSON by default for import_project document; pass includeProject:false for a sizing-only preview). " +
-  "To edit an existing project (set_bin_spec, set_compartments, add_svg_pocket, add_basic_pocket, arrange_layout, update_pocket, remove_pocket, finger-access edits, set_label_tab, add/update/remove_label, set_materials), preview with apply_edits (strictly read-only) or publish directly with commit_project. To edit a copy, call copy_project then commit_project. " +
+  "To edit an existing project (set_bin_spec, set_compartments, add_svg_pocket, add_basic_pocket, arrange_layout, update_pocket, remove_pocket, finger-access edits, set_label_tab, add/update/remove_label, set_materials), preview with apply_edits (strictly read-only; returns previewToken binding revision, edits, and SVG digests) then publish with commit_project (passing previewToken when previewed). To edit a copy, call copy_project then commit_project. " +
   "Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
   "open the saved project in Pocketry for review, and recommend a thin surface fit-check print (export_revision format:\"fit-check-stl\") before printing the full bin.";
 
@@ -36,7 +36,7 @@ export function mcpToolRegistry(service: AutomationService): ReadonlyMap<string,
     if (name === "stage_edits") continue;
     if (name === "apply_edits") {
       entries.set(name, {
-        description: "Read-only preview of a bounded semantic edit batch. Writes nothing. Pass edits to commit_project to publish (or copy_project then commit_project to edit a copy).",
+        description: "Read-only preview of a bounded semantic edit batch. Writes nothing. Returns previewToken (or null if invalid) binding revision, edits, and SVG digests for commit_project.",
         schema: command.schema,
         readOnly: true,
       });
@@ -44,7 +44,7 @@ export function mcpToolRegistry(service: AutomationService): ReadonlyMap<string,
     }
     if (name === "commit_project") {
       entries.set(name, {
-        description: "Apply a validated semantic edit batch to an existing project and publish one new revision. Provide expectedBase equal to the saved revision (and editToken inside a begin_edit session).",
+        description: "Apply a validated semantic edit batch to an existing project and publish one new revision. Provide expectedBase equal to the saved revision, optional previewToken from apply_edits to verify unchanged inputs/SVGs, and editToken inside a begin_edit session.",
         schema: commitProjectMcpInput,
         readOnly: false,
       });
@@ -163,7 +163,7 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
     const parsed = command.schema.safeParse(args);
     if (!parsed.success) {
       throw new LibraryError("validation", "Invalid command arguments.", {
-        issues: parsed.error.issues.slice(0, 25).map(issue => ({ path: issue.path.join("."), message: issue.message })),
+        issues: parsed.error.issues.slice(0, 25).map(issue => ({ path: issue.path, message: issue.message })),
       });
     }
     return await service.execute(name, parsed.data, signal);
