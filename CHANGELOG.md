@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.31.0 — 2026-12-06
+
+- Set Gridfinity pitch, exact bin dimensions, base hardware, and pocket-depth behavior from the local CLI or MCP.
+- Add rectangular, rounded-rectangular, and circular pockets by dimension, then arrange them together.
+- Configure label tabs and place raised or inset text and hardware symbols, with control over lettering color and rotation.
+
 ## 1.30.0 — 2026-12-05
 
 - Preview snap-in labels installed by default. Edit label locations, wording, offsets, rotation, and hardware symbols in Surface text and Layout. Preserve assignments through compartment changes and keep existing fixed lettering on socketed bins.

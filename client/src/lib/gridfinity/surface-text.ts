@@ -30,9 +30,14 @@ export function surfaceTextZ(spec: BinSpec, label?: SurfaceText): number {
 
 /** Start on the first free shelf that fits the wording, with a small edge margin,
  * centred on the part of the shelf clear of the stacking lip's overhang.
- * Only newly created/explicitly retargeted labels move; saved positions stay intact. */
-export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetKey?: string): SurfaceText {
-  const original = label;
+ * Returns null when no free shelf can fit the label. */
+export function tryPlaceSurfaceTextOnTab(
+  spec: BinSpec,
+  label: SurfaceText,
+  options?: { targetKey?: string; preserveRotation?: boolean },
+): SurfaceText | null {
+  const targetKey = options?.targetKey;
+  const preserveRotation = options?.preserveRotation === true;
   const previousTab = surfaceTextSurface(spec, label) === "label-tab"
     ? labelTabSurfaces(spec).find(surface => label.orphanedTab ? surface.key === label.orphanedTab.key : pointOnLabelTab(label.position, surface))
     : undefined;
@@ -50,8 +55,12 @@ export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetK
     const { bounds } = area;
     const position = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
     if (!pointInLabelTabWritingArea(position, surface, area)) continue;
-    const placed = { ...label, surface: "label-tab" as const, position,
-      rotationDeg: targetKey ? normalizeSurfaceTextRotation(label.rotationDeg + surface.textRotationDeg - previousDirection) : surface.textRotationDeg };
+    const rotationDeg = preserveRotation
+      ? label.rotationDeg
+      : targetKey
+        ? normalizeSurfaceTextRotation(label.rotationDeg + surface.textRotationDeg - previousDirection)
+        : surface.textRotationDeg;
+    const placed = { ...label, surface: "label-tab" as const, position, rotationDeg };
     if (targetKey) return placed;
     const textBounds = outlineBounds(surfaceTextOutline(placed))!;
     const scale = Math.min(1, (bounds.maxX - bounds.minX - 2) / (textBounds.maxX - textBounds.minX),
@@ -63,7 +72,15 @@ export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetK
     if (fitted.symbolSizeMm !== undefined && fitted.symbolSizeMm < 2) continue;
     if (surfaceTextOutline(fitted).every(shape => shape.outer.every(point => pointInLabelTabWritingArea(point, surface, area)))) return fitted;
   }
-  return targetKey ? original : spec.fill === "none" ? { ...label, surface: "label-tab" } : label;
+  return null;
+}
+
+/** Start on the first free shelf that fits the wording, with a small edge margin,
+ * centred on the part of the shelf clear of the stacking lip's overhang.
+ * Only newly created/explicitly retargeted labels move; saved positions stay intact. */
+export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetKey?: string): SurfaceText {
+  return tryPlaceSurfaceTextOnTab(spec, label, { targetKey })
+    ?? (targetKey ? label : spec.fill === "none" ? { ...label, surface: "label-tab" } : label);
 }
 
 /** Same outlines serve the layout and Manifold extrusion; never silently replace glyphs. */

@@ -86,16 +86,22 @@ describe("stdio automation", () => {
     const byName = new Map(tools.map(tool => [tool.name, tool]));
     const serialized = JSON.stringify(tools);
     expect(serialized).not.toContain('"$schema"');
-    // Guard against silent MCP catalog bloat across duplicated edit unions.
-    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(49_000);
+    // Guard against silent MCP catalog bloat across duplicated edit unions (17 self-contained edits across 4 tools).
+    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(72_000);
 
     // Every edit and SVG tool advertises its full self-contained fields.
     for (const name of ["apply_edits", "stage_edits", "commit_project", "copy_project"] as const) {
       const schemaText = JSON.stringify(byName.get(name)!.inputSchema);
       expect(schemaText).toContain("set_compartments");
       expect(schemaText).toContain("add_svg_pocket");
+      expect(schemaText).toContain("add_basic_pocket");
+      expect(schemaText).toContain("arrange_layout");
       expect(schemaText).toContain("update_pocket");
       expect(schemaText).toContain("set_pocket_clearance");
+      expect(schemaText).toContain("set_label_tab");
+      expect(schemaText).toContain("add_label");
+      expect(schemaText).toContain("update_label");
+      expect(schemaText).toContain("remove_label");
       expect(schemaText).toContain("set_label_text");
       expect(schemaText).toContain("set_materials");
     }
@@ -188,12 +194,38 @@ describe("stdio automation", () => {
       ["stage_svg_bin", { svgRef: "Mixed.Svg", options: { objectDepthMm: 10 } }, true],
       ["stage_svg_bin", { svg: validSvg, svgRef: "calipers.svg", options: { objectDepthMm: 10 } }, false],
 
-      // stage_edits & apply_edits: full edit union validation, including nonempty settings, SVG pockets, bin spec, and finger access.
+      // stage_edits & apply_edits: full edit union validation, including Phase 6A/6B/6C edits.
       ["stage_edits", { projectId: "bin-1", revision, edits: [validEdit] }, true],
-      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { gridX: 3, gridY: 2, heightUnits: 5, lip: "none", fill: "solid", fillHeightPercent: 85 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { gridX: 3, gridY: 2, heightUnits: 5, lip: "none", fill: "solid", fillHeightPercent: 85, magnetHoles: true, screwHoles: true, magnetCrushRibs: true, adjustFixedPocketDepths: true } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { gridPitch: "half", flatBottom: true } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: { width: 100, length: 65 } } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: { width: 5, length: 65 } } }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: null } }] }, true],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: { wallThicknessMm: 2.5 } }] }, true],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_bin_spec", settings: {} }] }, false],
+      ["create_project", { name: "Arbitrary", requestId: "req-arb", expectedBase: null, arbitrarySizeMm: { width: 90, length: 50 }, heightUnits: 2, flatBottom: true }, true],
+      ["create_project", { name: "Magnets", requestId: "req-mag", expectedBase: null, gridX: 2, gridY: 2, gridPitch: "full", heightUnits: 4, magnetHoles: true, magnetCrushRibs: true, screwHoles: false, lip: "none" }, true],
+      ["create_project", { name: "BadPitch", requestId: "req-bad", expectedBase: null, gridPitch: "eighth" }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "rectangle", widthMm: 30, lengthMm: 15, depth: { mode: "mm", value: 10 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "rounded-rectangle", widthMm: 30, lengthMm: 15, cornerRadiusMm: 3, depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "circle", diameterMm: 18, depth: { mode: "through" }, topFilletMm: 1 }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_basic_pocket", shape: "triangle", widthMm: 20, lengthMm: 20, depth: { mode: "mm", value: 8 } }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout" }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout", keepBinSize: true }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "arrange_layout", extra: 1 }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: { enabled: true, wall: "north", width: "full", recessMm: 0.5, frontRim: true } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: { enabled: false } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_label_tab", settings: {} }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4 × 12", symbol: "socket-bolt", surface: "label-tab", font: "helvetiker", style: "inset", sizeMm: 5, heightMm: 0.5 }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4", symbol: "not-a-symbol" }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_label", text: "M4", style: "engraved" }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_label", labelId: "label-1", settings: { text: "M5", symbol: null, style: "raised", positionMm: { x: 0, y: 12 }, rotationDeg: 90 } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "update_label", labelId: "label-1", settings: {} }] }, false],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "remove_label", labelId: "label-1" }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: "#112233" } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: null } }] }, true],
+      ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "set_materials", settings: { textColor: "red" } }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", positionMm: { x: -20, y: 0 }, depth: { mode: "mm", value: 10 }, cornerRoundMm: 1, topFilletMm: 1, bottomFilletMm: 2 }] }, true],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "calipers.svg", depth: { mode: "mm", value: 10 }, bottomFilletMm: 7 }] }, false],
       ["stage_edits", { projectId: "bin-1", revision, edits: [{ type: "add_svg_pocket", svgRef: "CALIPERS.SVG", depth: { mode: "remaining", floorThicknessMm: 7 } }] }, true],

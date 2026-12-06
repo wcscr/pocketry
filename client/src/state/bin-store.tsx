@@ -1,13 +1,19 @@
 import { updateCompartmentSettings } from "@shared/gridfinity/compartments";
+import { arbitrarySizePatch, binLengthMm, binWidthMm, gridCellsForMm } from "@shared/gridfinity/bin-size";
+import { changeBinGridPitchPreservingSize } from "@shared/gridfinity/grid-pitch";
 import type { ProjectEdit } from "@shared/gridfinity/project-edits";
 import type { ProjectDoc } from "@shared/gridfinity/project";
-import { surfaceTextOutline } from "@/lib/gridfinity/surface-text";
+import { surfaceTextOutline, tryPlaceSurfaceTextOnTab } from "@/lib/gridfinity/surface-text";
+import { surfaceTextObstacles, tryPlaceSurfaceTextOnSurface } from "@/lib/gridfinity/surface-text-placement";
+import { createParametricBasicShape, type ParametricBasicPocketSpec } from "@/lib/gridfinity/basic-shape";
 import { extendLocalFont } from "@/lib/gridfinity/local-font";
-import { defaultLabelTabWall } from "@shared/gridfinity/label-tab";
-import { preserveSnapLabelLocations, textsAfterLabelTabEdit } from "@shared/gridfinity/label-tab-surfaces";
+import { DEFAULT_LABEL_TAB_RECESS_MM, defaultLabelTabWall } from "@shared/gridfinity/label-tab";
+import { labelTabSurfaces, preserveSnapLabelLocations, textsAfterLabelTabEdit } from "@shared/gridfinity/label-tab-surfaces";
+import { activeSnapLabelSettings } from "@shared/gridfinity/snap-label";
+import { hasSmoothBase } from "@shared/gridfinity/peg-bottom";
 import { rotatePocketVector } from "@shared/gridfinity/pocket-orientation";
 import { pocketInsertionError } from "@shared/gridfinity/pocket-insertion";
-import { surfaceTextSchema, type SurfaceText } from "@shared/gridfinity/surface-text";
+import { surfaceTextSchema, surfaceTextSurface, type SurfaceText } from "@shared/gridfinity/surface-text";
 import { sameJsonData } from "@shared/json-data-equal";
 import { binMaterialsSchema, DEFAULT_BIN_MATERIALS, type BinMaterials } from "@shared/gridfinity/materials";
 import { adjustPocketsForFillHeight, reconcileFillHeightReferences } from "@shared/gridfinity/fill-height-edit";
@@ -18,7 +24,7 @@ import { applyLinkedEdits, clampLinkedFingerHoles, pocketDesign, fingerDesign, t
 import { sameObject, type ObjectRef, type ObjectEdits } from "@/lib/gridfinity/object-arrangement";
 import { expandGroupSelection, groupForRef, objectGroupSchema, pruneObjectGroups, rebaseLayoutGroups, type ObjectGroup } from "@shared/gridfinity/object-groups";
 import { NumericEditContext, type NumericEditSession } from "@/components/ui/numeric-edit-context";
-import { linkedPocketCopyPosition } from "@/lib/gridfinity/autoplace";
+import { autoArrangeLayout, linkedPocketCopyPosition } from "@/lib/gridfinity/autoplace";
 import { useExperimentalFeatures } from "./experimental-features";
 
 import {
@@ -641,6 +647,7 @@ export async function applyProjectEditBatch(
   const shapes = [...project.shapes];
   const originalShapeIds = new Set(project.shapes.map(shape => shape.id));
   const shapesById = new Map(shapes.map(shape => [shape.id, shape]));
+  const usedShapeIds = new Set<string>(shapes.map(shape => shape.id));
   const usedPocketIds = new Set<string>([
     ...baseline.cutouts.map(cutout => cutout.id),
     ...baseline.history.stack.flatMap(entry => entry.doc.cutouts.map(cutout => cutout.id)),
@@ -649,74 +656,205 @@ export async function applyProjectEditBatch(
     ...baseline.fingerHoles.map(hole => hole.id),
     ...baseline.history.stack.flatMap(entry => entry.doc.fingerHoles.map(hole => hole.id)),
   ]);
+  const usedLabelIds = new Set<string>([
+    ...baseline.spec.surfaceTexts.map(label => label.id),
+    ...baseline.history.stack.flatMap(entry => entry.doc.spec.surfaceTexts.map(label => label.id)),
+  ]);
   const fillHeightAdjustedIds = new Set<string>();
   const baselineOrExplicitDepth = new Map<string, readonly DepthSpec[]>(
     baseline.cutouts.map(cutout => [cutout.id, pocketDepths(cutout)]),
   );
+  const assertNoAlteredFingerHoles = (beforeState: BinState, afterState: BinState) => {
+    const altered = beforeState.fingerHoles.flatMap(before => {
+      const after = afterState.fingerHoles.find(hole => hole.id === before.id);
+      if (!after) return [];
+      return (
+        after.kind !== before.kind
+        || after.diameterMm !== before.diameterMm
+        || after.depthMm !== before.depthMm
+        || after.lengthMm !== before.lengthMm
+      ) ? [before.id] : [];
+    });
+    if (altered.length > 0) {
+      throw new Error(
+        `Updating bin settings would alter existing finger access (${altered.join(", ")}). Update or remove them first.`,
+      );
+    }
+  };
+  const assertNoClampedPocketFillets = (beforeState: BinState, afterState: BinState) => {
+    const clamped = beforeState.cutouts.flatMap(before => {
+      const after = afterState.cutouts.find(pocket => pocket.id === before.id);
+      if (!after || after.role === "hole" || after.profileBottom) return [];
+      const shape = shapesById.get(after.shapeId);
+      const topBefore = effectivePocketTopFilletMm(beforeState.spec, before, shape);
+      const topAfter = effectivePocketTopFilletMm(afterState.spec, after, shape);
+      const topClamped = after.topFilletMm > topAfter + 1e-6 && topAfter < topBefore - 1e-6;
+      const beforeDepths = pocketDepths(before);
+      const afterDepths = pocketDepths(after);
+      const bottomClamped = afterDepths.some((depth, sectionIndex) => {
+        if (!hasRigidPocket(after) && depth.mode === "through") return false;
+        const beforeDepth = beforeDepths[sectionIndex] ?? beforeDepths[0];
+        const bottomBefore = effectivePocketSectionBottomFilletMm(beforeState.spec, before, beforeDepth, shape, sectionIndex);
+        const bottomAfter = effectivePocketSectionBottomFilletMm(afterState.spec, after, depth, shape, sectionIndex);
+        return after.bottomFilletMm > bottomAfter + 1e-6 && bottomAfter < bottomBefore - 1e-6;
+      });
+      return topClamped || bottomClamped ? [before.id] : [];
+    });
+    if (clamped.length > 0) {
+      throw new Error(
+        `Updating bin settings would clamp edge fillets on existing pockets (${clamped.join(", ")}). Lower topFilletMm/bottomFilletMm or adjust pocket depth first.`,
+      );
+    }
+  };
   for (const [index, edit] of edits.entries()) {
     try {
       switch (edit.type) {
         case "set_bin_spec": {
-          const changesGrid = edit.settings.gridX !== undefined || edit.settings.gridY !== undefined;
+          const settings = edit.settings;
+          const changesGrid = settings.gridX !== undefined || settings.gridY !== undefined;
           if (changesGrid && state.spec.footprint.kind === "custom") {
             throw new Error("Cannot change gridX or gridY on a custom-footprint bin; edit the footprint in Pocketry.");
           }
-          if (changesGrid && state.spec.arbitrarySizeMm !== null) {
-            throw new Error("Cannot change gridX or gridY on an exact-millimeter bin; resize it in Pocketry.");
+          if (state.spec.pegBottom !== null && settings.flatBottom !== undefined) {
+            throw new Error("Cannot change bottom type on an ULTIM8 peg-bottom fixture; edit it in Pocketry.");
           }
-          const nextFill = edit.settings.fill ?? state.spec.fill;
-          if (edit.settings.fill === "none" && hasSolidFillCutouts(state.cutouts, state.fingerHoles)) {
+          const nextFill = settings.fill ?? state.spec.fill;
+          if (settings.fill === "none" && hasSolidFillCutouts(state.cutouts, state.fingerHoles)) {
             throw new Error("Remove existing pockets and finger access before switching to a hollow bin.");
           }
-          if (edit.settings.fillHeightPercent !== undefined && nextFill !== "solid") {
+          if (settings.fillHeightPercent !== undefined && nextFill !== "solid") {
             throw new Error("fillHeightPercent requires a solid-fill bin.");
           }
-          if (edit.settings.wallThicknessMm !== undefined && nextFill !== "none") {
+          if (settings.adjustFixedPocketDepths !== undefined && nextFill !== "solid") {
+            throw new Error("adjustFixedPocketDepths requires a solid-fill bin.");
+          }
+          if (settings.wallThicknessMm !== undefined && nextFill !== "none") {
             throw new Error("wallThicknessMm applies to hollow bins.");
           }
-          const nextState = binReducer(state, { type: "PATCH_SPEC", patch: edit.settings });
-          if (nextState.editError) throw new Error(nextState.editError);
-          const alteredFingerHoles = state.fingerHoles.flatMap(before => {
-            const after = nextState.fingerHoles.find(hole => hole.id === before.id);
-            if (!after) return [];
-            return (
-              after.kind !== before.kind
-              || after.diameterMm !== before.diameterMm
-              || after.depthMm !== before.depthMm
-              || after.lengthMm !== before.lengthMm
-            ) ? [before.id] : [];
-          });
-          if (alteredFingerHoles.length > 0) {
-            throw new Error(
-              `Updating bin settings would alter existing finger access (${alteredFingerHoles.join(", ")}). Update or remove them first.`,
-            );
+
+          const { adjustFixedPocketDepths: requestedAdjustFixed, ...specSettings } = settings;
+          const patch: Partial<BinSpecInput> = { ...specSettings };
+
+          if (settings.arbitrarySizeMm !== undefined && settings.arbitrarySizeMm !== null) {
+            if (state.spec.footprint.kind !== "rectangle") {
+              throw new Error("Arbitrary sizes require a rectangular footprint.");
+            }
+            if (changesGrid || settings.gridPitch !== undefined) {
+              throw new Error("Do not mix gridX, gridY, or gridPitch with arbitrarySizeMm.");
+            }
+            if (settings.flatBottom === false && state.spec.pegBottom === null) {
+              throw new Error("Arbitrary sizes require flatBottom: true.");
+            }
+            if (settings.magnetHoles || settings.screwHoles || settings.magnetCrushRibs) {
+              throw new Error("Magnet and screw holes apply only to Gridfinity feet, not arbitrary-size bins.");
+            }
+            if (state.spec.arbitrarySizeMm === null && state.spec.pegBottom === null) {
+              const autoPatch = arbitrarySizePatch(state.spec);
+              if (!autoPatch) throw new Error("Arbitrary sizes require a rectangular footprint.");
+              Object.assign(patch, autoPatch, {
+                arbitrarySizeMm: settings.arbitrarySizeMm,
+                ...(settings.flatBottom !== undefined
+                  ? { flatBottom: settings.flatBottom, autoFlatBottom: false }
+                  : {}),
+              });
+            }
+          } else if (settings.arbitrarySizeMm === null) {
+            if (state.spec.arbitrarySizeMm !== null) {
+              const targetPitch = settings.gridPitch ?? state.spec.gridPitch;
+              const widthMm = binWidthMm(state.spec);
+              const lengthMm = binLengthMm(state.spec);
+              const resolvedGridX = settings.gridX ?? gridCellsForMm(widthMm, targetPitch);
+              const resolvedGridY = settings.gridY ?? gridCellsForMm(lengthMm, targetPitch);
+              if (resolvedGridX === null && resolvedGridY === null) {
+                throw new Error(`Current exact-millimeter dimensions (${widthMm} × ${lengthMm} mm) do not match an exact ${targetPitch}-pitch Gridfinity grid; provide gridX and gridY explicitly.`);
+              }
+              if (resolvedGridX === null) {
+                throw new Error(`Current width (${widthMm} mm) does not match an exact ${targetPitch}-pitch Gridfinity grid; provide gridX explicitly.`);
+              }
+              if (resolvedGridY === null) {
+                throw new Error(`Current length (${lengthMm} mm) does not match an exact ${targetPitch}-pitch Gridfinity grid; provide gridY explicitly.`);
+              }
+              const nextHeightUnits = settings.heightUnits ?? state.spec.heightUnits;
+              if (nextHeightUnits < 1 || Math.abs(nextHeightUnits * 2 - Math.round(nextHeightUnits * 2)) > 1e-7) {
+                throw new Error("Current heightUnits does not match a Gridfinity 0.5u height of at least 1u; provide heightUnits explicitly.");
+              }
+              Object.assign(patch, {
+                gridX: resolvedGridX,
+                gridY: resolvedGridY,
+                gridPitch: targetPitch,
+                arbitrarySizeMm: null,
+                flatBottom: settings.flatBottom ?? (state.spec.autoFlatBottom ? false : state.spec.flatBottom),
+                autoFlatBottom: false,
+              });
+            }
+          } else if (state.spec.arbitrarySizeMm !== null) {
+            if (changesGrid || settings.gridPitch !== undefined) {
+              throw new Error("Cannot change gridX, gridY, or gridPitch on an exact-millimeter bin; pass arbitrarySizeMm: null to return to a grid, or update arbitrarySizeMm.");
+            }
+            if (settings.flatBottom === false && state.spec.pegBottom === null) {
+              throw new Error("Arbitrary sizes require flatBottom: true; pass arbitrarySizeMm: null to return to Gridfinity feet.");
+            }
           }
-          const clampedPockets = state.cutouts.flatMap(before => {
-            const after = nextState.cutouts.find(pocket => pocket.id === before.id);
-            if (!after || after.role === "hole" || after.profileBottom) return [];
-            const shape = shapesById.get(after.shapeId);
-            const topBefore = effectivePocketTopFilletMm(state.spec, before, shape);
-            const topAfter = effectivePocketTopFilletMm(nextState.spec, after, shape);
-            const topClamped = after.topFilletMm > topAfter + 1e-6 && topAfter < topBefore - 1e-6;
-            const beforeDepths = pocketDepths(before);
-            const afterDepths = pocketDepths(after);
-            const bottomClamped = afterDepths.some((depth, sectionIndex) => {
-              if (!hasRigidPocket(after) && depth.mode === "through") return false;
-              const beforeDepth = beforeDepths[sectionIndex] ?? beforeDepths[0];
-              const bottomBefore = effectivePocketSectionBottomFilletMm(state.spec, before, beforeDepth, shape, sectionIndex);
-              const bottomAfter = effectivePocketSectionBottomFilletMm(nextState.spec, after, depth, shape, sectionIndex);
-              return after.bottomFilletMm > bottomAfter + 1e-6 && bottomAfter < bottomBefore - 1e-6;
-            });
-            return topClamped || bottomClamped ? [before.id] : [];
-          });
-          if (clampedPockets.length > 0) {
-            throw new Error(
-              `Updating bin settings would clamp edge fillets on existing pockets (${clampedPockets.join(", ")}). Lower topFilletMm/bottomFilletMm or adjust pocket depth first.`,
-            );
+
+          const nextArbitrary = patch.arbitrarySizeMm !== undefined ? patch.arbitrarySizeMm : state.spec.arbitrarySizeMm;
+          if (
+            nextArbitrary === null
+            && state.spec.arbitrarySizeMm === null
+            && settings.gridPitch !== undefined
+            && settings.gridPitch !== state.spec.gridPitch
+            && !changesGrid
+          ) {
+            const pitchPatch = changeBinGridPitchPreservingSize(state.spec, settings.gridPitch);
+            if (!pitchPatch) {
+              throw new Error(`Cannot change gridPitch to "${settings.gridPitch}" while preserving current bin size; pass gridX and gridY explicitly.`);
+            }
+            Object.assign(patch, pitchPatch);
           }
-          if (edit.settings.fillHeightPercent !== undefined) {
+
+          const nextPitch = patch.gridPitch ?? state.spec.gridPitch;
+          const nextFlatBottom = patch.flatBottom !== undefined ? patch.flatBottom : state.spec.flatBottom;
+          const nextSmoothBase = hasSmoothBase({ flatBottom: nextFlatBottom, pegBottom: state.spec.pegBottom });
+
+          if (settings.magnetHoles === true || settings.screwHoles === true || settings.magnetCrushRibs === true) {
+            if (nextSmoothBase) {
+              throw new Error("Magnet and screw holes apply only to Gridfinity feet, not flat-bottom or peg-bottom bins.");
+            }
+            if (nextPitch !== "full") {
+              throw new Error("Magnet and screw holes require the full 42 mm grid pitch.");
+            }
+          }
+          if (nextSmoothBase || nextPitch !== "full") {
+            if (settings.magnetHoles === undefined) patch.magnetHoles = false;
+            if (settings.magnetCrushRibs === undefined) patch.magnetCrushRibs = false;
+            if (settings.screwHoles === undefined) patch.screwHoles = false;
+          }
+          const nextMagnetHoles = patch.magnetHoles !== undefined ? patch.magnetHoles : state.spec.magnetHoles;
+          if (!nextMagnetHoles && settings.magnetCrushRibs === undefined && state.spec.magnetCrushRibs) {
+            patch.magnetCrushRibs = false;
+          }
+          if (settings.magnetCrushRibs === true && !nextMagnetHoles) {
+            throw new Error("magnetCrushRibs requires magnetHoles: true.");
+          }
+
+          const beforeState = state;
+          let nextState = state;
+          if (requestedAdjustFixed !== undefined && requestedAdjustFixed !== nextState.spec.adjustFixedPocketDepths) {
+            if (nextState.spec.fill === "solid") {
+              nextState = binReducer(nextState, { type: "SET_ADJUST_FIXED_POCKET_DEPTHS", enabled: requestedAdjustFixed });
+              if (nextState.editError) throw new Error(nextState.editError);
+            } else {
+              patch.adjustFixedPocketDepths = requestedAdjustFixed;
+            }
+          }
+          if (Object.keys(patch).length > 0) {
+            nextState = binReducer(nextState, { type: "PATCH_SPEC", patch });
+            if (nextState.editError) throw new Error(nextState.editError);
+          }
+          assertNoAlteredFingerHoles(beforeState, nextState);
+          assertNoClampedPocketFillets(beforeState, nextState);
+          if (settings.fillHeightPercent !== undefined || requestedAdjustFixed !== undefined) {
             for (const after of nextState.cutouts) {
-              const before = state.cutouts.find(pocket => pocket.id === after.id);
+              const before = beforeState.cutouts.find(pocket => pocket.id === after.id);
               if (before && !sameJsonData(pocketDepths(before), pocketDepths(after))) {
                 fillHeightAdjustedIds.add(after.id);
               }
@@ -738,6 +876,7 @@ export async function applyProjectEditBatch(
           if (!shapesById.has(shape.id)) {
             shapes.push(shape);
             shapesById.set(shape.id, shape);
+            usedShapeIds.add(shape.id);
           }
           const stem = shape.id.replace(/^svg-/, "").slice(0, 12) || "svg";
           let pocketId = `pocket-${stem}`;
@@ -774,6 +913,126 @@ export async function applyProjectEditBatch(
             preserveDepth: true,
           });
           baselineOrExplicitDepth.set(pocketId, pocketDepths(cutout));
+          break;
+        }
+        case "add_basic_pocket": {
+          if (state.spec.fill !== "solid") throw new Error("Adding a pocket requires a solid-fill bin.");
+          let shapeSpec: ParametricBasicPocketSpec;
+          if (edit.shape === "circle") {
+            if (edit.diameterMm === undefined) throw new Error('Circle basic pocket requires diameterMm.');
+            if (edit.widthMm !== undefined || edit.lengthMm !== undefined || edit.cornerRadiusMm !== undefined) {
+              throw new Error('Circle basic pocket accepts diameterMm, not widthMm, lengthMm, or cornerRadiusMm.');
+            }
+            shapeSpec = { shape: "circle", diameterMm: edit.diameterMm };
+          } else if (edit.shape === "rectangle") {
+            if (edit.widthMm === undefined || edit.lengthMm === undefined) {
+              throw new Error('Rectangle basic pocket requires widthMm and lengthMm.');
+            }
+            if (edit.diameterMm !== undefined || edit.cornerRadiusMm !== undefined) {
+              throw new Error('Rectangle basic pocket accepts widthMm and lengthMm, not diameterMm or cornerRadiusMm.');
+            }
+            shapeSpec = { shape: "rectangle", widthMm: edit.widthMm, lengthMm: edit.lengthMm };
+          } else {
+            if (edit.widthMm === undefined || edit.lengthMm === undefined || edit.cornerRadiusMm === undefined) {
+              throw new Error('Rounded-rectangle basic pocket requires widthMm, lengthMm, and cornerRadiusMm.');
+            }
+            if (edit.diameterMm !== undefined) {
+              throw new Error('Rounded-rectangle basic pocket accepts widthMm, lengthMm, and cornerRadiusMm, not diameterMm.');
+            }
+            shapeSpec = {
+              shape: "rounded-rectangle",
+              widthMm: edit.widthMm,
+              lengthMm: edit.lengthMm,
+              cornerRadiusMm: edit.cornerRadiusMm,
+            };
+          }
+          const slug = edit.shape === "rounded-rectangle" ? "rrect" : edit.shape === "rectangle" ? "rect" : "circle";
+          let shapeN = 1;
+          while (usedShapeIds.has(`basic-${slug}-${shapeN}`)) shapeN++;
+          const shapeId = `basic-${slug}-${shapeN}`;
+          const shape = createParametricBasicShape(shapeSpec, shapeId, edit.name);
+          let pocketN = 1;
+          while (usedPocketIds.has(`pocket-basic-${slug}-${pocketN}`)) pocketN++;
+          const pocketId = `pocket-basic-${slug}-${pocketN}`;
+          const cutout = parseCutoutPlacement({
+            id: pocketId,
+            shapeId,
+            ...(edit.name !== undefined ? { name: edit.name } : {}),
+            position: edit.positionMm ?? { x: 0, y: 0 },
+            rotationDeg: edit.rotationDeg ?? 0,
+            aspectRatioLocked: edit.shape === "circle",
+            // Preserve authored mm dimensions unless clearance or edge rounding is explicitly requested.
+            clearanceMm: edit.clearanceMm ?? 0,
+            cornerRoundMm: edit.cornerRoundMm ?? 0,
+            topFilletMm: edit.topFilletMm ?? 0,
+            bottomFilletMm: edit.bottomFilletMm ?? 0,
+            depth: edit.depth,
+          });
+          assertPocketEdgeRadii(state.spec, cutout, shape, {
+            checkTop: true,
+            checkBottom: true,
+            explicitBottom: edit.bottomFilletMm !== undefined,
+            explicitEdge: edit.cornerRoundMm !== undefined || edit.topFilletMm !== undefined || edit.bottomFilletMm !== undefined,
+          });
+          assertPocketOpeningSurvives(cutout, shape);
+          usedShapeIds.add(shapeId);
+          usedPocketIds.add(pocketId);
+          shapes.push(shape);
+          shapesById.set(shape.id, shape);
+          state = binReducer(state, {
+            type: "ADD_PLACED",
+            gridX: state.spec.gridX,
+            gridY: state.spec.gridY,
+            ...(state.spec.footprint.kind === "custom" ? { footprint: state.spec.footprint } : {}),
+            cutouts: [cutout],
+            preserveDepth: true,
+          });
+          baselineOrExplicitDepth.set(pocketId, pocketDepths(cutout));
+          break;
+        }
+        case "arrange_layout": {
+          if (state.spec.fill !== "solid") throw new Error("Arranging pockets requires a solid-fill bin.");
+          if (state.cutouts.length === 0) throw new Error("Add at least one pocket before arranging the layout.");
+          if ([...state.cutouts, ...state.fingerHoles].some(object => object.placementGroup)) {
+            throw new Error("Ungroup objects before auto-arranging the layout.");
+          }
+          if (state.spec.footprint.kind === "custom" && edit.keepBinSize !== true) {
+            throw new Error("Custom footprints require keepBinSize: true when arranging pockets, or edit the footprint in Pocketry.");
+          }
+          if (state.spec.arbitrarySizeMm !== null && edit.keepBinSize === false) {
+            throw new Error("Exact-millimeter bins cannot auto-resize via arrange_layout; set keepBinSize: true or update arbitrarySizeMm.");
+          }
+          const fixed = edit.keepBinSize === true || state.spec.arbitrarySizeMm !== null || state.spec.footprint.kind === "custom";
+          const arranged = autoArrangeLayout(
+            state.cutouts,
+            shapesById,
+            state.spec.lip,
+            state.spec.gridPitch,
+            state.fingerHoles,
+            state.spec,
+            fixed ? state.spec : undefined,
+          );
+          if (!arranged) throw new Error("Could not arrange pockets because a pocket outline is missing.");
+          if (arranged.overflow) {
+            throw new Error(
+              fixed
+                ? "Pockets do not fit inside the current bin size; pass keepBinSize: false or enlarge the bin."
+                : "Pockets do not fit within the maximum Gridfinity bin size.",
+            );
+          }
+          const nextState = binReducer(state, {
+            type: "REPLACE_LAYOUT",
+            operation: "auto-arrange",
+            cutouts: arranged.cutouts,
+            gridX: arranged.gridX,
+            gridY: arranged.gridY,
+            footprint: fixed ? state.spec.footprint : { kind: "rectangle" },
+            historyLabel: "Auto-arrange tool pockets",
+          });
+          if (nextState.editError) throw new Error(nextState.editError);
+          assertNoAlteredFingerHoles(state, nextState);
+          assertNoClampedPocketFillets(state, nextState);
+          state = nextState;
           break;
         }
         case "update_pocket": {
@@ -953,6 +1212,204 @@ export async function applyProjectEditBatch(
           state = nextState;
           break;
         }
+        case "set_label_tab": {
+          if (state.spec.pegBottom !== null) {
+            throw new Error("Label tabs are not supported on ULTIM8 peg-bottom fixtures.");
+          }
+          const settings = edit.settings;
+          if (settings.enabled === false) {
+            if (Object.keys(settings).some(key => key !== "enabled")) {
+              throw new Error("Do not pass other label-tab settings when disabling the label tab.");
+            }
+            state = binReducer(state, { type: "PATCH_SPEC", patch: { labelTab: null } });
+            break;
+          }
+          if (settings.scope === "compartments" && state.spec.fill !== "none") {
+            throw new Error('Sub-bin label tabs (scope: "compartments") require a hollow bin.');
+          }
+          const autoWall = defaultLabelTabWall(state.spec);
+          const restoredSnapTab = !state.spec.labelTab ? state.spec.disabledSnapLabelTab : undefined;
+          const base = state.spec.labelTab ?? restoredSnapTab ?? {
+            wall: autoWall,
+            autoWall: true,
+            scope: state.spec.fill === "none" ? "compartments" as const : "outer" as const,
+            width: "full" as const,
+            recessMm: DEFAULT_LABEL_TAB_RECESS_MM,
+            frontRim: true,
+          };
+          const wallPatch = settings.wall === undefined
+            ? (restoredSnapTab && restoredSnapTab.autoWall && !restoredSnapTab.edge ? { wall: autoWall } : {})
+            : settings.wall === "auto"
+              ? { wall: autoWall, autoWall: true, edge: null }
+              : { wall: settings.wall, autoWall: false, edge: null };
+          const nextTab = {
+            ...base,
+            ...wallPatch,
+            ...(settings.width !== undefined ? { width: settings.width } : {}),
+            ...(settings.widthMm !== undefined ? { widthMm: settings.widthMm } : {}),
+            ...(settings.depthMm !== undefined ? { depthMm: settings.depthMm } : {}),
+            ...(settings.recessMm !== undefined ? { recessMm: settings.recessMm } : {}),
+            ...(settings.frontRim !== undefined ? { frontRim: settings.frontRim } : {}),
+            ...(settings.scope !== undefined ? { scope: settings.scope } : {}),
+          };
+          state = binReducer(state, {
+            type: "PATCH_SPEC",
+            patch: {
+              labelTab: nextTab,
+              ...(restoredSnapTab ? { disabledSnapLabelTab: undefined } : {}),
+            },
+          });
+          break;
+        }
+        case "add_label": {
+          if (state.spec.surfaceTexts.length >= 32) {
+            throw new Error("A bin can have at most 32 surface labels.");
+          }
+          if (edit.surface === "bin" && state.spec.fill === "none") {
+            throw new Error("Hollow bins place labels on label tabs, not the bin surface.");
+          }
+          const snapActive = activeSnapLabelSettings(state.spec) !== undefined;
+          const wantsTab = edit.surface === "label-tab" || (edit.surface === undefined && state.spec.fill === "none");
+          if (wantsTab && snapActive) {
+            throw new Error("This bin uses snap-in label sockets on its label tabs; fixed surface labels cannot be placed on snap-in label tabs.");
+          }
+          const tabs = labelTabSurfaces(state.spec);
+          if (wantsTab && tabs.length === 0) {
+            throw new Error("Enable a usable label tab (set_label_tab) before adding a label-tab label.");
+          }
+          let labelN = 1;
+          while (usedLabelIds.has(`label-${labelN}`)) labelN++;
+          const labelId = `label-${labelN}`;
+          const fresh = surfaceTextSchema.parse({
+            id: labelId,
+            ...(edit.name !== undefined ? { name: edit.name } : {}),
+            text: edit.text ?? "",
+            ...(edit.symbol !== undefined ? { symbol: edit.symbol } : {}),
+            ...(edit.symbolRotationDeg !== undefined ? { symbolRotationDeg: edit.symbolRotationDeg } : {}),
+            ...(edit.symbolSizeMm !== undefined ? { symbolSizeMm: edit.symbolSizeMm } : {}),
+            ...(edit.symbolGapMm !== undefined ? { symbolGapMm: edit.symbolGapMm } : {}),
+            ...(edit.surface !== undefined ? { surface: edit.surface } : {}),
+            ...(edit.style !== undefined ? { style: edit.style } : {}),
+            position: edit.positionMm ?? { x: 0, y: 0 },
+            font: edit.font ?? "helvetiker",
+            sizeMm: edit.sizeMm ?? 6,
+            heightMm: edit.heightMm ?? 0.5,
+            rotationDeg: edit.rotationDeg ?? 0,
+          });
+          // Validate glyphs and visible outline before auto-placing.
+          surfaceTextOutline(fresh);
+          let placed = fresh;
+          if (edit.positionMm === undefined) {
+            const preserveRotation = edit.rotationDeg !== undefined;
+            if (wantsTab) {
+              const onTab = tryPlaceSurfaceTextOnTab(state.spec, fresh, { preserveRotation });
+              if (!onTab) {
+                throw new Error("Could not auto-place label on a free label tab. Pass positionMm, reduce sizeMm, or free a tab.");
+              }
+              placed = onTab;
+            } else if (edit.surface === "bin" || snapActive) {
+              const onSurface = tryPlaceSurfaceTextOnSurface(state.spec, fresh, surfaceTextObstacles(state.spec, state.cutouts, shapes, state.fingerHoles));
+              if (!onSurface) {
+                throw new Error("Could not auto-place label on a clear area of the bin surface. Pass positionMm, reduce sizeMm, or make room.");
+              }
+              placed = onSurface;
+            } else {
+              const onTab = tryPlaceSurfaceTextOnTab(state.spec, fresh, { preserveRotation });
+              const candidate = onTab ?? tryPlaceSurfaceTextOnSurface(state.spec, fresh, surfaceTextObstacles(state.spec, state.cutouts, shapes, state.fingerHoles));
+              if (!candidate) {
+                throw new Error("Could not auto-place label on a free label tab or clear area of the bin surface. Pass positionMm, reduce sizeMm, or make room.");
+              }
+              placed = candidate;
+            }
+          }
+          const parsed = surfaceTextSchema.parse(placed);
+          surfaceTextOutline(parsed);
+          usedLabelIds.add(labelId);
+          state = binReducer(state, {
+            type: "PATCH_SPEC",
+            patch: { surfaceTexts: [...state.spec.surfaceTexts, parsed] },
+            historyLabel: "Add surface text",
+          });
+          break;
+        }
+        case "update_label": {
+          const existing = state.spec.surfaceTexts.find(item => item.id === edit.labelId);
+          if (!existing) throw new Error("No surface label has the supplied ID.");
+          const settings = edit.settings;
+          if (settings.surface === "bin" && state.spec.fill === "none") {
+            throw new Error("Hollow bins place labels on label tabs, not the bin surface.");
+          }
+          if (settings.surface === "label-tab" && surfaceTextSurface(state.spec, existing) !== "label-tab" && activeSnapLabelSettings(state.spec) !== undefined) {
+            throw new Error("This bin uses snap-in label sockets on its label tabs; fixed surface labels cannot be placed on snap-in label tabs.");
+          }
+          if (settings.surface === "label-tab" && labelTabSurfaces(state.spec).length === 0) {
+            throw new Error("Enable a usable label tab (set_label_tab) before moving a label onto a label tab.");
+          }
+          const nextText = settings.text ?? existing.text;
+          const nextFont = settings.font
+            ?? (typeof existing.font === "string"
+              ? existing.font
+              : settings.text !== undefined
+                ? await extendLocalFont(existing.font, nextText)
+                : existing.font);
+          const candidate = {
+            ...existing,
+            text: nextText,
+            font: nextFont,
+            ...(settings.name !== undefined ? { name: settings.name ?? undefined } : {}),
+            ...(settings.symbol !== undefined ? { symbol: settings.symbol ?? undefined } : {}),
+            ...(settings.symbolRotationDeg !== undefined ? { symbolRotationDeg: settings.symbolRotationDeg ?? undefined } : {}),
+            ...(settings.symbolSizeMm !== undefined ? { symbolSizeMm: settings.symbolSizeMm ?? undefined } : {}),
+            ...(settings.symbolGapMm !== undefined ? { symbolGapMm: settings.symbolGapMm ?? undefined } : {}),
+            ...(settings.surface !== undefined ? { surface: settings.surface } : {}),
+            ...(settings.style !== undefined ? { style: settings.style } : {}),
+            ...(settings.positionMm !== undefined ? { position: settings.positionMm } : {}),
+            ...(settings.sizeMm !== undefined ? { sizeMm: settings.sizeMm } : {}),
+            ...(settings.heightMm !== undefined ? { heightMm: settings.heightMm } : {}),
+            ...(settings.rotationDeg !== undefined ? { rotationDeg: settings.rotationDeg } : {}),
+          };
+          let parsed = surfaceTextSchema.parse(candidate);
+          surfaceTextOutline(parsed);
+          if (settings.surface !== undefined && settings.surface !== surfaceTextSurface(state.spec, existing) && settings.positionMm === undefined) {
+            const specWithoutCurrent = {
+              ...state.spec,
+              surfaceTexts: state.spec.surfaceTexts.filter(item => item.id !== existing.id),
+            };
+            const moved = settings.surface === "label-tab"
+              ? tryPlaceSurfaceTextOnTab(specWithoutCurrent, parsed, { preserveRotation: settings.rotationDeg !== undefined })
+              : tryPlaceSurfaceTextOnSurface(specWithoutCurrent, parsed, surfaceTextObstacles(specWithoutCurrent, state.cutouts, shapes, state.fingerHoles));
+            if (!moved) {
+              throw new Error(
+                settings.surface === "label-tab"
+                  ? "Could not auto-place label on a free label tab. Pass positionMm, reduce sizeMm, or free a tab."
+                  : "Could not auto-place label on a clear area of the bin surface. Pass positionMm, reduce sizeMm, or make room.",
+              );
+            }
+            parsed = surfaceTextSchema.parse(moved);
+            surfaceTextOutline(parsed);
+          }
+          state = binReducer(state, {
+            type: "PATCH_SPEC",
+            patch: {
+              surfaceTexts: state.spec.surfaceTexts.map(item => item.id === existing.id ? parsed : item),
+            },
+            historyLabel: "Edit surface text",
+          });
+          break;
+        }
+        case "remove_label": {
+          if (!state.spec.surfaceTexts.some(item => item.id === edit.labelId)) {
+            throw new Error("No surface label has the supplied ID.");
+          }
+          state = binReducer(state, {
+            type: "PATCH_SPEC",
+            patch: {
+              surfaceTexts: state.spec.surfaceTexts.filter(item => item.id !== edit.labelId),
+            },
+            historyLabel: "Remove surface text",
+          });
+          break;
+        }
         case "set_label_text": {
           const label = state.spec.surfaceTexts.find(item => item.id === edit.labelId);
           if (!label) throw new Error("No surface label has the supplied ID.");
@@ -966,9 +1423,16 @@ export async function applyProjectEditBatch(
           });
           break;
         }
-        case "set_materials":
-          state = binReducer(state, { type: "PATCH_MATERIALS", patch: edit.settings });
+        case "set_materials": {
+          const { textColor, ...materialPatch } = edit.settings;
+          if ("textColor" in edit.settings) {
+            state = binReducer(state, { type: "PATCH_SPEC", patch: { textColor } });
+          }
+          if (Object.keys(materialPatch).length > 0) {
+            state = binReducer(state, { type: "PATCH_MATERIALS", patch: materialPatch });
+          }
           break;
+        }
       }
       if (state.editError) throw new Error(state.editError);
     } catch (cause) {
