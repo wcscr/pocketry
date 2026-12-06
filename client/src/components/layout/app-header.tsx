@@ -146,9 +146,15 @@ export function AppHeader({
       <div className={cn("ml-auto shrink-0 items-center gap-1", isMobile ? "hidden" : "flex")}>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="App settings" onClick={() => setSettingsOpen(true)} className="relative">
-              <Settings className="h-4 w-4" />
-              {experimentalEnabled && <span aria-label="Experimental features enabled" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={experimentalEnabled ? "App settings (experimental features enabled)" : "App settings"}
+              onClick={() => setSettingsOpen(true)}
+              className="relative"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+              {experimentalEnabled && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
             </Button>
           </TooltipTrigger>
           <TooltipContent>{experimentalEnabled ? "App settings · experimental features on" : "App settings"}</TooltipContent>
@@ -157,8 +163,8 @@ export function AppHeader({
         <Tooltip>
           <TooltipTrigger asChild>
             <Button asChild variant={isAbout ? "secondary" : "ghost"} size="icon">
-              <Link href="/about" aria-label="About Pocketry">
-                <Info className="h-4 w-4" />
+              <Link href="/about" aria-label="About Pocketry" aria-current={isAbout ? "page" : undefined}>
+                <Info className="h-4 w-4" aria-hidden="true" />
               </Link>
             </Button>
           </TooltipTrigger>
@@ -196,6 +202,7 @@ function WorkspaceLink({
   return (
     <Link
       href={path}
+      aria-current={isActive ? "page" : undefined}
       className={cn(
         "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition-colors",
         isActive

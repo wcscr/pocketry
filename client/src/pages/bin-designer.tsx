@@ -1659,7 +1659,7 @@ function ViewToggle({
   onChange: (mode: BinViewMode) => void;
 }): JSX.Element {
   return (
-    <div className="absolute left-3 top-3 z-30 flex md:left-1/2 md:-translate-x-1/2 overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur">
+    <div role="group" aria-label="View mode" className="absolute left-3 top-3 z-30 flex md:left-1/2 md:-translate-x-1/2 overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur">
       {(
         [
           { mode: "3d", label: "3D" },
@@ -1670,6 +1670,7 @@ function ViewToggle({
           key={mode}
           variant="ghost"
           size="sm"
+          aria-pressed={viewMode === mode}
           className={cn(
             "h-11 rounded-none px-3 text-xs md:h-7 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
             viewMode === mode && "bg-accent text-accent-foreground",
