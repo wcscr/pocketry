@@ -524,7 +524,11 @@ export function BinControlsPanel({
   const [surfaceFitCheckThicknessMm, setSurfaceFitCheckThicknessMm] = useState(
     SURFACE_FIT_CHECK_DEFAULT_THICKNESS_MM,
   );
-  const [surfaceFitCheckStyle, setSurfaceFitCheckStyle] = useState<SurfaceFitCheckStyle>("outline");
+  const [surfaceFitCheckStyle, setSurfaceFitCheckStyle] = useState<SurfaceFitCheckStyle>(
+    () => (cutouts.length === 0 && fingerHoles.length > 0 ? "full" : "outline"),
+  );
+  const effectiveSurfaceFitCheckStyle: SurfaceFitCheckStyle =
+    cutouts.length === 0 && fingerHoles.length > 0 ? "full" : surfaceFitCheckStyle;
   const [ultim8DialogOpen, setUltim8DialogOpen] = useState(false);
   const [jigThicknessDraft, setJigThicknessDraft] = useState("");
   const jigThicknessRef = useRef<HTMLInputElement>(null);
@@ -754,7 +758,7 @@ export function BinControlsPanel({
               >
                 <div className="flex items-center gap-2">
                   <Label className="w-20 shrink-0 text-xs">Shape</Label>
-                  <Select value={surfaceFitCheckStyle} onValueChange={value => setSurfaceFitCheckStyle(surfaceFitCheckStyleSchema.parse(value))}>
+                  <Select value={effectiveSurfaceFitCheckStyle} onValueChange={value => setSurfaceFitCheckStyle(surfaceFitCheckStyleSchema.parse(value))}>
                     <SelectTrigger className="h-8" aria-label="Surface fit test shape" data-testid="select-surface-fit-test-style">
                       <SelectValue />
                     </SelectTrigger>
@@ -788,15 +792,15 @@ export function BinControlsPanel({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  disabled={exporting || hasNonTextErrors || (surfaceFitCheckStyle === "outline" && cutouts.length === 0)}
+                  disabled={exporting || hasNonTextErrors || (effectiveSurfaceFitCheckStyle === "outline" && cutouts.length === 0)}
                   onClick={() =>
                     setPendingExport({
                       title: "Save surface fit test STL?",
-                      description: surfaceFitCheckStyle === "outline"
+                      description: effectiveSurfaceFitCheckStyle === "outline"
                         ? `Download ${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines, ${surfaceFitCheckThicknessMm} mm thick.`
                         : `Download the complete pocket layout as a ${surfaceFitCheckThicknessMm} mm thin plate.`,
                       confirmLabel: "Download STL",
-                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, surfaceFitCheckStyle),
+                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, effectiveSurfaceFitCheckStyle),
                     })
                   }
                   data-testid="button-export-surface-fit-test"
