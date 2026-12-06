@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-- Add base and hardware controls (`magnetHoles`, `screwHoles`, `magnetCrushRibs`, `flatBottom`, `gridPitch`, `arbitrarySizeMm`, and `adjustFixedPocketDepths`) to local automation `create_project` and `set_bin_spec` with Bin UI validation parity.
-- Add parametric basic pockets (`add_basic_pocket`: `rectangle`, `rounded-rectangle`, `circle`) and non-overlapping multi-pocket auto-arrange (`arrange_layout`) to local CLI and MCP edit batches.
-- Add full label-tab and surface-label authoring (`set_label_tab`, `add_label`, `update_label`, `remove_label`, raised/inset lettering styles, hardware symbols, auto-placement, and `set_materials.textColor`) to local CLI and MCP automation.
+## 1.31.0 — 2026-12-06
+
+- Set Gridfinity pitch, exact bin dimensions, base hardware, and pocket-depth behavior from the local CLI or MCP.
+- Add rectangular, rounded-rectangular, and circular pockets by dimension, then arrange them together.
+- Configure label tabs and place raised or inset text and hardware symbols, with control over lettering color and rotation.
 
 ## 1.30.0 — 2026-12-05
 
