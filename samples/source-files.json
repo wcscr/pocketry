@@ -899,12 +899,36 @@
           "sha256": "b6271421053f348a880ada225da878be44f3c72318fb388ffcbd2c28914c8610"
         }
       ]
+    },
+    {
+      "directory": "metric-screw-bin",
+      "model": {
+        "file": "metric-screw-bin.3mf",
+        "sourceFile": "metric-screw-bin.pocketry.json",
+        "sha256": "5d5bae64bae20b8bd58027bb1ba124072b4ad64bef0a3d673fe64b3beb5e648e",
+        "processing": "Multicolor export of the socketed bin from the editable sample project using Pocketry."
+      },
+      "project": {
+        "file": "metric-screw-bin.pocketry.json",
+        "sourceFile": "TAODAN-flat-head-1-4.5U-expanded-inset.pocketry.json",
+        "sha256": "a987a3c7c33ac998cf470df948b8241ad70317ae782f977c9cb7ba90e1c411de",
+        "processing": "Retains the original bin and socket geometry. Added one blank alternate per socket, set the lettering color to black, and removed editing history and transform origins."
+      },
+      "previews": [
+        {
+          "file": "metric-screw-bin-layout.svg",
+          "sourceFile": "metric-screw-bin.pocketry.json",
+          "sha256": "d46dda869ec4a9f786bdff2371ab9a0f46c89abb738e3f8895dbfbd1b9286e5a",
+          "processing": "Pocketry top-rim layout oriented for reading the installed labels, with the faces and lettering drawn from slices through their geometry."
+        }
+      ],
+      "photos": []
     }
   ],
   "library": {
     "file": "pocketry-sample-library.json",
-    "projectCount": 17,
-    "description": "All 17 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "0c61e6edb0a3ba643741f90c788e2dec8a6401c0da7191b5ffb9ac8d22b4b78a"
+    "projectCount": 18,
+    "description": "All 18 sample project JSONs, included verbatim in Pocketry library-backup format.",
+    "sha256": "e7fe4ed7187f0b43a86dfeba522c3a406c43592dd1df2c3fc0eadc7b69af2abb"
   }
 }

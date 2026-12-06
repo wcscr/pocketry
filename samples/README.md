@@ -1,7 +1,7 @@
 # Sample projects
 
-This library contains 17 editable projects across 15 example pages, with physical
-print photographs and derived variants. Photos document the pictured prints;
+This library contains 18 editable projects across 16 example collections, with
+layout previews, print photographs, and derived variants. Photos document the pictured prints;
 individual-tool variants and later edits are not all separately print-qualified.
 Browse the editable Pocketry designs, supplied 3MF exports, and photos below.
 Start with a project to see how its pockets are arranged, or download a 3MF to
@@ -9,15 +9,16 @@ open in your slicer.
 
 [Open Pocketry](https://pocketry.xyz) · [Sample downloads](https://pocketry.xyz/samples/) · [Back to the project](../README.md)
 
-In Pocketry, choose **Open sample projects** on Welcome or **Open sample projects or library** in Trace. In **Library**, choose **Sample Library** to open one editable sample or add all 17 projects alongside your existing library. Save or export existing work when prompted.
+In Pocketry, choose **Open sample projects** on Welcome or **Open sample projects or library** in Trace. In **Library**, choose **Sample Library** to open one editable sample or add all 18 projects alongside your existing library. Save or export existing work when prompted.
 
-**[Download all 17 projects as one library](pocketry-sample-library.json)** for a portable copy.
+**[Download all 18 projects as one library](pocketry-sample-library.json)** for a portable copy.
 Open the file on GitHub and choose **Download raw file**, then in Pocketry use
 **Library → Import library**. Keep **Merge with current library** selected to
 add the designs alongside your existing projects, then select a design to open it.
 
 | Design | Preview / printed bin | Files | Highlights |
 | --- | :---: | --- | --- |
+| [Metric screw bin (Experimental)](metric-screw-bin/) | <a href="metric-screw-bin/"><img src="metric-screw-bin/metric-screw-bin-layout.svg" width="100" alt="Layout of the six-compartment metric screw bin with inset snap-in labels installed"></a> | [JSON](metric-screw-bin/metric-screw-bin.pocketry.json)<br>[3MF](metric-screw-bin/metric-screw-bin.3mf) | Six compartments; inset-lettered and blank expanded snap-in labels |
 | [Craftsman 25' tape measure](craftsman-tape-measure/) | <a href="craftsman-tape-measure/"><img src="craftsman-tape-measure/photos/printed-bin-loaded.jpg" width="100" height="100" alt="Finished Craftsman tape measure bin with the tape seated in its pocket"></a> | [JSON](craftsman-tape-measure/craftsman-tape-measure.pocketry.json)<br>[3MF](craftsman-tape-measure/craftsman-tape-measure.3mf) | Body pocket and deeper belt-clip relief; raised label; print photos |
 | [Bessey and Gerber](bessey-gerber/) | <a href="bessey-gerber/photos/printed-bin-loaded.jpg"><img src="bessey-gerber/photos/printed-bin-loaded.jpg" width="89" height="100" alt="Original printed combined Bessey and Gerber bin"></a> | [JSON](bessey-gerber/bessey-gerber.pocketry.json)<br>[3MF](bessey-gerber/bessey-gerber.3mf) | Combined bin and individual bins for each tool on one example page |
 | [Mini socket set](mini-socket-set/) | <a href="mini-socket-set/photos/printed-bin-loaded-portrait.jpg"><img src="mini-socket-set/photos/printed-bin-loaded-portrait.jpg" width="76" height="100" alt="Finished mini socket set bin with its reused pre-cut shadowbox"></a> | [JSON](mini-socket-set/mini-socket-set.pocketry.json)<br>[3MF](mini-socket-set/mini-socket-set.3mf) | Reuses the pre-cut shadowbox that came with the toolset |
@@ -66,8 +67,9 @@ filament or process settings.
 
 ## Print photos
 
-The 15 example pages include photographs of their finished bins; the Bessey/Gerber
-page documents the combined print and also offers two separate-tool variants.
+Most examples include photographs of their finished bins. The metric screw bin
+uses a layout preview while its photos are pending. The Bessey/Gerber page
+documents the combined print and also offers two separate-tool variants.
 The Craftsman page also shows both sides of the tape measure outside the bin. The 40 mm and
 50 mm Wiha samples show the loaded bins; the 60 mm sample also shows a pocket
 with a driver removed. The original ten samples include a view with tools

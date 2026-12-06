@@ -126,6 +126,7 @@ describe("public Pocketry guides", () => {
     expect(search("bessey d-bkwh")).toEqual(["bessey-utility-knife", "bessey-gerber"]);
     expect(search("mold line remover")).toEqual(["mouldline-remover"]);
     expect(search("multi-level pocket")).toEqual(["ryobi-cutter", "stapler"]);
+    expect(search("metric screw experimental")).toEqual(["metric-screw-bin"]);
     expect(search("no such tool")).toEqual([]);
     expect(index.querySelector("[role='status']")?.textContent).toContain("No sample designs match");
     expect(search("")).toHaveLength(sampleLibrary.projects.length);

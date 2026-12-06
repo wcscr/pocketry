@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 67,
+  "shapes": [],
+  "spec": {
+    "gridX": 4,
+    "gridY": 4,
+    "gridPitch": "half",
+    "arbitrarySizeMm": null,
+    "footprint": {
+      "kind": "rectangle"
+    },
+    "heightUnits": 4.5,
+    "lip": "none",
+    "fill": "none",
+    "bottomFilletRadiusMm": 8,
+    "compartments": {
+      "enabled": true,
+      "rows": 2,
+      "columns": 3,
+      "dividerThicknessMm": 1.2,
+      "scoop": false
+    },
+    "wallThicknessMm": null,
+    "wallSlant": {
+      "axis": "y",
+      "angleDeg": 30
+    },
+    "fillHeightPercent": 100,
+    "adjustFixedPocketDepths": true,
+    "flatBottom": false,
+    "autoFlatBottom": false,
+    "pegBottom": null,
+    "magnetHoles": false,
+    "magnetCrushRibs": false,
+    "screwHoles": false,
+    "labelTab": {
+      "wall": "south",
+      "autoWall": true,
+      "scope": "compartments",
+      "recessMm": 0.5,
+      "frontRim": false,
+      "edge": null,
+      "width": "full",
+      "snap": {
+        "enabled": true,
+        "widthMm": 22,
+        "clearanceMm": 0.25,
+        "clearanceByTab": {
+          "r0c0": 0.25,
+          "r0c1": 0.25,
+          "r0c2": 0.25,
+          "r1c0": 0.25,
+          "r1c1": 0.25,
+          "r1c2": 0.25
+        },
+        "labels": [
+          "M1.4x8",
+          "M1.4x6",
+          "M1.4x4",
+          "M1.7x6",
+          "M1.7x5",
+          "M1.7x4",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "textStyle": "inset",
+        "lettering": [
+          {
+            "symbol": "countersunk-screw",
+            "symbolRotationDeg": 45,
+            "symbolSizeMm": 3.5,
+            "symbolGapMm": 1
+          },
+          {
+            "symbol": "countersunk-screw",
+            "symbolRotationDeg": 45,
+            "symbolSizeMm": 3.5,
+            "symbolGapMm": 1
+          },
+          {
+            "symbol": "countersunk-screw",
+            "symbolRotationDeg": 45,
+            "symbolSizeMm": 3.5,
+            "symbolGapMm": 1
+          },
+          {
+            "symbol": "countersunk-screw",
+            "symbolRotationDeg": 45,
+            "symbolSizeMm": 3.5,
+            "symbolGapMm": 1
+          },
+          {
+            "symbol": "countersunk-screw",
+            "symbolRotationDeg": 45,
+            "symbolSizeMm": 3.5,
+            "symbolGapMm": 1
+          },
+          {
+            "symbol": "countersunk-screw",
+            "symbolRotationDeg": 45,
+            "symbolSizeMm": 3.5,
+            "symbolGapMm": 1
+          }
+        ],
+        "face": {
+          "enabled": true,
+          "mode": "auto",
+          "marginMm": 0.6,
+          "widthMm": 24,
+          "heightMm": 13,
+          "thicknessMm": 0.4,
+          "textSizeMm": 3.2
+        },
+        "tabKeys": [
+          "r0c0",
+          "r0c1",
+          "r0c2",
+          "r1c0",
+          "r1c1",
+          "r1c2",
+          "r0c0",
+          "r0c1",
+          "r0c2",
+          "r1c0",
+          "r1c1",
+          "r1c2"
+        ]
+      }
+    },
+    "textColor": "#000000",
+    "surfaceTexts": []
+  },
+  "cutouts": [],
+  "fingerHoles": [],
+  "name": "Metric Screw Bin (Experimental)",
+  "keepBinSize": false,
+  "materials": {
+    "binColor": "#434347",
+    "pocketFloorColor": "#242429",
+    "stackingRimColor": "#242429",
+    "labelBackgroundColor": null,
+    "labelBackgroundThicknessMm": 0.6,
+    "colorPocketFloors": true,
+    "colorStackingRim": true,
+    "colorDividerTops": false,
+    "colorSubBinLabelFrontEdges": false,
+    "pocketFloorThicknessMm": 0.6,
+    "stackingRimThicknessMm": 1.25,
+    "borderWidthMm": 0.95
+  }
+}
