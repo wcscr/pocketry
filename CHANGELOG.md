@@ -4,6 +4,10 @@
 
 - Consolidate the MCP edit-batch schema onto `apply_edits` (read-only preview) and `commit_project` (direct publish), keeping `copy_project` a pure copy on MCP and `stage_edits` CLI-only to cut MCP `tools/list` size by ~40%.
 
+## 1.31.1 — 2026-12-06
+
+Maintenance release.
+
 ## 1.31.0 — 2026-12-06
 
 - Set Gridfinity pitch, exact bin dimensions, base hardware, and pocket-depth behavior from the local CLI or MCP.

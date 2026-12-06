@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { INITIAL_BIN_SPEC, applyProjectEditBatch } from "../../client/src/state/bin-store";
+import { INITIAL_BIN_SPEC } from "../../client/src/state/bin-store";
+import { applyProjectEditBatch } from "../../client/src/state/project-edit-batch";
 import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import {
