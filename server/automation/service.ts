@@ -216,6 +216,8 @@ const planIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId 
   .describe("Content-addressed plan ID from stage_svg_bin.");
 const editPlanIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId returned by stage_edits.")
   .describe("Content-addressed plan ID from stage_edits (bound to this projectId and base revision).");
+const previewTokenSchema = z.string().regex(/^preview-[0-9a-f]{64}$/, "Expected a previewToken returned by apply_edits.")
+  .describe("Optional read-only preview token from apply_edits. When supplied, commit_project verifies that the revision, edits, and referenced SVG files still match the preview.");
 const svgDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const stagedEditPlanSchema = z.strictObject({
   kind: z.literal(STAGED_EDIT_PLAN_KIND),
@@ -226,14 +228,43 @@ const stagedEditPlanSchema = z.strictObject({
   svgDigests: z.record(svgRefSchema, svgDigestSchema).optional(),
 });
 
-const copyProjectInput = projectRef.extend({
+async function computeEditPreviewToken(
+  projectId: string,
+  baseRevision: string,
+  edits: readonly ProjectEdit[],
+  svgDigests: Readonly<Record<string, string>>,
+): Promise<string> {
+  const hash = await inputFingerprint({
+    kind: "edit-preview",
+    version: 1,
+    projectId,
+    baseRevision,
+    edits,
+    svgDigests,
+  });
+  return `preview-${hash}`;
+}
+
+export const copyProjectMcpInput = projectRef.extend({
   requestId: requestIdSchema,
   name: projectNameSchema,
   expectedBase: z.null(),
+});
+
+const copyProjectInput = copyProjectMcpInput.extend({
   planId: editPlanIdSchema.optional(),
   edits: editList.optional(),
 }).refine(input => !(input.planId && input.edits), "Provide either planId or edits, not both.").meta({
   not: { required: ["planId", "edits"] },
+});
+
+export const commitProjectMcpInput = z.strictObject({
+  requestId: requestIdSchema,
+  projectId: projectIdSchema,
+  expectedBase: revisionIdSchema,
+  edits: editList,
+  previewToken: previewTokenSchema.optional(),
+  editToken: editTokenSchema.optional(),
 });
 
 const commitProjectInput = z.strictObject({
@@ -242,12 +273,19 @@ const commitProjectInput = z.strictObject({
   expectedBase: revisionIdSchema,
   planId: editPlanIdSchema.optional(),
   edits: editList.optional(),
+  previewToken: previewTokenSchema.optional(),
   editToken: editTokenSchema.optional(),
 }).refine(
   input => Boolean(input.planId) !== Boolean(input.edits),
   "Provide either planId (from stage_edits) or edits, not both.",
+).refine(
+  input => !(input.planId && input.previewToken),
+  "Do not combine planId with previewToken.",
 ).meta({
-  oneOf: [{ required: ["planId"] }, { required: ["edits"] }],
+  allOf: [
+    { oneOf: [{ required: ["planId"] }, { required: ["edits"] }] },
+    { not: { required: ["planId", "previewToken"] } },
+  ],
 });
 
 const svgBinSourceFields = {
@@ -619,16 +657,20 @@ export class AutomationService {
         this.locks.end(projectId, editToken);
         return { projectId, released: true };
       }),
-    apply_edits: tool(projectRef.extend({ edits: editList }), "Read-only preview of a bounded semantic edit batch. Writes nothing. Use stage_edits to stage a reusable planId, or pass edits directly to commit_project or copy_project.", true,
+    apply_edits: tool(projectRef.extend({ edits: editList }), "Read-only preview of a bounded semantic edit batch. Writes nothing. Returns previewToken (or null if invalid) binding revision, edits, and referenced SVG digests for commit_project.", true,
       async ({ projectId, revision, edits }, signal) => {
         const saved = await this.library.read(projectId, revision);
         checkCancellation(signal);
-        const { resolvedSvgs } = await this.resolveSvgEdits(edits);
+        const { resolvedSvgs, svgDigests } = await this.resolveSvgEdits(edits);
         checkCancellation(signal);
         const result = await this.edit(saved.doc, edits, resolvedSvgs, signal);
+        const previewToken = result.validation.ok
+          ? await computeEditPreviewToken(projectId, revision, edits, svgDigests)
+          : null;
         return {
           projectId,
           baseRevision: revision,
+          previewToken,
           summary: summarize(result.project),
           ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
           validation: result.validation,
@@ -766,7 +808,7 @@ export class AutomationService {
           if (inlineProject) return { project: { ...inlineProject, name: input.name }, parents: [] };
           const parsed = await this.readStagedJson(input.planId!, "Staged plan not found. Run stage_svg_bin again.");
           if (parsed.kind === STAGED_EDIT_PLAN_KIND) {
-            throw new LibraryError("validation", "This planId is an edit batch from stage_edits; pass it to commit_project or copy_project.", { planId: input.planId });
+            throw new LibraryError("validation", "This planId is a CLI edit batch from stage_edits; pass it to commit_project or copy_project via the CLI (over MCP, call commit_project with inline edits).", { planId: input.planId });
           }
           const project = readFolderProject(parsed);
           return { project: { ...project, name: input.name }, parents: [] };
@@ -788,13 +830,13 @@ export class AutomationService {
         };
       })),
     commit_project: tool(commitProjectInput,
-      "Commit a validated batch (via planId from stage_edits or inline edits) against the expected single head, retaining one undo step.", false,
+      "Commit a validated batch (via planId from stage_edits or inline edits with optional previewToken from apply_edits) against the expected single head, retaining one undo step.", false,
       async ({ editToken, ...input }, signal) => {
         let resolvedBatch: { edits: ProjectEdit[]; resolvedSvgs: Map<string, { text: string; digest: string }> } | undefined;
         return this.publish("commit_project", input, signal, async () => {
           const batch = resolvedBatch ?? (input.planId
             ? await this.resolveStagedEdits(input.planId, input.projectId, input.expectedBase)
-            : { edits: input.edits!, resolvedSvgs: (await this.resolveSvgEdits(input.edits!)).resolvedSvgs });
+            : await this.resolveDirectEdits(input.projectId, input.expectedBase, input.edits!, input.previewToken));
           const source = await this.library.read(input.projectId, input.expectedBase);
           return {
             project: (await this.edit(source.doc, batch.edits, batch.resolvedSvgs, signal)).project,
@@ -803,10 +845,12 @@ export class AutomationService {
         }, {
           projectId: input.projectId,
           editToken,
-          // Verify immutable staged planId and pinned SVG digests after idempotency lookup and before claiming the project lock.
+          // Verify immutable staged planId or read-only previewToken (including pinned SVG digests) after idempotency lookup and before claiming the project lock.
           preflight: input.planId
             ? async () => { resolvedBatch = await this.resolveStagedEdits(input.planId!, input.projectId, input.expectedBase); }
-            : undefined,
+            : input.previewToken
+              ? async () => { resolvedBatch = await this.resolveDirectEdits(input.projectId, input.expectedBase, input.edits!, input.previewToken); }
+              : undefined,
         });
       }),
     inspect_request: tool(z.strictObject({ requestId: requestIdSchema, revision: revisionIdSchema.optional() }), "Find an operation’s durable publication and its current heads after a lost or uncertain reply.", true,
@@ -945,6 +989,7 @@ export class AutomationService {
     edits: readonly ProjectEdit[],
     pinnedDigests?: Readonly<Record<string, string>>,
     planId?: string,
+    previewPinned = false,
   ): Promise<{ resolvedSvgs: Map<string, { text: string; digest: string }>; svgDigests: Record<string, string> }> {
     const refs = [...new Set(
       edits
@@ -964,8 +1009,13 @@ export class AutomationService {
       try {
         rawBytes = await this.workspace.readSvgImport(svgRef, MAX_SVG_BYTES);
       } catch (cause) {
-        if (pinnedDigests !== undefined && cause instanceof LibraryError && cause.code === "not-found") {
-          throw new LibraryError("conflict", "A staged SVG import was removed after staging. Run stage_edits again.", { svgRef, planId });
+        if (cause instanceof LibraryError && cause.code === "not-found") {
+          if (pinnedDigests !== undefined) {
+            throw new LibraryError("conflict", "A staged SVG import was removed after staging. Run stage_edits again.", { svgRef, planId });
+          }
+          if (previewPinned) {
+            throw new LibraryError("conflict", "A previewed SVG import was removed after preview. Run apply_edits again.", { svgRef });
+          }
         }
         throw cause;
       }
@@ -980,6 +1030,26 @@ export class AutomationService {
       svgDigests[svgRef] = actualDigest;
     }
     return { resolvedSvgs, svgDigests };
+  }
+
+  private async resolveDirectEdits(
+    projectId: string,
+    expectedBase: string,
+    edits: readonly ProjectEdit[],
+    previewToken?: string,
+  ): Promise<{ edits: ProjectEdit[]; resolvedSvgs: Map<string, { text: string; digest: string }> }> {
+    const { resolvedSvgs, svgDigests } = await this.resolveSvgEdits(edits, undefined, undefined, previewToken !== undefined);
+    if (previewToken !== undefined) {
+      const actualToken = await computeEditPreviewToken(projectId, expectedBase, edits, svgDigests);
+      if (actualToken !== previewToken) {
+        throw new LibraryError(
+          "conflict",
+          "The previewToken does not match the current project revision, edits, or SVG imports. Run apply_edits again before committing.",
+          { projectId, expectedBase },
+        );
+      }
+    }
+    return { edits: [...edits], resolvedSvgs };
   }
 
   private async resolveStagedEdits(

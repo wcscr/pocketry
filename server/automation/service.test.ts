@@ -444,7 +444,7 @@ describe("local automation commands", () => {
     const otherProjectId = second.outcome.publications[0].projectIds[0];
     const otherRevision = second.outcome.publications[0].revision;
 
-    // apply_edits is strictly read-only: writes no staged plan files and returns no planId.
+    // apply_edits is strictly read-only: writes no staged plan files, returns no planId, and returns a read-only previewToken.
     const readOnlyPreview = await service.commands.apply_edits.execute({
       projectId,
       revision: baseRevision,
@@ -452,6 +452,7 @@ describe("local automation commands", () => {
     }, new AbortController().signal);
     expect(readOnlyPreview.validation.ok).toBe(true);
     expect("planId" in readOnlyPreview).toBe(false);
+    expect(readOnlyPreview.previewToken).toMatch(/^preview-[0-9a-f]{64}$/);
     expect((await readdir(root)).filter(name => name.startsWith("pocketry-plan-"))).toEqual([]);
 
     // stage_edits previews and stages a content-addressed planId bound to (projectId, baseRevision).
@@ -485,7 +486,7 @@ describe("local automation commands", () => {
     // Cross-kind and cross-project replays are rejected clearly.
     await expect(service.execute("import_project", {
       name: "Wrong Kind", requestId: "wrong-kind-import", expectedBase: null, planId: staged.planId,
-    })).rejects.toMatchObject({ code: "validation" });
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/CLI/i) });
     await expect(service.execute("commit_project", {
       requestId: "svg-plan-in-commit", projectId, expectedBase: baseRevision, planId: tightPlan.planId,
     })).rejects.toMatchObject({ code: "validation" });
@@ -2636,5 +2637,113 @@ describe("local automation commands", () => {
         { type: "add_label", text: "NO ROOM", surface: "bin", sizeMm: 8 },
       ],
     }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Could not auto-place label on a clear area/i) });
+  });
+
+  it("binds apply_edits previewToken to revision, edits, and SVG digests and rejects drifted commits with conflict", async () => {
+    const signal = new AbortController().signal;
+    const svg20 = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><rect x="0" y="0" width="20" height="10"/></svg>';
+    const svg32 = '<svg xmlns="http://www.w3.org/2000/svg" width="32mm" height="10mm" viewBox="0 0 32 10"><rect x="0" y="0" width="32" height="10"/></svg>';
+    const svgPath = join(root, "tool.svg");
+    await writeFile(svgPath, svg20, "utf8");
+
+    const created = await service.commands.create_project.execute({
+      name: "Preview Token Bin",
+      requestId: "pt-create",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "solid",
+    }, signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing publication");
+    const projectId = created.outcome.publications[0].projectIds[0];
+    const baseRevision = created.outcome.publications[0].revision;
+
+    const edits = [
+      { type: "add_svg_pocket" as const, svgRef: "tool.svg", depth: { mode: "mm" as const, value: 10 } },
+    ];
+
+    // Read-only preview binds (projectId, baseRevision, edits, svgDigests) without writing staged files.
+    const preview20 = await service.commands.apply_edits.execute({ projectId, revision: baseRevision, edits }, signal);
+    expect(preview20.validation.ok).toBe(true);
+    expect(preview20.previewToken).toMatch(/^preview-[0-9a-f]{64}$/);
+    expect((await readdir(root)).filter(name => name.startsWith("pocketry-plan-"))).toEqual([]);
+
+    // Invalid preview returns previewToken: null.
+    const invalidPreview = await service.commands.apply_edits.execute({
+      projectId,
+      revision: baseRevision,
+      edits: [{ type: "add_basic_pocket", shape: "rectangle", widthMm: 200, lengthMm: 20, depth: { mode: "mm", value: 10 } }],
+    }, signal);
+    expect(invalidPreview.validation.ok).toBe(false);
+    expect(invalidPreview.previewToken).toBeNull();
+
+    // Replacing the SVG file on disk (20 mm -> 32 mm) causes commit_project with the old previewToken to fail with conflict.
+    await writeFile(svgPath, svg32, "utf8");
+    await expect(service.commands.commit_project.execute({
+      requestId: "pt-drifted-svg",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+
+    // Removing the SVG file on disk after preview also fails with conflict when previewToken is supplied.
+    await rm(svgPath);
+    await expect(service.commands.commit_project.execute({
+      requestId: "pt-removed-svg",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+
+    // Restoring 20 mm SVG but mutating edits also fails with conflict.
+    await writeFile(svgPath, svg20, "utf8");
+    await expect(service.commands.commit_project.execute({
+      requestId: "pt-mutated-edits",
+      projectId,
+      expectedBase: baseRevision,
+      edits: [{ type: "add_svg_pocket", svgRef: "tool.svg", depth: { mode: "mm", value: 12 } }],
+      previewToken: preview20.previewToken!,
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+
+    // Combining planId with previewToken is rejected by validation.
+    await expect(service.execute("commit_project", {
+      requestId: "pt-plan-conflict",
+      projectId,
+      expectedBase: baseRevision,
+      planId: `plan-${"a".repeat(64)}`,
+      previewToken: preview20.previewToken!,
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // Nothing was published during the rejected attempts.
+    expect((await library.read(projectId)).revision).toBe(baseRevision);
+
+    // Committing with matching 20 mm SVG + previewToken succeeds and saves the 20 mm pocket.
+    const committed = await service.commands.commit_project.execute({
+      requestId: "pt-commit-20",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal);
+    if (!("publications" in committed.outcome)) throw new Error("Missing commit publication");
+    const saved = await library.read(projectId);
+    const layout = await service.commands.read_project.execute({
+      projectId, revision: saved.revision, detail: "layout",
+    }, signal) as unknown as { layout: { shapes: Array<{ sizeMm: { width: number; length: number } }> } };
+    expect(layout.layout.shapes[0].sizeMm.width).toBeCloseTo(20, 0);
+
+    // Idempotent retry of the same requestId + previewToken still returns the durable publication even if the SVG later changes.
+    await writeFile(svgPath, svg32, "utf8");
+    const replayed = await service.commands.commit_project.execute({
+      requestId: "pt-commit-20",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal);
+    expect(replayed.outcome).toEqual(committed.outcome);
   });
 });

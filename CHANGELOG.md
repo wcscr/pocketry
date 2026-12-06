@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.32.0 — 2026-12-06
+
+- In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.
+- The MCP tool catalog is about 40% smaller. To edit a copy, call `copy_project` and then `commit_project`. Existing staged edit workflows using `stage_edits` and `planId` remain available through the CLI.
+
 ## 1.31.1 — 2026-12-06
 
 Maintenance release.
