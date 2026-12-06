@@ -110,6 +110,8 @@ describe("stdio automation", () => {
     const serialized = JSON.stringify(tools);
     expect(serialized).not.toContain('"$schema"');
     expect(byName.has("stage_edits")).toBe(false);
+    // No advertised MCP tool name, description, or schema may steer agents toward CLI-only stage_edits.
+    expect(serialized).not.toContain("stage_edits");
     // Guard against silent MCP catalog bloat (Option 1B: 17 self-contained edits advertised only on apply_edits + commit_project).
     expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(44_000);
 

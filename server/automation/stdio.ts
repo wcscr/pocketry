@@ -34,6 +34,14 @@ export function mcpToolRegistry(service: AutomationService): ReadonlyMap<string,
   const entries = new Map<string, McpCommandEntry>();
   for (const [name, command] of Object.entries(service.commands)) {
     if (name === "stage_edits") continue;
+    if (name === "apply_edits") {
+      entries.set(name, {
+        description: "Read-only preview of a bounded semantic edit batch. Writes nothing. Pass edits to commit_project to publish (or copy_project then commit_project to edit a copy).",
+        schema: command.schema,
+        readOnly: true,
+      });
+      continue;
+    }
     if (name === "commit_project") {
       entries.set(name, {
         description: "Apply a validated semantic edit batch to an existing project and publish one new revision. Provide expectedBase equal to the saved revision (and editToken inside a begin_edit session).",
@@ -70,14 +78,18 @@ function stripDraftHeader(node: unknown): unknown {
   return out;
 }
 
-/** Build self-contained MCP tool definitions whose advertised JSON Schemas match runtime Zod validation. */
-export function mcpToolDefinitions(service: AutomationService) {
-  return [...mcpToolRegistry(service).entries()].map(([name, command]) => ({
+function toolDefinitionsFromRegistry(registry: ReadonlyMap<string, McpCommandEntry>) {
+  return [...registry.entries()].map(([name, command]) => ({
     name,
     description: command.description,
     inputSchema: stripDraftHeader(z.toJSONSchema(command.schema, { io: "input" })) as Record<string, unknown>,
     annotations: { readOnlyHint: command.readOnly, openWorldHint: false },
   }));
+}
+
+/** Build self-contained MCP tool definitions whose advertised JSON Schemas match runtime Zod validation. */
+export function mcpToolDefinitions(service: AutomationService) {
+  return toolDefinitionsFromRegistry(mcpToolRegistry(service));
 }
 
 export async function readCliInput(stream: Readable) {
@@ -139,10 +151,15 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
   };
   const error = (id: string | number | null, code: number, message: string) => reply(id, { error: { code, message } });
   const registry = mcpToolRegistry(service);
-  const tools = mcpToolDefinitions(service);
+  const tools = toolDefinitionsFromRegistry(registry);
   const executeMcpTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal) => {
     const command = registry.get(name);
-    if (!command) throw new CommandError("invalid-command", `Unknown command: ${name}`);
+    if (!command) {
+      const message = name === "stage_edits"
+        ? "stage_edits is CLI-only. Over MCP, preview with apply_edits and publish directly with commit_project."
+        : `Unknown command: ${name}`;
+      throw new CommandError("invalid-command", message);
+    }
     const parsed = command.schema.safeParse(args);
     if (!parsed.success) {
       throw new LibraryError("validation", "Invalid command arguments.", {
