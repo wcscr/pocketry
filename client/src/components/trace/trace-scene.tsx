@@ -559,8 +559,9 @@ function RulerLengthLabel({
 
   const finishEditing = (commit: boolean) => {
     if (commit) {
-      const value = Number(inputRef.current?.value);
-      if (Number.isFinite(value) && value > 0) onLengthCommit?.(value);
+      const raw = inputRef.current?.value.trim() ?? "";
+      const value = Number(raw.replace(",", "."));
+      if (raw !== "" && Number.isFinite(value) && value > 0) onLengthCommit?.(value);
     }
     setEditing(false);
     setEditorRect(null);
@@ -646,7 +647,7 @@ function RulerLengthLabel({
                 type="text"
                 inputMode="decimal"
                 defaultValue={formatRulerLength(lengthMm)}
-                aria-label="Ruler length in millimetres"
+                aria-label="Ruler length in millimeters"
                 data-testid="ruler-length-inline-input"
                 className="h-full min-w-0 flex-1 bg-transparent text-center text-xs font-semibold text-foreground caret-amber-500 outline-none selection:bg-amber-200 selection:text-slate-950"
                 onPointerDown={(event) => event.stopPropagation()}

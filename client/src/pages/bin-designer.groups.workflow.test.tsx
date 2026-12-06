@@ -61,7 +61,7 @@ it.each([{ layout: "standard", mobile: false }, { layout: "standard", mobile: tr
       expect(groupButton).toBeDefined();
       React.act(() => groupButton!.click());
       const frame = current()[0].placementGroup;
-      const depth = properties().querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]');
+      const depth = properties().querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]');
       expect(depth).not.toBeNull();
       expect(properties().textContent).toContain("Geometry below applies to Tool 1");
       expect(properties().querySelector('[aria-label="Pocket rotation in degrees"]')).toBeNull();
@@ -89,7 +89,7 @@ it("preserves saved groups with Experimental off, hides single-slot pose control
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-finger-0"]')!.click());
     const properties = container.querySelector('#finger-access-properties')!;
     expect(properties.querySelector('[aria-label="Elongated finger access rotation"]')).toBeNull();
-    expect(properties.querySelector('[aria-label="Depth in millimetres"]')).not.toBeNull();
+    expect(properties.querySelector('[aria-label="Depth in millimeters"]')).not.toBeNull();
     expect(properties.textContent).toContain("Move and Rotate affect the whole group");
   } finally { unmount(); }
 });

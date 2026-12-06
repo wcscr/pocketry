@@ -783,7 +783,7 @@ export function BinControlsPanel({
                       )
                     }
                     onValueChange={setSurfaceFitCheckThicknessMm}
-                    aria-label="Surface fit test thickness in millimetres"
+                    aria-label="Surface fit test thickness in millimeters"
                     data-testid="input-surface-fit-test-thickness"
                   />
                   <span className="text-xs text-muted-foreground">mm</span>
@@ -829,7 +829,7 @@ export function BinControlsPanel({
                     step={0.1}
                     normalize={(value) => Math.min(30, Math.max(0.5, value))}
                     onValueChange={setFitCheckDepthMm}
-                    aria-label="Fit template thickness in millimetres"
+                    aria-label="Fit template thickness in millimeters"
                     data-testid="input-fit-check-depth"
                   />
                   <span className="text-xs text-muted-foreground">mm</span>
@@ -1050,11 +1050,11 @@ export function BinControlsPanel({
                     <HelpHint label={selectedCutout.role === "hole" ? "hole offset" : "extra pocket clearance"}>
                       {selectedCutout.role === "hole" ? "Adjusts the kept outline after scaling. Positive values enlarge the kept area and reduce the surrounding pocket opening; negative values shrink the kept area. Zero keeps the original outline size. Narrow features can disappear when shrunk." : "Adjusts each edge after scaling. Negative values shrink the pocket; positive values enlarge it. Zero keeps the original outline size. Narrow features can disappear when shrunk."}
                       <span className="mt-1 block">{selectedCutout.role === "hole"
-                        ? selectedShape.source === "basic-shape" ? `Drawn in millimetres. Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
+                        ? selectedShape.source === "basic-shape" ? `Drawn in millimeters. Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : selectedShape.traceMarginMm === undefined ? `Original trace margin unknown (older project). Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                         : selectedShape.source === "basic-shape"
-                          ? `Drawn in millimetres. Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
+                          ? `Drawn in millimeters. Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : selectedShape.traceMarginMm === undefined
                           ? `Original trace margin unknown (older project). Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional pocket clearance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`}</span>
@@ -1168,7 +1168,7 @@ export function BinControlsPanel({
                     {depthCutout!.depth.mode === "mm" && (
                       <DraftNumberInput
                         className="h-9 w-20 text-base font-semibold"
-                        aria-label={selectedCutout.role === "hole" ? "Hole kept depth in millimetres" : "Pocket cut depth in millimetres"}
+                        aria-label={selectedCutout.role === "hole" ? "Hole kept depth in millimeters" : "Pocket cut depth in millimeters"}
                         value={depthCutout!.depth.value}
                         displayPrecision={3}
                         min={1}
@@ -1201,7 +1201,7 @@ export function BinControlsPanel({
 
               {!selectedCutout.profileBottom && <details className="group/more border-t pt-1 text-xs" data-testid="pocket-edge-settings">
                 <summary className="flex cursor-pointer list-none items-center justify-between py-1.5 font-medium [&::-webkit-details-marker]:hidden">
-                  <span className="flex items-center gap-1">Edges &amp; corners <HelpHint label="edges and corners">Soften sharp corners and edges. Values are rounding radii in millimetres; 0 keeps an edge sharp.</HelpHint></span>
+                  <span className="flex items-center gap-1">Edges &amp; corners <HelpHint label="edges and corners">Soften sharp corners and edges. Values are rounding radii in millimeters; 0 keeps an edge sharp.</HelpHint></span>
                   <ChevronDown className="h-3.5 w-3.5 transition-transform group-open/more:rotate-180" />
                 </summary>
                 <div className="space-y-3 pt-2" key={selectedCutout.id}>
@@ -1652,7 +1652,7 @@ export function BinControlsPanel({
               {(["width", "length"] as const).map(axis => <div key={axis} className="flex items-center justify-between gap-2">
                 <Label className="text-xs" htmlFor={`arbitrary-${axis}`}>{axis === "width" ? "Width" : "Length"}</Label>
                 <div className="flex items-center gap-1.5">
-                  <DraftNumberInput id={`arbitrary-${axis}`} className="h-8 w-24" aria-label={`${isJig ? "Fixture" : "Bin"} ${axis} in millimetres`} value={spec.arbitrarySizeMm?.[axis] ?? (axis === "width" ? dims.widthMm : dims.lengthMm)} displayPrecision={2} min={10} max={671.5} step={0.1}
+                  <DraftNumberInput id={`arbitrary-${axis}`} className="h-8 w-24" aria-label={`${isJig ? "Fixture" : "Bin"} ${axis} in millimeters`} value={spec.arbitrarySizeMm?.[axis] ?? (axis === "width" ? dims.widthMm : dims.lengthMm)} displayPrecision={2} min={10} max={671.5} step={0.1}
                     onValueChange={value => patchSpec({ arbitrarySizeMm: { width: dims.widthMm, length: dims.lengthMm, [axis]: value } }, true)}
                     onValueCommit={value => patchSpec({ arbitrarySizeMm: { width: dims.widthMm, length: dims.lengthMm, [axis]: value } })} />
                   <span className="text-xs text-muted-foreground">mm</span>
@@ -1687,7 +1687,7 @@ export function BinControlsPanel({
           {isJig || spec.arbitrarySizeMm ? <div className="flex items-center justify-between gap-2">
             <SettingLabel label={isJig ? "Body thickness" : "Height"} htmlFor="arbitrary-height" hint="Body height, excluding the stacking lip and peg length. Pocket floors stay measured from the flat backing." />
             <div className="flex items-center gap-1.5">
-              <DraftNumberInput id="arbitrary-height" className="h-8 w-24" aria-label={isJig ? "Fixture body thickness in millimetres" : "Bin height in millimetres"} value={spec.heightUnits * HEIGHT_UNIT_MM} displayPrecision={2} min={spec.footprint.kind === "rectangle" ? 2 : 7} max={MAX_HEIGHT_UNITS * HEIGHT_UNIT_MM} step={spec.footprint.kind === "rectangle" ? 0.1 : 3.5}
+              <DraftNumberInput id="arbitrary-height" className="h-8 w-24" aria-label={isJig ? "Fixture body thickness in millimeters" : "Bin height in millimeters"} value={spec.heightUnits * HEIGHT_UNIT_MM} displayPrecision={2} min={spec.footprint.kind === "rectangle" ? 2 : 7} max={MAX_HEIGHT_UNITS * HEIGHT_UNIT_MM} step={spec.footprint.kind === "rectangle" ? 0.1 : 3.5}
                 onValueChange={value => patchSpec({ ...(isJig ? arbitrarySizePatch(spec) : {}), heightUnits: value / HEIGHT_UNIT_MM, ...(value < 7 ? { lip: "none" } : {}) }, true)}
                 onValueCommit={value => patchSpec({ ...(isJig ? arbitrarySizePatch(spec) : {}), heightUnits: value / HEIGHT_UNIT_MM, ...(value < 7 ? { lip: "none" } : {}) })} />
               <span className="text-xs text-muted-foreground">mm</span>
@@ -1728,7 +1728,7 @@ export function BinControlsPanel({
                 {HEIGHT_UNIT_MM} mm, including the base.
               </p>
               <p className="mt-2">
-                {spec.arbitrarySizeMm ? <>Height is the body height in millimetres. Pegs and an enabled lip add to the total height.</> : spec.lip === "standard" ? <>
+                {spec.arbitrarySizeMm ? <>Height is the body height in millimeters. Pegs and an enabled lip add to the total height.</> : spec.lip === "standard" ? <>
                   Pocketry uses Gridfinity Rebuilt’s {STACKING_LIP_FILLET_RADIUS} mm
                   lip rounding. The displayed height includes this lip, which adds
                   approximately {STACKING_LIP_HEIGHT_ACTUAL.toFixed(2)} mm above the{" "}
@@ -1742,7 +1742,7 @@ export function BinControlsPanel({
             </HelpHint>
           </div>
           {!isJig && <div className="flex items-center gap-2">
-            <SettingLabel label="Grid pitch" hint="Grid pitches preserve the outer size. Arbitrary sizes use millimetres and do not support Gridfinity feet; choose a flat bottom or Wham Bam Systems ULTIM8-compatible pegs. Returning to a grid restores feet only if Arbitrary applied the flat bottom automatically. Explicit bottom choices stay selected. Sizes must fit the grid's pitch and height increments." className="shrink-0" />
+            <SettingLabel label="Grid pitch" hint="Grid pitches preserve the outer size. Arbitrary sizes use millimeters and do not support Gridfinity feet; choose a flat bottom or Wham Bam Systems ULTIM8-compatible pegs. Returning to a grid restores feet only if Arbitrary applied the flat bottom automatically. Explicit bottom choices stay selected. Sizes must fit the grid's pitch and height increments." className="shrink-0" />
             <Select
               value={spec.arbitrarySizeMm ? "arbitrary" : spec.gridPitch}
               onValueChange={(value) => {
@@ -1780,7 +1780,7 @@ export function BinControlsPanel({
             </Select>
           </div>}
           {!isJig && (spec.arbitrarySizeMm ? <div className="flex items-center justify-between gap-3">
-            <SettingLabel label={`Keep ${bodyNoun} size fixed`} hint={`Arbitrary sizes always keep the entered dimensions. Change the millimetre fields or use Fit ${bodyNoun} to contents to resize.`} />
+            <SettingLabel label={`Keep ${bodyNoun} size fixed`} hint={`Arbitrary sizes always keep the entered dimensions. Change the millimeter fields or use Fit ${bodyNoun} to contents to resize.`} />
             <Switch checked disabled aria-label={`Keep ${bodyNoun} size fixed`} />
           </div> : <FeatureSwitch label={`Keep ${bodyNoun} size fixed`} description="Adding tools keeps these dimensions. Tools that do not fit stay visible for adjustment." checked={keepBinSize} onChange={(fixed) => onKeepBinSizeChange?.(fixed)} />)}
           {showPreviewBusy && (
@@ -1894,7 +1894,7 @@ export function BinControlsPanel({
                 <SettingLabel label="Wall thickness" htmlFor="bin-wall-thickness"
                   hint={`Recommended for this height: ${defaultBinWallThicknessMm(spec.heightUnits)} mm. Below 8U: 0.95 mm; 8U to below 16U: 1.2 mm; 16U and above: 1.6 mm. Editing the thickness keeps your value fixed when height changes. Use recommended restores automatic thickness. Thicker walls grow inward, reducing storage space. Outside dimensions and stacking fit stay the same. Applies to hollow walls below the stacking lip; retained when solid fill is on.`} />
                 <div className="flex items-center gap-1">
-                  <DraftNumberInput id="bin-wall-thickness" className="h-8 w-20" aria-label="Wall thickness in millimetres"
+                  <DraftNumberInput id="bin-wall-thickness" className="h-8 w-20" aria-label="Wall thickness in millimeters"
                     value={binWallThicknessMm(spec)} displayPrecision={2} min={D_WALL} max={MAX_HOLLOW_WALL_THICKNESS_MM} step={0.05}
                     onValueChange={wallThicknessMm => patchSpec({ wallThicknessMm }, true)}
                     onValueCommit={wallThicknessMm => patchSpec({ wallThicknessMm })} />
@@ -1978,7 +1978,7 @@ export function BinControlsPanel({
                   <div className="flex items-center justify-between gap-2">
                     <SettingLabel label="Divider thickness" htmlFor="divider-thickness" hint="Defaults to 1.2 mm. Divider material is included when spacing the sub-bins." />
                     <div className="flex items-center gap-1">
-                      <DraftNumberInput id="divider-thickness" className="h-8 w-20" aria-label="Divider thickness in millimetres"
+                      <DraftNumberInput id="divider-thickness" className="h-8 w-20" aria-label="Divider thickness in millimeters"
                         value={spec.compartments.dividerThicknessMm} min={D_WALL} max={MAX_HOLLOW_WALL_THICKNESS_MM} step={0.05}
                         onValueChange={dividerThicknessMm => patchSpec({ compartments: { ...spec.compartments, dividerThicknessMm } }, true)}
                         onValueCommit={dividerThicknessMm => patchSpec({ compartments: { ...spec.compartments, dividerThicknessMm } })} />
@@ -2002,7 +2002,7 @@ export function BinControlsPanel({
                 <SettingLabel label="Bottom edge fillet" htmlFor="bin-bottom-fillet"
                   hint="Round the interior floor into walls and dividers. Zero leaves sharp edges. Scoops keep the larger curve at their edge. Slanted walls deform the upright radius with the rest of the bin. The radius is limited to fit; your entered value is retained when resizing or enabling Solid fill." />
                 <div className="flex items-center gap-1">
-                  <DraftNumberInput id="bin-bottom-fillet" className="h-8 w-20" aria-label="Bottom edge fillet in millimetres"
+                  <DraftNumberInput id="bin-bottom-fillet" className="h-8 w-20" aria-label="Bottom edge fillet in millimeters"
                     value={spec.bottomFilletRadiusMm} min={0} max={50} step={0.5} displayPrecision={2}
                     onValueChange={bottomFilletRadiusMm => patchSpec({ bottomFilletRadiusMm }, true)}
                     onValueCommit={bottomFilletRadiusMm => patchSpec({ bottomFilletRadiusMm })} />
@@ -2067,7 +2067,7 @@ export function BinControlsPanel({
                 <SettingLabel label={key === "diameterMm" ? "Peg diameter" : "Peg length"} htmlFor={`peg-bottom-${key}`}
                   hint={key === "diameterMm" ? "Locating pegs fit the jig’s 5 mm holes. Print a small fit check before a full fixture." : "Straight peg length below the backing or root; tune it to your mat depth."} />
                 <div className="flex items-center gap-1.5">
-                  <DraftNumberInput id={`peg-bottom-${key}`} className="h-8 w-20" aria-label={key === "diameterMm" ? "Peg diameter in millimetres" : "Peg length in millimetres"}
+                  <DraftNumberInput id={`peg-bottom-${key}`} className="h-8 w-20" aria-label={key === "diameterMm" ? "Peg diameter in millimeters" : "Peg length in millimeters"}
                     value={spec.pegBottom![key]} min={key === "diameterMm" ? 4 : 2} max={5} step={0.1}
                     onValueChange={(value) => patchSpec({ pegBottom: { ...spec.pegBottom!, [key]: value } }, true)}
                     onValueCommit={(value) => patchSpec({ pegBottom: { ...spec.pegBottom!, [key]: value } })} />
@@ -2119,7 +2119,7 @@ export function BinControlsPanel({
           {!isJig && <SettingsGroup title="Label tabs" {...constructionGroup("labels")}
             summary={issues.some(issue => issue.code.startsWith("label-tab-")) ? "Check label tab" : spec.labelTab ? `${({ full: "Full width", center: "Center", left: "Left", right: "Right" } as const)[spec.labelTab.width]} · ${spec.labelTab.autoWall ? "Auto" : labelWallNames[spec.labelTab.wall]}` : "Off"}>
           <FeatureSwitch label="Label tab"
-            description="A sloped shelf under the rim for labelling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
+            description="A sloped shelf under the rim for labeling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
             checked={spec.labelTab !== null}
             disabled={Boolean(savedSnap) && !experimentalEnabled}
             onChange={enabled => {
@@ -2136,7 +2136,7 @@ export function BinControlsPanel({
                 <div className="flex items-center justify-between gap-3">
                   <SettingLabel label="Recess" htmlFor="bin-label-tab-recess" hint="Lower the shelf below its wall or divider top. New tabs and raised lettering both default to 0.5 mm, so the lettering finishes flush with the wall. Use 0 for a flush shelf." />
                   <div className="flex items-center gap-1.5">
-                    <DraftNumberInput id="bin-label-tab-recess" className="h-8 w-20" aria-label="Label tab recess in millimetres"
+                    <DraftNumberInput id="bin-label-tab-recess" className="h-8 w-20" aria-label="Label tab recess in millimeters"
                       value={labelTabRecessMm(spec)} min={0} max={10} step={0.1}
                       onValueChange={recessMm => patchSpec({ labelTab: { ...spec.labelTab!, recessMm } }, true)}
                       onValueCommit={recessMm => patchSpec({ labelTab: { ...spec.labelTab!, recessMm } })} />
@@ -2257,13 +2257,13 @@ export function BinControlsPanel({
                     <summary className="min-h-8 cursor-pointer text-xs font-medium">Advanced fit</summary>
                     <div className="flex items-center justify-between gap-3">
                       <SettingLabel label="Latch width" htmlFor="snap-label-width" hint="Width of the retaining base and socket. The visible face has separate sizing." />
-                      <DraftNumberInput id="snap-label-width" className="h-8 w-20" aria-label="Snap label width in millimetres"
+                      <DraftNumberInput id="snap-label-width" className="h-8 w-20" aria-label="Snap label width in millimeters"
                         value={snap.widthMm} min={8} max={100} step={0.5}
                         onValueChange={widthMm => patchSnap({ widthMm }, true)} onValueCommit={widthMm => patchSnap({ widthMm })} />
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <SettingLabel label="Default clearance" htmlFor="snap-label-clearance" hint="Added to both socket dimensions. Start at 0.25 mm and adjust after a physical fit test." />
-                      <DraftNumberInput id="snap-label-clearance" className="h-8 w-20" aria-label="Default snap label clearance in millimetres"
+                      <DraftNumberInput id="snap-label-clearance" className="h-8 w-20" aria-label="Default snap label clearance in millimeters"
                         value={snap.clearanceMm} min={0.05} max={0.5} step={0.05}
                         onValueChange={clearanceMm => patchSnap({ clearanceMm }, true)} onValueCommit={clearanceMm => patchSnap({ clearanceMm })} />
                     </div>
@@ -2284,7 +2284,7 @@ export function BinControlsPanel({
                       ] : [])] as ["marginMm" | "thicknessMm" | "textSizeMm" | "widthMm" | "heightMm", string, number, number, number][]).map(([field, label, min, max, step]) =>
                         <div key={field} className="flex items-center justify-between gap-3">
                           <SettingLabel label={label} htmlFor={`snap-face-${field}`} />
-                          <DraftNumberInput id={`snap-face-${field}`} className="h-8 w-20" aria-label={`Snap ${label.toLowerCase()} in millimetres`}
+                          <DraftNumberInput id={`snap-face-${field}`} className="h-8 w-20" aria-label={`Snap ${label.toLowerCase()} in millimeters`}
                             value={expandedFace[field]} min={min} max={max} step={step}
                             onValueChange={value => patchSnap({ face: { ...expandedFace, [field]: value } }, true)}
                             onValueCommit={value => patchSnap({ face: { ...expandedFace, [field]: value } })} />
@@ -2297,7 +2297,7 @@ export function BinControlsPanel({
                         const override = snap.clearanceByTab?.[key];
                         return <div key={key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                           <SettingLabel label={name} htmlFor={`snap-clearance-${key}`} />
-                          <DraftNumberInput id={`snap-clearance-${key}`} className="h-8 w-20" aria-label={`Clearance for ${name} in millimetres`}
+                          <DraftNumberInput id={`snap-clearance-${key}`} className="h-8 w-20" aria-label={`Clearance for ${name} in millimeters`}
                             value={override ?? snap.clearanceMm} min={0.05} max={0.5} step={0.05}
                             onValueChange={clearanceMm => patchSnap({ clearanceByTab: { ...snap.clearanceByTab, [key]: clearanceMm } }, true)}
                             onValueCommit={clearanceMm => patchSnap({ clearanceByTab: { ...snap.clearanceByTab, [key]: clearanceMm } })} />
@@ -2441,7 +2441,7 @@ export function BinControlsPanel({
                   <DraftNumberInput id="input-label-background-thickness" className="h-7 w-20 text-right text-xs"
                     value={labelBackgroundThicknessMm} min={MULTICOLOR_MIN_THICKNESS_MM} max={MULTICOLOR_FLOOR_MAX_THICKNESS_MM}
                     step={0.2} disabled={!spec.labelTab} onValueChange={onLabelBackgroundThicknessChange}
-                    aria-label="Label background color thickness in millimetres" />
+                    aria-label="Label background color thickness in millimeters" />
                   <span className="text-[11px] text-muted-foreground">mm down</span>
                 </div>
               </div>
@@ -2502,7 +2502,7 @@ export function BinControlsPanel({
                     )
                   }
                   onValueChange={onPocketFloorThicknessChange}
-                  aria-label={spec.fill === "none" ? "Bin floor color thickness in millimetres" : "Pocket floor color thickness in millimetres"}
+                  aria-label={spec.fill === "none" ? "Bin floor color thickness in millimeters" : "Pocket floor color thickness in millimeters"}
                   data-testid="input-pocket-floor-thickness"
                 />
                 <span className="text-[11px] text-muted-foreground">mm down</span>
@@ -2556,7 +2556,7 @@ export function BinControlsPanel({
                     )
                   }
                   onValueChange={onStackingRimThicknessChange}
-                  aria-label={spec.lip === "standard" ? "Stacking rim color thickness in millimetres" : "Top border color depth in millimetres"}
+                  aria-label={spec.lip === "standard" ? "Stacking rim color thickness in millimeters" : "Top border color depth in millimeters"}
                   data-testid="input-stacking-rim-thickness"
                 />
                 <span className="text-[11px] text-muted-foreground">mm down</span>
@@ -2593,7 +2593,7 @@ export function BinControlsPanel({
                   normalize={value => Number(Math.min(MULTICOLOR_BORDER_MAX_WIDTH_MM,
                     Math.max(MULTICOLOR_MIN_THICKNESS_MM, value)).toFixed(2))}
                   onValueChange={onBorderWidthChange}
-                  aria-label="Top border color width in millimetres"
+                  aria-label="Top border color width in millimeters"
                   data-testid="input-border-width"
                 />
                 <span className="text-[11px] text-muted-foreground">mm in</span>
@@ -2780,7 +2780,7 @@ export function BinControlsPanel({
               <SettingLabel label={spec.pegBottom ? "Alignment layout" : "Export layout"}
                 hint={spec.pegBottom
                   ? "The alignment SVG includes the fixture outline, pocket openings, finger access, and actual peg locations at 1:1 scale. Align its peg circles with a zero-point-calibrated mat template. The origin is the fixture’s top-left, not a bed position. DXF saves the ordinary pocket layout without pegs."
-                  : "Bin footprint and pocket silhouettes in millimetres, for CNC or laser shadow boards."} />
+                  : "Bin footprint and pocket silhouettes in millimeters, for CNC or laser shadow boards."} />
               <div className="flex gap-2">
                 <Button
                   variant="outline"
@@ -2788,7 +2788,7 @@ export function BinControlsPanel({
                   className="flex-1"
                   onClick={() => setPendingExport({
                     title: "Save layout DXF?",
-                    description: "Download the footprint and pocket outlines in millimetres.",
+                    description: "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download DXF",
                     onConfirm: (includeProject) => onExportLayout("dxf", includeProject),
                   })}
@@ -2804,8 +2804,8 @@ export function BinControlsPanel({
                   onClick={() => setPendingExport({
                     title: spec.pegBottom ? "Save Wham Bam Systems ULTIM8-compatible alignment SVG?" : "Save layout SVG?",
                     description: spec.pegBottom
-                      ? "Installed top view at 1:1 millimetres: fixture outline, pocket openings, finger access, and retained pegs. Align the blue peg circles with matching holes in your calibrated mat template. The SVG origin is the fixture’s top-left; it does not set a bed position."
-                      : "Download the footprint and pocket outlines in millimetres.",
+                      ? "Installed top view at 1:1 millimeters: fixture outline, pocket openings, finger access, and retained pegs. Align the blue peg circles with matching holes in your calibrated mat template. The SVG origin is the fixture’s top-left; it does not set a bed position."
+                      : "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download SVG",
                     onConfirm: (includeProject) => onExportLayout("svg", includeProject),
                   })}
@@ -2917,7 +2917,7 @@ export function BinControlsPanel({
             </>} />
             <div className="flex shrink-0 items-center gap-1.5">
               <Input ref={jigThicknessRef} id="ultim8-jig-thickness" type="number" className="h-8 w-24"
-                aria-label="Jig body thickness in millimetres" aria-invalid={!!jigSetup?.error}
+                aria-label="Jig body thickness in millimeters" aria-invalid={!!jigSetup?.error}
                 aria-describedby={jigSetup?.error ? "ultim8-jig-thickness-error" : undefined}
                 min={spec.footprint.kind === "rectangle" ? 2 : HEIGHT_UNIT_MM} max={MAX_HEIGHT_UNITS * HEIGHT_UNIT_MM}
                 step={spec.footprint.kind === "rectangle" ? 0.1 : HEIGHT_UNIT_MM / 2}
@@ -2950,7 +2950,7 @@ export function BinControlsPanel({
               Resize the {bodyNoun} after removing “{pendingRemoval ? pocketName(pendingRemoval, pendingRemovalShape) : "this part"}”?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Pocketry can recenter the remaining layout objects and shrink the
+              Pocketry can recenter the remaining layout objects and shrink the{" "}
               {bodyNoun} to the smallest {isJig ? "footprint" : "Gridfinity size"} that contains them.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -3958,7 +3958,7 @@ function ProjectControls({
           title={usingFolder ? "Import an editable project into the local folder" : "Import an editable Pocketry project file"}
           data-testid="button-import-project"
         >
-          <FolderOpen className="h-3.5 w-3.5 shrink-0" />{usingFolder ? "Import to folder" : "Import Project"}
+          <FolderOpen className="h-3.5 w-3.5 shrink-0" />{usingFolder ? "Import to folder" : "Import project"}
         </Button>
         <Button
           variant="outline"
@@ -4221,7 +4221,7 @@ function MmSlider({
           {hint && hintAsTooltip && <HelpHint label={label.toLowerCase()}>{hint}</HelpHint>}
         </div>}
         <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-          <DraftNumberInput className="inline-block h-8 w-16" aria-label={`${label} in millimetres`} value={value} displayPrecision={2} min={min} max={max} step={step} onValueChange={(next) => onChange(next, true)} onValueCommit={(next) => onChange(next, false)} /> mm
+          <DraftNumberInput className="inline-block h-8 w-16" aria-label={`${label} in millimeters`} value={value} displayPrecision={2} min={min} max={max} step={step} onValueChange={(next) => onChange(next, true)} onValueCommit={(next) => onChange(next, false)} /> mm
         </span>
       </div>
       <div className={cn("space-y-1.5", inline && "col-start-1 row-start-1 pt-3")}>

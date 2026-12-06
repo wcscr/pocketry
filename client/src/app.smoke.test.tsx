@@ -395,7 +395,7 @@ describe("App", () => {
     expect(help?.textContent).toContain("All properties");
     expect(help?.textContent).not.toContain("All settings");
     expect(help?.textContent).toContain("Save this draft to Library");
-    expect(help?.textContent).toContain("Import Project");
+    expect(help?.textContent).toContain("Import project");
 
     await act(async () => help!.querySelector<HTMLAnchorElement>('a[href="/feedback"]')!.click());
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Send feedback");

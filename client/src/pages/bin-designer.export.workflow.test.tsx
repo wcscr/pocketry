@@ -248,7 +248,7 @@ describe("BinDesignerPage", () => {
         selectPocket(container, "pocket");
         container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click();
       });
-      const precision = container.querySelector<HTMLDetailsElement>('[aria-label="X position in millimetres"]')!.closest("details")!;
+      const precision = container.querySelector<HTMLDetailsElement>('[aria-label="X position in millimeters"]')!.closest("details")!;
       expect(precision.open).toBe(false);
       expect(container.querySelector('[data-testid="button-show-full-bin"]')).toBeNull();
       const before = vi.mocked(useBinGeometry).mock.lastCall!;

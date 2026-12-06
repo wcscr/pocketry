@@ -93,7 +93,7 @@ export function AutoCalibrationOptions({ onSetManually, onApplyPerspective, onDe
           : "Review the ruler on the image before accepting the detected scale."}
           {template && <> {templateDisplayName(template)} template detected automatically.</>}
         </p>
-        {source === "strip" && <p>The ruler joins the marker centres, {aid.lengthMm} mm apart
+        {source === "strip" && <p>The ruler joins the marker centers, {aid.lengthMm} mm apart
           on the {referenceStripFromRulerLength(aid.lengthMm)?.lengthMm} mm strip.
           Keep the aid near the tool edge you need to fit and verify that dimension.
           {pendingAidRequiresPerspective && " This tilted aid needs paper perspective correction before its scale can be used."}
