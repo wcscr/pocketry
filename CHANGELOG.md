@@ -4,6 +4,7 @@
 
 - Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
 - Mobile Quick Adjust now matches desktop finger-access depth limits, legacy scoop promotion, fixed pocket minimum depth (`1 mm`), undo labels, and the **Adjust fixture** heading for ULTIM8 fixtures.
+- Local folder saves that hit a newer external revision now show plain recovery choices (**Review latest in Library** and **Save my edits as a new project**), **Project Library** includes a direct **Refresh** button, and competing revisions display timestamps and clarify that other live versions are kept as copies.
 
 ## 1.32.0 — 2026-12-06
 

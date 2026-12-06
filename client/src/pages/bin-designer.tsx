@@ -1440,7 +1440,8 @@ function BinDesignerWorkspace(): JSX.Element {
             folderHasProjects: folderLibrary.projects.length > 0,
             legacyFolder: folderLibrary.legacyFolder,
             canSave: folderLibrary.canWrite && !folderLibrary.legacyFolder && folderLibrary.pending.length === 0,
-            busy: folderLibrary.busy, error: folderLibrary.error,
+            busy: folderLibrary.busy, error: folderLibrary.error, errorCode: folderLibrary.errorCode,
+            clearFeedback: folderLibrary.clearFeedback,
           } : undefined}
           renderFolderLibrary={({ onOpened, onSave, hasDraft }) => <FolderLibraryContent
             library={folderLibrary} active={folderProject} busy={!bin.hydrated || projectBusy}
