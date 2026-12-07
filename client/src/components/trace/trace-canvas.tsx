@@ -41,7 +41,7 @@ import {
   CanvasViewport,
   useCanvasViewportSize,
 } from "@/components/canvas/canvas-viewport";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useHasTouchInput, useIsMobile } from "@/hooks/use-mobile";
 import { useRulerInputFraming } from "./use-ruler-input-framing";
 import { useMobileContourEditor } from "@/hooks/use-mobile-contour-editor";
 import { useContourPointFocus } from "@/hooks/use-contour-point-focus";
@@ -125,6 +125,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
   const detectedReview = store.detectedOutlineReview;
   const detectedPreview = detectedReview.preview;
   const isMobile = useIsMobile();
+  const hasTouchInput = useHasTouchInput();
   const sceneId = useId();
   const {
     imageUrl,
@@ -447,8 +448,14 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
   // A candidate selection click: armed on pointer down, disarmed
   // by movement, executed on pointer up. The threshold separates a click from
   // the start of a (failed) drag.
-  const clickRef = useRef<{ clientX: number; clientY: number } | null>(null);
+  const clickRef = useRef<{ pointerId: number; clientX: number; clientY: number } | null>(null);
   const CLICK_SLOP_PX = 4;
+  useEffect(() => { clickRef.current = null; }, [mode, detectedReview.showing, correctionMode]);
+  useEffect(() => {
+    const cancelClick = () => { clickRef.current = null; };
+    window.addEventListener("blur", cancelClick);
+    return () => window.removeEventListener("blur", cancelClick);
+  }, []);
   const canSelectRegion = measurementMmPerPx !== null && !pendingAutoCalibration && !replacingRuler;
   const [pendingRegion, setPendingRegion] = useState<Rect | null>(null);
   useEffect(() => setPendingRegion(null), [store.sourceRevision, outline]);
@@ -634,7 +641,16 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
     return point;
   };
 
+  const armSelectionClick = (event: ReactPointerEvent<SVGSVGElement>) => {
+    // The second finger of a pinch must never become a selection tap.
+    if (event.isPrimary !== false && event.button === 0 && !event.shiftKey && !viewport.isSpaceHeld) {
+      clickRef.current = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY };
+    }
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    // Any additional pointer ends the pending single-pointer click.
+    clickRef.current = null;
     cancelHold();
     touchInput.current = event.pointerType === "touch";
     if (detectedReview.showing) {
@@ -694,6 +710,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
       }
     }
     if (isMobile && mode === "pan") {
+      armSelectionClick(event);
       viewport.handlers.onPointerDown(event, { pan: true });
       return;
     }
@@ -828,14 +845,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
     }
 
     // Select never changes geometry, even when the click hits a vertex.
-    if (
-      mode === "pan" &&
-      event.button === 0 &&
-      !event.shiftKey &&
-      !viewport.isSpaceHeld
-    ) {
-      clickRef.current = { clientX: event.clientX, clientY: event.clientY };
-    }
+    if (mode === "pan") armSelectionClick(event);
 
     viewport.handlers.onPointerDown(event);
   };
@@ -866,8 +876,8 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
     const click = clickRef.current;
     if (
       click &&
-      Math.hypot(event.clientX - click.clientX, event.clientY - click.clientY) >
-        CLICK_SLOP_PX
+      (event.pointerId !== click.pointerId ||
+        Math.hypot(event.clientX - click.clientX, event.clientY - click.clientY) > CLICK_SLOP_PX)
     ) {
       clickRef.current = null;
     }
@@ -985,9 +995,11 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
 
     if (!drag) {
       // A click that survived without becoming a pan selects or deselects.
-      if (click && event.type !== "pointercancel" && event.button === 0) {
+      if (click && mode === "pan" && event.pointerId === click.pointerId && event.type === "pointerup" &&
+          event.button === 0 && Math.hypot(event.clientX - click.clientX, event.clientY - click.clientY) <= CLICK_SLOP_PX) {
         const image = toImage(event.clientX, event.clientY);
-        if (image) dispatch({ type: "SELECT_RING", selection: nearestEdge(outline, image, pickRadius)?.ref ?? null });
+        const radius = event.pointerType === "touch" ? 22 / viewport.transform.scale : pickRadius;
+        if (image) dispatch({ type: "SELECT_RING", selection: nearestEdge(outline, image, radius)?.ref ?? null });
       }
       viewport.handlers.onPointerUp(event);
       return;
@@ -1152,6 +1164,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
           hoveredVertexIndex={hoveredVertexIndex}
           selectedVertexIndex={focusedPoint && sameRingRef(focusedPoint.ref, selection) ? focusedPoint.index : null}
           compactHandles={isMobile}
+          touchTargets={isMobile || hasTouchInput}
           showVertices={!curveEditor.active && mode === "edit"}
           contourOverlay={<>{detectedPreview && <g data-testid="detected-outline-preview" pointerEvents="none">
               <path d={outlineToPathData(detectedPreview)} fill="none" stroke="white" strokeWidth={5} vectorEffect="non-scaling-stroke" />
@@ -1170,6 +1183,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onLostPointerCapture={event => {
+            if (clickRef.current?.pointerId === event.pointerId) clickRef.current = null;
             eraser.lostCapture(event.pointerId);
             if (event.pointerId === correctionPointer.current) cancelStroke();
             if (hold.current?.id === event.pointerId) cancelHold();

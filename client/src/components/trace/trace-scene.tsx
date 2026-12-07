@@ -76,6 +76,8 @@ export interface TraceSceneProps {
   hoveredVertexIndex?: number | null;
   selectedVertexIndex?: number | null;
   compactHandles?: boolean;
+  /** Roomy ruler controls for touch input, independently of the viewport layout. */
+  touchTargets?: boolean;
   /** Selection can highlight a contour without offering point editing. */
   showVertices?: boolean;
   /** Handles for the interaction layer above. */
@@ -156,6 +158,7 @@ export function TraceScene({
   hoveredVertexIndex = null,
   selectedVertexIndex = null,
   compactHandles = false,
+  touchTargets = compactHandles,
   showVertices = true,
   onPointerDown,
   onPointerMove,
@@ -320,7 +323,7 @@ export function TraceScene({
           draft={draftCalibration}
           rulerLengthMm={rulerLengthMm}
           editable={rulerEditable}
-          compact={compactHandles}
+          compact={touchTargets}
           onLengthCommit={onRulerLengthCommit}
           inv={inv}
         />

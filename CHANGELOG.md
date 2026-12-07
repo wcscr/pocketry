@@ -14,7 +14,7 @@
 
 - Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, fixed `/ultim8`, `/bin/`, and 404 route labels/titles, bound the `[` panel-toggle shortcut, and updated in-app Help.
 - Standardized UI copy and accessibility labels to American English, fixed minor copy bugs (including missing spacing in the pocket removal dialog, storage-neutral sample library copy, touch-appropriate mobile text hints, and sentence-case **Import project**), and accepted locale decimal commas in the on-canvas Trace ruler editor.
-- Improved mobile touch accessibility: enlarged small destructive controls (including contour delete in Trace and text/selection delete in Bin) to `44×44 px` on touch pointers with clearer spacing from adjacent actions, added a single-tap touch path with a `44 px` hit area for editing the on-canvas Trace ruler length, and added a direct **Select** mode tool to the mobile Trace toolbar.
+- Improved mobile touch accessibility: enlarged small destructive controls (including contour delete in Trace and text/selection delete in Bin) to `44×44 px` on touch pointers with clearer spacing from adjacent actions, added a single-tap touch path with a `44 px` hit area for editing the on-canvas Trace ruler length on phones and tablets, and added direct contour selection to the mobile Trace toolbar.
 
 ## 1.32.0 — 2026-12-06
 
