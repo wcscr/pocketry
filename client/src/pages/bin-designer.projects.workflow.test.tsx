@@ -1,7 +1,7 @@
 import { webcrypto } from "node:crypto";
 import { BrowserLibraryFolder, type FolderIntent } from "@/lib/project/browser-folder";
 import { ConnectedLibrary, type FolderProject } from "@shared/project-library/library";
-import { digest, encode, revisionFile } from "@shared/project-library/format";
+import { digest, encode, LibraryError, revisionFile } from "@shared/project-library/format";
 import {
   TraceHandoff,
   projectToast,
@@ -933,6 +933,169 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of [commit, read, list, browse, pick, ...mocks]) mock.mockRestore();
+    }
+  });
+
+  it("shows plain stale-base recovery choices when a newer folder revision was saved externally", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    localStorage.setItem("pocketry:library-storage", "folder");
+    const projectId = "proj-stale";
+    const originalRev = "a".repeat(64);
+    const externalRev = "e".repeat(64);
+    const savedNewRev = "f".repeat(64);
+    const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+    const latestDoc: ProjectDoc = { ...EMPTY_PROJECT, name: "Shared tray" };
+    const latestProject: FolderProject = {
+      projectId, conflicted: false,
+      heads: [{ revision: externalRev, name: "Shared tray", updatedAt: "2026-12-06T12:00:00Z", deleted: false }],
+    };
+    let browseCount = 0;
+    const browse = vi.spyOn(ConnectedLibrary.prototype, "browse").mockImplementation(async () => {
+      browseCount++;
+      return { projects: [latestProject], hasPublishedRevisions: true, canRecoverLegacy: false };
+    });
+    const list = vi.spyOn(ConnectedLibrary.prototype, "list").mockResolvedValue([latestProject]);
+    const read = vi.spyOn(ConnectedLibrary.prototype, "read").mockResolvedValue({
+      doc: latestDoc, name: "Shared tray", revision: originalRev, project: latestProject, updatedAt: "2026-12-06T11:00:00Z",
+    });
+    const commit = vi.spyOn(ConnectedLibrary.prototype, "commit")
+      .mockRejectedValueOnce(new LibraryError("stale-base", "The expected project heads have changed. Review the current revisions before saving."))
+      .mockRejectedValueOnce(new LibraryError("stale-base", "The expected project heads have changed. Review the current revisions before saving."))
+      .mockImplementationOnce(async input => ({
+        status: "published", requestId: input.requestId, projects: [latestProject], requestCollision: false, pendingRevisions: [],
+        publications: [{ revision: savedNewRev, fingerprint: "1".repeat(64), projectIds: [input.changes[0].projectId] }],
+      }));
+    const mocks = [
+      vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true),
+      vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder),
+      vi.spyOn(folder, "canWrite").mockResolvedValue(true),
+      vi.spyOn(folder, "pending").mockResolvedValue([]),
+      vi.spyOn(folder, "remember").mockResolvedValue(undefined),
+      vi.spyOn(folder, "forget").mockResolvedValue(undefined),
+    ];
+    const { container, unmount } = renderPageWithHeader();
+    const click = async (target: HTMLElement) => React.act(async () => { target.click(); });
+    const byId = <T extends HTMLElement,>(name: string) => document.querySelector<T>(`[data-testid="${name}"]`)!;
+    try {
+      await flushHydration();
+      await React.act(async () => experimentalSettings.setEnabled(true));
+      await click([...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(anchor => anchor.textContent === "Library")!);
+      await vi.waitFor(() => expect(browse).toHaveBeenCalled());
+      await click(document.querySelector<HTMLButtonElement>('[aria-label="Open Shared tray"]')!);
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+
+      await click(byId("button-save-library"));
+      await click(byId("button-confirm-save-library"));
+
+      const alert = document.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain("A newer version of this project was saved outside Pocketry");
+      expect(alert?.textContent).not.toContain("expected project heads");
+      const reviewButton = byId("button-review-latest-library");
+      expect(reviewButton.textContent).toBe("Review latest in Library");
+      const saveAsNewButton = byId("button-save-edits-as-new");
+      expect(saveAsNewButton.textContent).toBe("Save my edits as a new project");
+
+      // Reviewing latest opens Library and refreshes the folder list.
+      const beforeBrowse = browseCount;
+      await click(reviewButton);
+      await vi.waitFor(() => expect(browseCount).toBeGreaterThan(beforeBrowse));
+      expect(document.querySelector('[aria-label="Projects in local folder"]')?.textContent).toContain("Shared tray");
+
+      // Re-trigger stale-base and save edits as a new project.
+      await click(byId("button-save-folder-project"));
+      await click(byId("button-confirm-save-library"));
+      await React.act(async () => {
+        byId("button-save-edits-as-new").click();
+        await vi.waitFor(() => expect(commit).toHaveBeenCalledTimes(3));
+      });
+      expect(commit.mock.calls[2][0].changes[0]).toMatchObject({ parents: [], name: "Shared tray" });
+      expect(commit.mock.calls[2][0].changes[0].projectId).not.toBe(projectId);
+    } finally {
+      unmount();
+      for (const mock of [commit, read, list, browse, ...mocks]) mock.mockRestore();
+    }
+  });
+
+  it.each([
+    { action: "Rename", confirmation: "Save name", entry: "library" },
+    { action: "Remove", confirmation: "Remove project", entry: "header" },
+    { action: "Rename", confirmation: "Save name", entry: "project panel" },
+  ] as const)("$action error on a different project does not change the current save from $entry", async ({ action, confirmation, entry }) => {
+    vi.stubGlobal("crypto", webcrypto);
+    localStorage.setItem("pocketry:library-storage", "folder");
+    const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+    const projects: FolderProject[] = [
+      { projectId: "current-tray", conflicted: false, heads: [
+        { revision: "a".repeat(64), name: "Current tray", updatedAt: "2026-12-06T11:00:00Z", deleted: false },
+      ] },
+      { projectId: "other-tray", conflicted: false, heads: [
+        { revision: "b".repeat(64), name: "Other tray", updatedAt: "2026-12-06T11:00:00Z", deleted: false },
+      ] },
+    ];
+    const mocks = [
+      vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true),
+      vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder),
+      vi.spyOn(folder, "canWrite").mockResolvedValue(true),
+      vi.spyOn(folder, "pending").mockResolvedValue([]),
+      vi.spyOn(folder, "remember").mockResolvedValue(undefined),
+      vi.spyOn(folder, "forget").mockResolvedValue(undefined),
+      vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({ projects, hasPublishedRevisions: true, canRecoverLegacy: false }),
+      vi.spyOn(ConnectedLibrary.prototype, "list").mockResolvedValue(projects),
+      vi.spyOn(ConnectedLibrary.prototype, "read").mockImplementation(async (projectId, revision) => {
+        const project = projects.find(project => project.projectId === projectId)!;
+        const head = project.heads.find(head => head.revision === revision)!;
+        return { ...head, project, doc: { ...EMPTY_PROJECT, name: head.name } };
+      }),
+    ];
+    const commit = vi.spyOn(ConnectedLibrary.prototype, "commit").mockImplementation(async input => {
+      const change = input.changes[0];
+      if (change.projectId === projects[1].projectId) {
+        throw new LibraryError("stale-base", "The expected project heads have changed. Review the current revisions before saving.");
+      }
+      return {
+        status: "published", requestId: input.requestId, projects, requestCollision: false, pendingRevisions: [],
+        publications: [{ revision: "c".repeat(64), fingerprint: "1".repeat(64), projectIds: [change.projectId] }],
+      };
+    });
+    const { container, unmount } = renderPageWithHeader();
+    const click = async (target: HTMLElement) => React.act(async () => target.click());
+    const byId = <T extends HTMLElement,>(name: string) => document.querySelector<T>(`[data-testid="${name}"]`)!;
+    const libraryLink = [...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(anchor => anchor.textContent === "Library")!;
+    try {
+      await flushHydration();
+      await React.act(async () => experimentalSettings.setEnabled(true));
+      await click(libraryLink);
+      await click(document.querySelector<HTMLButtonElement>('[aria-label="Open Current tray"]')!);
+      expect(ProjectPersistence.saveFolderDraft).toHaveBeenCalled();
+      await click(libraryLink);
+      await click(document.querySelector<HTMLButtonElement>(`[aria-label="${action} Other tray"]`)!);
+      const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+        .find(candidate => candidate.textContent?.trim() === confirmation)!;
+      await click(confirm);
+      expect(commit).toHaveBeenCalledOnce();
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain("Refresh Library and review the latest version");
+      expect(document.querySelector('[role="alert"]')?.textContent).not.toContain("save your edits as a new project");
+
+      if (entry === "library") await click(byId("button-save-folder-project"));
+      else {
+        await click(document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!);
+        if (entry === "project panel") {
+          openSettingsSection(container, "project");
+          await React.act(async () => byId("current-project-title").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+        } else await click(byId("button-edit-project-name"));
+      }
+      expect(byId("button-review-latest-library")).toBeNull();
+      expect(byId("button-save-edits-as-new")).toBeNull();
+      expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
+      expect(byId("button-confirm-save-library").textContent).toBe("Save changes");
+      await click(byId("button-confirm-save-library"));
+      expect(commit).toHaveBeenCalledTimes(2);
+      expect(commit.mock.calls[1][0].changes[0]).toMatchObject({
+        projectId: projects[0].projectId, parents: [projects[0].heads[0].revision], name: "Current tray",
+      });
+    } finally {
+      unmount();
+      for (const mock of [commit, ...mocks]) mock.mockRestore();
     }
   });
 
