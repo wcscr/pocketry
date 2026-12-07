@@ -184,6 +184,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               It updates as you work. To save to a folder on your device, enable experimental features in
               <strong> App settings</strong> and choose <strong>Library → Settings → Local folder</strong>.
               Choose a folder and use <strong>Save current project</strong>.
+              When you return to the tab, Pocketry checks for newer, removed, or competing
+              folder revisions without replacing your open draft.
               Drafts autosave in this browser. <strong>Export project</strong> downloads one editable backup,
               and <strong>Export library</strong> backs up named projects in the selected storage.
               <strong> Import Project</strong> opens an editable backup.

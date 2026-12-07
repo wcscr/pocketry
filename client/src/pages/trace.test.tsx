@@ -27,6 +27,9 @@ import { detectPaperCorners } from "@/lib/calibrate/paper-corners";
 import type { PerspectiveQuad } from "@/lib/calibrate/perspective";
 import type { DetectionFrame } from "@/components/trace/use-image-source";
 import { TRACE_PHOTO_MAX_BYTES } from "@/lib/trace-photo";
+import { BrowserLibraryFolder } from "@/lib/project/browser-folder";
+import { ConnectedLibrary } from "@shared/project-library/library";
+import { Toaster } from "@/components/ui/toaster";
 
 import TraceWorkspacePage from "./trace";
 import { ShapeLibraryProvider, useShapeLibrary } from "@/state/shape-library";
@@ -77,7 +80,7 @@ vi.mock("@/components/layout/workspace-layout", () => ({
 }));
 
 vi.mock("@/components/trace/trace-controls-panel", () => ({
-  TraceControlsPanel: ({ handoff, onExport, onApplyPerspective, onStartOver, onReprocess, onDetectPaperCorners }: TraceControlsPanelProps) => <>
+  TraceControlsPanel: ({ handoff, onExport, onApplyPerspective, onStartOver, onReprocess, onDetectPaperCorners, onSaveSvgToFolder }: TraceControlsPanelProps) => <>
     <div data-testid="controls-handoff"><TraceHandoffOptions handoff={handoff} /></div>
     <button data-testid="controls-add-to-bin" onClick={handoff.addToBin}>Add to bin</button>
     <button data-testid="controls-start-over" onClick={onStartOver}>Reset confirmed trace</button>
@@ -85,6 +88,7 @@ vi.mock("@/components/trace/trace-controls-panel", () => ({
     <button data-testid="switch-detection" onClick={() => onReprocess({ sensitivity: 128, includeInteriorHoles: false, boundary: "color", restart: true })}>Switch detection</button>
     <button data-testid="re-detect-native" onClick={() => onReprocess({ sensitivity: 128, includeInteriorHoles: false, editableCurves: true })}>Re-detect with curves</button>
     <button onClick={onExport} data-testid="export-trace">Export trace</button>
+    {onSaveSvgToFolder && <button onClick={onSaveSvgToFolder} data-testid="save-svg-folder">Save SVG to local folder</button>}
     <button data-testid="detect-paper-corners" onClick={onDetectPaperCorners}>Detect paper corners</button>
     <button data-testid="perspective-only" onClick={() => onApplyPerspective({ source: "manual", paper: "letter",
       points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }],
@@ -712,6 +716,48 @@ describe("Trace detection workflow", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true, writable: true });
+  });
+
+  it.each(["available", "denied", "unavailable"] as const)("handles Copy filename after a successful folder save when clipboard access is %s", async access => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const previousStorage = localStorage.getItem("pocketry:library-storage");
+    const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], undefined, "test-folder");
+    const filename = "test-tool-123.svg";
+    const writeText = vi.fn().mockImplementation(async () => {
+      if (access === "denied") throw new DOMException("Clipboard access denied", "NotAllowedError");
+    });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: access === "unavailable" ? undefined : { writeText } });
+    localStorage.setItem("pocketry:library-storage", "folder");
+    vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+    vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
+    vi.spyOn(folder, "canWrite").mockResolvedValue(true);
+    vi.spyOn(folder, "pending").mockResolvedValue([]);
+    vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({ projects: [], hasPublishedRevisions: false, canRecoverLegacy: false });
+    const save = vi.spyOn(folder, "saveSvgImport").mockResolvedValue({ filename });
+    try {
+      await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider>
+        <SeedExportOutline format="svg" /><TracePage /><Toaster />
+      </TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
+      setExperimentalTools(true);
+      const saveButton = () => host.querySelector<HTMLButtonElement>('[data-testid="save-svg-folder"]')!;
+      await vi.waitFor(() => expect(saveButton()).not.toBeNull());
+      await React.act(async () => saveButton().click());
+      expect(save).toHaveBeenCalledOnce();
+      expect(document.body.textContent).toContain(filename);
+      const copy = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Copy filename");
+      if (access === "unavailable") expect(copy).toBeUndefined();
+      else {
+        await React.act(async () => copy!.click());
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(filename);
+        if (access === "denied") expect(document.body.textContent).toContain(`Copy this filename manually: ${filename}`);
+      }
+    } finally {
+      setExperimentalTools(false);
+      if (previous) Object.defineProperty(navigator, "clipboard", previous);
+      else Reflect.deleteProperty(navigator, "clipboard");
+      if (previousStorage === null) localStorage.removeItem("pocketry:library-storage");
+      else localStorage.setItem("pocketry:library-storage", previousStorage);
+    }
   });
 
   it.each((["svg", "dxf", "stl"] as const).flatMap((format) => [false, true].map((includeProject) => ({ format, includeProject }))))(
