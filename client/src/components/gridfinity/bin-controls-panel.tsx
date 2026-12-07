@@ -524,7 +524,11 @@ export function BinControlsPanel({
   const [surfaceFitCheckThicknessMm, setSurfaceFitCheckThicknessMm] = useState(
     SURFACE_FIT_CHECK_DEFAULT_THICKNESS_MM,
   );
-  const [surfaceFitCheckStyle, setSurfaceFitCheckStyle] = useState<SurfaceFitCheckStyle>("outline");
+  const [surfaceFitCheckStyle, setSurfaceFitCheckStyle] = useState<SurfaceFitCheckStyle>(
+    () => (cutouts.length === 0 && fingerHoles.length > 0 ? "full" : "outline"),
+  );
+  const effectiveSurfaceFitCheckStyle: SurfaceFitCheckStyle =
+    cutouts.length === 0 && fingerHoles.length > 0 ? "full" : surfaceFitCheckStyle;
   const [ultim8DialogOpen, setUltim8DialogOpen] = useState(false);
   const [jigThicknessDraft, setJigThicknessDraft] = useState("");
   const jigThicknessRef = useRef<HTMLInputElement>(null);
@@ -754,7 +758,7 @@ export function BinControlsPanel({
               >
                 <div className="flex items-center gap-2">
                   <Label className="w-20 shrink-0 text-xs">Shape</Label>
-                  <Select value={surfaceFitCheckStyle} onValueChange={value => setSurfaceFitCheckStyle(surfaceFitCheckStyleSchema.parse(value))}>
+                  <Select value={effectiveSurfaceFitCheckStyle} onValueChange={value => setSurfaceFitCheckStyle(surfaceFitCheckStyleSchema.parse(value))}>
                     <SelectTrigger className="h-8" aria-label="Surface fit test shape" data-testid="select-surface-fit-test-style">
                       <SelectValue />
                     </SelectTrigger>
@@ -788,15 +792,15 @@ export function BinControlsPanel({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  disabled={exporting || hasNonTextErrors || (surfaceFitCheckStyle === "outline" && cutouts.length === 0)}
+                  disabled={exporting || hasNonTextErrors || (effectiveSurfaceFitCheckStyle === "outline" && cutouts.length === 0)}
                   onClick={() =>
                     setPendingExport({
                       title: "Save surface fit test STL?",
-                      description: surfaceFitCheckStyle === "outline"
+                      description: effectiveSurfaceFitCheckStyle === "outline"
                         ? `Download ${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines, ${surfaceFitCheckThicknessMm} mm thick.`
                         : `Download the complete pocket layout as a ${surfaceFitCheckThicknessMm} mm thin plate.`,
                       confirmLabel: "Download STL",
-                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, surfaceFitCheckStyle),
+                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, effectiveSurfaceFitCheckStyle),
                     })
                   }
                   data-testid="button-export-surface-fit-test"
@@ -1571,6 +1575,7 @@ export function BinControlsPanel({
   const openProjectName = () => {
     if (!hydrated || !projectLibraryReady || projectBusy || (savingToFolder && libraryStorage?.busy)) return;
     if (savingToFolder && !libraryStorage?.canSave) { setLibraryRequested(true); return; }
+    libraryStorage?.clearFeedback?.();
     projectNameReturnFocusRef.current = projectNameButtonRef.current;
     if (inspector) inspector.showSection("bin-settings-project");
     else revealPanelSection("bin-settings-project", BIN_SETTINGS_SECTIONS);
@@ -3121,6 +3126,8 @@ interface LibraryStorageControls {
   canSave: boolean;
   busy: boolean;
   error: string;
+  staleFolderBase?: boolean;
+  clearFeedback?: () => void;
 }
 
 interface FolderLibraryActions {
@@ -3301,9 +3308,16 @@ function ProjectControls({
   const requestSave = () => {
     if (!ready || busy || folderBusy) return;
     if (folderSaveBlocked) { setSaveOpen(false); setLibraryOpen(true); return; }
+    libraryStorage?.clearFeedback?.();
     setSaveOpen(true);
   };
-  const saveDraftFromLibrary = () => { returnToLibrary.current = true; setLibraryOpen(false); setSaveOpen(true); };
+  const saveDraftFromLibrary = () => {
+    if (!ready || busy || folderBusy) return;
+    if (folderSaveBlocked) return;
+    returnToLibrary.current = true;
+    setLibraryOpen(false);
+    requestSave();
+  };
   const returnAfterNaming = () => {
     if (returnToLibrary.current) { returnToLibrary.current = false; setLibraryOpen(true); }
   };
@@ -3488,13 +3502,21 @@ function ProjectControls({
   const renderNameDialog = (project?: ProjectLibraryItem): JSX.Element => {
     const renaming = !!project || (!usingFolder && !!activeProjectId);
     const updatingFolderProject = usingFolder && openedInFolder && !project;
+    const staleFolderBase = updatingFolderProject && !!libraryStorage?.staleFolderBase;
     const saveAction = usingFolder ? "Save to local folder" : renaming ? "Rename project" : "Save to library";
     const setOpen = (open: boolean) => {
       if (project) setRenameProjectId(open ? project.id : null);
       else if (open) requestSave();
-      else setSaveOpen(false);
+      else { libraryStorage?.clearFeedback?.(); setSaveOpen(false); }
       if (open) setProjectName(project?.name ?? currentProjectName ?? "");
       else returnAfterNaming();
+    };
+    const reviewLatestInLibrary = () => {
+      returnToLibrary.current = false;
+      libraryStorage?.clearFeedback?.();
+      setSaveOpen(false);
+      setLibraryOpen(true);
+      refreshSelectedLibrary();
     };
     return (
       <Dialog open={project ? renameProjectId === project.id : saveOpen} onOpenChange={setOpen}>
@@ -3518,7 +3540,7 @@ function ProjectControls({
           <form className="contents" onSubmit={async (event) => {
             event.preventDefault();
             if (busy || folderBusy) return;
-            const asNew = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save-as-new";
+            const asNew = staleFolderBase || ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save-as-new";
             const saved = project ? await onRenameProject(project.id, projectName) : await onSaveProject(projectName, asNew);
             if (saved) setOpen(false);
           }}>
@@ -3545,14 +3567,23 @@ function ProjectControls({
               />
             </div>
             {usingFolder && libraryStorage?.error && <p role="alert" className="break-words text-sm text-destructive">{libraryStorage.error}</p>}
-            {folderSaveBlocked && <Button type="button" variant="outline" onClick={() => { setOpen(false); setLibraryOpen(true); }}>Check folder in Library</Button>}
-            <DialogFooter>
+            {folderSaveBlocked && <Button type="button" variant="outline" onClick={reviewLatestInLibrary}>Check folder in Library</Button>}
+            <DialogFooter className="flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
-                {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
-              </Button>
-              {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
-                disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
+              {staleFolderBase ? <>
+                <Button type="button" variant="outline" onClick={reviewLatestInLibrary} data-testid="button-review-latest-library">
+                  Review latest in Library
+                </Button>
+                <Button type="submit" value="save-as-new" disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()} data-testid="button-save-edits-as-new">
+                  {busy ? "Saving…" : "Save my edits as a new project"}
+                </Button>
+              </> : <>
+                <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
+                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
+                </Button>
+                {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
+                  disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
+              </>}
             </DialogFooter>
           </form>
         </DialogContent>

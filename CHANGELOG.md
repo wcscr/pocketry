@@ -2,7 +2,17 @@
 
 ## Unreleased
 
+## 1.32.5 — 2026-12-06
+
 - Improved keyboard and screen-reader accessibility: basic and SVG pocket dialogs now move initial focus into the dialog title, the **3D / Layout** view toggle exposes `role="group"` and `aria-pressed`, pocket and finger-access status badges are exposed via `aria-describedby`, and desktop header links expose `aria-current="page"` and experimental status cleanly.
+
+## 1.32.4 — 2026-12-06
+
+- Surface fit tests now default to **Full surface** when a bin has finger access and no tool pockets, keeping export immediately usable instead of starting in a disabled state.
+
+## 1.32.3 — 2026-12-06
+
+- Local folder saves that hit a newer external revision now show plain recovery choices (**Review latest in Library** and **Save my edits as a new project**), **Project Library** includes a direct **Refresh** button, and competing revisions display timestamps and clarify that other live versions are kept as copies.
 
 ## 1.32.2 — 2026-12-06
 
