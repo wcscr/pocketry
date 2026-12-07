@@ -53,7 +53,7 @@ export function ProjectStatusBar() {
       <DialogTrigger asChild><Button variant="outline" size="sm" className="h-auto min-h-11 max-w-40 shrink-0 whitespace-normal text-destructive">Download unsaved work</Button></DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Download unsaved work</DialogTitle>
-          <DialogDescription>These edits could not be saved. Download them before closing or reloading this tab, then use Import Project in Bin to recover them.</DialogDescription>
+          <DialogDescription>These edits could not be saved. Download them before closing or reloading this tab, then use Import project in Bin to recover them.</DialogDescription>
         </DialogHeader>
         <section aria-label="Unsaved edit recovery" className="space-y-2">
           {recoveries.map(copy => <Button key={copy.id} variant="outline" className="h-auto min-h-11 w-full whitespace-normal" onClick={() => actions?.downloadRecovery(copy.id)}>Download unsaved edits: {copy.name}</Button>)}

@@ -1597,7 +1597,7 @@ describe("BinDesignerPage", () => {
     try {
       await flushHydration();
       selectPocket(container, cutter.cutouts[0].id);
-      const depth = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!;
+      const depth = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!;
       React.act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(depth, "14");
         depth.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1687,7 +1687,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       selectPocket(container, intended.cutouts[0].id);
       const setDepth = (value: string) => {
-        const input = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!;
+        const input = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!;
         React.act(() => {
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
           input.dispatchEvent(new Event("input", { bubbles: true }));

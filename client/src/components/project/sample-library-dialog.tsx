@@ -37,7 +37,7 @@ export function SampleLibraryDialog({ open, busy, sampleId = null, onBrowseAll, 
     <DialogContent className="flex max-w-xl flex-col overflow-hidden p-4 sm:p-6">
       <DialogHeader>
         <DialogTitle>{linked ? "Open a sample design" : "Sample Library"}</DialogTitle>
-        <DialogDescription>{linked ? "Open an editable copy of the linked design in Pocketry." : "Open an editable copy of a sample, or add the whole collection to your browser library."}</DialogDescription>
+        <DialogDescription>{linked ? "Open an editable copy of the linked design in Pocketry." : "Open an editable copy of a sample, or add the whole collection to your library."}</DialogDescription>
       </DialogHeader>
       {error ? <div role="alert" className="space-y-2 text-sm">
         <p>{error}</p>

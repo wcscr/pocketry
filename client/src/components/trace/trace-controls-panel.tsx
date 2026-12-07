@@ -966,7 +966,7 @@ export function TraceControlsPanel({
                 </span>
               </TooltipTrigger>
               {(!hasOutline || !scale.mmPerPx) && <TooltipContent>
-                {hasOutline ? "Set a scale first — pockets need real-world millimetres." : "Trace an image first."}
+                {hasOutline ? "Set a scale first — pockets need real-world millimeters." : "Trace an image first."}
               </TooltipContent>}
             </Tooltip>
             <Button variant="outline" className="w-full" onClick={onExport}

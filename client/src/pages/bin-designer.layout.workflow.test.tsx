@@ -216,7 +216,7 @@ describe("BinDesignerPage", () => {
       React.act(() => [...dimensions.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Draw on canvas")!.click());
       expect(controls!.panelOpen).toBe(false);
       expect(container.querySelector('[data-testid="layout-canvas"]')).not.toBeNull();
-      expect(container.textContent).toContain("Drag from the centre to the edge of the circle");
+      expect(container.textContent).toContain("Drag from the center to the edge of the circle");
     } finally { unmount(); }
   });
 
@@ -397,7 +397,7 @@ describe("BinDesignerPage", () => {
       '#pocket-properties [aria-label="Top edge rounding"] [role="slider"]',
     );
     expect([...container.querySelectorAll('[data-testid="pocket-edge-settings"] input')].map((input) => input.getAttribute('aria-label'))).toEqual([
-      'Top edge rounding in millimetres', 'Bottom edge fillet in millimetres', 'Outline corner rounding in millimetres',
+      'Top edge rounding in millimeters', 'Bottom edge fillet in millimeters', 'Outline corner rounding in millimeters',
     ]);
     expect(pocketTopRound?.getAttribute("aria-valuemax")).toBe("5");
     expect(pocketTopRound?.getAttribute("aria-valuenow")).toBe("1");
@@ -994,10 +994,10 @@ it("prototype keeps selection and list position while batch editing, undoing and
     expect(container.querySelector('#pocket-properties')!.closest('[data-testid="selection-inspector"]')).not.toBeNull();
     const header = container.querySelector('[data-testid="inspector-properties-header"]')!;
     expect(header.querySelector('h3')?.textContent).toBe('Tool 1');
-    expect(container.querySelector('[aria-label="Pocket cut depth in millimetres"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Pocket cut depth in millimeters"]')).not.toBeNull();
     expect(container.querySelector<HTMLDetailsElement>('[data-testid="pocket-clearance-settings"]')!.open).toBe(false);
     expect(container.querySelector('#pocket-properties')!.lastElementChild?.getAttribute('data-testid')).toBe('pocket-clearance-settings');
-    expect(container.querySelector('[aria-label="Top edge rounding in millimetres"]')!.closest('details')!.dataset.testid).toBe('pocket-edge-settings');
+    expect(container.querySelector('[aria-label="Top edge rounding in millimeters"]')!.closest('details')!.dataset.testid).toBe('pocket-edge-settings');
     expect(header.querySelector('[aria-label="Duplicate selection"]')).toBeNull();
     expect(list.querySelector('[aria-label="Actions for Tool 1"]')).not.toBeNull();
     expect(list.scrollTop).toBe(150);

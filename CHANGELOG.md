@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.33.3 — 2026-12-07
+
+- Standardized UI copy and accessibility labels to American English, fixed minor copy bugs (including missing spacing in the pocket removal dialog, storage-neutral sample library copy, touch-appropriate mobile text hints, and sentence-case **Import project**), and accepted locale decimal commas in the on-canvas Trace ruler editor.
+
 ## 1.33.2 — 2026-12-07
 
 - Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, aligned route labels/titles with the router, bound the `[` panel-toggle shortcut across desktop and tablet layouts, and updated in-app Help.

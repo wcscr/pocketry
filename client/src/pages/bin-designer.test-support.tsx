@@ -402,7 +402,7 @@ function openUltim8Setup(container: HTMLElement): void {
 }
 
 function enterJigThickness(value: string): void {
-  const input = document.querySelector<HTMLInputElement>('[aria-label="Jig body thickness in millimetres"]')!;
+  const input = document.querySelector<HTMLInputElement>('[aria-label="Jig body thickness in millimeters"]')!;
   React.act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -480,19 +480,19 @@ const pocketFieldCases = [
   ["Pocket rotation in degrees", "180"],
   ["Pocket X rotation in degrees", "25"],
   ["Pocket Y rotation in degrees", "-20"],
-  ["Pocket elevation in millimetres", "12"],
-  ["X position in millimetres", "8"],
-  ["Y position in millimetres", "-6"],
-  ["Pocket width in millimetres", "34"],
-  ["Pocket length in millimetres", "24"],
+  ["Pocket elevation in millimeters", "12"],
+  ["X position in millimeters", "8"],
+  ["Y position in millimeters", "-6"],
+  ["Pocket width in millimeters", "34"],
+  ["Pocket length in millimeters", "24"],
   ["Pocket width scale percent", "120"],
   ["Pocket length scale percent", "130"],
-  ["Pocket cut depth in millimetres", "18"],
-  ["Remaining floor thickness in millimetres", "8"],
-  ["Extra pocket clearance in millimetres", "0.6"],
-  ["Top edge rounding in millimetres", "1.2"],
-  ["Bottom edge fillet in millimetres", "1.4"],
-  ["Outline corner rounding in millimetres", "1.5"],
+  ["Pocket cut depth in millimeters", "18"],
+  ["Remaining floor thickness in millimeters", "8"],
+  ["Extra pocket clearance in millimeters", "0.6"],
+  ["Top edge rounding in millimeters", "1.2"],
+  ["Bottom edge fillet in millimeters", "1.4"],
+  ["Outline corner rounding in millimeters", "1.5"],
 ];
 
 export {

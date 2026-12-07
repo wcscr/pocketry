@@ -54,7 +54,7 @@ describe("pocket measurements", () => {
     const copy = { ...source, id: "copy", position: { x: 30, y: 10 }, elevationMm: 12, rotationDeg: 90 };
     React.act(() => store.dispatch({ type: "HYDRATE", spec: store.spec, cutouts: [source, copy] }));
     const index = store.history.index;
-    enter("Pocket elevation in millimetres", "15");
+    enter("Pocket elevation in millimeters", "15");
     expect(store.cutouts.map(c => c.elevationMm)).toEqual([15, 12]);
     expect(store.cutouts[1]).toMatchObject({ position: copy.position, rotationDeg: 90, depth: source.depth });
     expect(store.history.index).toBe(index + 1);
@@ -62,7 +62,7 @@ describe("pocket measurements", () => {
     expect(store.cutouts.map(c => c.elevationMm)).toEqual([8, 12]);
     React.act(() => store.dispatch({ type: "REDO" }));
     expect(store.cutouts.map(c => c.elevationMm)).toEqual([15, 12]);
-    enter("X position in millimetres", "5");
+    enter("X position in millimeters", "5");
     expect(store.cutouts[1].position).toEqual(copy.position);
   });
 
@@ -75,7 +75,7 @@ describe("pocket measurements", () => {
     const before = store.cutouts[1].elevationMm;
     enter("Pocket X rotation in degrees", "35");
     expect(store.cutouts[1].elevationMm).toBe(before);
-    enter("Pocket elevation in millimetres", "9");
+    enter("Pocket elevation in millimeters", "9");
     expect(store.cutouts.map(c => c.elevationMm)).toEqual([9, before]);
   });
 
@@ -84,11 +84,11 @@ describe("pocket measurements", () => {
     const copy = { ...source, id: "copy", position: { x: 30, y: 10 } };
     React.act(() => store.dispatch({ type: "HYDRATE", spec: store.spec, cutouts: [source, copy] }));
     const thickness = resolvePocketDepth(store.spec, source.depth).depthMm;
-    enter("Pocket elevation in millimetres", "12");
+    enter("Pocket elevation in millimeters", "12");
     expect(store.cutouts.map(c => c.elevationMm)).toEqual([12, undefined]);
     expect(store.cutouts[0].depth).toEqual({ ...source.depth, sourceDepthMm: thickness });
     expect(store.cutouts[1]).toEqual(copy);
-    enter("Pocket elevation in millimetres", "15");
+    enter("Pocket elevation in millimeters", "15");
     expect(store.cutouts[0].depth).toEqual({ ...source.depth, sourceDepthMm: thickness });
     expect(store.cutouts[1]).toEqual(copy);
   });
@@ -116,7 +116,7 @@ describe("pocket measurements", () => {
     React.act(() => host.querySelector<HTMLInputElement>('[aria-label="Clear pocket insertion path"]')!.click());
     expect(store.cutouts[0].insertionMode).toBeUndefined();
     enter("Pocket Y rotation in degrees", "20");
-    enter("Pocket elevation in millimetres", "7");
+    enter("Pocket elevation in millimeters", "7");
     expect(store.cutouts[0].insertionMode).toBeUndefined();
     React.act(() => [...host.querySelectorAll("button")].find(b => b.textContent === "Reset to X–Y plane")!.click());
     expect(host.querySelector('[data-testid="pocket-insertion-controls"]')).toBeNull();
@@ -151,7 +151,7 @@ describe("pocket measurements", () => {
     expect(host.querySelector<HTMLSelectElement>('[aria-label="Pocket insertion axis"]')!.value).toBe("x");
     React.act(() => host.querySelector<HTMLInputElement>('[aria-label="Clear pocket insertion path"]')!.click());
     enter("Pocket Y rotation in degrees", "70");
-    enter("Pocket elevation in millimetres", "8");
+    enter("Pocket elevation in millimeters", "8");
     expect(store.cutouts[0].insertionAxis).toBe("x");
     expect(store.cutouts[0].insertionMode).toBeUndefined();
     React.act(() => host.querySelector<HTMLInputElement>('[aria-label="Clear pocket insertion path"]')!.click());
@@ -184,10 +184,10 @@ describe("pocket measurements", () => {
     enter("Pocket X rotation in degrees","30");
     const depth = store.cutouts[0].depth;
     expect(depth).toMatchObject({mode:"remaining",floorThicknessMm:9,sourceDepthMm:expect.any(Number)});
-    enter("Pocket elevation in millimetres","3");
+    enter("Pocket elevation in millimeters","3");
     expect(store.cutouts[0].depth).toEqual(depth);
     expect(host.textContent).toContain("Lowest point: 9.0 mm");
-    enter("Pocket elevation in millimetres","12");
+    enter("Pocket elevation in millimeters","12");
     expect(store.cutouts[0].depth).toEqual(depth);
     expect(host.textContent).toContain("Lowest point: 12.0 mm");
     React.act(() => store.dispatch({type:"UNDO"}));
@@ -253,7 +253,7 @@ describe("pocket measurements", () => {
       patch: { position: { x: 33.4893721, y: 3.553823 }, scaleX: 0.90347291 },
     }));
     const before = store.cutouts[0];
-    for (const label of ["X position in millimetres", "Pocket width in millimetres"]) {
+    for (const label of ["X position in millimeters", "Pocket width in millimeters"]) {
       const input = host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
       React.act(() => input.focus());
       React.act(() => input.blur());
@@ -263,7 +263,7 @@ describe("pocket measurements", () => {
   });
 
   it("edits exact coordinates as one undoable placement and cuts through that position", () => {
-    enter("X position in millimetres", "17.35");
+    enter("X position in millimeters", "17.35");
     expect(store.cutouts[0].position.x).toBe(17.35);
     expect(store.history.stack).toHaveLength(2);
     React.act(() => [...host.querySelectorAll("button")].find((button) => button.textContent === "Inspect this pocket in 3D")!.click());
@@ -297,22 +297,22 @@ describe("pocket measurements", () => {
 
   it("subtracts inward clearance from physical size and never displays a negative dimension", () => {
     React.act(() => store.dispatch({ type: "UPDATE_CUTOUT", id: "pocket", patch: { clearanceMm: -0.5 } }));
-    expect(host.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimetres"]')!.value).toBe("35");
-    enter("Pocket width in millimetres", "39");
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimeters"]')!.value).toBe("35");
+    enter("Pocket width in millimeters", "39");
     expect(scale.mock.lastCall).toEqual(["x", 100]);
     React.act(() => store.dispatch({ type: "UPDATE_CUTOUT", id: "pocket", patch: { clearanceMm: -2, scaleX: 0.05 } }));
-    expect(host.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimetres"]')!.value).toBe("0");
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimeters"]')!.value).toBe("0");
   });
 
   it("shows physical size and the geometry kernel's depth reference", () => {
-    expect(host.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimetres"]')!.value).toBe("37");
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimeters"]')!.value).toBe("37");
     const resolved = resolvePocketDepth(store.spec, store.cutouts[0].depth);
     expect(host.textContent).toContain(`Floor: ${resolved.floorZ!.toFixed(1)} mm`);
     expect(host.textContent).toContain("Cut depth: 12.0 mm");
     const depthGroup = host.querySelector<HTMLDetailsElement>('[data-testid="pocket-depth-summary"]')!;
     expect(depthGroup.open).toBe(true);
     expect(depthGroup.querySelector('summary')!.textContent).toBe('Depth');
-    enter("Pocket width in millimetres", "50");
+    enter("Pocket width in millimeters", "50");
     expect(scale.mock.lastCall?.[0]).toBe("x");
     expect(scale.mock.lastCall?.[1]).toBeCloseTo(122.5);
   });

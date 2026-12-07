@@ -241,7 +241,7 @@ describe("BinDesignerPage", () => {
         selectPocket(container, first.id);
         const committed = () => vi.mocked(useBinGeometry).mock.lastCall![2]!.cutouts;
         const before = committed();
-        const field = () => container.querySelector<HTMLInputElement>('[aria-label="Remaining floor thickness in millimetres"]')!;
+        const field = () => container.querySelector<HTMLInputElement>('[aria-label="Remaining floor thickness in millimeters"]')!;
         const input = field();
         const type = (value: string) => React.act(() => {
           input.focus();
@@ -427,7 +427,7 @@ describe("BinDesignerPage", () => {
       });
       expect(document.querySelector('[data-testid="pocket-clearance-dialog"]')).toBeNull();
       edit("Pocket Y rotation in degrees","-24");
-      edit("Pocket elevation in millimetres","80");
+      edit("Pocket elevation in millimeters","80");
       expect(latest().tilt).toEqual({xDeg:135,yDeg:-24});
       expect(latest().elevationMm).toBe(80);
       expect(latest().depth).toEqual(original.depth); expect(latest().split).toEqual(original.split);
@@ -467,7 +467,7 @@ describe("BinDesignerPage", () => {
       const added = vi.mocked(useBinGeometry).mock.lastCall![2]!.fingerHoles[1];
       expect(added).toMatchObject({ kind: "oblong-deep-scoop", slotEnds: "rounded", lengthMm: 36, depthMm: expectedDepth });
       expect(vi.mocked(useBinGeometry).mock.lastCall![2]!.fingerHoles[0]).toEqual(existing);
-      expect(container.querySelector<HTMLInputElement>('[aria-label="Depth in millimetres"]')!.value).toBe(String(expectedDepth));
+      expect(container.querySelector<HTMLInputElement>('[aria-label="Depth in millimeters"]')!.value).toBe(String(expectedDepth));
       const controls = container.querySelector('[data-testid="finger-access-shape-controls"]')!;
       expect(Array.from(controls.querySelectorAll('[aria-labelledby="finger-access-shape-label"] [role="radio"]'), el => el.textContent)).toEqual(["Slot", "Round"]);
       for (const id of ["finger-shape-slot", "finger-bottom-curved", "finger-ends-rounded"]) {
@@ -588,7 +588,7 @@ describe("BinDesignerPage", () => {
     pointer('pointerup', 41.75, 51.75);
     expect(container.querySelector('[data-testid="pocket-split-split-test"]')).not.toBeNull();
     expect(path.getAttribute('d')).toBe(outline);
-    const depth = () => container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!;
+    const depth = () => container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!;
     expect(depth().value).toBe('20');
     const sectionButtons = container.querySelector('[role="group"][aria-label="Section to edit"]')!;
     expect(sectionButtons.closest('details')?.getAttribute('data-testid')).toBe('pocket-depth-summary');
@@ -682,7 +682,7 @@ describe("BinDesignerPage", () => {
     scroller.scrollTop = 240;
     selectPocket(container, "second-pocket");
     expect(container.querySelector('[data-testid="pocket-properties-heading"]')!.textContent).toContain("Pliers");
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!.value).toBe("20");
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!.value).toBe("20");
     const editor = container.querySelector<HTMLElement>('#pocket-properties')!;
     const edges = editor.querySelector<HTMLDetailsElement>('[data-testid="pocket-edge-settings"]')!;
     React.act(() => edges.querySelector('summary')!.click());
@@ -692,7 +692,7 @@ describe("BinDesignerPage", () => {
     expect(container.querySelector('#pocket-properties')).toBe(editor);
     expect(edges.open).toBe(true);
     expect(container.querySelector('[data-testid="pocket-properties-heading"]')!.textContent).toContain("Wrench");
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!.value).toBe("10");
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!.value).toBe("10");
     expect(container.querySelector('[data-testid="input-shape-name"]')).toBeNull();
     expect(container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.disabled).toBe(true);
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-rename-second-pocket"]')!.click());
@@ -724,15 +724,15 @@ describe("BinDesignerPage", () => {
     const scroller = pockets.parentElement!;
     expect(editor.closest('#bin-settings-pockets')).toBe(pockets);
     const primaryFields = editor.querySelectorAll<HTMLInputElement>('input[type="number"]');
-    expect(primaryFields[0].getAttribute('aria-label')).toBe('Pocket cut depth in millimetres');
+    expect(primaryFields[0].getAttribute('aria-label')).toBe('Pocket cut depth in millimeters');
     const size = editor.querySelector('[aria-label="Pocket size and scale"]')!;
-    for (const label of ["Pocket width in millimetres", "Pocket length in millimetres", "Pocket width scale percent", "Pocket length scale percent"]) {
+    for (const label of ["Pocket width in millimeters", "Pocket length in millimeters", "Pocket width scale percent", "Pocket length scale percent"]) {
       expect(size.querySelector(`[aria-label="${label}"]`)!.closest('details')).toBe(size);
     }
     for (const id of ['pocket-size-settings', 'pocket-clearance-settings', 'pocket-edge-settings', 'pocket-position-settings']) {
       expect(editor.querySelector<HTMLDetailsElement>(`[data-testid="${id}"]`)!.open).toBe(false);
     }
-    expect(editor.querySelector('[aria-label="Extra pocket clearance in millimetres"]')!.closest('details')!.dataset.testid).toBe('pocket-clearance-settings');
+    expect(editor.querySelector('[aria-label="Extra pocket clearance in millimeters"]')!.closest('details')!.dataset.testid).toBe('pocket-clearance-settings');
     expect(editor.lastElementChild?.getAttribute('data-testid')).toBe('pocket-clearance-settings');
     expect(editor.querySelector('[data-testid="button-inspect-pocket"]')!.closest('details')!.dataset.testid).toBe('pocket-depth-summary');
     expect(editor.querySelector<HTMLDetailsElement>('[data-testid="pocket-depth-summary"]')!.open).toBe(true);
@@ -867,7 +867,7 @@ describe("BinDesignerPage", () => {
     });
     React.act(() => input.blur());
     expect(slider.getAttribute('aria-valuenow')).toBe('-0.5');
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimetres"]')!.value).toBe('29');
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimeters"]')!.value).toBe('29');
     expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket width scale percent"]')!.value).toBe('100');
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.click());
     expect(input.value).toBe('0');
@@ -888,8 +888,8 @@ describe("BinDesignerPage", () => {
     await flushHydration();
     openSettingsSection(container, "tool-cutouts");
     selectPocket(container, "pocket");
-    const width = container.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimetres"]')!;
-    const length = container.querySelector<HTMLInputElement>('[aria-label="Pocket length in millimetres"]')!;
+    const width = container.querySelector<HTMLInputElement>('[aria-label="Pocket width in millimeters"]')!;
+    const length = container.querySelector<HTMLInputElement>('[aria-label="Pocket length in millimeters"]')!;
     React.act(() => {
       width.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(width, '40');
@@ -1404,7 +1404,7 @@ it.each(['standard', 'workflow'])('keeps pocket depth controls inside the depth 
     await flushHydration();
     selectPocket(container, pocket.id);
     const group = container.querySelector<HTMLDetailsElement>('[data-testid="pocket-depth-summary"]')!;
-    const input = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!;
+    const input = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!;
     expect(input.closest('details')).toBe(group);
     expect(group.querySelector('[aria-label="Pocket depth mode"]')).not.toBeNull();
     expect(group.querySelector('[data-testid="button-inspect-pocket"]')).not.toBeNull();
@@ -1428,7 +1428,7 @@ it.each(['standard', 'workflow'])('keeps pocket depth controls inside the depth 
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.click());
     expect(vi.mocked(useBinGeometry).mock.lastCall![2]!.cutouts[0].depth).toEqual({ mode: 'mm', value: 12 });
     selectPocket(container, pocket.id);
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!.value).toBe('12');
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!.value).toBe('12');
     expect(container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.disabled).toBe(true);
     const currentGroup = () => container.querySelector<HTMLDetailsElement>('[data-testid="pocket-depth-summary"]')!;
     React.act(() => currentGroup().querySelector('summary')!.click());
@@ -1443,7 +1443,7 @@ it.each(['standard', 'workflow'])('keeps pocket depth controls inside the depth 
     React.act(() => sectionB.click());
     expect(sectionB.getAttribute('aria-pressed')).toBe('true');
     expect(currentGroup().open).toBe(true);
-    expect(currentGroup().querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!.value).toBe('6');
+    expect(currentGroup().querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!.value).toBe('6');
     React.act(() => currentGroup().querySelector('summary')!.click());
     expect(currentGroup().open).toBe(false);
     selectPocket(container, pocket.id);

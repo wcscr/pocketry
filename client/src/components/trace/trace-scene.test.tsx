@@ -194,7 +194,49 @@ describe("TraceScene ruler overlay", () => {
       expect(input?.type).toBe("text");
       expect(input?.className).toContain("text-xs");
       expect(input?.className).toContain("text-foreground");
+      expect(input?.getAttribute("aria-label")).toBe("Ruler length in millimeters");
       expect(document.activeElement).toBe(input);
+    } finally {
+      React.act(() => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("commits locale decimal-comma ruler lengths from the on-canvas editor", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onRulerLengthCommit = vi.fn();
+    try {
+      await React.act(async () => {
+        root.render(
+          <TraceScene
+            imageUrl="data:image/png;base64,AA=="
+            imageSize={{ width: 200, height: 100 }}
+            transform={{ scale: 4, translateX: 0, translateY: 0 }}
+            outline={[]}
+            selection={null}
+            region={null}
+            calibration={calibration}
+            draftCalibration={null}
+            rulerLengthMm={100}
+            rulerEditable
+            onRulerLengthCommit={onRulerLengthCommit}
+          />,
+        );
+      });
+      await React.act(async () => {
+        host.querySelector<SVGGElement>('[data-testid="ruler-length-label"]')
+          ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      });
+      const input = document.querySelector<HTMLInputElement>('[data-testid="ruler-length-inline-input"]')!;
+      await React.act(async () => {
+        input.value = "25,4";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(onRulerLengthCommit).toHaveBeenCalledWith(25.4);
     } finally {
       React.act(() => root.unmount());
       host.remove();

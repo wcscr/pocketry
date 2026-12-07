@@ -16,7 +16,7 @@ export const BIN_WORKFLOW_SECTIONS = [
 /** Keep section identities shared while describing the active project profile. */
 export function binWorkflowSections(isJig: boolean): Array<Omit<typeof BIN_WORKFLOW_SECTIONS[number], "title" | "description"> & { title: string; description: string | null }> {
   return BIN_WORKFLOW_SECTIONS.map(section => !isJig ? section : section.id === "bin-settings-size"
-    ? { ...section, title: "Fixture size", description: "Set dimensions and body thickness in millimetres." }
+    ? { ...section, title: "Fixture size", description: "Set dimensions and body thickness in millimeters." }
     : section.id === "bin-settings-construction"
       ? { ...section, description: "Configure the backing, fill, and locating pegs for the mat." }
       : section);

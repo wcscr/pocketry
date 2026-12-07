@@ -200,7 +200,7 @@ describe("/ultim8 entry", () => {
     await flushHydration();
     openSettingsSection(container, "size");
     expect(container.textContent).toContain("Fixture size");
-    expect(container.querySelector('[aria-label="Fixture width in millimetres"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Fixture width in millimeters"]')).not.toBeNull();
     for (const selector of ['[aria-label="Grid pitch"]', '[aria-label="Bin height in units"]', '[data-testid="button-edit-footprint"]', '[aria-label="Keep fixture size fixed"]']) expect(container.querySelector(selector)).toBeNull();
     openSettingsSection(container, "construction");
     expect(container.querySelector('[aria-label="Peg underside"]')).not.toBeNull();
