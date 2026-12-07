@@ -204,10 +204,11 @@ editing was used for these sample photographs; the supplied originals remain
 unchanged.
 
 The Wiha collection includes 40, 50, 60, and 150 mm blade-length examples and
-an additional photograph showing the bins stacked in a drawer. The three new
-editable examples are final design snapshots; the 60 mm project was recovered
-from the contributor's supplied library backup. Individual JSONs and the
-combined sample library contain the same design snapshots.
+an additional photograph showing the bins stacked in a drawer. The 60 mm project was recovered
+from the contributor's supplied library backup. The original projects and print
+exports are preserved in each Wiha sample's rev-1 directory. The four current
+projects and multicolor exports use the Pocketry.xyz Rev 2 designs with deeper
+driver pockets and finger access. The combined library includes those projects.
 
 The Bessey and Gerber samples use the contributor-supplied tool traces and
 combined design. The individual bins rearrange one tool pocket with transverse
@@ -220,8 +221,8 @@ The SVGs are Pocketry layout illustrations.
 Editable text in the Wiha 150 mm, DeWalt, wire-stripper, mouldline-remover,
 Ryobi, and combined Bessey/Gerber projects was reconstructed from the supplied
 print photographs using the bundled fonts, with approximate sizing, placement,
-and colors. The Bessey spelling was corrected. These project updates leave
-the tool pockets and supplied 3MFs unchanged; the manifest records each photo
+and colors. The Bessey spelling was corrected. Those lettering edits alone left
+the tool pockets and original 3MFs unchanged; the manifest records each photo
 reference and updated project hash.
 
 The mini socket set sample includes the supplied project, print export, and

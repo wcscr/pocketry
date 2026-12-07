@@ -5,6 +5,8 @@ A compact bin for a mini ratchet, sockets, and driver bits.
 For this design, we reused the pre-cut shadowbox that came with the toolset.
 The printed bin has a single rectangular recess to hold it.
 
+[TUXIYA 30-in-1 mini ratchet and socket set on Amazon](https://link.amazon/B0galr7sK) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
+
 - **Size:** 4 × 3; 2.5u. Grid cells are 42 mm; one height unit is 7 mm, before the stacking lip.
 - **Base:** Gridfinity.
 - **Print model:** [mini-socket-set.3mf](mini-socket-set.3mf).

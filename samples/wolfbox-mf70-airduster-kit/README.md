@@ -3,6 +3,8 @@
 Four pockets for the Wolfbox MF70 airduster, nozzle adapters, angled nozzle, and
 USB cable, with shared finger access for lifting the tools and accessories.
 
+[WOLFBOX MF70 electric air duster on Amazon](https://link.amazon/B04QyDM42) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
+
 - **Size:** 4 × 4; 6.5u. Grid cells are 42 mm; one height unit is 7 mm, before the stacking lip.
 - **Base:** Gridfinity.
 - **Print model:** [wolfbox-mf70-airduster-kit.3mf](wolfbox-mf70-airduster-kit.3mf).
