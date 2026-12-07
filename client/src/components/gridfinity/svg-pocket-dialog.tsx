@@ -20,6 +20,7 @@ export function SvgPocketDialog({ onClose }: { onClose: () => void }): JSX.Eleme
   const [width, setWidth] = useState("");
   const [depth, setDepth] = useState(String(Math.min(12, spec.heightUnits * 7 - 1)));
   const readVersion = useRef(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => () => { readVersion.current++; }, []);
   const number = (value: string) => Number(value.trim().replace(",", "."));
   const imported = useMemo(() => {
@@ -63,9 +64,9 @@ export function SvgPocketDialog({ onClose }: { onClose: () => void }): JSX.Eleme
   };
   const error = fileError ?? imported.error;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="max-w-sm" onOpenAutoFocus={event => event.preventDefault()}
+    <DialogContent className="max-w-sm" onOpenAutoFocus={event => { event.preventDefault(); titleRef.current?.focus(); }}
       style={keyboard ? { top: keyboard.top + keyboard.height / 2, maxHeight: Math.max(1, keyboard.height - 32) } : undefined}>
-      <DialogHeader><DialogTitle>Import SVG pocket</DialogTitle>
+      <DialogHeader><DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">Import SVG pocket</DialogTitle>
         <DialogDescription>Choose a closed object outline and its pocket depth. Files stay on your device.</DialogDescription></DialogHeader>
       <form className="space-y-3" onSubmit={event => { event.preventDefault(); add(); }}>
         <label className="block space-y-1 text-sm">SVG outline

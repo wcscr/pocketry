@@ -122,6 +122,12 @@ describe("App", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     act(() => toggle.click());
     expect(localStorage.getItem("pocketry:experimental-features")).toBe("true");
+    if (mode === "desktop") {
+      expect(container.querySelector('nav[aria-label="Workspaces"] a[aria-current="page"]')?.textContent).toContain("Trace");
+      const settingsButton = container.querySelector<HTMLButtonElement>('[aria-label="App settings (experimental features enabled)"]');
+      expect(settingsButton).not.toBeNull();
+      expect(settingsButton?.querySelector('span[aria-label]')).toBeNull();
+    }
   });
   it.each(["desktop", "mobile"])("offers private, email, and GitHub feedback from the %s header", mode => {
     const matchMedia = window.matchMedia;

@@ -59,3 +59,10 @@ it.each(["", "0", "-1", "Infinity", "100"])("blocks canvas drawing for invalid d
   expect(draw.disabled).toBe(true); React.act(() => draw.click());
   expect(mocks.draw).not.toHaveBeenCalled(); expect(mocks.storeShape).not.toHaveBeenCalled();
 });
+it("moves initial focus onto the dialog title inside the modal", () => {
+  render("circle");
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const title = dialog.querySelector("h2")!;
+  expect(document.activeElement).toBe(title);
+  expect(title.getAttribute("tabindex")).toBe("-1");
+});
