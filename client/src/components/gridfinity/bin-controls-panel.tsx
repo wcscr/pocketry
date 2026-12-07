@@ -1823,6 +1823,11 @@ export function BinControlsPanel({
             <LayoutGrid className="h-4 w-4" />
             {editorMode === "footprint" ? "Finish footprint editing" : "Edit footprint"}
           </Button>
+          {spec.arbitrarySizeMm && (
+            <p className="text-[11px] text-muted-foreground" data-testid="edit-footprint-disabled-reason">
+              Choose a Gridfinity pitch above to edit a custom footprint.
+            </p>
+          )}
           {spec.footprint.kind === "custom" && (
             <Button
               variant="ghost"
@@ -2208,6 +2213,13 @@ export function BinControlsPanel({
                   <MousePointerClick className="h-4 w-4" />
                   {editorMode === "label-edge" ? "Cancel edge selection" : "Choose any edge"}
                 </Button>
+                {(spec.arbitrarySizeMm || (spec.fill === "none" && spec.labelTab.scope === "compartments")) && (
+                  <p className="text-[11px] text-muted-foreground" data-testid="choose-label-edge-disabled-reason">
+                    {spec.arbitrarySizeMm
+                      ? "Choose a Gridfinity pitch in Size to pick a custom label edge."
+                      : "Switch Label placement to Outer edge to choose a single edge."}
+                  </p>
+                )}
                 {experimentalEnabled && <FeatureSwitch label="Snap-in labels"
                   description="Cut a socket in each tab for a separately printed label. Turning this off keeps your label and fit settings. The retaining profile adapts Cullenect Labels v2 by Cullen J Webb (MIT)."
                   checked={!!snap}
@@ -3014,14 +3026,16 @@ export function BinControlsPanel({
                 </span>
               </span>
             </Button>
-            <div id="bambu-multicolor-import-warning" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-bambu-color-warning">
-              <p className="font-medium">Bambu Studio 2.9.1.70: separate-part color issue</p>
-              <p className="mt-1">Regular Multi-color 3MF loses colors on separate parts in this version. Use Bambu 3MF below to keep colors in one model. A fix for separate-part imports is in progress. <a href="https://github.com/wcscr/pocketry/issues/211" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Follow the fix</a>.</p>
-            </div>
+            {hasSelectedMulticolor && (
+              <div id="bambu-multicolor-import-warning" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-bambu-color-warning">
+                <p className="font-medium">Bambu Studio 2.9.1.70: separate-part color issue</p>
+                <p className="mt-1">Regular Multi-color 3MF loses colors on separate parts in this version. Use Bambu 3MF below to keep colors in one model. A fix for separate-part imports is in progress. <a href="https://github.com/wcscr/pocketry/issues/211" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Follow the fix</a>.</p>
+              </div>
+            )}
             <Button
               className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
               disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              aria-describedby="bambu-multicolor-import-warning"
+              aria-describedby={hasSelectedMulticolor ? "bambu-multicolor-import-warning" : undefined}
               onClick={() => {
                 setThreeMfDialogOpen(false);
                 onExport("3mf-multicolor", includeThreeMfProject);

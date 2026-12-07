@@ -117,6 +117,25 @@ export interface TraceHistoryEntry {
   photoFrame?: TracePhotoFrame;
 }
 
+export type ProcessingTask =
+  | "detecting-outline"
+  | "detecting-markers"
+  | "detecting-paper"
+  | "correcting-perspective"
+  | "updating-contour"
+  | null;
+
+export function processingTaskLabel(task: ProcessingTask): string {
+  switch (task) {
+    case "detecting-outline": return "Detecting tool outline…";
+    case "detecting-markers": return "Checking calibration markers…";
+    case "detecting-paper": return "Finding paper corners…";
+    case "correcting-perspective": return "Correcting photo perspective…";
+    case "updating-contour": return "Updating contour…";
+    default: return "Analyzing photo…";
+  }
+}
+
 export interface TraceState {
   /** Authoritative manual curves in image pixels, retained independently of samples. */
   curves?: CurveOutline;
@@ -204,6 +223,7 @@ export interface TraceState {
   region: Rect | null;
   mode: TraceMode;
   processing: boolean;
+  processingTask: ProcessingTask;
 
   exportFormat: ExportFormat;
   extrusionHeight: number;
@@ -257,6 +277,7 @@ export const initialTraceState: TraceState = {
   region: null,
   mode: "pan",
   processing: false,
+  processingTask: null,
   exportFormat: "svg",
   extrusionHeight: 14,
 };
@@ -332,7 +353,7 @@ export type TraceAction =
   | { type: "SET_PERSPECTIVE_PAPER"; paper: TemplatePaper | null }
   /** A valid crop drag is complete; return to the normal pointer mode. */
   | { type: "REGION_COMMITTED" }
-  | { type: "SET_PROCESSING"; processing: boolean }
+  | { type: "SET_PROCESSING"; processing: boolean; task?: ProcessingTask }
   | { type: "SET_SENSITIVITY"; sensitivity: number }
   | { type: "SET_BOUNDARY_METHOD"; method: "auto" | "color" | "teed" }
   | { type: "SET_TOLERANCE"; tolerancePx: number }
@@ -1103,7 +1124,11 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
       return { ...state, mode: "pan" };
 
     case "SET_PROCESSING":
-      return { ...state, processing: action.processing };
+      return {
+        ...state,
+        processing: action.processing,
+        processingTask: action.processing ? (action.task ?? state.processingTask ?? "detecting-outline") : null,
+      };
 
     case "SET_SENSITIVITY":
       return { ...state, sensitivity: action.sensitivity };

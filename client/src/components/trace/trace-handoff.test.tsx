@@ -5,8 +5,9 @@ import { initialTraceState, traceReducer, type TraceState } from "@/state/trace-
 import { TraceHandoffOptions, useTraceHandoff } from "./trace-handoff";
 import { curvesFromOutline, editCurves, sampleCurves, type CurveOutline } from "@shared/geometry/curves";
 
-const mocks = vi.hoisted(() => ({ addShape: vi.fn(), navigate: vi.fn(), destination: null as import("@/state/project-activity").ProjectActivity | null }));
+const mocks = vi.hoisted(() => ({ addShape: vi.fn(), navigate: vi.fn(), toast: vi.fn(), destination: null as import("@/state/project-activity").ProjectActivity | null }));
 vi.mock("@/state/project-activity", () => ({ useProjectActivity: () => mocks.destination }));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 let trace: TraceState;
 vi.mock("@/state/trace-store", async importOriginal => ({
   ...await importOriginal<typeof import("@/state/trace-store")>(), useTrace: () => trace,
@@ -125,4 +126,17 @@ it("keeps shared holes as independent objects with their photo position", () => 
   expect(retained[0][0].name).toBe("Hole 1");
   expect(retained[0][3]).toMatchObject({ batchId: calls[0][3].batchId, center: { x: 15, y: 40 }, role: "hole" });
   expect(calls.every(call => call[0].outlineMm.every((part: { holes: unknown[] }) => part.holes.length === 0))).toBe(true);
+});
+
+it("shows an actionable error toast when a contour fails normalization instead of failing silently", () => {
+  // Degenerate zero-area contour cannot normalize into a valid pocket.
+  trace = { ...trace, outline: [{ outer: [{ x: 10, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 10 }], holes: [] }] };
+  render();
+  add();
+  expect(mocks.addShape).not.toHaveBeenCalled();
+  expect(mocks.navigate).not.toHaveBeenCalled();
+  expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Could not add outline to bin",
+    variant: "destructive",
+  }));
 });

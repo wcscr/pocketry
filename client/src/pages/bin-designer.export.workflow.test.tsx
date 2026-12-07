@@ -545,4 +545,29 @@ describe("BinDesignerPage", () => {
       unmount();
     }
   });
+
+  it("hides the Bambu Studio multi-color warning in the 3MF dialog when no multi-color options are enabled", async () => {
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
+      ...EMPTY_PROJECT,
+      materials: {
+        ...DEFAULT_BIN_MATERIALS,
+        colorPocketFloors: false,
+        colorStackingRim: false,
+        colorDividerTops: false,
+        labelBackgroundColor: null,
+      },
+    });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "export");
+      React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
+      expect(document.querySelector('[data-testid="export-bambu-color-warning"]')).toBeNull();
+      const multicolorButton = document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!;
+      expect(multicolorButton.disabled).toBe(true);
+      expect(multicolorButton.getAttribute("aria-describedby")).toBeNull();
+    } finally {
+      unmount();
+    }
+  });
 });
