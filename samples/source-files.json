@@ -1,5 +1,5 @@
 {
-  "description": "Contributor-supplied sample designs and original print exports. See each sample README for availability.",
+  "description": "Contributor-supplied sample designs, print exports, and documented revisions. See each sample README for availability.",
   "samples": [
     {
       "directory": "wolfbox-mf70-airduster-kit",
@@ -332,16 +332,13 @@
       "directory": "wiha-drivers",
       "model": {
         "file": "wiha-drivers.3mf",
-        "sourceFile": "Wiha-Drivers-2-Styles---Long-bin-3x7x3.5-multicolor-2026-09-23_10-10-40-482.3mf",
-        "sha256": "7f3d320ba9b69fed8acea762ea3be8a8b5651e3b26c82109d510585fdff40370"
+        "sourceFile": "wiha-drivers--rev-2--multicolor.3mf",
+        "sha256": "c6e32173b5fd6ed2cff2277b66faf5a6f4c71db687f9c2cef88876dd36b3eb82"
       },
       "project": {
         "file": "wiha-drivers.pocketry.json",
-        "sourceFile": "New SCHEMA - Wiha-Drivers-2-Styles---Long-bin-3x7x3-2026-09-23_07-04-44-915.pocketry.json",
-        "sourceSha256": "690d1e20cfed6ab8ec95661ee21ed25adc20b212ba0f27bda67932ea9cfbcdbb",
-        "sha256": "ebdf3ba1c817fcbee5c001326d63a8e4d3ca0e7c138f911badeca90e210d4cd3",
-        "processing": "Project name labeled by 150 mm blade length; design geometry unchanged. Migrated to the current project schema; added editable surface text approximating the printed-photo wording, font, size, position, rotation, and color, with 0.8 mm raised height. Bin and pocket geometry unchanged.",
-        "textReferencePhoto": "photos/printed-bin-loaded.jpg"
+        "sourceFile": "wiha-drivers--rev-2.pocketry.json",
+        "sha256": "31e015fe8e17f43415f01d463c90e341ecd62fa1240720427edb3ce8fe3ba89e"
       },
       "photos": [
         {
@@ -390,7 +387,24 @@
           "processing": "EXIF orientation applied to pixels; straightened by 0.5 degrees; cropped to the loaded bins in the drawer; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "7b7bcdba56ae306e519e7c5d94836ae67756ee1a5f606f3805867cd2990af558"
         }
-      ]
+      ],
+      "revisions": {
+        "rev-1": {
+          "project": {
+            "file": "rev-1/wiha-drivers.pocketry.json",
+            "sourceFile": "New SCHEMA - Wiha-Drivers-2-Styles---Long-bin-3x7x3-2026-09-23_07-04-44-915.pocketry.json",
+            "sourceSha256": "690d1e20cfed6ab8ec95661ee21ed25adc20b212ba0f27bda67932ea9cfbcdbb",
+            "sha256": "ebdf3ba1c817fcbee5c001326d63a8e4d3ca0e7c138f911badeca90e210d4cd3",
+            "processing": "Project name labeled by 150 mm blade length; design geometry unchanged. Migrated to the current project schema; added editable surface text approximating the printed-photo wording, font, size, position, rotation, and color, with 0.8 mm raised height. Bin and pocket geometry unchanged.",
+            "textReferencePhoto": "photos/printed-bin-loaded.jpg"
+          },
+          "model": {
+            "file": "rev-1/wiha-drivers.3mf",
+            "sourceFile": "Wiha-Drivers-2-Styles---Long-bin-3x7x3.5-multicolor-2026-09-23_10-10-40-482.3mf",
+            "sha256": "7f3d320ba9b69fed8acea762ea3be8a8b5651e3b26c82109d510585fdff40370"
+          }
+        }
+      }
     },
     {
       "directory": "mini-socket-set",
@@ -532,14 +546,13 @@
       "directory": "wiha-40mm-drivers",
       "model": {
         "file": "wiha-40mm-drivers.3mf",
-        "sourceFile": "Wiha-40-mm---4-linked-pockets---same-direction---2u-bin-4x7x3-half-multicolor-2026-10-05_09-57-59-729.3mf",
-        "sha256": "4e97362ec55974d3fd4bf31c83d52766e6e26a7c978e8e7eb96805145cf0ca9b"
+        "sourceFile": "wiha-40mm-drivers--rev-2--multicolor.3mf",
+        "sha256": "b852fc835d869d8ce705d1c78b785fa61c4792f25b9e3b800192c24f81e59936"
       },
       "project": {
         "file": "wiha-40mm-drivers.pocketry.json",
-        "sourceFile": "Wiha-40-mm---4-linked-pockets---same-direction---2u-bin-4x7x3-half-multicolor-2026-10-05_09-57-59-729.pocketry.json",
-        "sha256": "980d74628713890bda76116947a2e19809dca6acaedc423f3c46103de8b35fad",
-        "processing": "Named final design snapshot; retained shapes referenced by placed pockets or transform origins; omitted editing history."
+        "sourceFile": "wiha-40mm-drivers--rev-2.pocketry.json",
+        "sha256": "f0477eaf79bd115ef8db477a8df6df0ed89c8947e7ad81816abe402a76220517"
       },
       "photos": [
         {
@@ -577,20 +590,34 @@
           "processing": "EXIF orientation applied to pixels; perspective straightened using bin edges; cropped around the loaded bin; rotated for upright lettering; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "bb9b2abb1c8cbb64290ec9bb67a200e6e61e50e2e435bb11799b4f6d9534a8aa"
         }
-      ]
+      ],
+      "revisions": {
+        "rev-1": {
+          "project": {
+            "file": "rev-1/wiha-40mm-drivers.pocketry.json",
+            "sourceFile": "Wiha-40-mm---4-linked-pockets---same-direction---2u-bin-4x7x3-half-multicolor-2026-10-05_09-57-59-729.pocketry.json",
+            "sha256": "980d74628713890bda76116947a2e19809dca6acaedc423f3c46103de8b35fad",
+            "processing": "Named final design snapshot; retained shapes referenced by placed pockets or transform origins; omitted editing history."
+          },
+          "model": {
+            "file": "rev-1/wiha-40mm-drivers.3mf",
+            "sourceFile": "Wiha-40-mm---4-linked-pockets---same-direction---2u-bin-4x7x3-half-multicolor-2026-10-05_09-57-59-729.3mf",
+            "sha256": "4e97362ec55974d3fd4bf31c83d52766e6e26a7c978e8e7eb96805145cf0ca9b"
+          }
+        }
+      }
     },
     {
       "directory": "wiha-50mm-drivers",
       "model": {
         "file": "wiha-50mm-drivers.3mf",
-        "sourceFile": "Wiha-50-mm---2-pockets---same-direction---smooth-linked-bin-1x4x3-multicolor-2026-10-05_09-57-18-323.3mf",
-        "sha256": "1c55139b3a22bc464d3867c399582d8f5909ed4341ec9b34f85d60389667003e"
+        "sourceFile": "wiha-50mm-drivers--rev-2--multicolor.3mf",
+        "sha256": "b8b89240cf75219edc79704eecd371b270fa29f82b77fdfeb5028d3006cfe4da"
       },
       "project": {
         "file": "wiha-50mm-drivers.pocketry.json",
-        "sourceFile": "Wiha-50-mm---2-pockets---same-direction---smooth-linked-bin-1x4x3-multicolor-2026-10-05_09-57-18-323.pocketry.json",
-        "sha256": "bb85eede0a5358b910fb99759689954b05c581e153e3ca2bb45dc45abdecf869",
-        "processing": "Named final design snapshot; retained shapes referenced by placed pockets or transform origins; omitted editing history."
+        "sourceFile": "wiha-50mm-drivers--rev-2.pocketry.json",
+        "sha256": "ca732ed61fb39efac349ed3cce5d48d39db865925388137d5cdfea0b51b6811c"
       },
       "photos": [
         {
@@ -628,22 +655,34 @@
           "processing": "EXIF orientation applied to pixels; perspective straightened using bin edges; cropped around the loaded bin; rotated for upright lettering; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "92e19c277c611b215c5d353e19ab05755638c5e102838059e9ae50f67862bb8f"
         }
-      ]
+      ],
+      "revisions": {
+        "rev-1": {
+          "project": {
+            "file": "rev-1/wiha-50mm-drivers.pocketry.json",
+            "sourceFile": "Wiha-50-mm---2-pockets---same-direction---smooth-linked-bin-1x4x3-multicolor-2026-10-05_09-57-18-323.pocketry.json",
+            "sha256": "bb85eede0a5358b910fb99759689954b05c581e153e3ca2bb45dc45abdecf869",
+            "processing": "Named final design snapshot; retained shapes referenced by placed pockets or transform origins; omitted editing history."
+          },
+          "model": {
+            "file": "rev-1/wiha-50mm-drivers.3mf",
+            "sourceFile": "Wiha-50-mm---2-pockets---same-direction---smooth-linked-bin-1x4x3-multicolor-2026-10-05_09-57-18-323.3mf",
+            "sha256": "1c55139b3a22bc464d3867c399582d8f5909ed4341ec9b34f85d60389667003e"
+          }
+        }
+      }
     },
     {
       "directory": "wiha-60mm-drivers",
       "model": {
         "file": "wiha-60mm-drivers.3mf",
-        "sourceFile": "Small-Wiha---x60-bin-1x5x3-multicolor-2026-10-03_09-00-08-967.3mf",
-        "sha256": "74b2156300f4827291ff5d75683e06317e7347516d14f34682a9337433590de9"
+        "sourceFile": "wiha-60mm-drivers--rev-2--multicolor.3mf",
+        "sha256": "4c2a77ce25f78959aedeeab09853726a396ee18b4251a6760cbb3348a5f53e96"
       },
       "project": {
         "file": "wiha-60mm-drivers.pocketry.json",
-        "sourceFile": "pocketry-library-2026-10-05T15-21-34-033Z.json",
-        "sha256": "3698bd540981a105bcfcc1004558cac31d90b5b5059a66a43ffdb4b4f0aa00d9",
-        "processing": "Named final design snapshot; retained shapes referenced by placed pockets or transform origins; omitted editing history.",
-        "sourceProjectId": "58291064-8aca-48c1-8fb4-aff2b51cae03",
-        "sourceProjectName": "Wiha 60 mm - 2 pockets"
+        "sourceFile": "wiha-60mm-drivers--rev-2.pocketry.json",
+        "sha256": "5c2c761b1e17459f924de600cf6b8659e239ccf80beb17f2dde9c0eeb0eae76a"
       },
       "photos": [
         {
@@ -759,7 +798,24 @@
           "processing": "EXIF orientation applied to pixels; perspective straightened using bin edges; cropped around the loaded bin; rotated for upright lettering; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "9740695c69a5be566ef9ca9efbcedd3f590f8b0d9ba909c41ffbb572460056e9"
         }
-      ]
+      ],
+      "revisions": {
+        "rev-1": {
+          "project": {
+            "file": "rev-1/wiha-60mm-drivers.pocketry.json",
+            "sourceFile": "pocketry-library-2026-10-05T15-21-34-033Z.json",
+            "sha256": "3698bd540981a105bcfcc1004558cac31d90b5b5059a66a43ffdb4b4f0aa00d9",
+            "processing": "Named final design snapshot; retained shapes referenced by placed pockets or transform origins; omitted editing history.",
+            "sourceProjectId": "58291064-8aca-48c1-8fb4-aff2b51cae03",
+            "sourceProjectName": "Wiha 60 mm - 2 pockets"
+          },
+          "model": {
+            "file": "rev-1/wiha-60mm-drivers.3mf",
+            "sourceFile": "Small-Wiha---x60-bin-1x5x3-multicolor-2026-10-03_09-00-08-967.3mf",
+            "sha256": "74b2156300f4827291ff5d75683e06317e7347516d14f34682a9337433590de9"
+          }
+        }
+      }
     },
     {
       "directory": "bessey-gerber",
@@ -873,28 +929,48 @@
         {
           "file": "photos/printed-bin-loaded.jpg",
           "sourceFile": "20261116_084520.jpg",
-          "cropPixelsAfterOrientation": [525, 1080, 2385, 2940],
+          "cropPixelsAfterOrientation": [
+            525,
+            1080,
+            2385,
+            2940
+          ],
           "processing": "EXIF orientation applied to pixels; converted from embedded DCI-P3 profile to sRGB; cropped; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "7d29a1cf2a10e020f6fe49f4bf95b07d03f5388b145ce6e5c915847cfd34f34e"
         },
         {
           "file": "photos/printed-bin-pocket.jpg",
           "sourceFile": "20261116_084526.jpg",
-          "cropPixelsAfterOrientation": [395, 350, 2415, 2370],
+          "cropPixelsAfterOrientation": [
+            395,
+            350,
+            2415,
+            2370
+          ],
           "processing": "EXIF orientation applied to pixels; converted from embedded DCI-P3 profile to sRGB; cropped; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "d69f035fbc7af7bdf034dd9710e87c5228f9196ab2ec9c618523975cbdba792e"
         },
         {
           "file": "photos/tape-measure-front.jpg",
           "sourceFile": "20261116_084526.jpg",
-          "cropPixelsAfterOrientation": [620, 2300, 2320, 4000],
+          "cropPixelsAfterOrientation": [
+            620,
+            2300,
+            2320,
+            4000
+          ],
           "processing": "EXIF orientation applied to pixels; converted from embedded DCI-P3 profile to sRGB; cropped; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "d0ddd7776b3e438ec339290e02c3c1090c16d3e09a866fd87d8fb71f0a938dea"
         },
         {
           "file": "photos/tape-measure-clip.jpg",
           "sourceFile": "20261116_084533.jpg",
-          "cropPixelsAfterOrientation": [400, 2140, 2230, 3970],
+          "cropPixelsAfterOrientation": [
+            400,
+            2140,
+            2230,
+            3970
+          ],
           "processing": "EXIF orientation applied to pixels; converted from embedded DCI-P3 profile to sRGB; cropped; resized to at most 1200 px; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
           "sha256": "b6271421053f348a880ada225da878be44f3c72318fb388ffcbd2c28914c8610"
         }
@@ -905,6 +981,6 @@
     "file": "pocketry-sample-library.json",
     "projectCount": 17,
     "description": "All 17 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "0c61e6edb0a3ba643741f90c788e2dec8a6401c0da7191b5ffb9ac8d22b4b78a"
+    "sha256": "f6619b1ca4ee2ed17e908b067c9f96dae7bcf6096883d92b54dfeda616263c47"
   }
 }

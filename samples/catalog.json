@@ -48,8 +48,8 @@
     "keywords": ["mold line remover", "miniature modeling", "scraper"]
   },
   "wiha-drivers": {
-    "description": "A bin for five Wiha precision screwdrivers with 150 mm blades.",
-    "tools": ["Wiha precision screwdrivers with 150 mm blades"],
+    "description": "This tray holds all five 150 mm drivers from the Wiha 26192 extra-long precision screwdriver set: 2.5, 3 and 4 mm slotted, plus Phillips PH0 and PH1. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "tools": ["Wiha 26192 extra-long precision screwdriver set, 150 mm blades"],
     "features": ["Five shaped pockets with a shared finger-access opening", "Editable raised lettering recreated from the print photo"]
   },
   "mini-socket-set": {
@@ -59,19 +59,19 @@
     "keywords": ["ratchet", "socket organizer"]
   },
   "wiha-40mm-drivers": {
-    "description": "A compact bin for four Wiha precision screwdrivers with 40 mm blades.",
-    "tools": ["Wiha precision screwdrivers with 40 mm blades"],
+    "description": "This tray holds the four 40 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: 1 and 2 mm slotted, PH000 and PH00. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "tools": ["Wiha 26199 precision screwdriver set, 40 mm drivers"],
     "features": ["Linked pockets hold all four drivers facing the same direction", "Shared finger access in a half-pitch footprint"]
   },
   "wiha-50mm-drivers": {
-    "description": "A bin for a Wiha slotted driver and Phillips driver, both with 50 mm blades.",
-    "tools": ["Wiha 260 slotted 3.0 × 50 mm", "Wiha 261 Phillips PH0 × 50 mm"],
+    "description": "This tray holds the two 50 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: a 3 mm slotted driver and a PH0 Phillips driver. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "tools": ["Wiha 26199 precision screwdriver set", "Wiha 260 slotted 3.0 × 50 mm", "Wiha 261 Phillips PH0 × 50 mm"],
     "features": ["Two linked pockets align the drivers in the same direction", "One finger-access opening serves both drivers"],
     "keywords": ["precision screwdrivers", "flathead"]
   },
   "wiha-60mm-drivers": {
-    "description": "A bin for a Wiha slotted driver and Phillips driver, both with 60 mm blades.",
-    "tools": ["Wiha 260 slotted 4.0 × 60 mm", "Wiha 261 Phillips PH1 × 60 mm"],
+    "description": "This tray holds the two 60 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: a 4 mm slotted driver and a PH1 Phillips driver. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "tools": ["Wiha 26199 precision screwdriver set", "Wiha 260 slotted 4.0 × 60 mm", "Wiha 261 Phillips PH1 × 60 mm"],
     "features": ["Linked pockets with shared finger access", "Editable raised Wiha lettering, with a separate color part in the 3MF"],
     "keywords": ["precision screwdrivers", "flathead"],
     "preview": "photos/printed-bin-loaded-current.jpg"

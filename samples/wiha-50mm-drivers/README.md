@@ -2,24 +2,25 @@
 
 # Wiha 50 mm drivers
 
-A pair of Wiha precision screwdrivers with 50 mm blades: a **260 / 3.0 × 50
-slotted driver** and a **261 / PH0 × 50 Phillips driver**. Linked shaped pockets
-and shared finger access hold both drivers in the same direction.
+This tray holds the two 50 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: a 3 mm slotted driver and a PH0 Phillips driver. The linked pockets face the same direction and share a finger-access opening.
+
+[Wiha 26199 eight-piece precision screwdriver set on Amazon](https://link.amazon/B0hT5oem2) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
 
 - **Blade length:** 50 mm.
 - **Bin size:** 1 × 4 grid; 3u. The footprint is 41.5 × 167.5 mm, with an overall height of 24.55 mm including the stacking lip.
 - **Base:** Gridfinity, with a stacking lip and 80% solid fill height.
-- **Print model:** [wiha-50mm-drivers.3mf](wiha-50mm-drivers.3mf).
-- **Editable project:** [wiha-50mm-drivers.pocketry.json](wiha-50mm-drivers.pocketry.json).
+- **Rev 2:** [Open in Pocketry.xyz](https://pocketry.xyz/bin?sample=pocketry-sample-wiha-50mm-drivers) · [Editable project](wiha-50mm-drivers.pocketry.json) · [Print model](wiha-50mm-drivers.3mf).
+- **Rev 1 (pictured):** [Editable project](rev-1/wiha-50mm-drivers.pocketry.json) · [Original print model](rev-1/wiha-50mm-drivers.3mf).
 
 [How to open, edit, and print](../README.md#using-a-sample) ·
 [Complete editable sample library](../pocketry-sample-library.json).
 
 ## Fit and stacking
 
-The drivers sit slightly too high to stack the loaded bins without some
-interference. If stacking is desired, lower the driver pockets by about **1 mm**
-in the editable project before exporting a revised print model.
+The photos show Rev 1. A second bin can stack on it, but its underside touches
+the drivers. Rev 2 lowers the driver pockets and shared finger access by 1 mm
+while keeping the same footprint and bin height. Loaded stacking clearance on
+Rev 2 has not been physically verified.
 
 ## Printed bin
 
