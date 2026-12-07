@@ -8,6 +8,7 @@ import { FOLDER_LIMITS, LibraryError } from "@shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "@shared/project-library/library";
 import { PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
 import { parseBinSpec } from "@shared/gridfinity/types";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { FolderLibraryContent } from "./folder-library";
 import { useFolderLibrary } from "@/hooks/use-folder-library";
 
@@ -167,5 +168,72 @@ it.each([
   } finally {
     Object.assign(FOLDER_LIMITS, { revisions: originalLimit });
     await act(async () => root.unmount());
+  }
+});
+
+it("offers direct Refresh and shows timestamps and copy semantics for competing revisions", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const rootNode = document.createElement("div");
+  document.body.append(rootNode);
+  const root = createRoot(rootNode);
+  const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+  vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+  vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
+  vi.spyOn(folder, "canWrite").mockResolvedValue(true);
+  vi.spyOn(folder, "pending").mockResolvedValue([]);
+  vi.spyOn(folder, "remember").mockResolvedValue(undefined);
+  vi.spyOn(folder, "forget").mockResolvedValue(undefined);
+  const firstTime = "2026-12-01T14:30:00Z";
+  const secondTime = "2026-12-02T16:45:00Z";
+  const conflictedProject = {
+    projectId: "proj-1",
+    conflicted: true,
+    heads: [
+      { revision: "a".repeat(64), name: "Socket tray", updatedAt: firstTime, deleted: false },
+      { revision: "b".repeat(64), name: "Socket tray", updatedAt: secondTime, deleted: false },
+    ],
+  };
+  const browse = vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({
+    projects: [conflictedProject],
+    hasPublishedRevisions: true,
+    canRecoverLegacy: false,
+  });
+  const keepBoth = vi.spyOn(ConnectedLibrary.prototype, "keepBoth").mockResolvedValue({
+    status: "published", requestId: "req-1", projects: [], requestCollision: false, pendingRevisions: [],
+    publications: [{ revision: "c".repeat(64), fingerprint: "d".repeat(64), projectIds: ["proj-1"] }],
+  } satisfies RequestOutcome);
+  vi.spyOn(ConnectedLibrary.prototype, "list").mockResolvedValue([]);
+
+  try {
+    function Harness() {
+      const library = useFolderLibrary();
+      return <FolderLibraryContent library={library} active={null} busy={false}
+        hasDraft={false} onOpen={vi.fn()} onOpened={vi.fn()} onRenameDraft={vi.fn()} onExportDraft={vi.fn()} onExportCompact={vi.fn()}
+        onResume={vi.fn()} onSave={vi.fn()} />;
+    }
+    await act(async () => root.render(<TooltipProvider><Harness /></TooltipProvider>));
+    await vi.waitFor(() => expect(browse).toHaveBeenCalledOnce());
+
+    const refreshButton = rootNode.querySelector<HTMLButtonElement>('[data-testid="button-refresh-folder-library"]')!;
+    expect(refreshButton).not.toBeNull();
+    expect(refreshButton.textContent).toBe("Refresh");
+    await act(async () => refreshButton.click());
+    expect(browse).toHaveBeenCalledTimes(2);
+
+    expect(rootNode.textContent).toContain("Competing revisions");
+    expect(rootNode.textContent).toContain("Other live versions are kept as separate copies.");
+    expect(rootNode.textContent).toContain("aaaaaaaaaaaa");
+    expect(rootNode.textContent).toContain("bbbbbbbbbbbb");
+    expect(rootNode.textContent).toContain("Saved ");
+    const keepButtons = [...rootNode.querySelectorAll("button")].filter(btn => btn.textContent?.includes("Keep this as original"));
+    expect(keepButtons).toHaveLength(2);
+    expect(keepButtons[0].textContent).toBe("Keep this as original (copy others)");
+    await act(async () => {
+      keepButtons[0].click();
+      await vi.waitFor(() => expect(keepBoth).toHaveBeenCalledOnce());
+    });
+  } finally {
+    await act(async () => root.unmount());
+    rootNode.remove();
   }
 });

@@ -11,6 +11,12 @@ import type { ProjectDoc } from "@shared/gridfinity/project";
 
 type Project = { projectId: string; revision: string; name: string };
 
+function formatRevisionTimestamp(updatedAt: string): string {
+  const date = new Date(updatedAt);
+  if (Number.isNaN(date.getTime())) return updatedAt;
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
 interface Props {
   library: FolderLibrary;
   active: FolderDraft | null;
@@ -67,11 +73,15 @@ export function FolderLibraryContent({ library, active, busy, hasDraft, onOpen, 
       </div>)}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" className="min-h-11" data-testid="button-save-folder-project" disabled={blockedWrite} onClick={onSave}>Save current project</Button>
+        <Button size="sm" variant="outline" className="min-h-11" data-testid="button-refresh-folder-library" disabled={disabled} onClick={() => void library.refresh()}>Refresh</Button>
       </div>
       {library.projects.length === 0 && <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No projects in this folder yet.</p>}
       <ul className="space-y-1.5 pr-2" aria-label="Projects in local folder">
         {library.projects.map(project => <li key={project.projectId} className="space-y-1.5 rounded-md border px-2 py-1">
-          {project.conflicted && <p className="text-sm font-medium">Competing revisions</p>}
+          {project.conflicted && <div className="space-y-0.5">
+            <p className="text-sm font-medium">Competing revisions</p>
+            <p className="text-xs text-muted-foreground">Choose one version as the original project. Other live versions are kept as separate copies.</p>
+          </div>}
           {project.heads.filter(head => !head.deleted).map(head => {
             const current = currentProject?.projectId === project.projectId && currentProject.revision === head.revision;
             const target = { projectId: project.projectId, ...head };
@@ -80,7 +90,9 @@ export function FolderLibraryContent({ library, active, busy, hasDraft, onOpen, 
               <div className="flex min-w-0 items-center gap-1.5 max-[380px]:flex-wrap">
                 <div className="min-w-0 flex-1 max-[380px]:basis-full">
                   <p className="truncate text-sm font-medium [@media(pointer:coarse)]:line-clamp-2 [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:break-words" title={head.name}>{head.name}</p>
-                  {project.conflicted && <p className="text-xs text-muted-foreground">{head.revision.slice(0, 12)}</p>}
+                  {project.conflicted && <p className="text-xs text-muted-foreground" title={`Revision ${head.revision}`}>
+                    Saved {formatRevisionTimestamp(head.updatedAt)} · {head.revision.slice(0, 12)}
+                  </p>}
                 </div>
                 <div className="flex shrink-0 items-center">
                   <LibraryProjectAction action="open" icon={current ? Check : undefined} disabled={disabled || current}
@@ -102,7 +114,7 @@ export function FolderLibraryContent({ library, active, busy, hasDraft, onOpen, 
                 </div>
               </div>
               {project.heads.length > 1 && <Button size="sm" variant="outline" className="min-h-11" disabled={blockedWrite}
-                onClick={() => void library.keepBoth(project, head.revision)}>Keep this as original</Button>}
+                onClick={() => void library.keepBoth(project, head.revision)}>Keep this as original (copy others)</Button>}
               {selected && <div className="space-y-2 rounded-md bg-muted p-3">
                 {selection.action === "rename" ? <>
                   <Label htmlFor="folder-rename-project">New project name</Label>
