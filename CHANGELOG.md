@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.32.3 — 2026-12-06
+
 - Local folder saves that hit a newer external revision now show plain recovery choices (**Review latest in Library** and **Save my edits as a new project**), **Project Library** includes a direct **Refresh** button, and competing revisions display timestamps and clarify that other live versions are kept as copies.
 
 ## 1.32.2 — 2026-12-06
