@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.32.1 — 2026-12-06
+
 - Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
 
 ## 1.32.0 — 2026-12-06
