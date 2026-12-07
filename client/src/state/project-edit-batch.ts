@@ -558,8 +558,10 @@ export async function applyProjectEditBatch(
                 : { depth: edit.settings.depth, depthPending: undefined })
             : {};
           const patch: Partial<CutoutPlacement> = {
+            ...(edit.settings.name !== undefined ? { name: edit.settings.name } : {}),
             ...(edit.settings.positionMm !== undefined ? { position: edit.settings.positionMm } : {}),
             ...(edit.settings.rotationDeg !== undefined ? { rotationDeg: edit.settings.rotationDeg } : {}),
+            ...(edit.settings.mirrored !== undefined ? { mirrored: edit.settings.mirrored } : {}),
             ...(edit.settings.clearanceMm !== undefined ? { clearanceMm: edit.settings.clearanceMm } : {}),
             ...(edit.settings.cornerRoundMm !== undefined ? { cornerRoundMm: edit.settings.cornerRoundMm } : {}),
             ...(edit.settings.topFilletMm !== undefined ? { topFilletMm: edit.settings.topFilletMm } : {}),

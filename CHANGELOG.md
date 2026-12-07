@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Improve local CLI/MCP bin-design ergonomics: add `includeLayout` to `apply_edits`, expose placed pocket bounds, label-tab writing areas, active snap-in label state, and accurate flat-bottom floor height in `read_project(detail: "layout")`, support renaming and mirroring pockets via `update_pocket`, clarify finger-access and hollow-bin material schema notes, and add bounded MCP image content-block transport support.
+
 ## 1.33.4 — 2026-12-07
 
 - Improved mobile touch accessibility: enlarged small destructive controls (including contour delete in Trace and text/selection delete in Bin) to `44×44 px` on touch pointers with clearer spacing from adjacent actions, added a single-tap touch path with a `44 px` hit area for editing the on-canvas Trace ruler length on phones and tablets, and added direct contour selection to the mobile Trace toolbar.

@@ -2746,4 +2746,169 @@ describe("local automation commands", () => {
     }, signal);
     expect(replayed.outcome).toEqual(committed.outcome);
   });
+
+  it("returns post-edit layout from apply_edits(includeLayout), reports accurate flat-bottom floor/pocket bounds/tab surfaces/snapLabels, and supports pocket rename/mirror", async () => {
+    const signal = new AbortController().signal;
+
+    // 1. Flat-bottom exact-mm bin reports baseHeightMm: 2 (default flat floor), not 7.
+    const flatCreated = await service.commands.create_project.execute({
+      name: "Exact Drawer",
+      requestId: "g2-flat-create",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 120, length: 80 },
+      heightUnits: 4,
+      lip: "none",
+      fill: "solid",
+    }, signal);
+    if (flatCreated.outcome.status !== "published") throw new Error("Expected published flat bin");
+    const flatId = flatCreated.outcome.publications[0].projectIds[0];
+    const flatRev = flatCreated.outcome.publications[0].revision;
+
+    const batchEdits = [
+      {
+        type: "add_basic_pocket" as const,
+        shape: "rectangle" as const,
+        name: "Battery",
+        widthMm: 20,
+        lengthMm: 40,
+        clearanceMm: 0.5,
+        depth: { mode: "mm" as const, value: 14 },
+      },
+      { type: "arrange_layout" as const, keepBinSize: true },
+    ];
+    const plainPreview = await service.commands.apply_edits.execute({
+      projectId: flatId,
+      revision: flatRev,
+      edits: batchEdits,
+    }, signal);
+    const layoutPreview = await service.commands.apply_edits.execute({
+      projectId: flatId,
+      revision: flatRev,
+      edits: batchEdits,
+      includeLayout: true,
+    }, signal);
+    expect(plainPreview.layout).toBeUndefined();
+    expect(layoutPreview.previewToken).toBe(plainPreview.previewToken);
+    expect(layoutPreview.layout?.envelope.bottom).toBe("flat");
+    expect(layoutPreview.layout?.envelope.baseHeightMm).toBe(2);
+    const previewPocket = layoutPreview.layout?.pockets[0];
+    expect(previewPocket?.boundsMm).toBeDefined();
+    // 20x40 mm rotated to horizontal OBB + 0.5 mm clearance per side -> 41x21 mm AABB.
+    expect(previewPocket!.boundsMm!.maxX - previewPocket!.boundsMm!.minX).toBeCloseTo(41, 1);
+    expect(previewPocket!.boundsMm!.maxY - previewPocket!.boundsMm!.minY).toBeCloseTo(21, 1);
+
+    // Commit with the previewToken, then rename and mirror the pocket via update_pocket.
+    const committed = await service.commands.commit_project.execute({
+      requestId: "g2-flat-commit",
+      projectId: flatId,
+      expectedBase: flatRev,
+      edits: batchEdits,
+      previewToken: layoutPreview.previewToken!,
+    }, signal);
+    if (committed.outcome.status !== "published") throw new Error("Expected committed flat bin");
+    const pocketId = previewPocket!.id;
+    const renamedMirrored = await service.commands.commit_project.execute({
+      requestId: "g2-rename-mirror",
+      projectId: flatId,
+      expectedBase: committed.outcome.publications[0].revision,
+      edits: [{ type: "update_pocket", pocketId, settings: { name: "9V Battery", mirrored: true } }],
+    }, signal);
+    if (renamedMirrored.outcome.status !== "published") throw new Error("Expected rename/mirror commit");
+    const flatRead = await service.commands.read_project.execute({
+      projectId: flatId,
+      revision: renamedMirrored.outcome.publications[0].revision,
+      detail: "layout",
+    }, signal) as unknown as {
+      layout: { pockets: Array<{ id: string; name?: string; mirrored?: boolean; boundsMm?: { minX: number; maxX: number; minY: number; maxY: number } }> };
+    };
+    expect(flatRead.layout.pockets[0]).toMatchObject({
+      id: pocketId,
+      name: "9V Battery",
+      mirrored: true,
+    });
+    expect(flatRead.layout.pockets[0].boundsMm).toBeDefined();
+
+    // 2. Hollow compartment bin exposes computed labelTabSurfaces writable bounds and topZMm.
+    const hollowCreated = await service.commands.create_project.execute({
+      name: "Compartment Tabs",
+      requestId: "g2-hollow-create",
+      expectedBase: null,
+      gridX: 3,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "none",
+      lip: "standard",
+    }, signal);
+    if (hollowCreated.outcome.status !== "published") throw new Error("Expected hollow bin");
+    const hollowId = hollowCreated.outcome.publications[0].projectIds[0];
+    const hollowRev = hollowCreated.outcome.publications[0].revision;
+    const tabsPreview = await service.commands.apply_edits.execute({
+      projectId: hollowId,
+      revision: hollowRev,
+      includeLayout: true,
+      edits: [
+        { type: "set_compartments", settings: { enabled: true, rows: 1, columns: 3, scoop: true } },
+        { type: "set_label_tab", settings: { enabled: true, scope: "compartments", wall: "north", depthMm: 12, recessMm: 0.8 } },
+      ],
+    }, signal);
+    expect(tabsPreview.layout?.envelope.baseHeightMm).toBe(7);
+    expect(tabsPreview.layout?.envelope.labelTabSurfaces).toHaveLength(3);
+    for (const surface of tabsPreview.layout!.envelope.labelTabSurfaces!) {
+      expect(surface.topZMm).toBeCloseTo(26.0, 2);
+      expect(surface.writableBoundsMm.maxX).toBeGreaterThan(surface.writableBoundsMm.minX);
+      expect(surface.writableBoundsMm.maxY).toBeGreaterThan(surface.writableBoundsMm.minY);
+    }
+
+    // 3. Imported bin with active snap-in labels exposes envelope.snapLabels in detail: "layout".
+    const baseSnap = folderFixture("Snap Tab Bin", 2);
+    const snapDoc = serializeProjectDoc({
+      ...baseSnap,
+      spec: {
+        ...baseSnap.spec,
+        gridX: 2,
+        gridY: 1,
+        heightUnits: 4,
+        fill: "none",
+        compartments: { enabled: true, rows: 1, columns: 2, dividerThicknessMm: 1.2, scoop: false },
+        labelTab: {
+          wall: "north",
+          edge: null,
+          autoWall: false,
+          width: "full",
+          widthMm: 28,
+          depthMm: 12,
+          recessMm: 0.5,
+          frontRim: true,
+          scope: "compartments",
+          snap: {
+            enabled: true,
+            labels: ["M3", "M4"],
+            tabKeys: ["r0c0", "r0c1"],
+            clearanceMm: 0.25,
+            widthMm: 8,
+          },
+        },
+      },
+    });
+    const snapImported = await service.commands.import_project.execute({
+      requestId: "g2-snap-import",
+      expectedBase: null,
+      name: "Snap Tab Bin",
+      document: snapDoc,
+    }, signal);
+    if (snapImported.outcome.status !== "published") throw new Error("Expected snap-label import");
+    const snapRead = await service.commands.read_project.execute({
+      projectId: snapImported.outcome.publications[0].projectIds[0],
+      revision: snapImported.outcome.publications[0].revision,
+      detail: "layout",
+    }, signal) as unknown as {
+      layout: { envelope: { snapLabels?: { enabled: boolean; face: string; labelCount: number; tabKeys: string[] } } };
+    };
+    expect(snapRead.layout.envelope.snapLabels).toEqual({
+      enabled: true,
+      face: "flush",
+      labelCount: 2,
+      tabKeys: ["r0c0", "r0c1"],
+    });
+  });
 });

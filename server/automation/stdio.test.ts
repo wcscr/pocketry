@@ -6,7 +6,17 @@ import { ConnectedLibrary } from "../../shared/project-library/library";
 import { folderFixture, raceFolders } from "../project-library/folder.test-support";
 import { AutomationService } from "./service";
 import { ProjectEditLocks } from "./project-locks";
-import { MCP_INSTRUCTIONS, MCP_VERSION, mcpToolDefinitions, mcpToolRegistry, readCliInput, serveMcp } from "./stdio";
+import {
+  extractMcpImages,
+  MAX_MCP_IMAGE_BYTES,
+  MCP_INSTRUCTIONS,
+  MCP_VERSION,
+  mcpToolDefinitions,
+  mcpToolRegistry,
+  readCliInput,
+  serveMcp,
+  withMcpImages,
+} from "./stdio";
 
 const artifacts = {
   async write() { throw new Error("Unexpected artifact"); },
@@ -545,5 +555,44 @@ describe("stdio automation", () => {
       input.end();
       await server;
     }
+  });
+
+  it("emits bounded MCP image content blocks via withMcpImages while keeping structuredContent and CLI JSON image-free", async () => {
+    const tinyJpegBase64 = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+    const payload = withMcpImages({ summary: "ok" }, [{ data: tinyJpegBase64, mimeType: "image/jpeg" }]);
+    // CLI JSON serialization omits symbol-attached images.
+    expect(JSON.stringify(payload)).toBe('{"summary":"ok"}');
+    expect(extractMcpImages(payload)).toEqual([{ data: tinyJpegBase64, mimeType: "image/jpeg" }]);
+
+    // Reject oversized image payloads (> 512 KiB decoded).
+    const oversized = Buffer.alloc(MAX_MCP_IMAGE_BYTES + 1, 0xaa).toString("base64");
+    expect(() => withMcpImages({ summary: "big" }, [{ data: oversized, mimeType: "image/jpeg" }])).toThrow(/MCP image payload/);
+
+    // Verify serveMcp emits both text and image content blocks while structuredContent stays clean.
+    const spyService = new AutomationService(new ConnectedLibrary({
+      async *entries() {}, async read() { return null; }, async publish() { throw new Error("Unexpected write"); },
+    }), artifacts, new ProjectEditLocks(async () => () => {}));
+    const caps = await spyService.commands.capabilities.execute({}, new AbortController().signal);
+    vi.spyOn(spyService, "execute").mockResolvedValueOnce(
+      withMcpImages({ ...caps }, [{ data: tinyJpegBase64, mimeType: "image/jpeg" }]),
+    );
+    const frames = [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } } },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "capabilities", arguments: {} } },
+    ];
+    const received: Array<{ id: number; result?: { content?: unknown[]; structuredContent?: unknown; isError?: boolean } }> = [];
+    const output = new Writable({ write(chunk, _encoding, callback) { received.push(JSON.parse(chunk.toString())); callback(); } });
+    await serveMcp(spyService, Readable.from(frames.map(frame => Buffer.from(JSON.stringify(frame) + "\n"))), output);
+    const callReply = received.find(frame => frame.id === 2)!;
+    expect(callReply.result?.isError).toBe(false);
+    expect(callReply.result?.content).toEqual([
+      { type: "text", text: JSON.stringify({ ok: true, result: caps }) },
+      { type: "image", data: tinyJpegBase64, mimeType: "image/jpeg" },
+    ]);
+    expect(callReply.result?.structuredContent).toEqual({
+      ok: true,
+      result: caps,
+    });
   });
 });

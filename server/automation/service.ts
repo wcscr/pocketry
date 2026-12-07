@@ -10,8 +10,10 @@ import {
 } from "../../client/src/lib/gridfinity/worker-api";
 import { MODEL_FORMATS } from "../../client/src/lib/project/model-export";
 import { minAreaObb } from "../../shared/geometry/obb";
+import { ringBounds } from "../../shared/geometry/rings";
 import { binLengthMm, binWidthMm } from "../../shared/gridfinity/bin-size";
 import {
+  defaultPocketFloorThicknessMm,
   effectiveFingerHoleBottomFilletMm,
   effectiveFingerHoleDepthMm,
   effectiveFingerHoleTopFilletMm,
@@ -20,18 +22,21 @@ import {
   effectivePocketTopFilletMm,
   hasFlatFingerHoleBottom,
   pocketDepths,
+  pocketOccupiedOutline,
   pocketSectionOutlines,
   resolvePlacedPocketDepth,
   type TracedShape,
 } from "../../shared/gridfinity/cutout";
 import { infillTopZ } from "../../shared/gridfinity/fill";
 import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
+import { labelTabSurfaces, labelTabWritingArea } from "../../shared/gridfinity/label-tab-surfaces";
 import { renderProjectLayoutSvg } from "../../shared/gridfinity/layout-svg";
 import type { AutomationModelFormat, FitCheckExportOptions } from "./export-worker";
 import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_PROJECT_EDITS, projectEditSchema, svgRefSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
-import { BASE_HEIGHT, binWallThicknessMm, D_WALL, STACKING_LIP_DEPTH } from "../../shared/gridfinity/standard";
+import { activeSnapLabelFace, activeSnapLabelSettings, snapLabelTabKeys } from "../../shared/gridfinity/snap-label";
+import { binWallThicknessMm, D_WALL, STACKING_LIP_DEPTH } from "../../shared/gridfinity/standard";
 import { surfaceTextSurface } from "../../shared/gridfinity/surface-text";
 import { planSvgBin, svgBinOptionsSchema, type SvgBinOptions, type SvgBinSummary } from "../../shared/gridfinity/svg-bin";
 import { binSpecSchema, parseBinSpec } from "../../shared/gridfinity/types";
@@ -381,6 +386,23 @@ function summarizeLayout(doc: ProjectDoc) {
   const wallMm = binWallThicknessMm(spec);
   const shapesById = new Map(doc.shapes.map(shape => [shape.id, shape]));
   const outerMm = binDimensionsMm(spec);
+  const defaultFloorMm = defaultPocketFloorThicknessMm(spec);
+  const tabSurfaces = labelTabSurfaces(spec);
+  const resolvedTabSurfaces = tabSurfaces.flatMap(surface => {
+    const bounds = labelTabWritingArea(spec, surface, 0)?.bounds ?? ringBounds(surface.ring);
+    return bounds ? [{
+      key: surface.key,
+      topZMm: roundMm(surface.z),
+      textRotationDeg: surface.textRotationDeg,
+      writableBoundsMm: {
+        minX: roundMm(bounds.minX),
+        maxX: roundMm(bounds.maxX),
+        minY: roundMm(bounds.minY),
+        maxY: roundMm(bounds.maxY),
+      },
+    }] : [];
+  });
+  const activeSnap = activeSnapLabelSettings(spec);
   let remainingObbPoints = MAX_LAYOUT_OBB_TOTAL_POINTS;
   return {
     envelope: {
@@ -412,12 +434,21 @@ function summarizeLayout(doc: ProjectDoc) {
       fillHeightPercent: spec.fillHeightPercent ?? 100,
       adjustFixedPocketDepths: spec.adjustFixedPocketDepths,
       infillTopZMm: roundMm(infillTopZ(spec)),
-      baseHeightMm: BASE_HEIGHT,
+      baseHeightMm: defaultFloorMm,
       compartments: {
         ...spec.compartments,
         ...(spec.fill === "solid" ? { dormant: true } : {}),
       },
       ...(spec.labelTab ? { labelTab: spec.labelTab } : {}),
+      ...(resolvedTabSurfaces.length ? { labelTabSurfaces: resolvedTabSurfaces } : {}),
+      ...(activeSnap ? {
+        snapLabels: {
+          enabled: true,
+          face: activeSnapLabelFace(activeSnap) ? "expanded" : "flush",
+          labelCount: activeSnap.labels.length,
+          tabKeys: snapLabelTabKeys(activeSnap, tabSurfaces),
+        },
+      } : {}),
       ...(spec.textColor ? { textColor: spec.textColor } : {}),
     },
     shapes: doc.shapes.map(shape => {
@@ -473,6 +504,29 @@ function summarizeLayout(doc: ProjectDoc) {
         };
       });
       const single = resolvedDepths.length === 1 ? resolvedDepths[0] : null;
+      let boundsMm: { minX: number; maxX: number; minY: number; maxY: number } | undefined;
+      if (shape) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const part of pocketOccupiedOutline(shape, cutout, spec)) {
+          const b = ringBounds(part.outer);
+          if (!b) continue;
+          if (b.minX < minX) minX = b.minX;
+          if (b.minY < minY) minY = b.minY;
+          if (b.maxX > maxX) maxX = b.maxX;
+          if (b.maxY > maxY) maxY = b.maxY;
+        }
+        if (Number.isFinite(minX)) {
+          const clearance = cutout.profileBottom ? 0 : cutout.clearanceMm;
+          const cx = (minX + maxX) / 2;
+          const cy = (minY + maxY) / 2;
+          boundsMm = {
+            minX: roundMm(clearance < 0 ? Math.min(cx, minX - clearance) : minX - clearance),
+            maxX: roundMm(clearance < 0 ? Math.max(cx, maxX + clearance) : maxX + clearance),
+            minY: roundMm(clearance < 0 ? Math.min(cy, minY - clearance) : minY - clearance),
+            maxY: roundMm(clearance < 0 ? Math.max(cy, maxY + clearance) : maxY + clearance),
+          };
+        }
+      }
       return {
         id: cutout.id,
         ...(cutout.name ? { name: cutout.name } : {}),
@@ -480,6 +534,8 @@ function summarizeLayout(doc: ProjectDoc) {
         role: cutout.role ?? "pocket",
         positionMm: { x: roundMm(cutout.position.x), y: roundMm(cutout.position.y) },
         rotationDeg: roundMm(cutout.rotationDeg),
+        ...(cutout.mirrored ? { mirrored: true } : {}),
+        ...(boundsMm ? { boundsMm } : {}),
         clearanceMm: cutout.clearanceMm,
         ...(effectiveCornerRoundMm > 0 || requestedCornerRoundMm > 0 ? {
           cornerRoundMm: effectiveCornerRoundMm,
@@ -657,8 +713,11 @@ export class AutomationService {
         this.locks.end(projectId, editToken);
         return { projectId, released: true };
       }),
-    apply_edits: tool(projectRef.extend({ edits: editList }), "Read-only preview of a bounded semantic edit batch. Writes nothing. Returns previewToken (or null if invalid) binding revision, edits, and referenced SVG digests for commit_project.", true,
-      async ({ projectId, revision, edits }, signal) => {
+    apply_edits: tool(projectRef.extend({
+      edits: editList,
+      includeLayout: z.boolean().optional().describe("Include post-edit layout (envelope, pocket bounds, tab surfaces, labels)."),
+    }), "Read-only preview of a bounded semantic edit batch. Writes nothing. Returns previewToken (or null if invalid) binding revision, edits, and referenced SVG digests for commit_project.", true,
+      async ({ projectId, revision, edits, includeLayout }, signal) => {
         const saved = await this.library.read(projectId, revision);
         checkCancellation(signal);
         const { resolvedSvgs, svgDigests } = await this.resolveSvgEdits(edits);
@@ -667,12 +726,17 @@ export class AutomationService {
         const previewToken = result.validation.ok
           ? await computeEditPreviewToken(projectId, revision, edits, svgDigests)
           : null;
+        const layout = includeLayout ? summarizeLayout(result.project) : undefined;
+        if (layout && encode(JSON.stringify(layout)).byteLength > MAX_DETAIL_BYTES) {
+          throw new LibraryError("resource-limit", "The previewed layout exceeds the response size limit.", { projectId, revision });
+        }
         return {
           projectId,
           baseRevision: revision,
           previewToken,
           summary: summarize(result.project),
           ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
+          ...(layout ? { layout } : {}),
           validation: result.validation,
         };
       }),

@@ -8,12 +8,48 @@ import { commandFailure, CommandError, commitProjectMcpInput, copyProjectMcpInpu
 export const MCP_VERSION = "2025-11-25";
 export const MCP_LINE_BYTES = 8 * 1024 * 1024;
 export const CLI_INPUT_BYTES = 65 * 1024 * 1024;
+export const MAX_MCP_IMAGE_BYTES = 512 * 1024;
+const MCP_IMAGES = Symbol("pocketry.mcpImages");
+
+export interface McpImageContent {
+  /** Base64-encoded image bytes (<= 512 KiB decoded). */
+  data: string;
+  mimeType: "image/jpeg" | "image/png";
+}
+
+/** Attach bounded MCP image content blocks to a tool result without altering
+ * `structuredContent` or CLI JSON stdout (`JSON.stringify` ignores symbols). */
+export function withMcpImages<T extends Record<string, unknown>>(
+  result: T,
+  images: readonly McpImageContent[],
+): T {
+  const validated = images.map(image => {
+    if (image.mimeType !== "image/jpeg" && image.mimeType !== "image/png") {
+      throw new LibraryError("validation", `Unsupported MCP image MIME type: ${String(image.mimeType)}`);
+    }
+    const decodedBytes = Buffer.byteLength(image.data, "base64");
+    if (decodedBytes === 0 || decodedBytes > MAX_MCP_IMAGE_BYTES) {
+      throw new LibraryError("resource-limit", `MCP image payload must be between 1 and ${MAX_MCP_IMAGE_BYTES} bytes.`);
+    }
+    return { data: image.data, mimeType: image.mimeType } satisfies McpImageContent;
+  });
+  Object.defineProperty(result, MCP_IMAGES, { value: validated, enumerable: false });
+  return result;
+}
+
+/** Read any MCP image blocks attached via {@link withMcpImages}. */
+export function extractMcpImages(result: unknown): readonly McpImageContent[] {
+  if (!result || typeof result !== "object") return [];
+  const attached = (result as Record<symbol, unknown>)[MCP_IMAGES];
+  return Array.isArray(attached) ? attached as McpImageContent[] : [];
+}
+
 export const MCP_INSTRUCTIONS =
   "Pocketry local bin automation. Coordinates are mm, y-up, centered on the bin; Gridfinity height units are 7 mm. " +
   "To inspect a saved project without wasting tokens on polygon vertices, call read_project with detail:\"layout\" (not \"geometry\"), or export a fast 2D top-down preview via export_revision format:\"layout-svg\". " +
   "To create a single-pocket Gridfinity bin from an SVG without echoing geometry, call list_imports and pass svgRef (an .svg file in the library folder) or inline svg to stage_svg_bin, " +
   "then pass the returned planId directly to import_project (preview_svg_bin is read-only and returns project JSON by default for import_project document; pass includeProject:false for a sizing-only preview). " +
-  "To edit an existing project (set_bin_spec, set_compartments, add_svg_pocket, add_basic_pocket, arrange_layout, update_pocket, remove_pocket, finger-access edits, set_label_tab, add/update/remove_label, set_materials), preview with apply_edits (strictly read-only; returns previewToken binding revision, edits, and SVG digests) then publish with commit_project (passing previewToken when previewed). To edit a copy, call copy_project then commit_project. " +
+  "To edit an existing project (set_bin_spec, set_compartments, add_svg_pocket, add_basic_pocket, arrange_layout, update_pocket, remove_pocket, finger-access edits, set_label_tab, add/update/remove_label, set_materials), preview with apply_edits (strictly read-only; pass includeLayout:true to inspect post-arrange pocket bounds/tabs without an extra commit; returns previewToken binding revision, edits, and SVG digests) then publish with commit_project (passing previewToken when previewed). To edit a copy, call copy_project then commit_project. " +
   "Confirm real tool dimensions, seated height, finger access, and clearance with the person, " +
   "open the saved project in Pocketry for review, and recommend a thin surface fit-check print (export_revision format:\"fit-check-stl\") before printing the full bin.";
 
@@ -223,7 +259,15 @@ export async function serveMcp(service: AutomationService, input: Readable, outp
             .catch(commandFailure)
             .then(outcome => {
               if (!cancel.signal.aborted) {
-                reply(id, { result: { content: [{ type: "text", text: JSON.stringify(outcome) }], structuredContent: outcome, isError: !outcome.ok } });
+                const images = outcome.ok ? extractMcpImages(outcome.result) : [];
+                const content: (
+                  | { type: "text"; text: string }
+                  | { type: "image"; data: string; mimeType: "image/jpeg" | "image/png" }
+                )[] = [
+                  { type: "text", text: JSON.stringify(outcome) },
+                  ...images.map(image => ({ type: "image" as const, data: image.data, mimeType: image.mimeType })),
+                ];
+                reply(id, { result: { content, structuredContent: outcome, isError: !outcome.ok } });
               }
             });
         })
