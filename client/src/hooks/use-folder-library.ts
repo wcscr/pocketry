@@ -336,7 +336,7 @@ export function useFolderLibrary(enabled = true) {
   const checkProjectHeads = useCallback(async (projectId: string): Promise<FolderProject | null> => {
     if (!folder || !canWrite || legacyFolder || running.current) return null;
     try {
-      const listed = await new ConnectedLibrary(folder).list();
+      const listed = await new ConnectedLibrary(folder).list({ includeDeleted: true });
       return listed.find(project => project.projectId === projectId) ?? null;
     } catch {
       return null;

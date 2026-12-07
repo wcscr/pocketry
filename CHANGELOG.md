@@ -8,7 +8,7 @@
 - Surface fit tests now default to **Full surface** when a bin has finger access and no tool pockets, keeping export immediately usable instead of starting in a disabled state.
 - Improved keyboard and screen-reader accessibility: basic and SVG pocket dialogs now move initial focus into the dialog title, the **3D / Layout** view toggle exposes `role="group"` and `aria-pressed`, pocket and finger-access status badges are exposed via `aria-describedby`, and desktop header links expose `aria-current="page"` and experimental status cleanly.
 
-- Improved local folder handoff: Trace now honors the active Library storage mode, exposes **Save SVG to local folder** on mobile with a **Copy filename** toast action, moves raw folder request IDs and hashes into collapsible technical details with actionable error text, and passively checks for newer folder revisions on tab focus without disturbing the open draft.
+- Improved local folder handoff: Trace now honors the active Library storage mode, exposes **Save SVG to local folder** on mobile with a **Copy filename** toast action, moves raw folder request IDs and hashes into collapsible technical details with actionable error text, and passively checks for newer, removed, or competing folder revisions on tab focus without disturbing the open draft.
 
 ## 1.32.0 — 2026-12-06
 

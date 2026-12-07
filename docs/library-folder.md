@@ -46,8 +46,13 @@ pending autosave, or an unnamed draft.
 assistant’s edit, select the project and open the new revision. Pocketry recovers
 the browser-local working draft and its folder project together after reload.
 Use **Save changes** to update the same project from the revision you were
-editing. If another writer has saved a newer revision, you can keep your draft
-by choosing **Save as new project** or exporting it. Starting or opening another
+editing. When returning to this tab, Pocketry checks an open folder project's
+current revisions (at most once every 15 seconds) if that folder is connected
+and accessible. A newer version, removal, or competing revisions produces a
+notice without changing your draft. Choose **Review latest in Library** (or
+**Open Library** for a removed project), or **Keep editing** to dismiss that
+notice. You can keep your draft by choosing **Save as new project** or exporting
+it. Starting or opening another
 project replaces the working draft and its save target.
 
 Each browser and profile grants its own permission. Open **Library** to request
