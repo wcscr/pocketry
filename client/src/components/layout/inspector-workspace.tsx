@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { canHandleCanvasShortcut } from "@/lib/canvas-keyboard";
 import { MobileCanvasOverlayContext } from "./mobile-canvas-overlay";
 import { useWorkspaceViewport } from "@/hooks/use-workspace-viewport";
 import { MobileWorkspaceActionsContext } from "./mobile-workspace-actions";
@@ -39,7 +40,20 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
   }, [leftVisible, rightVisible, phone]);
   const showLeftRestore = !compact && !leftVisible;
   const showRightRestore = !compact && !rightVisible;
-  const toggleLeft = () => { if (compact) setCompactPane(leftVisible ? null : "objects"); else onPanelOpenChange(!panelOpen); };
+  const toggleLeft = useCallback(() => {
+    if (compact) setCompactPane(pane => pane === "objects" ? null : "objects");
+    else onPanelOpenChange(!panelOpen);
+  }, [compact, onPanelOpenChange, panelOpen]);
+  useEffect(() => {
+    if (phone) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "[" || event.metaKey || event.ctrlKey || event.altKey || !canHandleCanvasShortcut(event)) return;
+      event.preventDefault();
+      toggleLeft();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [phone, toggleLeft]);
   const toggleRight = () => { if (compact) setCompactPane(rightVisible ? null : "properties"); else setRightOpen(!rightOpen); };
   const collapseClass = "absolute right-1 top-1 z-40 h-11 w-11";
   return <MobileCanvasOverlayContext.Provider value={overlayRoot}>
@@ -50,7 +64,7 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
           className={cn("relative min-h-0 min-w-0 overflow-hidden border-r bg-background", leftVisible && "flex flex-col", phone && "absolute inset-y-0 left-0 z-40 w-[min(320px,calc(100%-48px))] shadow-xl")}>
           {compact && <div className="shrink-0 border-b bg-background p-3"><CanvasReturnButton onClick={toggleLeft} /></div>}
           <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
-          {!compact && <Button variant="ghost" size="icon" className={collapseClass} aria-label={`Collapse ${panelTitle.toLowerCase()} panel`} aria-controls="workflow-panel" onClick={toggleLeft}><PanelLeftClose /></Button>}
+          {!compact && <Button variant="ghost" size="icon" className={collapseClass} title={`Collapse ${panelTitle.toLowerCase()} panel ([)`} aria-label={`Collapse ${panelTitle.toLowerCase()} panel`} aria-controls="workflow-panel" onClick={toggleLeft}><PanelLeftClose /></Button>}
         </div>
         {showLeftRestore && <CollapsedPanelRail label={panelTitle} side="left" controls="workflow-panel" onExpand={toggleLeft} className="col-start-1 row-start-1" testId="workflow-restore-rail" />}
         <div className="col-start-2 flex min-h-0 min-w-0 flex-col overflow-hidden">

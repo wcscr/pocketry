@@ -125,7 +125,7 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
         if (focusTarget.current?.isConnected) { event.preventDefault(); focusTarget.current.focus({ preventScroll: true }); }
       }}>
       <DialogHeader>
-        <DialogTitle>Confirm depth and clearance</DialogTitle>
+        <DialogTitle>Confirm depth and insertion path</DialogTitle>
         <DialogDescription>Your rotation is applied. Confirm the depth and how the object reaches the bin top. You can change these settings later in its properties.</DialogDescription>
       </DialogHeader>
       <div className="min-w-0 space-y-3">
@@ -139,8 +139,8 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
             <legend className="max-w-full px-1 text-sm font-medium [overflow-wrap:anywhere]">{name(group.representative)}</legend>
             {group.members.length > 1 && <p className="text-xs text-muted-foreground">Applies to {group.members.length} linked copies.</p>}
             {locked && <div className="text-xs">
-              <p className="text-muted-foreground">Shared depth, height and clearance settings require experimental tools. X/Y placement stays independent.</p>
-              <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental tools</Button>
+              <p className="text-muted-foreground">Shared depth, height, and insertion path settings require experimental features. X/Y placement stays independent.</p>
+              <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental features</Button>
             </div>}
             {choice.depths.map((depth, index) => {
               const section = choice.depths.length > 1 ? `Section ${index === 0 ? "A" : "B"} ` : "";
@@ -155,7 +155,7 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
                     aria-label={`${section}Depth mode for ${name(group.representative)}`} disabled={locked}
                     value={depth.mode} onChange={event => update({ mode: event.target.value as DepthSpec["mode"] })}>
                     <option value="mm">{hole ? "Fixed kept depth" : "Fixed depth"}</option>
-                    <option value="remaining">{hole ? "Set bottom height" : "To bin floor — keep floor thickness"}</option>
+                    <option value="remaining">{hole ? "Set bottom height" : "Keep floor thickness"}</option>
                     <option value="through">{hole ? "Keep original depth" : "Through — no floor limit"}</option>
                   </select>
                 </Label>
@@ -175,10 +175,10 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
               </div>;
             })}
             <Label className="block space-y-1 text-xs">
-              <span>{hole ? "Kept-volume extension" : "Clearance style"}</span>
-              <select className="h-9 min-w-0 w-full rounded-md border bg-background px-2" aria-label={`${hole ? "Extension" : "Clearance"} style for ${name(group.representative)}`}
+              <span>{hole ? "Kept-volume extension" : "Insertion path"}</span>
+              <select className="h-9 min-w-0 w-full rounded-md border bg-background px-2" aria-label={`${hole ? "Extension" : "Insertion path"} style for ${name(group.representative)}`}
                 disabled={locked} value={choice.mode} onChange={event => change(group.key, { mode: event.target.value as ClearanceChoice["mode"] })}>
-                <option value="none">{hole ? "No extra extension" : "No extra clearance"}</option>
+                <option value="none">{hole ? "No extra extension" : "No extra insertion path"}</option>
                 <option value="axis">{hole ? "Follow object angle" : "Follow pocket angle"}</option>
                 <option value="vertical">{hole ? "Vertical projection" : "Vertical drop-in"}</option>
               </select>

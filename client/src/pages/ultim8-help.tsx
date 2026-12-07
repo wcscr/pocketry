@@ -92,7 +92,7 @@ export default function Ultim8Help(): JSX.Element {
             Review the proposed thickness, fill, rim, and color changes before choosing
             <strong> Use jig settings</strong>. <strong>Keep current settings</strong> changes only the bottom;
             Cancel leaves the design intact. Starting or opening a fixture does not require the
-            experimental preference and does not enable unrelated experimental tools.
+            experimental preference and does not enable unrelated experimental features.
           </p>
         </section>
 

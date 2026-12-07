@@ -140,7 +140,7 @@ it("gates snap editing and preserves saved blanks, socket assignments, and fit s
     expect(page.container.querySelector('[data-testid="saved-snap-labels"]')).not.toBeNull();
     expect(input("snap-label-wording-0")).toBeNull();
     expect(current().labelTab?.snap).toEqual(saved.spec.labelTab?.snap);
-    React.act(() => button("Enable experimental tools to edit").click());
+    React.act(() => button("Enable experimental features to edit").click());
     openSettingsSection(page.container, "text");
     expect(input("snap-label-wording-0").value).toBe("");
     expect(button("Socket for label 1").textContent).toBe("R1 C3");
@@ -197,7 +197,7 @@ it("keeps both disabled settings through a project reload and restores the label
     expect(page.container.querySelector('[data-testid="button-export-snap-labels"]')).toBeNull();
 
     openTabs(page.container, false);
-    React.act(() => button("Enable experimental tools to edit").click());
+    React.act(() => button("Enable experimental features to edit").click());
     expect(button("Snap-in labels").getAttribute("aria-checked")).toBe("false");
     React.act(() => button("Snap-in labels").click());
     expect(button("Flush").getAttribute("aria-checked")).toBe("true");

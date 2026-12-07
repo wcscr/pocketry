@@ -21,7 +21,7 @@ export function PocketColorControls({ cutout, enabled, onEnable }: {
   const reference = cutout.colorFloorAxis ?? "vertical";
   const followsVertical = reference === "vertical" || reference === "insertion" && cutout.insertionMode === "vertical";
   const referenceDescription = reference === "insertion" && !cutout.insertionMode
-    ? "No insertion clearance: follows object Z."
+    ? "No insertion path: follows object Z."
     : followsVertical ? "Fixed to the bin’s vertical direction." : "The object axis moves with its rotation.";
   return <details className="group/color border-t py-2 text-xs" data-testid="pocket-color-controls">
     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-1 font-medium [&::-webkit-details-marker]:hidden">
@@ -38,7 +38,7 @@ export function PocketColorControls({ cutout, enabled, onEnable }: {
         </select>
       </Label>
       {coverage === "floor" ? <>
-        <Label className="block space-y-1 text-xs"><span className="flex items-center gap-1">Floor reference <HelpHint label="floor color reference">Colors the object's supporting surface opposite this direction, including curved or stepped bottoms. For object X/Y references, faces must be within 45° of perpendicular to that axis; steep walls keep the bin color. Extra insertion-clearance walls keep the bin color. With an object-axis reference, surfaces created by the remaining-floor limit also keep the bin color. Choose Bin vertical to color the bin's bottom surface. This changes color only; insertion clearance and pocket dimensions stay the same.</HelpHint></span>
+        <Label className="block space-y-1 text-xs"><span className="flex items-center gap-1">Floor reference <HelpHint label="floor color reference">Colors the object's supporting surface opposite this direction, including curved or stepped bottoms. For object X/Y references, faces must be within 45° of perpendicular to that axis; steep walls keep the bin color. Extra insertion-path walls keep the bin color. With an object-axis reference, surfaces created by the remaining-floor limit also keep the bin color. Choose Bin vertical to color the bin's bottom surface. This changes color only; insertion path and pocket dimensions stay the same.</HelpHint></span>
           <select className="h-9 w-full rounded border bg-background px-2" aria-label="Pocket floor color reference" value={reference}
             onChange={event => update({ colorFloorAxis: event.target.value as NonNullable<CutoutPlacement["colorFloorAxis"]> })}>
             <option value="insertion">Follow insertion axis</option><option value="vertical">Bin vertical</option>

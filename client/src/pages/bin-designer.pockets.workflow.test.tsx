@@ -145,7 +145,7 @@ describe("BinDesignerPage", () => {
       React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Set depth")!.click());
       const prompt = () => container.querySelector('[data-testid="pending-pocket-depth"]')!;
       const button = (label: string) => [...prompt().querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === label)!;
-      React.act(() => button("To bin floor").click());
+      React.act(() => button("Keep floor thickness").click());
       React.act(() => button("Done").click());
       expect(prompt().textContent).toContain("Tool 2");
       expect(prompt().querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value).toBe("");
@@ -172,7 +172,7 @@ describe("BinDesignerPage", () => {
       React.act(() => button(container, "Set depth").click());
       const prompt = () => container.querySelector('[data-testid="pending-pocket-depth"]')!;
       expect(prompt().textContent).toContain("Original");
-      React.act(() => button(prompt(), "To bin floor").click());
+      React.act(() => button(prompt(), "Keep floor thickness").click());
       React.act(() => button(prompt(), "Done").click());
       expect(vi.mocked(useBinGeometry).mock.lastCall![2]!.cutouts.filter(c => c.depthPending).map(c => c.id)).toEqual(["Independent"]);
       expect(prompt()?.textContent).toContain("Independent");

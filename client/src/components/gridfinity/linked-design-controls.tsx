@@ -39,8 +39,8 @@ export function LinkedDesignControls({ kind, activeId, labels }: {
   if (!active) return null;
   if (!enabled) return active.designLink ? <section aria-label="Linked geometry" className="rounded-lg border p-3 text-xs">
     <p className="flex items-center gap-2"><Link2 className="h-4 w-4" />Linked geometry · {members.length} copies</p>
-    <p className="mt-1 text-muted-foreground">Position and rotation stay independent. Shared geometry edits require experimental tools.</p>
-    <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setEnabled(true)}>Enable experimental tools</Button>
+    <p className="mt-1 text-muted-foreground">Position and rotation stay independent. Shared geometry edits require experimental features.</p>
+    <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setEnabled(true)}>Enable experimental features</Button>
   </section> : null;
   const hasHoles = kind === "pocket" && cutouts.some(c => (ids.includes(c.id) || members.some(m => m.id === c.id)) && c.role === "hole");
   const noun = kind === "pocket" ? hasHoles ? "objects" : "pockets" : "finger accesses";
