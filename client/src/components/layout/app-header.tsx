@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Settings,
 } from "lucide-react";
-import { Link, useLocation, useRoute } from "wouter";
+import { Link } from "wouter";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { FeedbackMenu, FeedbackMenuItems } from "./feedback-menu";
 
 import { WORKSPACES } from "./workspaces";
+import { BIN_PATH, TRACE_PATH, useAppRoute } from "./app-routes";
 import type { FeedbackKind } from "@/components/help/feedback-dialog";
 import { usePanelState } from "./panel-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
@@ -51,19 +52,15 @@ export function AppHeader({
   onStartOver,
 }: AppHeaderProps): JSX.Element {
   const isMobile = useIsMobile();
-  const [isAbout] = useRoute("/about");
-  const [location] = useLocation();
+  const route = useAppRoute();
+  const isAbout = route === "about";
   const { setLibraryRequested } = usePanelState();
   const { enabled: experimentalEnabled, inspectorEnabled, setSettingsOpen } = useExperimentalFeatures();
-  const isBinRoute = /^\/(?:bin|ultim8)\/?$/.test(location);
-  const currentWorkspace = isBinRoute
-    ? WORKSPACES.find(workspace => workspace.path === "/bin")
-    : WORKSPACES.find(workspace => workspace.path === location);
+  const isBinRoute = route === "bin" || route === "fixture";
+  const currentWorkspace = WORKSPACES.find(workspace =>
+    workspace.path === (isBinRoute ? BIN_PATH : route === "trace" ? TRACE_PATH : undefined));
   const routeLabel = currentWorkspace?.label
-    ?? (location === "/help/ultim8" ? "Help"
-      : location === "/feedback" ? "Feedback"
-      : isAbout ? "About"
-      : "Menu");
+    ?? (route === "help" ? "Help" : route === "feedback" ? "Feedback" : isAbout ? "About" : "Menu");
 
   return (
     <>
@@ -102,7 +99,7 @@ export function AppHeader({
 
       <nav className={cn("items-center gap-1 ml-4", isMobile ? "hidden" : "flex")} aria-label="Workspaces">
         {WORKSPACES.map((workspace) => (
-          <WorkspaceLink key={workspace.path} path={workspace.path}>
+          <WorkspaceLink key={workspace.path} path={workspace.path} isActive={currentWorkspace?.path === workspace.path}>
             <workspace.icon className="h-4 w-4" aria-hidden />
             {workspace.label}
           </WorkspaceLink>
@@ -202,13 +199,12 @@ export function AppHeader({
 function WorkspaceLink({
   path,
   children,
+  isActive,
 }: {
   path: string;
   children: React.ReactNode;
+  isActive: boolean;
 }): JSX.Element {
-  const [location] = useLocation();
-  const [matchesRoute] = useRoute(path);
-  const isActive = path === "/bin" ? /^\/(?:bin|ultim8)\/?$/.test(location) : matchesRoute;
   return (
     <Link
       href={path}

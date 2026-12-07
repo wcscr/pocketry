@@ -218,6 +218,66 @@ describe("WorkspaceLayout", () => {
     } });
   });
 
+  it.each([768, 900, 1099, 1100])("toggles the actual inspector workflow pane with [ at width=%s", width => {
+    function Harness() {
+      const [open, setOpen] = React.useState(true);
+      return <WorkspaceLayout autoSaveId="test:workflow-shortcut" panelOpen={open} onPanelOpenChange={setOpen}
+        panel={<input aria-label="Workflow field" />} inspector={<input aria-label="Property field" />}
+        canvas={<div data-testid="retained-canvas">canvas</div>} />;
+    }
+    render(<Harness />, { inspect: container => {
+      React.act(() => {
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+        window.dispatchEvent(new Event("resize"));
+      });
+      const pane = container.querySelector<HTMLElement>("#workflow-panel")!;
+      const properties = container.querySelector<HTMLElement>("#objects-panel")!;
+      const canvas = container.querySelector('[data-testid="retained-canvas"]');
+      const shortcut = (target: EventTarget = window, init: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent("keydown", { key: "[", bubbles: true, cancelable: true, ...init });
+        React.act(() => target.dispatchEvent(event));
+        return event.defaultPrevented;
+      };
+      const compact = width < 1100;
+      expect(pane.hidden).toBe(compact);
+      if (compact) {
+        // A mouse click changes the compact pane without changing desktop panelOpen.
+        React.act(() => container.querySelector<HTMLButtonElement>('nav button[aria-controls="workflow-panel"]')!.click());
+        expect(pane.hidden).toBe(false);
+      }
+      expect(shortcut(pane.querySelector("input")!)).toBe(false);
+      expect(shortcut(window, { ctrlKey: true })).toBe(false);
+      expect(pane.hidden).toBe(false);
+      expect(shortcut()).toBe(true);
+      expect(pane.hidden).toBe(true);
+      expect(shortcut()).toBe(true);
+      expect(pane.hidden).toBe(false);
+      if (compact) {
+        React.act(() => container.querySelector<HTMLButtonElement>('nav button[aria-controls="objects-panel"]')!.click());
+        expect(properties.hidden).toBe(false);
+        expect(pane.hidden).toBe(true);
+        expect(shortcut()).toBe(true);
+        expect(pane.hidden).toBe(false);
+        expect(properties.hidden).toBe(true);
+      } else {
+        expect(properties.hidden).toBe(false);
+      }
+      expect(container.querySelector('[data-testid="retained-canvas"]')).toBe(canvas);
+    } });
+  });
+
+  it("does not consume [ in the phone inspector layout", () => {
+    render(<WorkspaceLayout autoSaveId="test:mobile-shortcut" panelOpen={false} onPanelOpenChange={noop}
+      panel={<div>Workflow</div>} inspector={<div>Properties</div>} canvas={<div>Canvas</div>} />, {
+      mobile: true, inspect: container => {
+        const event = new KeyboardEvent("keydown", { key: "[", bubbles: true, cancelable: true });
+        React.act(() => window.dispatchEvent(event));
+        expect(event.defaultPrevented).toBe(false);
+        expect(container.querySelector<HTMLElement>("#workflow-panel")!.hidden).toBe(true);
+      },
+    });
+  });
+
   it.each([400, 900])("returns to the retained canvas from either compact panel (width=%s)", width => {
     function Harness() {
       const [open, setOpen] = React.useState(false);

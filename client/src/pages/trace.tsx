@@ -796,14 +796,20 @@ function TraceWorkspace(): JSX.Element {
         toast({
           title: "Saved to local folder",
           description: `Saved ${result.filename} to ${result.folderName}. Ready for local CLI/MCP (svgRef: "${result.filename}").`,
-          action: (
+          action: typeof navigator.clipboard?.writeText === "function" ? (
             <ToastAction
               altText="Copy filename"
-              onClick={() => { void navigator.clipboard?.writeText(result.filename); }}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(result.filename);
+                } catch {
+                  toast({ title: "Could not copy filename", description: `Copy this filename manually: ${result.filename}`, variant: "destructive" });
+                }
+              }}
             >
               Copy filename
             </ToastAction>
-          ),
+          ) : undefined,
         });
       } else {
         toast({ title: "Could not save SVG to folder", description: result.error, variant: "destructive" });
