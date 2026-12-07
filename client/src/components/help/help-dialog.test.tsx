@@ -54,6 +54,20 @@ it("keeps GitHub feedback available in Help after the welcome has been dismissed
   } finally { React.act(() => root.unmount()); }
 });
 
+it("describes the current insertion path controls separately from outline clearance", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div"); document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await React.act(async () => root.render(<HelpDialog open onOpenChange={() => {}} />));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    for (const label of ["Confirm depth and insertion path", "No extra insertion path", "Vertical drop-in", "Follow pocket angle", "Extra pocket clearance"]) {
+      expect(dialog.textContent).toContain(label);
+    }
+    expect(dialog.querySelector("kbd")?.textContent).toBe("[");
+  } finally { React.act(() => root.unmount()); }
+});
+
 it("closes general Help when following the separate fixture guide", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const route = memoryLocation({ path: "/bin", record: true });

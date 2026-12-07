@@ -174,7 +174,7 @@ function WorkspaceShell({
   }, [panelOpen, isMobile, collapsed, !!inspector]);
 
   React.useEffect(() => {
-    if (isMobile) return;
+    if (isMobile || inspector) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "[" || event.metaKey || event.ctrlKey || event.altKey || !canHandleCanvasShortcut(event)) return;
       event.preventDefault();
@@ -182,7 +182,7 @@ function WorkspaceShell({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isMobile, panelOpen, onPanelOpenChange]);
+  }, [isMobile, !!inspector, panelOpen, onPanelOpenChange]);
 
   if (inspector) return <InspectorWorkspace panel={panel} canvas={canvas} inspector={inspector}
     panelOpen={panelOpen} onPanelOpenChange={onPanelOpenChange} panelTitle={inspectorPanelTitle}

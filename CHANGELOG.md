@@ -2,18 +2,21 @@
 
 ## Unreleased
 
-- Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
-- Mobile Quick Adjust now matches desktop finger-access depth limits, legacy scoop promotion, fixed pocket minimum depth (`1 mm`), undo labels, and the **Adjust fixture** heading for ULTIM8 fixtures.
 - Local folder saves that hit a newer external revision now show plain recovery choices (**Review latest in Library** and **Save my edits as a new project**), **Project Library** includes a direct **Refresh** button, and competing revisions display timestamps and clarify that other live versions are kept as copies.
 - Surface fit tests now default to **Full surface** when a bin has finger access and no tool pockets, keeping export immediately usable instead of starting in a disabled state.
 - Improved keyboard and screen-reader accessibility: basic and SVG pocket dialogs now move initial focus into the dialog title, the **3D / Layout** view toggle exposes `role="group"` and `aria-pressed`, pocket and finger-access status badges are exposed via `aria-describedby`, and desktop header links expose `aria-current="page"` and experimental status cleanly.
-
-- Improved local folder handoff: Trace now honors the active Library storage mode, exposes **Save SVG to local folder** on mobile with a **Copy filename** toast action, moves raw folder request IDs and hashes into collapsible technical details with actionable error text, and passively checks for newer folder revisions on tab focus without disturbing the open draft.
-
+- Improved local folder handoff: Trace now honors the active Library storage mode, exposes **Save SVG to local folder** on mobile with a **Copy filename** toast action, moves raw folder request IDs and hashes into collapsible technical details with actionable error text, and passively checks for newer, removed, or competing folder revisions on tab focus without disturbing the open draft.
 - Improved feedback and disabled-control clarity: failed **Add to bin** contour normalization now shows an error toast, Trace detection failures report once instead of twice, Trace announces active tasks with a **Cancel** action for abortable detection, the Bambu Studio multi-color warning appears only when multi-color export is active, and disabled workflow steps and controls explain the next required action inline.
-
-- Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, fixed `/ultim8`, `/bin/`, and 404 route labels/titles, bound the `[` panel-toggle shortcut, and updated in-app Help.
+- Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, aligned route labels/titles with the router, bound the `[` panel-toggle shortcut across desktop and tablet layouts, and updated in-app Help.
 - Standardized UI copy and accessibility labels to American English, fixed minor copy bugs (including missing spacing in the pocket removal dialog, storage-neutral sample library copy, touch-appropriate mobile text hints, and sentence-case **Import project**), and accepted locale decimal commas in the on-canvas Trace ruler editor.
+
+## 1.32.2 — 2026-12-06
+
+- Mobile Quick Adjust now matches desktop finger-access depth limits, legacy scoop promotion, fixed pocket minimum depth (`1 mm`), undo labels, and the **Adjust fixture** heading for ULTIM8 fixtures.
+
+## 1.32.1 — 2026-12-06
+
+- Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
 
 ## 1.32.0 — 2026-12-06
 
