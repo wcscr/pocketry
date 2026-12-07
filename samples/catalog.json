@@ -1,5 +1,6 @@
 {
   "wolfbox-mf70-airduster-kit": {
+    "amazonProduct": {"name": "WOLFBOX MF70 electric air duster", "shortLinkId": "B04QyDM42"},
     "description": "A bin for the Wolfbox MF70 kit and its accessories.",
     "tools": ["Wolfbox MF70 air duster", "Nozzle adapters", "USB cable"],
     "features": ["Four fitted pockets for the tool, nozzles, and cable", "Shared finger access across the tool and accessory pockets"],
@@ -12,12 +13,14 @@
     "keywords": ["drill attachment"]
   },
   "ryobi-cutter": {
+    "amazonProduct": {"name": "Ryobi RCT4-120G USB Lithium power cutter", "shortLinkId": "B07fjjbLK"},
     "description": "A fitted bin for the Ryobi cutter with room to lift it out by hand.",
     "tools": ["Ryobi cutter"],
     "features": ["Two-level pocket with 14 mm and 55 mm depths", "Custom 15-cell footprint shaped around the cutter", "Finger-access slot for lifting the tool"],
     "keywords": ["multi-level pocket"]
   },
   "caliper-storage": {
+    "amazonProduct": {"name": "iGaging IP54 6-inch digital caliper", "shortLinkId": "B070r5qWO"},
     "description": "A bin for calipers, measurement strips, and spare batteries. The loaded bin needs clearance above it.",
     "tools": ["Digital calipers", "50 mm, 100 mm, and 200 mm measurement strips", "Coin-cell batteries"],
     "features": ["Storage for three strip lengths and three spare coin cells", "Separate finger-access openings for the calipers, strips, and batteries"],
@@ -42,47 +45,55 @@
     "keywords": ["electrical tester"]
   },
   "mouldline-remover": {
+    "amazonProduct": {"name": "Citadel Mouldline Remover", "shortLinkId": "B0hvkzdfG"},
     "description": "A dedicated bin for the Citadel mouldline remover.",
     "tools": ["Citadel mouldline remover"],
     "features": ["17.5 mm-deep fitted tool pocket", "Rounded finger-access scoop beside the handle"],
     "keywords": ["mold line remover", "miniature modeling", "scraper"]
   },
   "wiha-drivers": {
-    "description": "This tray holds all five 150 mm drivers from the Wiha 26192 extra-long precision screwdriver set: 2.5, 3 and 4 mm slotted, plus Phillips PH0 and PH1. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "amazonProduct": {"name": "Wiha 26192 five-piece extra-long precision screwdriver set", "shortLinkId": "B0frpwKAY"},
+    "description": "This tray holds all five 150 mm drivers from the Wiha 26192 extra-long precision screwdriver set. It holds the 2.5, 3 and 4 mm slotted drivers and Phillips PH0 and PH1. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
     "tools": ["Wiha 26192 extra-long precision screwdriver set, 150 mm blades"],
     "features": ["Five shaped pockets with a shared finger-access opening", "Editable raised lettering recreated from the print photo"]
   },
   "mini-socket-set": {
+    "amazonProduct": {"name": "TUXIYA 30-in-1 mini ratchet and socket set", "shortLinkId": "B0galr7sK"},
     "description": "A compact bin for a mini ratchet, sockets, and driver bits.",
     "tools": ["Mini socket set"],
     "features": ["Reuses the socket set’s original pre-cut tool insert", "A single rectangular recess holds the entire insert"],
     "keywords": ["ratchet", "socket organizer"]
   },
   "wiha-40mm-drivers": {
-    "description": "This tray holds the four 40 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: 1 and 2 mm slotted, PH000 and PH00. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "amazonProduct": {"name": "Wiha 26199 eight-piece precision screwdriver set", "shortLinkId": "B0hT5oem2"},
+    "description": "This tray holds the four 40 mm drivers from the Wiha 26199 eight-piece precision screwdriver set. They are the 1 and 2 mm slotted drivers and Phillips PH000 and PH00. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
     "tools": ["Wiha 26199 precision screwdriver set, 40 mm drivers"],
     "features": ["Linked pockets hold all four drivers facing the same direction", "Shared finger access in a half-pitch footprint"]
   },
   "wiha-50mm-drivers": {
-    "description": "This tray holds the two 50 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: a 3 mm slotted driver and a PH0 Phillips driver. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "amazonProduct": {"name": "Wiha 26199 eight-piece precision screwdriver set", "shortLinkId": "B0hT5oem2"},
+    "description": "This tray holds the two 50 mm drivers from the Wiha 26199 eight-piece precision screwdriver set. They are the 3 mm slotted driver and Phillips PH0. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
     "tools": ["Wiha 26199 precision screwdriver set", "Wiha 260 slotted 3.0 × 50 mm", "Wiha 261 Phillips PH0 × 50 mm"],
     "features": ["Two linked pockets align the drivers in the same direction", "One finger-access opening serves both drivers"],
     "keywords": ["precision screwdrivers", "flathead"]
   },
   "wiha-60mm-drivers": {
-    "description": "This tray holds the two 60 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: a 4 mm slotted driver and a PH1 Phillips driver. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
+    "amazonProduct": {"name": "Wiha 26199 eight-piece precision screwdriver set", "shortLinkId": "B0hT5oem2"},
+    "description": "This tray holds the two 60 mm drivers from the Wiha 26199 eight-piece precision screwdriver set. They are the 4 mm slotted driver and Phillips PH1. Photos show Rev 1. Rev 2 has 1 mm deeper pockets for stacking. Loaded clearance on Rev 2 has not been physically verified.",
     "tools": ["Wiha 26199 precision screwdriver set", "Wiha 260 slotted 4.0 × 60 mm", "Wiha 261 Phillips PH1 × 60 mm"],
     "features": ["Linked pockets with shared finger access", "Editable raised Wiha lettering, with a separate color part in the 3MF"],
     "keywords": ["precision screwdrivers", "flathead"],
     "preview": "photos/printed-bin-loaded-current.jpg"
   },
   "bessey-gerber": {
+    "amazonProduct": {"name": "Bessey D-BKWH folding utility knife", "shortLinkId": "B04v0c3oz"},
     "description": "A shared Gridfinity bin for a closed Bessey folding utility knife and a Gerber multitool.",
     "tools": ["Bessey D-BKWH folding utility knife", "Gerber multitool"],
     "features": ["Side-by-side pockets at different depths, 9.78 mm and 16.28 mm", "Long rounded finger-access opening between the pockets"],
     "keywords": ["box cutter", "multi tool"]
   },
   "bessey-utility-knife": {
+    "amazonProduct": {"name": "Bessey D-BKWH folding utility knife", "shortLinkId": "B04v0c3oz"},
     "description": "A separate bin for the closed Bessey D-BKWH folding knife.",
     "tools": ["Bessey D-BKWH folding utility knife"],
     "features": ["One fitted knife pocket with a finger-access opening across it", "Compact half-pitch footprint"],

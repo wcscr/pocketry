@@ -2,7 +2,7 @@
 
 # Wiha 60 mm drivers
 
-This tray holds the two 60 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: a 4 mm slotted driver and a PH1 Phillips driver. The linked pockets face the same direction and share a finger-access opening.
+This tray holds the two 60 mm drivers from the Wiha 26199 eight-piece precision screwdriver set. They are the 4 mm slotted driver and Phillips PH1. The linked pockets face the same direction and share a finger-access opening.
 
 [Wiha 26199 eight-piece precision screwdriver set on Amazon](https://link.amazon/B0hT5oem2) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
 

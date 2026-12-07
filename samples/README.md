@@ -53,7 +53,9 @@ records and the bundled library to generate the catalog, detail pages, and sitem
 The first recorded print photo supplies the preview and catalog thumbnail unless
 the catalog names another published asset. Photos whose names start with
 `printed-bin-pocket` or `printed-bin-empty` also appear on the detail page, along
-with any additional photos named in `detailPhotos`. Use a layout preview for a
+with any additional photos named in `detailPhotos`. For a confirmed match, set `amazonProduct` to the product
+name and its Amazon short-link ID and include the same paid link and disclosure
+in the sample README. Use a layout preview for a
 variant without its own print photo.
 
 ## Using a sample

@@ -2,7 +2,7 @@
 
 # Wiha 150 mm drivers
 
-This tray holds all five 150 mm drivers from the Wiha 26192 extra-long precision screwdriver set: 2.5, 3 and 4 mm slotted, plus Phillips PH0 and PH1. A shared finger-access opening makes the drivers easy to remove and replace.
+This tray holds all five 150 mm drivers from the Wiha 26192 extra-long precision screwdriver set. It holds the 2.5, 3 and 4 mm slotted drivers and Phillips PH0 and PH1. A shared finger-access opening makes the drivers easy to remove and replace.
 
 [Wiha 26192 five-piece extra-long precision screwdriver set on Amazon](https://link.amazon/B0frpwKAY) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
 

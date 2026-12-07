@@ -2,7 +2,7 @@
 
 # Wiha 40 mm drivers
 
-This tray holds the four 40 mm drivers from the Wiha 26199 eight-piece precision screwdriver set: 1 and 2 mm slotted, PH000 and PH00. The four linked pockets face the same direction and share a finger-access opening.
+This tray holds the four 40 mm drivers from the Wiha 26199 eight-piece precision screwdriver set. They are the 1 and 2 mm slotted drivers and Phillips PH000 and PH00. The four linked pockets face the same direction and share a finger-access opening.
 
 [Wiha 26199 eight-piece precision screwdriver set on Amazon](https://link.amazon/B0hT5oem2) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
 
