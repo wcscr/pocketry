@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { canHandleCanvasShortcut } from "@/lib/canvas-keyboard";
 import { MobileCanvasOverlayContext } from "./mobile-canvas-overlay";
 import { useWorkspaceViewport } from "@/hooks/use-workspace-viewport";
 import { MobileWorkspaceActionsContext } from "./mobile-workspace-actions";
@@ -39,7 +40,20 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
   }, [leftVisible, rightVisible, phone]);
   const showLeftRestore = !compact && !leftVisible;
   const showRightRestore = !compact && !rightVisible;
-  const toggleLeft = () => { if (compact) setCompactPane(leftVisible ? null : "objects"); else onPanelOpenChange(!panelOpen); };
+  const toggleLeft = useCallback(() => {
+    if (compact) setCompactPane(pane => pane === "objects" ? null : "objects");
+    else onPanelOpenChange(!panelOpen);
+  }, [compact, onPanelOpenChange, panelOpen]);
+  useEffect(() => {
+    if (phone) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "[" || event.metaKey || event.ctrlKey || event.altKey || !canHandleCanvasShortcut(event)) return;
+      event.preventDefault();
+      toggleLeft();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [phone, toggleLeft]);
   const toggleRight = () => { if (compact) setCompactPane(rightVisible ? null : "properties"); else setRightOpen(!rightOpen); };
   const collapseClass = "absolute right-1 top-1 z-40 h-11 w-11";
   return <MobileCanvasOverlayContext.Provider value={overlayRoot}>

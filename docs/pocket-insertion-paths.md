@@ -9,11 +9,12 @@ including after resetting to the X–Y plane and tilting again. Saved projects r
 their explicit choices. Resetting to the X–Y plane preserves the selected axis
 and keeps active insertion controls available, including recovery from a horizontal path.
 
-After an object's first committed 3D tilt, a dialog asks how to create its
-clearance. It offers no extra clearance, vertical drop-in, or following a local
-object axis. It appears again if a later rotation makes the chosen insertion
-axis too close to horizontal to reach the top. It stays quiet during a drag or numeric preview, pure Z turns,
-undo/redo, and project loading. Dismissing it keeps the rotation and current
+After an object's first committed 3D tilt, **Confirm depth and insertion path**
+asks how to create its clearance. The **Insertion path** selector offers
+**No extra insertion path**, **Vertical drop-in**, or **Follow pocket angle**
+along a selected local object axis. It appears again if a later rotation makes
+the chosen insertion axis too close to horizontal to reach the top. It stays
+quiet during a drag or numeric preview, pure Z turns, undo/redo, and project loading. Dismissing it keeps the rotation and current
 settings. Applying a changed choice creates its own undo step. Linked copies
 share one choice, checked against every affected pose.
 

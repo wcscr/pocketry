@@ -139,6 +139,13 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               is limited.
             </p>
             <p className="mt-1 text-muted-foreground">
+              After a pocket’s first 3D tilt, use <strong>Confirm depth and insertion path</strong>
+              {" "}to choose <strong>No extra insertion path</strong>, <strong>Vertical drop-in</strong>,
+              {" "}or <strong>Follow pocket angle</strong> along an object axis. Edit the choice later
+              under <strong>Insertion path</strong> in pocket properties. This is separate from
+              <strong> Extra pocket clearance</strong>, which adjusts the fit around the outline.
+            </p>
+            <p className="mt-1 text-muted-foreground">
               Under a selected pocket’s <strong>Pocket color</strong>, choose
               <strong> Floor only</strong> or <strong>Entire interior</strong>.
               The floor reference can follow insertion, stay vertical, or follow
@@ -211,7 +218,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             Pair a symbol with text or clear the text to use it alone. Adjust symbol size and rotation independently. Text editing is available by default.
           </p>
           <p>
-            Right-click a pocket, finger access, text label, or traced contour for its available actions. Right-clicking a selected object keeps the current multi-selection. In contour editing mode, right-click a point to remove it immediately. The regular controls remain available.
+            Right-click a pocket, finger access, text label, or traced contour for its available actions. Right-clicking a selected object keeps the current multi-selection. In contour editing mode, right-click a point to remove it immediately. The regular controls remain available. On desktop and tablet layouts, press <kbd>[</kbd> to show or hide the workflow or controls panel.
           </p>
           <p>
             <strong>Experimental features:</strong> advanced Trace editing (Correct brushes, smoothing, and contour transforms), slanted bin walls, snap-in labels, linked pockets and finger access, grouped objects, and local folder storage require <strong>App settings → Enable

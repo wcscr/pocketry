@@ -164,7 +164,7 @@ describe("App", () => {
     expect(() => renderApp()).not.toThrow();
   });
 
-  it.each(["/feedback", "/feedback/"])("opens the private form from %s on a first visit", async (path) => {
+  it.each(["/feedback", "/feedback/", "/FEEDBACK/"])("opens the private form from %s on a first visit", async (path) => {
     localStorage.removeItem("pocketry:welcome:1.1.1");
     window.history.replaceState(null, "", path);
     const fetchFeedback = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
@@ -177,6 +177,7 @@ describe("App", () => {
     expect(dialogs[0].querySelector("h2")?.textContent).toBe("Send feedback");
     expect(dialogs[0].querySelector("form")).not.toBeNull();
     expect(document.title).toBe("Send feedback · Pocketry");
+    expect(container.querySelector('[aria-label="Workspace: Feedback"]')).not.toBeNull();
     expect(fetchFeedback.mock.calls).toEqual([["/api/feedback", { signal: expect.any(AbortSignal), cache: "no-store" }]]);
 
     const close = [...dialogs[0].querySelectorAll("button")].find(button => button.textContent === "Close")!;
@@ -334,6 +335,26 @@ describe("App", () => {
     expect(container.querySelector('nav[aria-label="Workspaces"] a[aria-current="page"]')?.textContent?.trim()).toBe(workspace);
     const statusBar = container.querySelector('[data-testid="global-project-status"]');
     expect(statusBar?.textContent).toContain(newLabel);
+  });
+
+  it.each([
+    { path: "/about/", label: "About", title: "About · Pocketry", heading: "About Pocketry" },
+    { path: "/ABOUT", label: "About", title: "About · Pocketry", heading: "About Pocketry" },
+    { path: "/help/ultim8/", label: "Help", title: "ULTIM8 fixture guide · Pocketry", heading: "ULTIM8-compatible fixture guide" },
+    { path: "/HELP/Ultim8", label: "Help", title: "ULTIM8 fixture guide · Pocketry", heading: "ULTIM8-compatible fixture guide" },
+    { path: "/BIN/", label: "Menu", title: "Page not found · Pocketry", heading: "Page not found" },
+  ])("keeps mobile route chrome aligned with the actual page on $path", ({ path, label, title, heading }) => {
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...matchMedia(query),
+      matches: query.includes("max-width"),
+    }));
+    window.history.replaceState(null, "", path);
+    renderApp();
+    expect(container.querySelector('main h1')?.textContent).toBe(heading);
+    expect(document.title).toBe(title);
+    const workspace = container.querySelector(`button[aria-label="Workspace: ${label}"]`);
+    expect(workspace?.parentElement?.classList.contains("hidden")).toBe(false);
   });
 
   it("toggles the desktop controls panel with [ and ignores it inside text inputs", () => {

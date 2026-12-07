@@ -12,7 +12,7 @@
 
 - Improved feedback and disabled-control clarity: failed **Add to bin** contour normalization now shows an error toast, Trace detection failures report once instead of twice, Trace announces active tasks with a **Cancel** action for abortable detection, the Bambu Studio multi-color warning appears only when multi-color export is active, and disabled workflow steps and controls explain the next required action inline.
 
-- Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, fixed `/ultim8`, `/bin/`, and 404 route labels/titles, bound the `[` panel-toggle shortcut, and updated in-app Help.
+- Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, aligned route labels/titles with the router, bound the `[` panel-toggle shortcut across desktop and tablet layouts, and updated in-app Help.
 
 ## 1.32.0 — 2026-12-06
 

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Route, Switch, useLocation, useRoute } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
 
 import { HelpDialog } from "@/components/help/help-dialog";
 import { FeedbackDialog, type FeedbackKind } from "@/components/help/feedback-dialog";
@@ -10,6 +10,7 @@ import { AppWelcome } from "@/components/layout/app-welcome";
 import { ExperimentalFeaturesDialog } from "@/components/layout/experimental-features-dialog";
 import { ExperimentalFeaturesProvider } from "@/state/experimental-features";
 import { WORKSPACES } from "@/components/layout/workspaces";
+import { ABOUT_PATH, BIN_DESIGNER_ROUTE, BIN_PATH, FEEDBACK_PATH, ULTIM8_HELP_PATH, useAppRoute } from "@/components/layout/app-routes";
 import { PanelProvider, usePanelState } from "@/components/layout/panel-context";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -34,7 +35,7 @@ export function Router(): JSX.Element {
   useEffect(() => {
     // Preserve published links to the former Help section without starting a fixture.
     const followLegacyHelp = (): void => {
-      if (window.location.hash === "#ultim8-fixtures") navigate("/help/ultim8", { replace: true });
+      if (window.location.hash === "#ultim8-fixtures") navigate(ULTIM8_HELP_PATH, { replace: true });
     };
     followLegacyHelp();
     window.addEventListener("hashchange", followLegacyHelp);
@@ -42,12 +43,12 @@ export function Router(): JSX.Element {
   }, [navigate]);
   return (
     <Switch>
-      <Route path="/help/ultim8"><Ultim8Help /></Route>
+      <Route path={ULTIM8_HELP_PATH}><Ultim8Help /></Route>
       {/* The shell opens the shared feedback dialog without mounting a workspace. */}
-      <Route path="/feedback">{null}</Route>
+      <Route path={FEEDBACK_PATH}>{null}</Route>
       {/* One route keeps the designer mounted while entry replaces the URL. */}
-      <Route path={/^\/(?:bin|ultim8)\/?$/}><BinDesignerPage /></Route>
-      {WORKSPACES.filter(workspace => workspace.path !== "/bin").map(({ path, component: Workspace }) => (
+      <Route path={BIN_DESIGNER_ROUTE}><BinDesignerPage /></Route>
+      {WORKSPACES.filter(workspace => workspace.path !== BIN_PATH).map(({ path, component: Workspace }) => (
         // Rendered as a child rather than passed as `component`, because
         // wouter's `component` prop requires the RouteComponentProps signature
         // and these workspaces take no route params.
@@ -55,7 +56,7 @@ export function Router(): JSX.Element {
           <Workspace />
         </Route>
       ))}
-      <Route path="/about">
+      <Route path={ABOUT_PATH}>
         <About />
       </Route>
       <Route component={NotFound} />
@@ -66,7 +67,7 @@ export function Router(): JSX.Element {
 function Shell() {
   const { panelOpen, setPanelOpen, traceRestart } = usePanelState();
   const [, navigate] = useLocation();
-  const [isFeedbackLink] = useRoute("/feedback");
+  const isFeedbackLink = useAppRoute() === "feedback";
   const [helpOpen, setHelpOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackKind, setFeedbackKind] = useState<FeedbackKind>("problem");
