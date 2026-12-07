@@ -87,7 +87,7 @@ export function ObjectTransformPanel({ editor, objects, selected, displayed, mod
     <fieldset disabled={disabled} className="min-w-0 disabled:opacity-50">
     {!inspector && !mobile && <div className="property-heading flex items-center justify-between border-b px-3 py-1">
       <span className="font-medium">Object controls</span>
-      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Close object controls" title="Close object controls" onClick={onClose}><X className="h-4 w-4" /></Button>
+      <Button variant="ghost" size="icon" className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label="Close object controls" title="Close object controls" onClick={onClose}><X className="h-4 w-4" /></Button>
     </div>}
     {!inspector && !mobile && <details className="group border-b" open={selected.length === 0 || undefined}>
       <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium">
@@ -154,7 +154,7 @@ export function ObjectTransformPanel({ editor, objects, selected, displayed, mod
         <p className="text-[10px] leading-relaxed text-muted-foreground">Align opening edges or centers. Distribute keeps the two outer objects in place.{selected.length < 3 ? " Select 3 or more to distribute." : ""}</p>
       </> : <>
         <div className="flex items-center justify-between"><span className="font-medium">{grouped ? "Group " : ""}{mode === "translate" ? "Move offset" : "Rotation offset"} <span className="font-normal text-muted-foreground">· Bin XYZ · {mode === "translate" ? "mm" : "°"}</span></span>
-          <Button variant="ghost" size="icon" className={cn("h-8 w-8", snap && "bg-primary/10 text-primary")} aria-label="Snap: 1 mm moves and 5 degree rotations" aria-pressed={snap}
+          <Button variant="ghost" size="icon" className={cn("h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11", snap && "bg-primary/10 text-primary")} aria-label="Snap: 1 mm moves and 5 degree rotations" aria-pressed={snap}
             title={`Snap ${snap ? "on" : "off"}: 1 mm moves / 5° rotations`} onClick={() => setSnap(!snap)}><Magnet className="h-4 w-4" /></Button>
         </div>
         {!mobile && <p className="text-[10px] text-muted-foreground">{grouped ? "From grouped placement" : "From as drawn"} · Set an axis to 0 to restore it.</p>}

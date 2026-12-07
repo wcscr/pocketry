@@ -147,7 +147,7 @@ function RingListContent(): JSX.Element {
             >
               <button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                className="flex min-h-7 min-w-0 flex-1 items-center gap-2 text-left [@media(pointer:coarse)]:min-h-11"
                 onClick={() => select(ref, references)}
                 aria-pressed={isSelected}
               >
@@ -169,7 +169,7 @@ function RingListContent(): JSX.Element {
 
               <select
                 aria-label={`${isOuter ? `Shape ${ref.shapeIndex + 1}` : `Hole ${holeNumber} of shape ${ref.shapeIndex + 1}`} type`}
-                className="h-7 max-w-24 rounded border border-input bg-background px-1 text-xs"
+                className="h-7 max-w-24 rounded border border-input bg-background px-1 text-xs [@media(pointer:coarse)]:h-11"
                 value={isOuter ? "pocket" : "hole"}
                 disabled={processing || changingRole}
                 onChange={event => void changeRole(ref, event.target.value as "pocket" | "hole")}
@@ -180,7 +180,7 @@ function RingListContent(): JSX.Element {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-5 w-5 shrink-0"
+                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                 disabled={!canDelete}
                 onClick={() => remove(ref)}
                 aria-label={
@@ -189,7 +189,7 @@ function RingListContent(): JSX.Element {
                     : `Delete hole ${holeNumber}`
                 }
               >
-                <Trash2 className="h-3 w-3" />
+                <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
           </li>

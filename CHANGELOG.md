@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.33.4 — 2026-12-07
+
+- Improved mobile touch accessibility: enlarged small destructive controls (including contour delete in Trace and text/selection delete in Bin) to `44×44 px` on touch pointers with clearer spacing from adjacent actions, added a single-tap touch path with a `44 px` hit area for editing the on-canvas Trace ruler length on phones and tablets, and added direct contour selection to the mobile Trace toolbar.
+
 ## 1.33.3 — 2026-12-07
 
 - Standardized UI copy and accessibility labels to American English, fixed minor copy bugs (including missing spacing in the pocket removal dialog, storage-neutral sample library copy, touch-appropriate mobile text hints, and sentence-case **Import project**), and accepted locale decimal commas in the on-canvas Trace ruler editor.
