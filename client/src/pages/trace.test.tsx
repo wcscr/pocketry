@@ -327,9 +327,12 @@ describe("Trace detection workflow", () => {
     }
     await React.act(async () => root.render(<Router hook={route.hook}><PanelProvider><TraceProvider><SampleRequestProbe /><TracePage /></TraceProvider></PanelProvider></Router>));
     expect(document.querySelector('[aria-label="Get started"] [aria-current="page"]')?.textContent).toBe("Trace a Photo");
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"][aria-label="Choose another photo"]')!;
+    const clickSpy = vi.spyOn(fileInput, "click").mockImplementation(() => {});
     const button = [...document.querySelectorAll("button")].find(button => button.textContent === label)!;
     expect(button).toBeDefined();
     await React.act(async () => button.click());
+    expect(clickSpy).toHaveBeenCalledTimes(label === "Trace a Photo" ? 1 : 0);
     expect(requested).toBe(browseSamples);
     expect(location).toBe(destination);
   });

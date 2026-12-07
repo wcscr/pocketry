@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.32.1 — 2026-12-06
+
+- Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.
