@@ -156,7 +156,11 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
             : step === "region" ? "trace-settings-crop" : "trace-settings-detect");
         }}><SlidersHorizontal className="h-4 w-4" aria-hidden />Adjust</Button>
         {!processing && !pendingAutoCalibration && (!calibration || replacingRuler) && !manualPending
-          ? <Button className={actionClass} onClick={redrawScale}>Set scale</Button>
+          ? trace.mode === "calibrate"
+            ? <span role="status" className="flex min-w-0 flex-1 items-center justify-end text-xs text-muted-foreground">
+                {trace.draftCalibration === null ? "Tap the first ruler point" : "Tap the second ruler point"}
+              </span>
+            : <Button className={actionClass} onClick={redrawScale}>Set scale</Button>
         : !processing && !pendingAutoCalibration && step === "region" && hasRegion ? <Button className={actionClass} onClick={() => dispatch({ type: "SET_MODE", mode: trace.outline.length ? "edit" : "pan" })}>Keep this region</Button>
         : !processing && !pendingAutoCalibration && step === "outline" && trace.outline.length > 0 ? <Button className={actionClass} onClick={onAddToBin} disabled={!addToBinReady}>Add to bin</Button>
         : !processing && !pendingAutoCalibration && calibration && !replacingRuler && trace.mode !== "region" ? <Button className={actionClass} onClick={continueToRegion}>Draw tool region</Button>

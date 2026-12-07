@@ -1007,7 +1007,10 @@ function TraceWorkspace(): JSX.Element {
                     <div className="flex h-full min-h-[24rem] w-full flex-col gap-3 text-center">
                       <div className="w-full max-w-2xl self-center">
                         <StartDesignActions traceActive
-                          onTracePhoto={showCanvas}
+                          onTracePhoto={() => {
+                            showCanvas();
+                            photoInputRef.current?.click();
+                          }}
                           onDesignBin={() => navigate("/bin")}
                           onOpenSamples={() => {
                             setSampleLibraryRequested(true);

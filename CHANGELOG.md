@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+## 1.32.2 — 2026-12-06
+
 - Mobile Quick Adjust now matches desktop finger-access depth limits, legacy scoop promotion, fixed pocket minimum depth (`1 mm`), undo labels, and the **Adjust fixture** heading for ULTIM8 fixtures.
+
+## 1.32.1 — 2026-12-06
+
+- Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
 
 ## 1.32.0 — 2026-12-06
 
