@@ -10,6 +10,8 @@ import type { ProjectDoc } from "@shared/gridfinity/project";
 
 export type LibraryStorage = "browser" | "folder";
 export interface FolderRefreshOptions { requestAccess?: boolean }
+// The save destination can differ from the draft’s original folder connection.
+type DraftSaveAttempt = { base: FolderDraft; connectionId: string };
 type FolderDraftPublished = (target: FolderDraft, match: FolderDraftMatch) => Promise<void>;
 const STORAGE_KEY = "pocketry:library-storage";
 
@@ -35,28 +37,26 @@ export function useFolderLibrary(enabled = true) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [errorCode, setErrorCode] = useState<LibraryError["code"] | null>(null);
+  const [staleDraftSave, setStaleDraftSave] = useState<DraftSaveAttempt | null>(null);
   const running = useRef(false);
   const refreshing = useRef<{ requestAccess: boolean } | null>(null);
   const supported = BrowserLibraryFolder.supported();
 
   const clearFeedback = useCallback(() => {
     setError("");
-    setErrorCode(null);
+    setStaleDraftSave(null);
     setMessage("");
   }, []);
 
-  const run = useCallback(async <Result,>(operation: () => Promise<Result>) => {
+  const run = useCallback(async <Result,>(operation: () => Promise<Result>, draftSave?: DraftSaveAttempt) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    setError("");
-    setErrorCode(null);
-    setMessage("");
+    clearFeedback();
     try { return await operation(); }
     catch (cause) {
       if (cause instanceof LibraryError) {
-        setErrorCode(cause.code);
+        if (cause.code === "stale-base" && draftSave) setStaleDraftSave(draftSave);
         if (cause.code === "permission") setCanWrite(false);
       }
       if (cause instanceof LegacyFolderError) setLegacyFolder(true);
@@ -64,14 +64,16 @@ export function useFolderLibrary(enabled = true) {
         const plainStaleBase = cause instanceof LibraryError && cause.code === "stale-base"
           && cause.message.includes("expected project heads");
         setError(plainStaleBase
-          ? "A newer version of this project was saved outside Pocketry. Review the latest version in Library, or save your edits as a new project."
+          ? draftSave
+            ? "A newer version of this project was saved outside Pocketry. Review the latest version in Library, or save your edits as a new project."
+            : "A newer version of this project was saved outside Pocketry. Refresh Library and review the latest version before trying again."
           : cause instanceof Error ? cause.message : "The folder operation failed.");
       }
     } finally {
       running.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [clearFeedback]);
 
   const load = useCallback(async (selected: BrowserLibraryFolder | null, shouldRequestAccess?: () => boolean) => {
     setFolder(selected);
@@ -228,7 +230,7 @@ export function useFolderLibrary(enabled = true) {
     }] } }, async revision => { await onPublished?.(target(revision), { requestId }); });
     if (outcome.status !== "published") return;
     return target(outcome.publications[0].revision);
-  });
+  }, active && folder ? { base: active, connectionId: folder.id } : undefined);
 
   const copyBrowserProjects = () => run(async () => {
     const selected = await writableFolder();
@@ -293,7 +295,7 @@ export function useFolderLibrary(enabled = true) {
 
   return {
     supported, folder, projects, pending, canWrite, legacyFolder, canRecoverLegacy: legacyFolder || mixedFolder,
-    busy, message, error, errorCode, clearFeedback, refresh, save, copyBrowserProjects, withProject, changeProject,
+    busy, message, error, staleDraftSave, clearFeedback, refresh, save, copyBrowserProjects, withProject, changeProject,
     importBackup,
     recoverLegacy: () => run(async () => {
       if (!folder || (!legacyFolder && !mixedFolder)) return;
