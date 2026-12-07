@@ -211,7 +211,8 @@ deeper than ~60 mm. **Bottom edge fillet** defaults to 0 here; 2–3 mm helps.
 **Label tabs** default to **Each sub-bin**, **Full width**, Recess 0.5 mm,
 **Front rim** on, back wall. At 3u with the lip a full tab is clipped: use
 3.5u+ or **Tab depth** ≤ 14 mm. Add one **Surface text** per tab and drag it
-onto the shelf. Clear width ≈ (outer − 2·wall − (n−1)·divider) ÷ n; keep ≥ ~20
+onto the shelf (match raised height to **Recess**, e.g. 0.5 mm on default
+0.5 mm recess, or 0.8 mm recess for 0.8 mm text, to keep stacking clearance). Clear width ≈ (outer − 2·wall − (n−1)·divider) ÷ n; keep ≥ ~20
 mm or add scoops. "Check compartment size" in the summary means sub-bins are
 under 1 mm. For custom tray sizes, use **Solid for pockets** with **Add pocket**
 rectangles or circles. See reference sections 11 and 12 (kits with inserts,
@@ -250,9 +251,11 @@ If Pocketry's local CLI/MCP tools are connected to a local folder, read section
   over MCP, call `copy_project` then `commit_project`). Supported edits cover
   bin size/pitch/exact-mm/hardware (`set_bin_spec`), compartments, SVG and
   parametric basic pockets (`add_svg_pocket`, `add_basic_pocket`),
-  `arrange_layout` (run before adding finger access), pocket position/rotation/
-  clearance/fillets/non-split depth (`update_pocket`, `remove_pocket`), finger
-  access, label tabs, raised/inset text and symbol labels, and materials.
+  `arrange_layout` (run before adding finger access; pass explicit
+  `gridX`/`gridY` + `keepBinSize: true` for long parallel tools), pocket
+  position/rotation/clearance/fillets/non-split depth (`update_pocket`,
+  `remove_pocket`), finger access, label tabs, raised/inset text and symbol
+  labels, and materials (set `colorPocketFloors: false` on 2-color hollow bins).
 - Export thin fit checks with `export_revision(format: "fit-check-stl")`. Leave
   custom footprints, split/tilted/profiled pockets, mirroring/scaling, snap-in
   label sockets, and photo tracing/contour edits to the browser editor, and

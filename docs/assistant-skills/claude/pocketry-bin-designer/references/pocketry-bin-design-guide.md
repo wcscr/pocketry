@@ -621,8 +621,11 @@ full-depth tab is about 12.7 mm tall); **Recess** 0–10 mm.
 - Don't add an outer tab over pockets in a solid bin; Pocketry warns that it
   shadows them.
 - Text on tabs: add one **Surface text** per tab and drag it onto the shelf in
-  Layout. The writable depth is the tab depth minus the front rim (about
-  0.95 mm). **Symbol** suits M3 nut, bolt and washer icons.
+  Layout. Match text height to tab **Recess** (0.5 mm raised on the default
+  0.5 mm recess, or raise **Recess** to 0.8 mm for 0.8 mm raised text) so
+  lettering stays flush with the front rim and clear of stacked bins. The
+  writable depth is the tab depth minus the front rim (about 0.95 mm).
+  **Symbol** suits M3 nut, bolt and washer icons.
 
 **Sizing compartments (Rec.):** clear width per compartment ≈ (outer width −
 2 × wall − (columns − 1) × divider) ÷ columns. Example: 2 full cells wide
@@ -781,12 +784,15 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     `adjustFixedPocketDepths`), `set_compartments`, `add_svg_pocket` (SHA-256
     pinned `svgRef`), `add_basic_pocket` (`rectangle`, `rounded-rectangle`,
     `circle`), `arrange_layout` (auto-pack/resize solid bins — run before
-    adding finger access), `update_pocket` (position, rotation, clearance,
+    adding finger access; for long parallel tools, set explicit `gridX`/`gridY`
+    with `keepBinSize: true` so auto-sizing does not pick an unprintable
+    1-cell-wide strip), `update_pocket` (position, rotation, clearance,
     corner/top/bottom fillets, non-split depth), `remove_pocket`,
     `add_finger_access`, `update_finger_access`, `remove_finger_access`,
     `set_label_tab`, `add_label`, `update_label`, `remove_label` (raised or
     inset text + hardware symbols, auto-placed), and `set_materials`
-    (including `textColor`).
+    (including `textColor`; set `colorPocketFloors: false` for 2-color hollow
+    bins so the bin floor does not export as an extra filament).
   - **Export & editor-only boundaries:** `export_revision` exports
     `fit-check-stl`, `layout-svg`, `stl`, `3mf`, `multicolor-3mf`,
     `bambu-3mf`, `prusa-3mf`, and `backup`. Custom footprints, split pockets,
