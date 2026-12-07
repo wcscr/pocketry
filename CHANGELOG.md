@@ -4,6 +4,14 @@
 
 - Local folder saves that hit a newer external revision now show plain recovery choices (**Review latest in Library** and **Save my edits as a new project**), **Project Library** includes a direct **Refresh** button, and competing revisions display timestamps and clarify that other live versions are kept as copies.
 
+## 1.32.2 — 2026-12-06
+
+- Mobile Quick Adjust now matches desktop finger-access depth limits, legacy scoop promotion, fixed pocket minimum depth (`1 mm`), undo labels, and the **Adjust fixture** heading for ULTIM8 fixtures.
+
+## 1.32.1 — 2026-12-06
+
+- Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
+
 ## 1.32.0 — 2026-12-06
 
 - In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.
