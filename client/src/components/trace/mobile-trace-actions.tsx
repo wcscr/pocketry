@@ -2,7 +2,7 @@ import { useExperimentalFeatures } from "@/state/experimental-features";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, SlidersHorizontal } from "lucide-react";
 
-import { hasCalibrationEndpoints, type Calibration } from "@shared/geometry/scale";
+import { hasCalibrationEndpoints, mmPerPixel, type Calibration } from "@shared/geometry/scale";
 import { WorkflowHint } from "@/components/canvas/workflow-hint";
 import { MobileCanvasOverlay } from "@/components/layout/mobile-canvas-overlay";
 import { MobileAdjustmentTray } from "@/components/layout/mobile-adjustment-tray";
@@ -21,6 +21,8 @@ export interface MobileTraceActionsProps {
   onChoosePhoto: () => void;
   onAddToBin: () => void;
   onExport: () => void;
+  onSaveSvgToFolder?: () => void;
+  saveSvgToFolderBusy?: boolean;
   addToBinReady?: boolean;
   addToBinHint?: ReactNode;
   onStartOver: () => void;
@@ -35,7 +37,7 @@ type TraceStep = "photo" | "scale" | "region" | "outline";
 const STEPS: TraceStep[] = ["photo", "scale", "region", "outline"];
 
 /** Keep step navigation, guidance, and common adjustments beside the mobile canvas. */
-export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToBinReady = true, addToBinHint, onStartOver, onOpenSettings, onApplyPerspective, onDetectMarkers, onCorrectOutline, onReprocess }: MobileTraceActionsProps): JSX.Element {
+export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, onSaveSvgToFolder, saveSvgToFolderBusy = false, addToBinReady = true, addToBinHint, onStartOver, onOpenSettings, onApplyPerspective, onDetectMarkers, onCorrectOutline, onReprocess }: MobileTraceActionsProps): JSX.Element {
   const { enabled: advancedEditing } = useExperimentalFeatures();
   const trace = useTrace();
   const manualScale = useRulerConfirmation();
@@ -112,6 +114,14 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
           <Button variant="ghost" className="h-11 whitespace-normal leading-tight" disabled={!trace.outline.length || processing || !!pendingAutoCalibration || replacingRuler}
             onClick={() => { setAdjustOpen(false); onExport(); }}>Export Tool Outline</Button>
         </div>
+        {onSaveSvgToFolder && (
+          <Button variant="outline" className="min-h-11 w-full whitespace-normal leading-tight"
+            data-testid="mobile-button-save-svg-folder"
+            disabled={!trace.outline.length || processing || !!pendingAutoCalibration || replacingRuler || mmPerPixel(calibration) === null || saveSvgToFolderBusy}
+            onClick={() => { setAdjustOpen(false); onSaveSvgToFolder(); }}>
+            {saveSvgToFolderBusy ? "Saving SVG…" : "Save SVG to local folder"}
+          </Button>
+        )}
       </div>
     </MobileAdjustmentTray>}
     {step === "scale" && replacingRuler && <Button variant="outline" className="mb-2 min-h-11 w-full"

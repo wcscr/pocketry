@@ -37,6 +37,7 @@ export function useFolderLibrary(enabled = true) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [errorDetail, setErrorDetail] = useState("");
   const [staleDraftSave, setStaleDraftSave] = useState<DraftSaveAttempt | null>(null);
   const running = useRef(false);
   const refreshing = useRef<{ requestAccess: boolean } | null>(null);
@@ -44,9 +45,51 @@ export function useFolderLibrary(enabled = true) {
 
   const clearFeedback = useCallback(() => {
     setError("");
+    setErrorDetail("");
     setStaleDraftSave(null);
     setMessage("");
   }, []);
+
+  const formatFolderError = (cause: unknown, draftSave?: DraftSaveAttempt): { summary: string; detail: string } => {
+    if (cause instanceof LibraryError) {
+      if (cause.code === "stale-base" && cause.message.includes("expected project heads")) {
+        return {
+          summary: draftSave
+            ? "A newer version of this project was saved outside Pocketry. Review the latest version in Library, or save your edits as a new project."
+            : "A newer version of this project was saved outside Pocketry. Refresh Library and review the latest version before trying again.",
+          detail: cause.message,
+        };
+      }
+      const extraDetail = cause.details ? JSON.stringify(cause.details) : "";
+      if (cause.code === "permission") {
+        return {
+          summary: cause.message || "Folder access is needed. Choose Restore folder access or choose the folder again in Library.",
+          detail: extraDetail,
+        };
+      }
+      if (cause.code === "storage") {
+        return {
+          summary: cause.message || "Could not read or write the local folder. Check that the folder is still available, refresh it, and try again.",
+          detail: extraDetail,
+        };
+      }
+      return { summary: cause.message, detail: extraDetail };
+    }
+    if (cause instanceof Error) {
+      const msg = cause.message.trim();
+      if (!msg) {
+        return {
+          summary: "Could not complete the local folder action. Refresh the folder or restore access in Library, then try again.",
+          detail: cause.name,
+        };
+      }
+      return { summary: msg, detail: "" };
+    }
+    return {
+      summary: "Could not complete the local folder action. Refresh the folder or restore access in Library, then try again.",
+      detail: cause ? String(cause) : "",
+    };
+  };
 
   const run = useCallback(async <Result,>(operation: () => Promise<Result>, draftSave?: DraftSaveAttempt) => {
     if (running.current) return;
@@ -61,13 +104,9 @@ export function useFolderLibrary(enabled = true) {
       }
       if (cause instanceof LegacyFolderError) setLegacyFolder(true);
       if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-        const plainStaleBase = cause instanceof LibraryError && cause.code === "stale-base"
-          && cause.message.includes("expected project heads");
-        setError(plainStaleBase
-          ? draftSave
-            ? "A newer version of this project was saved outside Pocketry. Review the latest version in Library, or save your edits as a new project."
-            : "A newer version of this project was saved outside Pocketry. Refresh Library and review the latest version before trying again."
-          : cause instanceof Error ? cause.message : "The folder operation failed.");
+        const formatted = formatFolderError(cause, draftSave);
+        setError(formatted.summary);
+        setErrorDetail(formatted.detail);
       }
     } finally {
       running.current = false;
@@ -146,9 +185,11 @@ export function useFolderLibrary(enabled = true) {
     } else if ("revision" in outcome) {
       await selected.remember({ ...intent, candidateRevision: outcome.revision }).catch(() => {});
       if (outcome.status === "published-unverified") {
-        setMessage(`Revision ${outcome.revision} was written. Check request ${requestId} to verify the current folder heads.`);
+        setMessage("The project was written, but Pocketry could not verify the folder. Choose Check and resume in Library to confirm.");
+        setErrorDetail(`Request ID: ${requestId}\nRevision: ${outcome.revision}`);
       } else {
-        setError(`The write outcome is uncertain. Check request ${requestId} and revision ${outcome.revision} before starting another save.`);
+        setError("The save outcome is uncertain. Choose Check and resume in Library before starting another save.");
+        setErrorDetail(`Request ID: ${requestId}\nRevision: ${outcome.revision}`);
       }
     }
     setPending(await selected.pending().catch(() => []));
@@ -293,9 +334,19 @@ export function useFolderLibrary(enabled = true) {
     return true;
   });
 
+  const checkProjectHeads = useCallback(async (projectId: string): Promise<FolderProject | null> => {
+    if (!folder || !canWrite || legacyFolder || running.current) return null;
+    try {
+      const listed = await new ConnectedLibrary(folder).list({ includeDeleted: true });
+      return listed.find(project => project.projectId === projectId) ?? null;
+    } catch {
+      return null;
+    }
+  }, [folder, canWrite, legacyFolder]);
+
   return {
     supported, folder, projects, pending, canWrite, legacyFolder, canRecoverLegacy: legacyFolder || mixedFolder,
-    busy, message, error, staleDraftSave, clearFeedback, refresh, save, copyBrowserProjects, withProject, changeProject,
+    busy, message, error, errorDetail, staleDraftSave, clearFeedback, refresh, checkProjectHeads, save, copyBrowserProjects, withProject, changeProject,
     importBackup,
     recoverLegacy: () => run(async () => {
       if (!folder || (!legacyFolder && !mixedFolder)) return;
@@ -363,7 +414,9 @@ export function useFolderLibrary(enabled = true) {
           setMessage(`Saved ${result.filename} to ${folder.name}.`);
           return { filename: result.filename, folderName: folder.name };
         } catch (cause) {
-          failure = cause instanceof Error ? cause.message : "Could not save the SVG to the connected folder.";
+          failure = cause instanceof Error && cause.message.trim()
+            ? cause.message
+            : "Could not save the SVG to your local folder. Check folder access in Library and try again.";
           throw cause;
         }
       });

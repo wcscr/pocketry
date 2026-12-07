@@ -134,7 +134,7 @@ function BinDesignerWorkspace(): JSX.Element {
   const [activityVisit, setActivityVisit] = useState(() => Symbol("Bin visit"));
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
   const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(true);
-  const { panelOpen, setPanelOpen, libraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
+  const { panelOpen, setPanelOpen, libraryRequested, setLibraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
   const [depthRequest, setDepthRequest] = useState(0);
   const [pocketEditorRequest, setPocketEditorRequest] = useState(0);
@@ -242,6 +242,54 @@ function BinDesignerWorkspace(): JSX.Element {
   const [preferredLibraryStorage, setLibraryStorage] = useLibraryStorage();
   const libraryStorage = experimentalEnabled ? preferredLibraryStorage : "browser";
   const folderLibrary = useFolderLibrary(libraryStorage === "folder");
+  const activeFolderDraft = libraryStorage === "folder" && folderProject?.connectionId === folderLibrary.folder?.id
+    ? folderProject : null;
+  const folderUpdateScope = activeFolderDraft
+    ? JSON.stringify([activeFolderDraft.connectionId, activeFolderDraft.projectId, activeFolderDraft.revision]) : null;
+  const [newerFolderUpdate, setNewerFolderUpdate] = useState<{
+    scope: string; headSignature: string; kind: "newer" | "removed" | "conflicted";
+  } | null>(null);
+  const dismissedFolderUpdate = useRef<string | null>(null);
+  const lastPassiveFolderCheckAt = useRef(0);
+  useEffect(() => {
+    setNewerFolderUpdate(null);
+    dismissedFolderUpdate.current = null;
+    lastPassiveFolderCheckAt.current = 0;
+  }, [folderUpdateScope]);
+  useEffect(() => {
+    if (!folderLibrary.canWrite || folderLibrary.legacyFolder || !activeFolderDraft || !folderUpdateScope) return;
+    let cancelled = false;
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      // Full folder scans take ~0.7–1.1 s on 680-revision libraries; throttle focus checks.
+      if (now - lastPassiveFolderCheckAt.current < 15_000) return;
+      lastPassiveFolderCheckAt.current = now;
+      void folderLibrary.checkProjectHeads(activeFolderDraft.projectId).then(latest => {
+        if (cancelled || !latest) return;
+        const heads = latest.heads;
+        if (heads.length === 1 && !heads[0].deleted && heads[0].revision === activeFolderDraft.revision) {
+          setNewerFolderUpdate(null);
+          return;
+        }
+        if (!heads.length) return;
+        const headSignature = JSON.stringify(heads.map(head => head.revision).sort());
+        if (dismissedFolderUpdate.current === headSignature) return;
+        setNewerFolderUpdate({
+          scope: folderUpdateScope,
+          headSignature,
+          kind: latest.conflicted ? "conflicted" : heads.every(head => head.deleted) ? "removed" : "newer",
+        });
+      });
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [folderLibrary.canWrite, folderLibrary.legacyFolder, folderLibrary.checkProjectHeads, activeFolderDraft, folderUpdateScope]);
   const [projectLibrary, setProjectLibrary] = useState(EMPTY_PROJECT_LIBRARY);
   const [projectLibraryReady, setProjectLibraryReady] = useState(false);
   const [projectRestoreFailed, setProjectRestoreFailed] = useState(false);
@@ -1509,6 +1557,26 @@ function BinDesignerWorkspace(): JSX.Element {
             <p className="min-w-0 flex-1">{saveError}</p>
             {bin.hydrated && <Button variant="outline" className="min-h-11 shrink-0" onClick={handleExportProject}>Download backup</Button>}
           </div>}
+          {newerFolderUpdate && newerFolderUpdate.scope === folderUpdateScope && folderLibrary.canWrite && !folderLibrary.legacyFolder && (
+            <div role="status" data-testid="folder-newer-version-banner" className="z-40 flex shrink-0 flex-wrap items-center gap-2 border-b bg-amber-500/10 px-3 py-2 text-sm">
+              <p className="min-w-0 flex-1">
+                {newerFolderUpdate.kind === "conflicted"
+                  ? "Competing revisions were saved for this project in your local folder. Your open draft is unchanged."
+                  : newerFolderUpdate.kind === "removed"
+                    ? "This project was removed from your local folder. Your open draft is unchanged. Save your edits as a new project to keep them."
+                    : "Newer version available in your local folder. Your open draft is unchanged."}
+              </p>
+              <Button variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => setLibraryRequested(true)}>
+                {newerFolderUpdate.kind === "removed" ? "Open Library" : "Review latest in Library"}
+              </Button>
+              <Button variant="ghost" size="sm" className="min-h-11 shrink-0" onClick={() => {
+                dismissedFolderUpdate.current = newerFolderUpdate.headSignature;
+                setNewerFolderUpdate(null);
+              }}>
+                Keep editing
+              </Button>
+            </div>
+          )}
           <div className="relative min-h-0 flex-1">
           <CanvasWarnings
             holeIds={new Set(bin.cutouts.filter(cutout => cutout.role === "hole").map(cutout => cutout.id))}
