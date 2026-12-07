@@ -1440,7 +1440,12 @@ function BinDesignerWorkspace(): JSX.Element {
             folderHasProjects: folderLibrary.projects.length > 0,
             legacyFolder: folderLibrary.legacyFolder,
             canSave: folderLibrary.canWrite && !folderLibrary.legacyFolder && folderLibrary.pending.length === 0,
-            busy: folderLibrary.busy, error: folderLibrary.error, errorCode: folderLibrary.errorCode,
+            busy: folderLibrary.busy, error: folderLibrary.error,
+            staleFolderBase: !!folderProject && !!folderLibrary.staleDraftSave &&
+              folderLibrary.staleDraftSave.connectionId === folderLibrary.folder?.id &&
+              folderLibrary.staleDraftSave.base.connectionId === folderProject.connectionId &&
+              folderLibrary.staleDraftSave.base.projectId === folderProject.projectId &&
+              folderLibrary.staleDraftSave.base.revision === folderProject.revision,
             clearFeedback: folderLibrary.clearFeedback,
           } : undefined}
           renderFolderLibrary={({ onOpened, onSave, hasDraft }) => <FolderLibraryContent

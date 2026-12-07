@@ -1016,6 +1016,89 @@ describe("BinDesignerPage", () => {
     }
   });
 
+  it.each([
+    { action: "Rename", confirmation: "Save name", entry: "library" },
+    { action: "Remove", confirmation: "Remove project", entry: "header" },
+    { action: "Rename", confirmation: "Save name", entry: "project panel" },
+  ] as const)("$action error on a different project does not change the current save from $entry", async ({ action, confirmation, entry }) => {
+    vi.stubGlobal("crypto", webcrypto);
+    localStorage.setItem("pocketry:library-storage", "folder");
+    const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+    const projects: FolderProject[] = [
+      { projectId: "current-tray", conflicted: false, heads: [
+        { revision: "a".repeat(64), name: "Current tray", updatedAt: "2026-12-06T11:00:00Z", deleted: false },
+      ] },
+      { projectId: "other-tray", conflicted: false, heads: [
+        { revision: "b".repeat(64), name: "Other tray", updatedAt: "2026-12-06T11:00:00Z", deleted: false },
+      ] },
+    ];
+    const mocks = [
+      vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true),
+      vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder),
+      vi.spyOn(folder, "canWrite").mockResolvedValue(true),
+      vi.spyOn(folder, "pending").mockResolvedValue([]),
+      vi.spyOn(folder, "remember").mockResolvedValue(undefined),
+      vi.spyOn(folder, "forget").mockResolvedValue(undefined),
+      vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({ projects, hasPublishedRevisions: true, canRecoverLegacy: false }),
+      vi.spyOn(ConnectedLibrary.prototype, "list").mockResolvedValue(projects),
+      vi.spyOn(ConnectedLibrary.prototype, "read").mockImplementation(async (projectId, revision) => {
+        const project = projects.find(project => project.projectId === projectId)!;
+        const head = project.heads.find(head => head.revision === revision)!;
+        return { ...head, project, doc: { ...EMPTY_PROJECT, name: head.name } };
+      }),
+    ];
+    const commit = vi.spyOn(ConnectedLibrary.prototype, "commit").mockImplementation(async input => {
+      const change = input.changes[0];
+      if (change.projectId === projects[1].projectId) {
+        throw new LibraryError("stale-base", "The expected project heads have changed. Review the current revisions before saving.");
+      }
+      return {
+        status: "published", requestId: input.requestId, projects, requestCollision: false, pendingRevisions: [],
+        publications: [{ revision: "c".repeat(64), fingerprint: "1".repeat(64), projectIds: [change.projectId] }],
+      };
+    });
+    const { container, unmount } = renderPageWithHeader();
+    const click = async (target: HTMLElement) => React.act(async () => target.click());
+    const byId = <T extends HTMLElement,>(name: string) => document.querySelector<T>(`[data-testid="${name}"]`)!;
+    const libraryLink = [...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(anchor => anchor.textContent === "Library")!;
+    try {
+      await flushHydration();
+      await React.act(async () => experimentalSettings.setEnabled(true));
+      await click(libraryLink);
+      await click(document.querySelector<HTMLButtonElement>('[aria-label="Open Current tray"]')!);
+      expect(ProjectPersistence.saveFolderDraft).toHaveBeenCalled();
+      await click(libraryLink);
+      await click(document.querySelector<HTMLButtonElement>(`[aria-label="${action} Other tray"]`)!);
+      const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+        .find(candidate => candidate.textContent?.trim() === confirmation)!;
+      await click(confirm);
+      expect(commit).toHaveBeenCalledOnce();
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain("Refresh Library and review the latest version");
+      expect(document.querySelector('[role="alert"]')?.textContent).not.toContain("save your edits as a new project");
+
+      if (entry === "library") await click(byId("button-save-folder-project"));
+      else {
+        await click(document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!);
+        if (entry === "project panel") {
+          openSettingsSection(container, "project");
+          await React.act(async () => byId("current-project-title").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+        } else await click(byId("button-edit-project-name"));
+      }
+      expect(byId("button-review-latest-library")).toBeNull();
+      expect(byId("button-save-edits-as-new")).toBeNull();
+      expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
+      expect(byId("button-confirm-save-library").textContent).toBe("Save changes");
+      await click(byId("button-confirm-save-library"));
+      expect(commit).toHaveBeenCalledTimes(2);
+      expect(commit.mock.calls[1][0].changes[0]).toMatchObject({
+        projectId: projects[0].projectId, parents: [projects[0].heads[0].revision], name: "Current tray",
+      });
+    } finally {
+      unmount();
+      for (const mock of [commit, ...mocks]) mock.mockRestore();
+    }
+  });
+
   it.each(["browser", "folder"] as const)("downloads a compact project and library from %s storage", async mode => {
     vi.stubGlobal("crypto", webcrypto);
     localStorage.setItem("pocketry:library-storage", mode);
