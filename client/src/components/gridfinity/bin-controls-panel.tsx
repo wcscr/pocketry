@@ -1575,6 +1575,7 @@ export function BinControlsPanel({
   const openProjectName = () => {
     if (!hydrated || !projectLibraryReady || projectBusy || (savingToFolder && libraryStorage?.busy)) return;
     if (savingToFolder && !libraryStorage?.canSave) { setLibraryRequested(true); return; }
+    libraryStorage?.clearFeedback?.();
     projectNameReturnFocusRef.current = projectNameButtonRef.current;
     if (inspector) inspector.showSection("bin-settings-project");
     else revealPanelSection("bin-settings-project", BIN_SETTINGS_SECTIONS);
@@ -3125,7 +3126,7 @@ interface LibraryStorageControls {
   canSave: boolean;
   busy: boolean;
   error: string;
-  errorCode?: string | null;
+  staleFolderBase?: boolean;
   clearFeedback?: () => void;
 }
 
@@ -3307,9 +3308,16 @@ function ProjectControls({
   const requestSave = () => {
     if (!ready || busy || folderBusy) return;
     if (folderSaveBlocked) { setSaveOpen(false); setLibraryOpen(true); return; }
+    libraryStorage?.clearFeedback?.();
     setSaveOpen(true);
   };
-  const saveDraftFromLibrary = () => { returnToLibrary.current = true; setLibraryOpen(false); setSaveOpen(true); };
+  const saveDraftFromLibrary = () => {
+    if (!ready || busy || folderBusy) return;
+    if (folderSaveBlocked) return;
+    returnToLibrary.current = true;
+    setLibraryOpen(false);
+    requestSave();
+  };
   const returnAfterNaming = () => {
     if (returnToLibrary.current) { returnToLibrary.current = false; setLibraryOpen(true); }
   };
@@ -3494,11 +3502,11 @@ function ProjectControls({
   const renderNameDialog = (project?: ProjectLibraryItem): JSX.Element => {
     const renaming = !!project || (!usingFolder && !!activeProjectId);
     const updatingFolderProject = usingFolder && openedInFolder && !project;
-    const staleFolderBase = usingFolder && !project && libraryStorage?.errorCode === "stale-base";
+    const staleFolderBase = updatingFolderProject && !!libraryStorage?.staleFolderBase;
     const saveAction = usingFolder ? "Save to local folder" : renaming ? "Rename project" : "Save to library";
     const setOpen = (open: boolean) => {
       if (project) setRenameProjectId(open ? project.id : null);
-      else if (open) { libraryStorage?.clearFeedback?.(); requestSave(); }
+      else if (open) requestSave();
       else { libraryStorage?.clearFeedback?.(); setSaveOpen(false); }
       if (open) setProjectName(project?.name ?? currentProjectName ?? "");
       else returnAfterNaming();

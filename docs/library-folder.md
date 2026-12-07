@@ -42,7 +42,8 @@ Page hiding and navigation can flush the normal browser autosave. A Node
 reader sees the saved folder revision and cannot inspect editor state, its
 pending autosave, or an unnamed draft.
 
-**Refresh project list** rereads the folder without changing the open editor. To see an
+**Refresh** in Library (or **Refresh project list** in Library settings)
+rereads the folder without changing the open editor. To see an
 assistant’s edit, select the project and open the new revision. Pocketry recovers
 the browser-local working draft and its folder project together after reload.
 Use **Save changes** to update the same project from the revision you were
@@ -50,9 +51,13 @@ editing. When returning to this tab, Pocketry checks an open folder project's
 current revisions (at most once every 15 seconds) if that folder is connected
 and accessible. A newer version, removal, or competing revisions produces a
 notice without changing your draft. Choose **Review latest in Library** (or
-**Open Library** for a removed project), or **Keep editing** to dismiss that
-notice. You can keep your draft by choosing **Save as new project** or exporting
-it. Starting or opening another
+**Open Library** for a removed project), or **Keep editing** to dismiss the
+notice.
+
+If the save finds a newer revision, choose **Review latest in Library** to
+refresh the project list without replacing the working draft, or **Save my
+edits as a new project** to keep your edits under a new project ID. You can also
+export the draft before opening a different revision. Starting or opening another
 project replaces the working draft and its save target.
 
 Each browser and profile grants its own permission. Open **Library** to request
@@ -156,9 +161,10 @@ across browser profiles and Node. It cannot make guarantees about persistence
 after media failure, deliberate folder modification, or sync software that
 reorders, rolls back, or drops files.
 
-Open either side of a conflict by its revision. **Keep this as original**
-explicitly keeps the selected version under its original ID, copies each
-other live head under a new ID, and records both in one publication. The
+Open either side of a conflict by its revision. The list shows each live
+version’s saved time and revision ID. **Keep this as original (copy others)**
+explicitly keeps the selected version under its original ID, copies each other
+live head under a new ID, and records both in one publication. The
 recovery returns all affected IDs. If a stale editor has changes that were
 never published, save them as a new project or download a project backup.
 The conflict tools copy snapshots without combining CAD edits.
