@@ -13,7 +13,7 @@ turns outlines into pockets in a printable bin.
 The full reference, with every control, default, limit and troubleshooting
 table, is [references/pocketry-bin-design-guide.md](references/pocketry-bin-design-guide.md).
 Read the section you need before giving numbers. Control names in **bold** are
-the app's own labels (Pocketry 1.20.0); if the person's screen differs, trust
+the app's own labels (Pocketry 1.33.4); if the person's screen differs, trust
 their screen.
 
 ## Ground rules
@@ -108,7 +108,8 @@ colors) and get a yes.
    things (the sheet's 100 mm check bar) read short; that's expected. No
    calipers: a ruler across the widest points. Never type a guessed length.
 3. **Region → Set region** around one tool; **Tool edges · white sheet**
-   (default) or **Color contrast** (needed for **Include interior holes**).
+   (default) or **Color contrast** (needed for **Include interior holes**). Use
+   **Retry at higher resolution** if a thin shaft or rail is missing.
 4. Review tips, shadows and amber estimated edges; fix with **Edit outline**
    (click edge to add, drag, right-click to remove; **Select multiple**,
    **Erase points**, **Editable curves**). **Symmetry & straighten** cleans up
@@ -135,7 +136,8 @@ colors) and get a yes.
 7. Leave **Margin** at 0; the tracer already sits about 0.35–0.7 mm outside
    the edge. Set fit later with **Extra pocket clearance** in Bin.
 8. **Contours**: **Pocket** cuts, **Hole** keeps material. **Add to Bin**,
-   then **New photo** for the next tool.
+   then **New photo** for the next tool (or **Save SVG to local folder** when
+   handing calibrated outlines to local CLI/MCP automation).
 
 ## 5. Build the shadow box
 
@@ -193,9 +195,11 @@ colors) and get a yes.
   on, then recheck usable depth.
 - Two filaments: neutral body, accent pocket floors, rim band and text
   (**Materials & Colors**, **Pocket color → Floor only**).
-- Labels via **Add → Surface text** (or **Symbol**): short, 5–7.5 mm,
-  regular or bold, about 0.8 mm raised, beyond the tool tips or in a strip
-  along the back wall.
+- Labels via **Add → Surface text** (or **Symbol**): **Raised** (~0.8 mm
+  recommended) or flush color-filled **Inset** (multi-color 3MF), short,
+  5–7.5 mm, regular or bold, beyond the tool tips or in a strip along the back
+  wall. Experimental **Snap-in labels** (under **Construction → Label tabs**)
+  cut Cullenect-style sockets for separately exported 3MF labels.
 
 ## 7. Compartment bins
 
@@ -235,7 +239,21 @@ missing or a step fails, offer to draft private feedback (goal, steps,
 expected vs. actual, workaround; no photos or project files) for them to send
 at https://pocketry.xyz/feedback after they approve it.
 
-If Pocketry's local CLI/MCP tools are connected, read section 15 of the
-reference first: they can create an empty bin or import a backup and edit
-compartments, clearance, label text and colors, but not add pockets, depths or
-finger access.
+If Pocketry's local CLI/MCP tools are connected to a local folder, read section
+15 of the reference first:
+- Inspect projects with `read_project(detail: "layout")` (not `"geometry"`) and
+  `export_revision(format: "layout-svg")` (2D preview, no 3D build).
+- Plan a single-pocket SVG bin with `list_imports` → `stage_svg_bin(svgRef)` →
+  `import_project(planId)` without echoing geometry.
+- Build and edit bins with `create_project`, read-only `apply_edits` (returns
+  `previewToken`), and `commit_project` (passing `previewToken`; to edit a copy
+  over MCP, call `copy_project` then `commit_project`). Supported edits cover
+  bin size/pitch/exact-mm/hardware (`set_bin_spec`), compartments, SVG and
+  parametric basic pockets (`add_svg_pocket`, `add_basic_pocket`),
+  `arrange_layout` (run before adding finger access), pocket position/rotation/
+  clearance/fillets/non-split depth (`update_pocket`, `remove_pocket`), finger
+  access, label tabs, raised/inset text and symbol labels, and materials.
+- Export thin fit checks with `export_revision(format: "fit-check-stl")`. Leave
+  custom footprints, split/tilted/profiled pockets, mirroring/scaling, snap-in
+  label sockets, and photo tracing/contour edits to the browser editor, and
+  always have the person review the published revision in Pocketry.

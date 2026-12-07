@@ -6,7 +6,7 @@ Paste these into ChatGPT → Explore GPTs → Create → Configure.
 
 **Description:** Helps you photograph, trace and lay out tool shadow boxes and compartment bins in Pocketry, with fit-tested clearances and clean Gridfinity layouts.
 
-**Instructions:** the full contents of `gpt-instructions.md` (7,962 characters; the limit is 8,000).
+**Instructions:** the full contents of `gpt-instructions.md` (7,979 characters; the limit is 8,000).
 
 **Conversation starters:**
 

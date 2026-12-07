@@ -2,7 +2,7 @@
 
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
-1.20.0 (repository wcscr/pocketry, November 25, 2026) and checked against the
+1.33.4 (repository wcscr/pocketry, December 7, 2026) and checked against the
 17 printed sample bins. Control names below are the app's own labels, in
 **bold**. If the person's screen shows something different, trust their screen
 and adjust.
@@ -205,13 +205,16 @@ App facts (from Pocketry's help and calibration docs):
 
 Pocketry's **Trace** workspace (at the site root):
 
-1. **Choose a photo**.
+1. **Choose a photo** (or **Trace a Photo** on the empty start screen, which
+   opens the photo picker directly).
 2. **Set the real size**: accept **Correct perspective & use scale** (sheet),
    **Correct perspective & use aid scale** (aid) or **Accept detected scale**.
    For detected paper corners, confirm **A4** / **US Letter** and drag any
    numbered handle that is off. Fallbacks: **Select corners manually** under
    **Scale → Perspective correction**, or **Set scale**, mark two points a
-   known distance apart, enter millimeters, **Confirm scale**. If Pocketry
+   known distance apart, enter millimeters, **Confirm scale** (on mobile,
+   inline prompts guide the first and second ruler points, and tapping the
+   ruler edits its length). If Pocketry
    shows "Scale detected — review carefully" (the aid's marker edges differ
    by more than 2%, from small markers or camera tilt), don't rely on that
    scale alone: check a length and a width in step 3, and if either is off,
@@ -226,6 +229,9 @@ Pocketry's **Trace** workspace (at the site root):
 5. Pick **Find the outline using**: **Tool edges · white sheet** (default),
    **Color contrast**, or **Automatic · match background**. Turn on **Include
    interior holes** for openings through the tool (needs **Color contrast**).
+   If a thin shaft or printed rail is missing from **Tool edges**, choose
+   **Retry at higher resolution** (768 px; Undo restores the previous outline).
+   Abortable detection shows a **Cancel** action while running.
 6. Review against the photo: tips, thin parts, shadows, reflections, and
    **amber estimated edges**. When the aid hid an edge, Pocketry says "An
    edge hidden by the measurement aid is estimated" with **Show estimated
@@ -245,7 +251,10 @@ Pocketry's **Trace** workspace (at the site root):
 10. In **Contours**, set each contour to **Pocket** (cut material) or **Hole**
     (keep material inside a pocket, e.g. an island under a tool's hollow).
 11. **Add to Bin**. Use **New photo** for the next tool; pockets already in
-    Bin stay. **Export Tool Outline** saves SVG, DXF or STL.
+    Bin stay (**New bin project** starts a fresh bin). **Export Tool Outline**
+    saves SVG, DXF or STL; when connected to a local folder, **Save SVG to
+    local folder** (desktop and mobile, with **Copy filename**) writes a
+    calibrated `.svg` directly for CLI/MCP import.
 
 App fact: the tracer deliberately places the outline slightly outside the
 edge: about 0.35 mm per side on a 100 mm region and 0.7 mm on a 200 mm one.
@@ -307,10 +316,12 @@ That is already some fit room.
 ## 6. Set up the bin
 
 Pocketry's **Bin** workspace (/bin). Main groups: **Bin size**,
-**Construction**, **Materials & Colors**, the **Layout** view, and **3D**.
+**Construction**, **Materials & Colors**, the **Layout** view, and **3D**. On
+desktop and tablet layouts, press `[` to toggle the workflow or controls panel.
 
 **Bin size:** cells in X and Y (counted in standard 42 mm cells at every
-pitch, section 3), **Grid pitch**, height in units. **Keep bin
+pitch, section 3), **Grid pitch**, exact millimeter dimensions for rectangular
+flat-bottom bins, and height in units. **Keep bin
 size fixed** stops added tools from growing the bin. **Fit bin to contents**
 resizes to the current pockets and re-centers them and any finger access,
 so set a deliberate off-center offset (room for a label strip) again
@@ -331,7 +342,8 @@ cells for an L-shape or other custom outline; **Reset to rectangle** undoes it.
   or worktop, no baseplate), or Wham Bam Systems ULTIM8-compatible pegs
   (fixtures). **Magnet holes**, **Crush ribs**, **Screw holes** (Gridfinity
   feet, full pitch).
-- **Label tabs** (mainly for hollow bins).
+- **Label tabs** (mainly for hollow bins), plus experimental **Snap-in
+  labels** behind **App settings → Enable experimental features** (section 10).
 - **Slanted walls** are a prototype behind **App settings → Enable
   experimental features**; they need a flush rim and don't support separate
   finger access.
@@ -368,12 +380,12 @@ aspect or use a basic **Rectangle**.
 
 - **Fixed depth**: millimeters down from the fill surface. Most samples use
   this.
-- **Keep floor thickness** (offered as **To bin floor** when the pocket is
-  first added; field **Remaining floor thickness**): cuts down to a floor of
-  the given thickness above the underside. New pockets default here (7 mm
-  floor on Gridfinity feet, 2 mm flat bottom).
-- **Through**: no bottom. The surface underneath must support the tool. Not
-  for outlines with interior holes (the island would fall out).
+- **Keep floor thickness** (field **Remaining floor thickness**): cuts down
+  to a floor of the given thickness above the underside. New pockets default
+  here (7 mm floor on Gridfinity feet, 2 mm flat bottom).
+- **Through** (**Through — no bottom** in the initial prompt): no bottom. The
+  surface underneath must support the tool. Not for outlines with interior
+  holes (the island would fall out).
 - Pockets added from Trace start with a depth question; a pocket marked
   **Depth needed** blocks printable export until set.
 
@@ -453,8 +465,10 @@ ask which way the tool sits (section 2).
 **Dimensions** in mm), **Position & rotation** (including X/Y tilt and
 elevation), **Mirror** (flips that pocket around its own center; any relief
 pocket next to it must be moved by hand), **Duplicate** (right-click menu),
-**Reset to X–Y plane**. A tilted pocket asks how to clear its path: **Follow
-pocket angle**, **Vertical drop-in**, or **No extra clearance**. **Add pocket**
+**Reset to X–Y plane**. After a pocket's first 3D tilt, **Confirm depth and
+insertion path** chooses **No extra insertion path**, **Vertical drop-in**, or
+**Follow pocket angle** (edited later under **Insertion path**, separate from
+**Extra pocket clearance**). **Add pocket**
 also draws basic **Rectangle**, **Square** and **Circle** pockets (drag on the
 canvas on desktop; a dialog asks Width, Length and Depth on touch devices) or
 **Import SVG pocket** from a closed vector outline.
@@ -535,15 +549,26 @@ pocket, so one slot can cross several pockets.
 
 App facts:
 
-- **Add → Surface text** adds raised text (built-in or supported system fonts)
-  on the solid **Bin surface** or on **Label tabs**. Defaults: 6 mm high,
-  0.5 mm raised. Up to 32 texts per bin. **Symbol** adds GFLabel hardware
-  icons (nuts, bolts, washers, drives), alone or with text.
+- **Add → Surface text** adds **Raised** (default 6 mm high, 0.5 mm raised) or
+  flush color-filled **Inset** lettering (built-in or supported system fonts)
+  on the solid **Bin surface** or on **Label tabs** (use a multi-color 3MF to
+  preserve inset text color). Up to 32 texts per bin. **Symbol** adds GFLabel
+  hardware icons (nuts, bolts, washers, drives), alone or with text. New tab
+  lettering faces the compartment opening by default.
+- **Snap-in labels** (experimental; enable in **App settings → Enable
+  experimental features**, then turn on **Construction → Label tabs → Snap-in
+  labels**): cuts a retaining socket (adapting Cullenect Labels v2) in each
+  tab for separately printed labels. **Flush** (default) seats the face at the
+  socket opening; **Expanded** follows the rounded shelf contour. Supports
+  **Raised** (0.4 mm) or **Inset** (flush, up to 0.3 mm deep; exports face
+  down) lettering and hardware symbols. **Save 3MF** exports the socketed bin
+  and **Save snap labels 3MF** exports the separate label objects.
 - **Materials & Colors**: bin body, bin floor, pocket floors or entire pocket
   interiors (per pocket **Pocket color → Floor only / Entire interior**), a
   rim band (**Color depth**, **Color width**), **Text color** (default matches
-  the rim band), label background, **Match divider tops to rim color**. Color
-  layers replace material; they never change fit or height.
+  the rim band), label background, **Match divider tops to rim color**, and an
+  option to color raised sub-bin label front edges with the rim (body color by
+  default). Color layers replace material; they never change fit or height.
 - Colors print only through multi-color exports (section 13).
 
 *Rec.*, from the samples: short text (tool name, size or set name), 5–7.5 mm
@@ -654,7 +679,8 @@ finger access. This is the way to mix tool pockets and open trays.
 
 **Fit check** (app facts): **Check fit → Export fit check**. **Full surface**
 prints the whole pocket layout as a thin plate; **Tool outlines** prints 5 mm
-bands around each opening. Recommended thickness **0.6–0.8 mm**. **Save
+bands around each opening (bins with finger access and no tool pockets default
+to **Full surface**). Recommended thickness **0.6–0.8 mm**. **Save
 surface fit test STL**, print at **100% scale**, and drop the real tools in.
 It tests openings only, not depth, insertion angle or baseplate fit. A
 per-pocket **Tool fit template** is also available. **Inspect inside** cuts the
@@ -720,17 +746,54 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
 
 - Drafts autosave in the browser. **Save this draft to Library** names a
   project. **Project → Export project** downloads an editable
-  `.pocketry.json` backup; keep the original photo separately.
+  `.pocketry.json` backup (**Export compact copy** / **Export compact
+  library** omits undo and redo history); **Import project** opens an editable
+  backup. Keep the original photo separately.
 - **Library → Sample Library** and https://pocketry.xyz/samples/ offer printed
   example designs to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
   file (or Google Drive where enabled).
-- Local automation (CLI/MCP, experimental local folder): `create_project`
-  makes an empty bin; `import_project` brings in a complete backup; edits cover
-  compartments, pocket clearance, label text and colors only. Pockets, depths
-  and finger access are made in the editor. The person opens the result in
-  Pocketry to review it.
+- **Connected local folder & local automation (CLI / MCP):** enable **App
+  settings → Enable experimental features**, then connect **Library → Settings
+  → Local folder** in a supported desktop browser. Trace can write calibrated
+  outlines directly there with **Save SVG to local folder** (and **Copy
+  filename**). When an assistant commits a newer revision, Pocketry checks on
+  tab focus and shows a non-intrusive banner without disturbing the open draft
+  (or use **Refresh** in **Library**); stale saves offer **Review latest in
+  Library** or **Save my edits as a new project**.
+  - **Inspect without wasting tokens:** use `list_projects`, `list_imports`
+    (root `.svg` files), `read_project` with `detail: "layout"` (compact IDs,
+    dimensions, pockets, finger access, and labels without polygon vertices),
+    `validate_project`, and `export_revision` with `format: "layout-svg"`
+    (fast 2D top-down preview, no 3D build).
+  - **Single-pocket SVG bin:** pass `svgRef` (or inline `svg`) to
+    `stage_svg_bin`, then pass its `planId` to `import_project` without
+    echoing geometry (`preview_svg_bin` is read-only and returns full project
+    JSON by default; pass `includeProject: false` for sizing-only).
+  - **Create and edit bins:** `create_project` creates an empty Gridfinity or
+    exact-mm (`arbitrarySizeMm`) bin. Preview edit batches read-only with
+    `apply_edits` (returns `previewToken` binding revision, edits, and SVG
+    digests), then publish with `commit_project` (passing `previewToken`; to
+    edit a copy over MCP, call `copy_project` then `commit_project`; the CLI
+    also supports `stage_edits` + `planId`). Supported edits: `set_bin_spec`
+    (size, pitch, exact-mm, lip, fill, flat bottom, magnets/screws/crush ribs,
+    `adjustFixedPocketDepths`), `set_compartments`, `add_svg_pocket` (SHA-256
+    pinned `svgRef`), `add_basic_pocket` (`rectangle`, `rounded-rectangle`,
+    `circle`), `arrange_layout` (auto-pack/resize solid bins — run before
+    adding finger access), `update_pocket` (position, rotation, clearance,
+    corner/top/bottom fillets, non-split depth), `remove_pocket`,
+    `add_finger_access`, `update_finger_access`, `remove_finger_access`,
+    `set_label_tab`, `add_label`, `update_label`, `remove_label` (raised or
+    inset text + hardware symbols, auto-placed), and `set_materials`
+    (including `textColor`).
+  - **Export & editor-only boundaries:** `export_revision` exports
+    `fit-check-stl`, `layout-svg`, `stl`, `3mf`, `multicolor-3mf`,
+    `bambu-3mf`, `prusa-3mf`, and `backup`. Custom footprints, split pockets,
+    tilted or profiled pockets, pocket mirroring/scaling, snap-in label
+    sockets, and photo tracing/contour editing remain in the browser editor.
+    Always open the published project in Pocketry for human review in Layout
+    and 3D and encourage a fit check before printing the full bin.
 - Feedback: if a step fails or a control is hard to find, offer to draft
   private feedback (goal, what was tried, expected vs. actual, workaround),
   with no photos or project files. Show it and get approval; they send it at
