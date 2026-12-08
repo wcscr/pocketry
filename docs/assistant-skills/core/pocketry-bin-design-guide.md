@@ -2,18 +2,20 @@
 
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
-1.33.4 (repository wcscr/pocketry, December 7, 2026) and checked against the
-17 printed sample bins. Control names below are the app's own labels, in
-**bold**. If the person's screen shows something different, trust their screen
-and adjust.
+1.34.0 (repository wcscr/pocketry, December 8, 2026) and checked against the
+sample library (17 editable projects across 15 example pages, including derived
+variants; photos document the pictured prints — the Wiha photos show Rev 1, and
+loaded stacking clearance on Rev 2 remains physically unverified). Control names
+below are the app's own labels, in **bold**. If the person's screen shows
+something different, trust their screen and adjust.
 
 Two kinds of statement appear here:
 
 - **App facts**: behavior, controls, defaults and limits read from Pocketry's
   source, help and published docs.
 - **Recommendations** (marked *Rec.*): starting points from good practice and
-  what Pocketry's printed sample bins actually use. They are not app defaults.
-  Always let a printed fit check overrule them.
+  what Pocketry's sample designs use. They are not app defaults. Always let a
+  printed fit check overrule them.
 
 ## Contents
 
@@ -130,8 +132,10 @@ flush rim (21 mm).
 
 **Stacking with tools in (Rec.):** loaded bins only stack if every tool's top
 stays at or below the fill top (u × 7 − 1.2 mm with the lip). A tool standing
-proud of that will lift the bin above it. Some printed samples sit about 1 mm
-too high for this; check it for anyone who stacks.
+proud of that will lift the bin above it. Some Rev 1 Wiha prints sat about 1 mm
+too high for this (Rev 2 deepens those pockets by 1 mm, though loaded stacking
+clearance on Rev 2 remains physically unverified); check it for anyone who
+stacks.
 
 **Drawer check:** total height = u × 7 + 3.55 (if lip on) + baseplate height
 (if used). Leave a few mm of drawer headroom above the tallest tool that
@@ -256,9 +260,10 @@ Pocketry's **Trace** workspace (at the site root):
     local folder** (desktop and mobile, with **Copy filename**) writes a
     calibrated `.svg` directly for CLI/MCP import.
 
-App fact: the tracer deliberately places the outline slightly outside the
-edge: about 0.35 mm per side on a 100 mm region and 0.7 mm on a 200 mm one.
-That is already some fit room.
+*Rec.:* leave **Margin** at 0 mm, compare the traced pocket dimensions against
+the physical tool with calipers (at clearance 0), set fit room with **Extra
+pocket clearance** in Bin, and tune from a printed fit check. Do not assume a
+photo trace includes built-in fit clearance.
 
 *Rec. for outline cleanup:*
 
@@ -350,10 +355,10 @@ cells for an L-shape or other custom outline; **Reset to rectangle** undoes it.
 
 *Rec.:*
 
-- All 17 printed samples use the stacking lip and Gridfinity feet. Keep the
-  lip on if bins will stack or sit among other Gridfinity bins; choose
-  **Flush rim** for a clean drawer insert, especially when pockets come close
-  to the walls.
+- All 17 sample projects (across 15 example pages, including derived variants)
+  use the stacking lip and Gridfinity feet. Keep the lip on if bins will stack
+  or sit among other Gridfinity bins; choose **Flush rim** for a clean drawer
+  insert, especially when pockets come close to the walls.
 - **Recessed tray look**: lowering **Fill height** (samples use 69–80%) with
   **Keep fixed pocket depths** on drops the whole surface below the rim, so
   tools sit inside a raised border. Check usable depth (section 3) after.
@@ -392,7 +397,7 @@ aspect or use a basic **Rectangle**.
 **Depth (Rec.)**, from what the samples do:
 
 - **Most hand tools**: cut nearly flush, 85–100% of the tool's thickness, and
-  add finger access (section 8). This is what most printed samples do.
+  add finger access (section 8). This is what most sample projects do.
 - **Small or flat tools without finger access**: 60–80% of thickness, so the
   tool stands 2–5 mm proud for an easy grab. Pocketry's own hint: a 12 mm
   tool in an 8 mm pocket stands 4 mm proud.
@@ -405,8 +410,9 @@ aspect or use a basic **Rectangle**.
 - **Round tools** (screwdrivers): **Split pocket** at the ferrule. Handle
   depth about 75–80% of the handle diameter; shaft depth ≈ handle depth −
   (handle ⌀ − shaft ⌀) ÷ 2, so the shaft's centerline lines up with the
-  handle's and the tool lies level (Wiha samples: 10.25–11 mm handle, 5–5.5 mm
-  shaft).
+  handle's and the tool lies level (Wiha samples: Rev 1 used 10.25–11 mm handle
+  and 5–5.5 mm shaft; Rev 2 adds 1 mm depth for stacking, physically
+  unverified).
 - A split can also run along a tool to give two depths side by side (the
   stapler sample uses 32 and 42 mm).
 - Never let the floor go under 1.2 mm; *Rec.* keep 2 mm or more. With magnet
@@ -423,11 +429,11 @@ and is shown in the pocket's properties; the two add up.
 
 | Fit | Per side (Margin + clearance) | Use for |
 | --- | --- | --- |
-| Close | 0–0.25 mm | Rigid tools, carefully traced; the tracer already adds a little |
+| Close | 0–0.25 mm | Rigid tools, carefully traced and verified with calipers |
 | Standard | 0.5 mm | Most hand tools; rough traces |
 | Easy | 1.0–1.5 mm | Gloved hands, rubber grips, one outline reused for several similar round handles |
 
-Most printed samples use 0–0.5 mm per side; only the Wiha driver bins, which
+Most sample projects use 0–0.5 mm per side; only the Wiha driver bins, which
 reuse one handle outline for several drivers, use 1.25–1.5 mm. Some samples
 add fit room by scaling the pocket up a few percent instead, with 0
 clearance.
@@ -491,7 +497,7 @@ pocket, so one slot can cross several pockets.
   (samples: 53 mm set where the default was 13; 9 mm where it was 4.5).
 - Finger access is cut at exact size, with no fit clearance.
 
-*Rec.*, from the printed samples:
+*Rec.*, from the sample library:
 
 - **One shared slot across a row of tools** reads cleaner and works better
   than a dish per tool. Run it across the row at the grip point (samples:
@@ -752,8 +758,9 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   `.pocketry.json` backup (**Export compact copy** / **Export compact
   library** omits undo and redo history); **Import project** opens an editable
   backup. Keep the original photo separately.
-- **Library → Sample Library** and https://pocketry.xyz/samples/ offer printed
-  example designs to start from. Opening a similar sample and swapping in the
+- **Library → Sample Library** and https://pocketry.xyz/samples/ offer 17
+  editable sample designs across 15 example pages (including print photos and
+  derived variants) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
   file (or Google Drive where enabled).
@@ -776,17 +783,21 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     JSON by default; pass `includeProject: false` for sizing-only).
   - **Create and edit bins:** `create_project` creates an empty Gridfinity or
     exact-mm (`arbitrarySizeMm`) bin. Preview edit batches read-only with
-    `apply_edits` (returns `previewToken` binding revision, edits, and SVG
-    digests), then publish with `commit_project` (passing `previewToken`; to
-    edit a copy over MCP, call `copy_project` then `commit_project`; the CLI
-    also supports `stage_edits` + `planId`). Supported edits: `set_bin_spec`
-    (size, pitch, exact-mm, lip, fill, flat bottom, magnets/screws/crush ribs,
-    `adjustFixedPocketDepths`), `set_compartments`, `add_svg_pocket` (SHA-256
-    pinned `svgRef`), `add_basic_pocket` (`rectangle`, `rounded-rectangle`,
-    `circle`), `arrange_layout` (auto-pack/resize solid bins — run before
-    adding finger access; for long parallel tools, set explicit `gridX`/`gridY`
-    with `keepBinSize: true` so auto-sizing does not pick an unprintable
-    1-cell-wide strip), `update_pocket` (position, rotation, clearance,
+    `apply_edits` (pass `includeLayout: true` to inspect post-edit pocket
+    `boundsMm`, `labelTabSurfaces`, and `baseHeightMm`/`defaultPocketFloorMm`
+    without an intermediate commit; returns `previewToken` binding revision,
+    edits, and SVG digests), then publish with `commit_project` (passing
+    `previewToken`; to edit a copy over MCP, call `copy_project` then
+    `commit_project`; the CLI also supports `stage_edits` + `planId`).
+    Supported edits: `set_bin_spec` (size, pitch, exact-mm, lip, fill, flat
+    bottom, magnets/screws/crush ribs, `adjustFixedPocketDepths`),
+    `set_compartments`, `add_svg_pocket` (SHA-256 pinned `svgRef`),
+    `add_basic_pocket` (`rectangle`, `rounded-rectangle`, `circle`),
+    `arrange_layout` (auto-pack/resize solid bins — run before adding finger
+    access; for long parallel tools, set `gridX`/`gridY` on `create_project` or
+    `set_bin_spec` first, then call `arrange_layout` with `keepBinSize: true`
+    so auto-sizing does not pick an unprintable 1-cell-wide strip),
+    `update_pocket` (`name`, position, rotation, `mirrored`, clearance,
     corner/top/bottom fillets, non-split depth), `remove_pocket`,
     `add_finger_access`, `update_finger_access`, `remove_finger_access`,
     `set_label_tab`, `add_label`, `update_label`, `remove_label` (raised or
@@ -794,12 +805,12 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     (including `textColor`; set `colorPocketFloors: false` for 2-color hollow
     bins so the bin floor does not export as an extra filament).
   - **Export & editor-only boundaries:** `export_revision` exports
-    `fit-check-stl`, `layout-svg`, `stl`, `3mf`, `multicolor-3mf`,
-    `bambu-3mf`, `prusa-3mf`, and `backup`. Custom footprints, split pockets,
-    tilted or profiled pockets, pocket mirroring/scaling, snap-in label
-    sockets, and photo tracing/contour editing remain in the browser editor.
-    Always open the published project in Pocketry for human review in Layout
-    and 3D and encourage a fit check before printing the full bin.
+    `fit-check-stl`, `layout-svg`, `stl`, `3mf`, `3mf-multicolor`, `3mf-bambu`,
+    `3mf-prusa`, and `backup`. Custom footprints, split pockets, tilted or
+    profiled pockets, pocket scaling, snap-in label sockets, and photo
+    tracing/contour editing remain in the browser editor. Always open the
+    published project in Pocketry for human review in Layout and 3D and
+    encourage a fit check before printing the full bin.
 - Feedback: if a step fails or a control is hard to find, offer to draft
   private feedback (goal, what was tried, expected vs. actual, workaround),
   with no photos or project files. Show it and get approval; they send it at

@@ -13,7 +13,7 @@ turns outlines into pockets in a printable bin.
 The full reference, with every control, default, limit and troubleshooting
 table, is [references/pocketry-bin-design-guide.md](references/pocketry-bin-design-guide.md).
 Read the section you need before giving numbers. Control names in **bold** are
-the app's own labels (Pocketry 1.33.4); if the person's screen differs, trust
+the app's own labels (Pocketry 1.34.0); if the person's screen differs, trust
 their screen.
 
 ## Ground rules
@@ -133,8 +133,9 @@ colors) and get a yes.
    and hooks so the tool drops in. Keep the outline outside the tool. In Bin,
    a pocket's **Edit contour** has **Auto-fit contour** and **Select a
    section** to simplify with a preview.
-7. Leave **Margin** at 0; the tracer already sits about 0.35–0.7 mm outside
-   the edge. Set fit later with **Extra pocket clearance** in Bin.
+7. Leave **Margin** at 0; verify the traced dimensions against the tool with
+   calipers, set fit later with **Extra pocket clearance** in Bin, and tune
+   from a printed fit check.
 8. **Contours**: **Pocket** cuts, **Hole** keeps material. **Add to Bin**,
    then **New photo** for the next tool (or **Save SVG to local folder** when
    handing calibrated outlines to local CLI/MCP automation).
@@ -158,7 +159,7 @@ colors) and get a yes.
    - Floor ≥ 2 mm.
 4. **Extra pocket clearance** per side (Margin + clearance, default 0): 0–0.25
    mm close, 0.5 mm standard, 1–1.5 mm for gloves, rubber grips or one outline
-   reused for several handles. Most printed samples use 0–0.5 mm.
+   reused for several handles. Most sample projects use 0–0.5 mm.
 5. Edges on traced pockets: **Outline corner rounding** 1 mm, **Top edge
    rounding** 1 mm, **Bottom edge fillet** 2.8 mm (reduce for square-bottomed
    tools). Basic shapes start at 0.
@@ -246,17 +247,21 @@ If Pocketry's local CLI/MCP tools are connected to a local folder, read section
   `export_revision(format: "layout-svg")` (2D preview, no 3D build).
 - Plan a single-pocket SVG bin with `list_imports` → `stage_svg_bin(svgRef)` →
   `import_project(planId)` without echoing geometry.
-- Build and edit bins with `create_project`, read-only `apply_edits` (returns
-  `previewToken`), and `commit_project` (passing `previewToken`; to edit a copy
-  over MCP, call `copy_project` then `commit_project`). Supported edits cover
-  bin size/pitch/exact-mm/hardware (`set_bin_spec`), compartments, SVG and
-  parametric basic pockets (`add_svg_pocket`, `add_basic_pocket`),
-  `arrange_layout` (run before adding finger access; pass explicit
-  `gridX`/`gridY` + `keepBinSize: true` for long parallel tools), pocket
-  position/rotation/clearance/fillets/non-split depth (`update_pocket`,
-  `remove_pocket`), finger access, label tabs, raised/inset text and symbol
-  labels, and materials (set `colorPocketFloors: false` on 2-color hollow bins).
-- Export thin fit checks with `export_revision(format: "fit-check-stl")`. Leave
-  custom footprints, split/tilted/profiled pockets, mirroring/scaling, snap-in
-  label sockets, and photo tracing/contour edits to the browser editor, and
-  always have the person review the published revision in Pocketry.
+- Build and edit bins with `create_project`, read-only `apply_edits` (pass
+  `includeLayout: true` to inspect post-edit layout without an intermediate
+  commit; returns `previewToken`), and `commit_project` (passing
+  `previewToken`; to edit a copy over MCP, call `copy_project` then
+  `commit_project`). Supported edits cover bin size/pitch/exact-mm/hardware
+  (`set_bin_spec`), compartments, SVG and parametric basic pockets
+  (`add_svg_pocket`, `add_basic_pocket`), `arrange_layout` (run before adding
+  finger access; for long parallel tools, set `gridX`/`gridY` on
+  `create_project` or `set_bin_spec` first, then call `arrange_layout` with
+  `keepBinSize: true`), pocket rename/position/rotation/mirroring/clearance/
+  fillets/non-split depth (`update_pocket`, `remove_pocket`), finger access,
+  label tabs, raised/inset text and symbol labels, and materials (set
+  `colorPocketFloors: false` on 2-color hollow bins).
+- Export thin fit checks with `export_revision(format: "fit-check-stl")` and
+  models with `stl`, `3mf`, `3mf-multicolor`, `3mf-bambu`, or `3mf-prusa`.
+  Leave custom footprints, split/tilted/profiled pockets, pocket scaling,
+  snap-in label sockets, and photo tracing/contour edits to the browser editor,
+  and always have the person review the published revision in Pocketry.
