@@ -256,7 +256,7 @@ describe("local automation commands", () => {
 
   it("returns a compact vertex-free layout view with accurate split depths and bounded OBB cost", async () => {
     const ryobi = readFolderProject(JSON.parse(await readFile("samples/ryobi-cutter/ryobi-cutter.pocketry.json", "utf8")));
-    const wiha = readFolderProject(JSON.parse(await readFile("samples/wiha-60mm-drivers/wiha-60mm-drivers.pocketry.json", "utf8")));
+    const wiha = readFolderProject(JSON.parse(await readFile("samples/wiha-60mm-drivers/rev-1/wiha-60mm-drivers.pocketry.json", "utf8")));
     // Also build a 2,500-vertex circle outline (exceeds MAX_LAYOUT_OBB_SHAPE_POINTS) to verify OBB work stays bounded.
     const ring = Array.from({ length: 2_500 }, (_, i) => {
       const theta = (2 * Math.PI * i) / 2_500;
@@ -1436,7 +1436,7 @@ describe("local automation commands", () => {
 
   it("guards pocket edge fillets on depth/fill-height edits, exposes them in layout, and returns created/adjusted metadata", async () => {
     const caliperDoc = readFolderProject(JSON.parse(await readFile("samples/caliper-storage/caliper-storage.pocketry.json", "utf8")));
-    const wihaDoc = readFolderProject(JSON.parse(await readFile("samples/wiha-drivers/wiha-drivers.pocketry.json", "utf8")));
+    const wihaDoc = readFolderProject(JSON.parse(await readFile("samples/wiha-drivers/rev-1/wiha-drivers.pocketry.json", "utf8")));
     const seeded = await library.commit({
       requestId: "p5a-pocket-fillet-seed",
       changes: [

@@ -2,22 +2,24 @@
 
 # Wiha 150 mm drivers
 
-Five Wiha precision screwdrivers with 150 mm blades and shared finger access.
-The bin uses an 80% solid fill height.
+This tray holds all five 150 mm drivers from the Wiha 26192 extra-long precision screwdriver set. It holds the 2.5, 3 and 4 mm slotted drivers and Phillips PH0 and PH1. A shared finger-access opening makes the drivers easy to remove and replace.
+
+[Wiha 26192 five-piece extra-long precision screwdriver set on Amazon](https://link.amazon/B0frpwKAY) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
 
 - **Blade length:** 150 mm.
 - **Size:** 3 × 7 grid; 3.5u. Grid cells are 42 mm; one height unit is 7 mm, before the stacking lip.
 - **Base:** Gridfinity.
-- **Print model:** [wiha-drivers.3mf](wiha-drivers.3mf).
-- **Editable project:** [wiha-drivers.pocketry.json](wiha-drivers.pocketry.json).
+- **Rev 2:** [Open in Pocketry.xyz](https://pocketry.xyz/bin?sample=pocketry-sample-wiha-drivers) · [Editable project](wiha-drivers.pocketry.json) · [Print model](wiha-drivers.3mf).
+- **Rev 1 (pictured):** [Editable project](rev-1/wiha-drivers.pocketry.json) · [Original print model](rev-1/wiha-drivers.3mf).
 
 [How to open, edit, and print](../README.md#using-a-sample).
 
 ## Fit and stacking
 
-The drivers sit slightly too high to stack the loaded bins without some
-interference. If stacking is desired, lower the driver pockets by about **1 mm**
-in the editable project before exporting a revised print model.
+The photos show Rev 1. A second bin can stack on it, but its underside touches
+the drivers. Rev 2 lowers the driver pockets and shared finger access by 1 mm
+while keeping the same footprint and bin height. Loaded stacking clearance on
+Rev 2 has not been physically verified.
 
 ## Printed bin
 
@@ -26,7 +28,7 @@ in the editable project before exporting a revised print model.
 <a href="photos/printed-bin-pocket.jpg"><img src="photos/printed-bin-pocket.jpg" width="640" alt="Two Wiha screwdrivers removed beside the bin, revealing the shaped pockets and orange pocket floors"></a>
 
 The editable project includes raised lettering approximating the printed photo.
-The supplied 3MF is unchanged; export the updated project for a model with these labels.
+The Rev 2 print model includes this lettering.
 
 ## Stacked in a drawer
 
