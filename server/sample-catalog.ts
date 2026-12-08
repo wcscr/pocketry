@@ -10,10 +10,14 @@ const repository = "https://github.com/wcscr/pocketry";
 const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/samples";
 const sampleIdPrefix = "pocketry-sample-";
 
-interface SampleFiles {
+interface SampleDownloads {
   project: { file: string };
   model: { file: string };
+}
+
+interface SampleFiles extends SampleDownloads {
   photos?: { file: string }[];
+  revisions?: { "rev-1"?: SampleDownloads };
 }
 
 interface SamplePhoto {
@@ -25,6 +29,7 @@ interface SampleDescription {
   description: string;
   tools: string[];
   features: string[];
+  amazonProduct?: { name: string; shortLinkId: string };
   keywords?: string[];
   preview?: string;
   detailPhotos?: SamplePhoto[];
@@ -37,6 +42,7 @@ interface CatalogEntry extends SampleDescription {
   directory: string;
   project: string;
   model: string;
+  photoRevision?: SampleDownloads;
   binType: string;
   footprint: string;
   dimensions: string;
@@ -59,8 +65,8 @@ function loadEntries(root: string): CatalogEntry[] {
   })[] };
   const descriptions = new Map(Object.entries(read("catalog.json") as Record<string, SampleDescription>));
   const files = new Map<string, SampleFiles & { directory: string }>();
-  for (const { directory, project, model, photos, variants = [] } of samples) {
-    for (const design of [{ project, model, photos }, ...variants]) {
+  for (const { directory, variants = [], ...primary } of samples) {
+    for (const design of [primary, ...variants]) {
       const slug = design.project.file.replace(/\.pocketry\.json$/, "");
       if (files.has(slug)) throw new Error(`Duplicate public sample: ${slug}`);
       files.set(slug, { ...design, directory });
@@ -90,6 +96,7 @@ function loadEntries(root: string): CatalogEntry[] {
       preview, detailPhotos: [...pocketPhotos, ...(content.detailPhotos ?? [])],
       project: assetUrl(assets.directory, assets.project.file),
       model: assetUrl(assets.directory, assets.model.file),
+      photoRevision: assets.revisions?.["rev-1"],
       dimensions: `${mm.format(binWidthMm(spec))} × ${mm.format(binLengthMm(spec))} mm ${spec.footprint.kind === "custom" ? "bounding footprint" : "footprint"} · ${mm.format(binHeightMm(spec.heightUnits))} mm body height${spec.lip === "standard" ? " before the stacking lip" : ""}`,
     };
   });
@@ -172,6 +179,8 @@ function sampleImages(entry: CatalogEntry): string {
 
 function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
   const variants = entries.filter(other => other.directory === entry.directory && other.id !== entry.id);
+  const product = entry.amazonProduct;
+  const original = entry.photoRevision;
   return page(samplePath(entry.slug), `${entry.name} | ${entry.binType}`, entry.description, `
   <h1>${escape(entry.name)}</h1>
   <p>${escape(entry.description)}</p>
@@ -179,11 +188,16 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     <a class="open-sample" href="${escape(editorPath(entry.id))}">Open in Pocketry</a>
     ${downloads(entry)}
   </div>
+  ${original ? `<p>Rev 1 (shown in the photos):
+    <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·
+    <a href="${escape(assetUrl(entry.directory, original.model.file))}">Print model</a></p>` : ""}
   <dl class="sample-details">
     <dt>Tools</dt><dd>${escape(entry.tools.join("; "))}</dd>
     <dt>Bin type</dt><dd>${escape(entry.binType)}</dd>
     <dt>Bin dimensions</dt><dd>${escape(entry.dimensions)}</dd>
   </dl>
+  ${product ? `<p><a href="https://link.amazon/${encodeURIComponent(product.shortLinkId)}" rel="sponsored">${escape(product.name)} on Amazon</a> (paid link).
+    As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.</p>` : ""}
   <h2>Design features</h2>
   <ul>
     ${entry.features.map(feature => `<li>${escape(feature)}</li>`).join("\n    ")}

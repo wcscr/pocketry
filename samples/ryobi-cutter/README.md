@@ -3,6 +3,8 @@
 A non-rectangular, 15-cell bin fitted around the Ryobi cutter. The two-level
 pocket has 14 mm and 55 mm depths, with a finger-access slot for lifting the tool.
 
+[Ryobi RCT4-120G USB Lithium power cutter on Amazon](https://link.amazon/B07fjjbLK) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
+
 - **Size:** 6 × 3 bounding grid; 9u. Grid cells are 42 mm; one height unit is 7 mm, before the stacking lip.
 - **Base:** Gridfinity.
 - **Print model:** [ryobi-cutter.3mf](ryobi-cutter.3mf).
