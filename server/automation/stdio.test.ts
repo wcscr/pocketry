@@ -9,6 +9,7 @@ import { ProjectEditLocks } from "./project-locks";
 import {
   extractMcpImages,
   MAX_MCP_IMAGE_BYTES,
+  MAX_MCP_REPLY_IMAGE_BYTES,
   MCP_INSTRUCTIONS,
   MCP_VERSION,
   mcpToolDefinitions,
@@ -557,16 +558,65 @@ describe("stdio automation", () => {
     }
   });
 
-  it("emits bounded MCP image content blocks via withMcpImages while keeping structuredContent and CLI JSON image-free", async () => {
-    const tinyJpegBase64 = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
-    const payload = withMcpImages({ summary: "ok" }, [{ data: tinyJpegBase64, mimeType: "image/jpeg" }]);
+  it("emits validated, size-capped MCP image content blocks via withMcpImages while keeping structuredContent and CLI JSON image-free", async () => {
+    const validPngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    // Minimal structurally valid 1x1 baseline JPEG (SOI + SOF0 + SOS + scan + EOI).
+    const validJpegBase64 = Buffer.from([
+      0xff, 0xd8,
+      0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
+      0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+      0x00,
+      0xff, 0xd9,
+    ]).toString("base64");
+    const makePngChunk = (type: string, data: Buffer) => {
+      const len = Buffer.alloc(4);
+      len.writeUInt32BE(data.length, 0);
+      return Buffer.concat([len, Buffer.from(type, "ascii"), data, Buffer.alloc(4)]);
+    };
+    const makeSizedPng = (payloadBytes: number) => {
+      const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
+      return Buffer.concat([
+        sig,
+        makePngChunk("IHDR", ihdr),
+        makePngChunk("IDAT", Buffer.alloc(payloadBytes)),
+        makePngChunk("IEND", Buffer.alloc(0)),
+      ]).toString("base64");
+    };
+
+    const payload = withMcpImages({ summary: "ok" }, [
+      { data: validJpegBase64, mimeType: "image/jpeg" },
+      { data: validPngBase64, mimeType: "image/png" },
+    ]);
     // CLI JSON serialization omits symbol-attached images.
     expect(JSON.stringify(payload)).toBe('{"summary":"ok"}');
-    expect(extractMcpImages(payload)).toEqual([{ data: tinyJpegBase64, mimeType: "image/jpeg" }]);
+    expect(extractMcpImages(payload)).toEqual([
+      { data: validJpegBase64, mimeType: "image/jpeg" },
+      { data: validPngBase64, mimeType: "image/png" },
+    ]);
 
-    // Reject oversized image payloads (> 512 KiB decoded).
-    const oversized = Buffer.alloc(MAX_MCP_IMAGE_BYTES + 1, 0xaa).toString("base64");
-    expect(() => withMcpImages({ summary: "big" }, [{ data: oversized, mimeType: "image/jpeg" }])).toThrow(/MCP image payload/);
+    // Reject malformed/non-canonical base64 and invalid or mismatched image payloads.
+    expect(() => withMcpImages({ summary: "bad-b64" }, [{ data: "not base64!!!", mimeType: "image/png" }])).toThrow(/base64/i);
+    expect(() => withMcpImages({ summary: "header-only-jpeg" }, [{ data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64"), mimeType: "image/jpeg" }])).toThrow(/not a valid image\/jpeg/);
+    expect(() => withMcpImages({ summary: "wrong-mime" }, [{ data: validPngBase64, mimeType: "image/jpeg" }])).toThrow(/not a valid image\/jpeg/);
+    expect(() => withMcpImages({ summary: "wrong-mime-2" }, [{ data: validJpegBase64, mimeType: "image/png" }])).toThrow(/not a valid image\/png/);
+
+    // Reject single oversized image payloads (> 512 KiB decoded).
+    const oversized = makeSizedPng(MAX_MCP_IMAGE_BYTES);
+    expect(() => withMcpImages({ summary: "big" }, [{ data: oversized, mimeType: "image/png" }])).toThrow(/MCP image payload/);
+
+    // Allow multiple valid images within the per-reply cap, and reject totals > 1 MiB.
+    const chunkPng = makeSizedPng(400 * 1024);
+    expect(extractMcpImages(withMcpImages({ summary: "two" }, [
+      { data: chunkPng, mimeType: "image/png" },
+      { data: chunkPng, mimeType: "image/png" },
+    ]))).toHaveLength(2);
+    expect(MAX_MCP_REPLY_IMAGE_BYTES).toBe(1024 * 1024);
+    expect(() => withMcpImages({ summary: "three" }, [
+      { data: chunkPng, mimeType: "image/png" },
+      { data: chunkPng, mimeType: "image/png" },
+      { data: chunkPng, mimeType: "image/png" },
+    ])).toThrow(/Total MCP reply image payload/);
 
     // Verify serveMcp emits both text and image content blocks while structuredContent stays clean.
     const spyService = new AutomationService(new ConnectedLibrary({
@@ -574,7 +624,7 @@ describe("stdio automation", () => {
     }), artifacts, new ProjectEditLocks(async () => () => {}));
     const caps = await spyService.commands.capabilities.execute({}, new AbortController().signal);
     vi.spyOn(spyService, "execute").mockResolvedValueOnce(
-      withMcpImages({ ...caps }, [{ data: tinyJpegBase64, mimeType: "image/jpeg" }]),
+      withMcpImages({ ...caps }, [{ data: validJpegBase64, mimeType: "image/jpeg" }]),
     );
     const frames = [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } } },
@@ -588,7 +638,7 @@ describe("stdio automation", () => {
     expect(callReply.result?.isError).toBe(false);
     expect(callReply.result?.content).toEqual([
       { type: "text", text: JSON.stringify({ ok: true, result: caps }) },
-      { type: "image", data: tinyJpegBase64, mimeType: "image/jpeg" },
+      { type: "image", data: validJpegBase64, mimeType: "image/jpeg" },
     ]);
     expect(callReply.result?.structuredContent).toEqual({
       ok: true,

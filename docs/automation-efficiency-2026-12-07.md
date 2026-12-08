@@ -27,13 +27,14 @@ Fixtures use outlines extracted from `samples/ryobi-cutter/ryobi-cutter.pocketry
 | **C · 3×1 Hollow M3 Tray + Tabs + Symbols + Multicolor 3MF** | Yes | 18 | 0 | 3 (`3/3`) | 0 | 8,184 B | 30,156 B | **38,340 B** | **82,537 B** | ~9,585 | 1,464 ms |
 | **D · 140×90 mm Exact-mm Basic Pockets + Copy & Edit** | Yes | 18 | 1 | 3 (`3/3`) | 0 | 7,303 B | 33,479 B | **40,782 B** | **84,979 B** | ~10,195 | 483 ms |
 
-*\*B-Skill errors:* 2 intentional geometry/orientation probes (`7×1` fit check, `lengthMm: 100` axis probe), 1 missing `requestId`/`expectedBase` on initial `create_project`, and 1 `bottomFilletMm` rejected on `flat-ended-scoop`.  
+*\*B-Skill errors:* 2 intentional geometry/orientation probes (`7×1` fit check, `lengthMm: 100` axis probe), 1 missing `requestId`/`expectedBase` on initial `create_project`, and 1 `bottomFilletMm` rejected on `flat-ended-scoop`.
+
 *\*\*B-Skill wall time:* B-Skill applied rounded traced-pocket fillets (`cornerRoundMm: 1`, `topFilletMm: 1`, `bottomFilletMm: 2.8`), producing a `4.08 MB` Bambu 3MF vs. B-Raw's unfilleted `765 KB` 3MF.
 
 ## Key Empirical Findings & Resulting Fixes
 
 1. **`previewToken` and compact handoffs worked reliably:** All `10/10` live `commit_project` calls passed `previewToken` cleanly with zero mismatch retries, and `0/86` calls dumped raw polygon vertices.
 2. **Eliminated forced intermediate commits (`apply_edits(includeLayout: true)`):** All 4 multi-edit runs (`B-Raw`, `B-Skill`, `C`, `D`) had to publish a throwaway intermediate revision and call `read_project(detail: "layout")` solely to see where `arrange_layout` or compartments landed. `apply_edits` now accepts `includeLayout: true` to return the post-edit layout directly without altering `previewToken`.
-3. **Closed layout-geometry blind spots:** `read_project(detail: "layout")` now reports accurate flat/peg-bottom `baseHeightMm` (`2 mm` vs `7 mm` Gridfinity feet), placed world-space pocket `boundsMm` and `mirrored` flags, computed `labelTabSurfaces` (`writableBoundsMm` + `topZMm`), and active `snapLabels` metadata.
+3. **Closed layout-geometry blind spots:** `read_project(detail: "layout")` preserves physical `baseHeightMm` (`7 mm` on standard `1u+` bins) while separately exposing `defaultPocketFloorMm` (`2 mm` on flat/peg bottoms vs `7 mm` on Gridfinity feet), conservative placed world-space pocket `boundsMm` (including clearance and top fillet) and `mirrored` flags, computed `labelTabSurfaces` (`writableBoundsMm` — `null` when covered by the stacking lip — plus `topZMm`), and active `snapLabels` metadata.
 4. **Eliminated undocumented axis/fillet probe retries:** Clarified `lengthMm` (tip-to-tip), `rotationDeg` (`0` = X, `90` = Y), flat-bottom-only `bottomFilletMm`, and hollow-bin `colorPocketFloors` behavior in the MCP schema and docs, and added `name` and `mirrored` to `update_pocket`.
-5. **Prepared multimodal MCP image transport:** Added bounded `withMcpImages` / `extractMcpImages` (`<= 512 KiB` JPEG/PNG) support to `server/automation/stdio.ts` so upcoming AI-assisted tracing tools can emit MCP `image` content blocks without polluting `structuredContent` or CLI stdout.
+5. **Prepared multimodal MCP image transport:** Added validated, bounded `withMcpImages` / `extractMcpImages` (valid base64 PNG/JPEG, `<= 512 KiB` per image and `<= 1 MiB` total per reply) support to `server/automation/stdio.ts` so upcoming AI-assisted tracing tools can emit MCP `image` content blocks without polluting `structuredContent` or CLI stdout.

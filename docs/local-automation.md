@@ -115,7 +115,7 @@ Example structured content for an empty folder.
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
 | `list_imports` | List `.svg` files directly inside the connected library folder. Use a returned filename as `svgRef` in `preview_svg_bin`, `stage_svg_bin`, or an `add_svg_pocket` edit. |
-| `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope (including base/default floor height, base hardware, wall slant, dormant compartment state, computed `labelTabSurfaces` writable bounds, active `snapLabels` metadata, world-space pocket `boundsMm`, and effective/requested pocket and finger-access edge radii) without polygon vertices, or `"geometry"` / `"history"` explicitly. |
+| `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope (including physical `baseHeightMm`, `defaultPocketFloorMm`, base hardware, wall slant, dormant compartment state, computed `labelTabSurfaces` writable bounds or `null` when covered by the lip, active `snapLabels` metadata, conservative world-space pocket `boundsMm`, and effective/requested pocket and finger-access edge radii) without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
 | `end_edit` | Release the edit session held by this MCP connection |

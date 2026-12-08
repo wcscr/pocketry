@@ -22,6 +22,7 @@ import {
   effectivePocketTopFilletMm,
   hasFlatFingerHoleBottom,
   pocketDepths,
+  pocketLayoutAllowanceMm,
   pocketOccupiedOutline,
   pocketSectionOutlines,
   resolvePlacedPocketDepth,
@@ -36,7 +37,7 @@ import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "..
 import { MAX_PROJECT_EDITS, projectEditSchema, svgRefSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
 import { activeSnapLabelFace, activeSnapLabelSettings, snapLabelTabKeys } from "../../shared/gridfinity/snap-label";
-import { binWallThicknessMm, D_WALL, STACKING_LIP_DEPTH } from "../../shared/gridfinity/standard";
+import { BASE_HEIGHT, binHeightMm, binWallThicknessMm, D_WALL, STACKING_LIP_DEPTH } from "../../shared/gridfinity/standard";
 import { surfaceTextSurface } from "../../shared/gridfinity/surface-text";
 import { planSvgBin, svgBinOptionsSchema, type SvgBinOptions, type SvgBinSummary } from "../../shared/gridfinity/svg-bin";
 import { binSpecSchema, parseBinSpec } from "../../shared/gridfinity/types";
@@ -388,19 +389,24 @@ function summarizeLayout(doc: ProjectDoc) {
   const outerMm = binDimensionsMm(spec);
   const defaultFloorMm = defaultPocketFloorThicknessMm(spec);
   const tabSurfaces = labelTabSurfaces(spec);
-  const resolvedTabSurfaces = tabSurfaces.flatMap(surface => {
-    const bounds = labelTabWritingArea(spec, surface, 0)?.bounds ?? ringBounds(surface.ring);
-    return bounds ? [{
+  const resolvedTabSurfaces = tabSurfaces.map(surface => {
+    const area = labelTabWritingArea(spec, surface, 0);
+    const bounds = area && area.bounds.maxX - area.bounds.minX > 1e-6 && area.bounds.maxY - area.bounds.minY > 1e-6
+      ? area.bounds
+      : null;
+    return {
       key: surface.key,
       topZMm: roundMm(surface.z),
       textRotationDeg: surface.textRotationDeg,
-      writableBoundsMm: {
-        minX: roundMm(bounds.minX),
-        maxX: roundMm(bounds.maxX),
-        minY: roundMm(bounds.minY),
-        maxY: roundMm(bounds.maxY),
-      },
-    }] : [];
+      writableBoundsMm: bounds
+        ? {
+            minX: roundMm(bounds.minX),
+            maxX: roundMm(bounds.maxX),
+            minY: roundMm(bounds.minY),
+            maxY: roundMm(bounds.maxY),
+          }
+        : null,
+    };
   });
   const activeSnap = activeSnapLabelSettings(spec);
   let remainingObbPoints = MAX_LAYOUT_OBB_TOTAL_POINTS;
@@ -434,7 +440,8 @@ function summarizeLayout(doc: ProjectDoc) {
       fillHeightPercent: spec.fillHeightPercent ?? 100,
       adjustFixedPocketDepths: spec.adjustFixedPocketDepths,
       infillTopZMm: roundMm(infillTopZ(spec)),
-      baseHeightMm: defaultFloorMm,
+      baseHeightMm: roundMm(Math.min(BASE_HEIGHT, binHeightMm(spec.heightUnits))),
+      defaultPocketFloorMm: roundMm(defaultFloorMm),
       compartments: {
         ...spec.compartments,
         ...(spec.fill === "solid" ? { dormant: true } : {}),
@@ -516,14 +523,12 @@ function summarizeLayout(doc: ProjectDoc) {
           if (b.maxY > maxY) maxY = b.maxY;
         }
         if (Number.isFinite(minX)) {
-          const clearance = cutout.profileBottom ? 0 : cutout.clearanceMm;
-          const cx = (minX + maxX) / 2;
-          const cy = (minY + maxY) / 2;
+          const allowance = pocketLayoutAllowanceMm(cutout);
           boundsMm = {
-            minX: roundMm(clearance < 0 ? Math.min(cx, minX - clearance) : minX - clearance),
-            maxX: roundMm(clearance < 0 ? Math.max(cx, maxX + clearance) : maxX + clearance),
-            minY: roundMm(clearance < 0 ? Math.min(cy, minY - clearance) : minY - clearance),
-            maxY: roundMm(clearance < 0 ? Math.max(cy, maxY + clearance) : maxY + clearance),
+            minX: roundMm(minX - allowance),
+            maxX: roundMm(maxX + allowance),
+            minY: roundMm(minY - allowance),
+            maxY: roundMm(maxY + allowance),
           };
         }
       }
