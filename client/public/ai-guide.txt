@@ -27,6 +27,11 @@ portable copy of a bin design. Keep the source photo separately.
    have the person connect **Library → Settings → Local folder** in a supported
    desktop browser after enabling experimental features in App settings. Use
    the CLI or MCP against that folder's `pocketry-library` subdirectory to
+   inspect and trace a tool photo placed in the library folder (`list_imports`
+   returns both `.svg` files and root photos; call `inspect_photo` to verify
+   calibration/rectification and pick an ROI from the gridded overlay, then
+   `trace_photo` with `saveSvgName` to save a calibrated `.svg`, handing off
+   outlines needing manual point-erasing or symmetry cleanup to Browser Trace),
    plan a single-pocket Gridfinity bin from an `.svg` file in the library folder
    (saved from Trace via **Save SVG to local folder**, then read via
    `list_imports` and `stage_svg_bin` with `svgRef`, or inline `svg`), then pass

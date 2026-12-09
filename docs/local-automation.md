@@ -56,14 +56,20 @@ and current heads, or validation findings. A successful command can return
 an uncertain or conflicting publication outcome. Check the outcome status
 before attempting another mutation.
 
-Keep the installed `node_modules` alongside the build. The worker resolves
-`manifold-3d/manifold.wasm` from that package and bundles the same Three.js
-typeface data as the editor. Project backups carry supported embedded font
-sources and glyphs, so saved labels do not depend on fonts installed on the
-machine running the CLI. The automation build copies the project license, [NOTICE](../NOTICE)
-and supplemental licenses into `dist/automation/`. Distribute those files with
-the worker, including `licenses/GridfinityExtended-GPL-3.0.txt`, and retain the
-notices for the installed npm dependencies. A full browser build also emits
+Keep the installed `node_modules` and `client/public/` (or `dist/public/`)
+assets alongside the build. The geometry worker resolves
+`manifold-3d/manifold.wasm` from `node_modules` and bundles the same Three.js
+typeface data as the editor; the photo tracing worker (`trace-worker.js`)
+resolves `@jsquash/{jpeg,png,webp}` WebAssembly codecs from `node_modules` plus
+the bundled OpenCV.js (`client/public/opencv/`, including `package.json`) and
+TEED ONNX models (`client/public/models/teed/`) relative to the automation
+bundle rather than the current working directory. Project backups carry
+supported embedded font sources and glyphs, so saved labels do not depend on
+fonts installed on the machine running the CLI. The automation build copies the
+project license, [NOTICE](../NOTICE), and supplemental licenses into
+`dist/automation/`. Distribute those files with the worker, including
+`licenses/GridfinityExtended-GPL-3.0.txt`, and retain the notices for the
+installed npm dependencies. A full browser build also emits
 `dist/public/NOTICE.txt` with its bundled dependency notices.
 
 ## MCP over stdio
@@ -114,7 +120,9 @@ Example structured content for an empty folder.
 | --- | --- |
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
-| `list_imports` | List `.svg` files directly inside the connected library folder. Use a returned filename as `svgRef` in `preview_svg_bin`, `stage_svg_bin`, or an `add_svg_pocket` edit. |
+| `list_imports` | List root `.svg` outlines (`imports[].name`, for `svgRef`) and root photos (`.jpg`/`.jpeg`/`.png`/`.webp` as `photos[].filename`, for `photoRef`, excluding generated `pocketry-export-*` overlays) directly inside the connected library folder. |
+| `inspect_photo` | Validate a root photo (`<= 10 MiB`, `<= 50 MP`, `<= 16,384 px` per side, still JPEG/PNG/WebP only), apply EXIF orientation, auto-calibrate (Pocketry ArUco sheet, measurement aid, or optional `calibrationOverride` in uncalibrated `workingSizePx`: clockwise `paper-corners` with optional `orientation: "portrait"\|"landscape"`, or `manual-ruler`), rectify when applicable, and save a gridded diagnostic overlay PNG (`pocketry-export-<uuid>.png`). Pass `includeOverlayImage: true` on MCP only to also return a bounded inline JPEG (`<= 512 KiB`) image block (rejected on CLI; read `overlayArtifact.path` instead). |
+| `trace_photo` | Calibrate/rectify a root photo, trace a tool outline inside `roi` (or `defaultSafeRoi` on a recognized Pocketry calibration sheet) using the shared OpenCV/TEED + cleanup/straightening pipeline (optional `boundary`, `highDetail`, `sensitivity`, `includeInteriorHoles`, `marginMm`), write a contour overlay PNG (optional `includeOverlayImage: true` inline JPEG on MCP only), and optionally save a calibrated `<stem>.svg` (`saveSvgName`, refusing overwrites, `pocketry-*` names, and reserved device names) ready for `stage_svg_bin` or `add_svg_pocket`. Inspect the contour overlay before saving/importing, and hand off outlines that need manual point-erasing, shadow trimming, or symmetry cleanup to Pocketry Browser Trace. |
 | `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope (including physical `baseHeightMm`, `defaultPocketFloorMm`, base hardware, wall slant, dormant compartment state, computed `labelTabSurfaces` writable bounds or `null` when covered by the lip, active `snapLabels` metadata, conservative world-space pocket `boundsMm`, and effective/requested pocket and finger-access edge radii) without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
@@ -224,7 +232,7 @@ brief operational `instructions`. Explicit read detail and SVG preview responses
 are capped at 4 MiB, `preview_svg_bin` and `stage_svg_bin` accept inline or
 library-folder `.svg` files up to 2 MiB, and staged plans
 (`pocketry-plan-*.json`) retain up to 32 content-addressed files (32 MiB total).
-Automated layout checks cap placed objects and labels at 256. SVG planning,
+Automated layout checks cap placed objects and labels at 256. Photo inspection and tracing (`inspect_photo`, `trace_photo`) enforce pre-decode header limits (`10 MiB`, `50 MP`, `16,384 px` per side, still JPEG/PNG/WebP only), reject symlinks/hardlinks, and run in a disposable worker (`trace-worker.js`) with a 60-second timer and 512 MiB JavaScript heap limit so WASM memory is reclaimed after every call. SVG planning,
 SVG pocket imports, and `layout-svg` previews run in a cancellable worker with
 a 30-second timer and a 512 MiB JavaScript old-generation limit so MCP stays
 responsive to `ping` and cancellation notifications. Model exports run in a

@@ -47,6 +47,20 @@ import {
 } from "../../shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
 import { MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
+import { withMcpImages } from "./mcp-images";
+import type {
+  CalibrationOverride,
+  InspectPhotoInput,
+  InspectPhotoRuntimeResult,
+  TracePhotoInput,
+  TracePhotoRuntimeResult,
+} from "./node-trace-runtime";
+import {
+  TRACE_PHOTO_MAX_BYTES,
+  TRACE_PHOTO_MAX_PIXELS,
+  TRACE_PHOTO_MAX_SIDE,
+  type PhotoHeaderInfo,
+} from "./photo-codec";
 import { ProjectBusyError, type ProjectEditLocks } from "./project-locks";
 
 export const AUTOMATION_VERSION = 1;
@@ -66,7 +80,7 @@ export interface AutomationArtifacts {
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
 }
 
-/** Cancellable CPU-bound SVG planning, SVG import, and 2D layout rendering. */
+/** Cancellable CPU-bound SVG planning, SVG import, 2D layout rendering, and photo tracing. */
 export interface AutomationCompute {
   planSvgBin(
     input: { svgText: string; widthMm?: number; name: string; id: string; options: SvgBinOptions },
@@ -77,9 +91,11 @@ export interface AutomationCompute {
     signal: AbortSignal,
   ): Promise<TracedShape>;
   renderLayoutSvg(project: ProjectDoc, signal: AbortSignal): Promise<string>;
+  inspectPhoto?(input: InspectPhotoInput, signal: AbortSignal): Promise<InspectPhotoRuntimeResult>;
+  tracePhoto?(input: Omit<TracePhotoInput, "signal">, signal: AbortSignal): Promise<TracePhotoRuntimeResult>;
 }
 
-function inlineCompute(): AutomationCompute {
+export function inlineCompute(): AutomationCompute {
   return {
     async planSvgBin({ svgText, widthMm, name, id, options }, signal) {
       checkCancellation(signal);
@@ -100,10 +116,14 @@ function inlineCompute(): AutomationCompute {
   };
 }
 
-/** Confined auxiliary folder operations (SVG imports inbox and staged plans). */
+/** Confined auxiliary folder operations (SVG/photo inbox, non-overwriting SVG save, and staged plans). */
 export interface AutomationWorkspace {
   listSvgImports(): Promise<{ imports: { name: string; bytes: number }[]; truncated: boolean }>;
   readSvgImport(name: string, maxBytes: number): Promise<Uint8Array>;
+  svgImportExists?(name: string): Promise<boolean>;
+  writeSvgImport?(name: string, bytes: Uint8Array, maxBytes?: number): Promise<string>;
+  listPhotos?(): Promise<{ photos: { filename: string; bytes: number; modifiedAt: string }[]; truncated: boolean }>;
+  readPhoto?(name: string, maxBytes?: number): Promise<{ bytes: Uint8Array; modifiedAt: string; header: PhotoHeaderInfo }>;
   savePlan(planId: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void>;
   readPlan(planId: string, maxBytes: number): Promise<Uint8Array | null>;
 }
@@ -315,6 +335,93 @@ const previewSvgBinInput = z.strictObject({
     .describe("Include full editable project JSON in the reply (default true for API v1 compatibility). Set false for a read-only sizing summary, or use stage_svg_bin for compact planId handoff."),
 }).refine(input => Boolean(input.svg) !== Boolean(input.svgRef), "Provide either svg or svgRef, not both.")
   .meta({ oneOf: [{ required: ["svg"] }, { required: ["svgRef"] }] });
+
+const WINDOWS_RESERVED_NAME_RE = /^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9]) *(?:\.|$)/;
+const RESERVED_POCKETRY_PREFIX_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-/;
+const EXPORTED_OVERLAY_PHOTO_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-[eE][xX][pP][oO][rR][tT]-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$/;
+
+const photoRefSchema = z.string()
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.(?:[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP])$/, "Expected a single photo filename without paths.")
+  .refine(
+    value => !value.includes("..") && !WINDOWS_RESERVED_NAME_RE.test(value) && !EXPORTED_OVERLAY_PHOTO_RE.test(value),
+    "Paths, reserved device names, and generated export overlays are not allowed.",
+  )
+  .meta({ not: { pattern: `\\.\\.|${WINDOWS_RESERVED_NAME_RE.source}|${EXPORTED_OVERLAY_PHOTO_RE.source}` } })
+  .describe("Root photo filename.");
+
+const saveSvgNameSchema = z.string()
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.[sS][vV][gG]$/, "Expected a single .svg filename without paths.")
+  .refine(
+    value => !value.includes("..") && !WINDOWS_RESERVED_NAME_RE.test(value) && !RESERVED_POCKETRY_PREFIX_RE.test(value),
+    "Paths, reserved device names, and the pocketry- prefix are not allowed.",
+  )
+  .meta({ not: { pattern: `\\.\\.|${WINDOWS_RESERVED_NAME_RE.source}|${RESERVED_POCKETRY_PREFIX_RE.source}` } })
+  .describe("New root .svg filename (non-overwriting; no pocketry- prefix).");
+
+const pointPxSchema = z.strictObject({
+  x: z.number().finite().min(0).max(TRACE_PHOTO_MAX_SIDE),
+  y: z.number().finite().min(0).max(TRACE_PHOTO_MAX_SIDE),
+});
+
+const calibrationOverrideSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("paper-corners"),
+    paper: z.enum(["a4", "letter"]),
+    corners: z.array(pointPxSchema).length(4).describe("4 clockwise TL,TR,BR,BL corners."),
+    orientation: z.enum(["portrait", "landscape"]).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("manual-ruler"),
+    startPx: pointPxSchema,
+    endPx: pointPxSchema,
+    lengthMm: z.number().finite().positive().max(2000),
+  }),
+]).describe("In uncalibrated workingSizePx.");
+
+const roiPxSchema = z.strictObject({
+  x: z.number().finite().min(0).max(TRACE_PHOTO_MAX_SIDE),
+  y: z.number().finite().min(0).max(TRACE_PHOTO_MAX_SIDE),
+  width: z.number().finite().min(16).max(TRACE_PHOTO_MAX_SIDE),
+  height: z.number().finite().min(16).max(TRACE_PHOTO_MAX_SIDE),
+}).describe("Crop in workingSizePx.");
+
+const inspectPhotoInputSchema = z.strictObject({
+  photoRef: photoRefSchema,
+  calibrationOverride: calibrationOverrideSchema.optional(),
+  includeOverlayImage: z.boolean().optional().describe("MCP only: inline JPEG (<=512 KiB)."),
+});
+
+const tracePhotoInputSchema = z.strictObject({
+  photoRef: photoRefSchema,
+  roi: roiPxSchema.optional(),
+  calibrationOverride: calibrationOverrideSchema.optional(),
+  boundary: z.enum(["auto", "teed", "color"]).optional().describe("auto uses teed on light paper unless includeInteriorHoles."),
+  highDetail: z.boolean().optional().describe("768 px TEED graph (TEED only)."),
+  sensitivity: z.number().finite().min(0).max(255).optional().describe("0-255; 128=auto."),
+  includeInteriorHoles: z.boolean().optional(),
+  marginMm: z.number().finite().min(0).max(5).optional().describe("Outward offset mm."),
+  saveSvgName: saveSvgNameSchema.optional(),
+  includeOverlayImage: z.boolean().optional().describe("MCP only: inline JPEG (<=512 KiB)."),
+}).refine(
+  input => !(input.highDetail === true && (input.boundary === "color" || (input.includeInteriorHoles === true && input.boundary !== "teed"))),
+  "highDetail requires TEED boundary detection (not boundary:\"color\" or auto with includeInteriorHoles).",
+).meta({
+  not: {
+    allOf: [
+      { required: ["highDetail"], properties: { highDetail: { const: true } } },
+      {
+        anyOf: [
+          { required: ["boundary"], properties: { boundary: { const: "color" } } },
+          {
+            required: ["includeInteriorHoles"],
+            properties: { includeInteriorHoles: { const: true } },
+            not: { required: ["boundary"], properties: { boundary: { const: "teed" } } },
+          },
+        ],
+      },
+    ],
+  },
+});
 
 const importProjectInput = z.strictObject({
   name: projectNameSchema,
@@ -662,7 +769,9 @@ export class AutomationService {
       limits: {
         ...FOLDER_LIMITS, edits: MAX_PROJECT_EDITS, page: 100, detailBytes: MAX_DETAIL_BYTES,
         svgBytes: MAX_SVG_BYTES, stagedPlans: MAX_STAGED_PLANS, exportTimeoutMs: EXPORT_TIMEOUT_MS,
-        previewTimeoutMs: PREVIEW_TIMEOUT_MS, layoutObjects: MAX_LAYOUT_OBJECTS,
+        previewTimeoutMs: PREVIEW_TIMEOUT_MS, traceTimeoutMs: TRACE_TIMEOUT_MS,
+        photoBytes: TRACE_PHOTO_MAX_BYTES, photoMaxPixels: TRACE_PHOTO_MAX_PIXELS, photoMaxSidePx: TRACE_PHOTO_MAX_SIDE,
+        layoutObjects: MAX_LAYOUT_OBJECTS,
       },
     })),
     list_projects: tool(z.strictObject({
@@ -674,8 +783,147 @@ export class AutomationService {
       return { projects: page, nextAfter: projects.length > limit ? page.at(-1)!.projectId : null };
     }),
     list_imports: tool(z.strictObject({}),
-      "List single-segment .svg outlines directly inside the connected library folder for use with preview_svg_bin, stage_svg_bin, or add_svg_pocket (svgRef).",
-      true, async () => await this.workspace.listSvgImports()),
+      "List root .svg outlines (imports[].name -> svgRef) and root photos (photos[].filename -> photoRef) inside the connected library folder.",
+      true, async () => {
+        const [svgList, photoList] = await Promise.all([
+          this.workspace.listSvgImports(),
+          this.workspace.listPhotos ? this.workspace.listPhotos() : Promise.resolve({ photos: [], truncated: false }),
+        ]);
+        return {
+          imports: svgList.imports,
+          photos: photoList.photos,
+          truncated: svgList.truncated || photoList.truncated,
+        };
+      }),
+    inspect_photo: tool(inspectPhotoInputSchema,
+      "Inspect a library photo: EXIF-orient, calibrate/rectify, write a gridded diagnostic overlay PNG (includeOverlayImage attaches inline JPEG <= 512 KiB).",
+      false, async ({ photoRef, calibrationOverride, includeOverlayImage }, signal) => {
+        if (!this.workspace.readPhoto) {
+          throw new LibraryError("storage", "Photo inspection requires a connected local library folder.");
+        }
+        if (!this.compute.inspectPhoto) {
+          throw new LibraryError("storage", "Photo inspection requires a configured trace compute runner.");
+        }
+        const loaded = await this.workspace.readPhoto(photoRef, TRACE_PHOTO_MAX_BYTES);
+        checkCancellation(signal);
+        const inspected = await this.compute.inspectPhoto({
+          photoBytes: loaded.bytes,
+          calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
+          includeInlineJpeg: Boolean(includeOverlayImage),
+        }, signal);
+        checkCancellation(signal);
+        const overlayPath = await this.artifacts.write("png", inspected.overlayPng);
+        const overlayArtifact = {
+          path: overlayPath,
+          bytes: inspected.overlayPng.byteLength,
+          sha256: await digest(inspected.overlayPng),
+          mimeType: "image/png" as const,
+        };
+        const response: Record<string, unknown> = {
+          photoRef,
+          sourceSha256: inspected.sourceSha256,
+          format: inspected.format,
+          orientation: inspected.orientation,
+          originalSizePx: inspected.originalSizePx,
+          workingSizePx: inspected.workingSizePx,
+          rectified: inspected.rectified,
+          calibrationStatus: inspected.calibrationStatus,
+          mmPerPx: inspected.mmPerPx,
+          ...(inspected.paper ? { paper: inspected.paper } : {}),
+          ...(inspected.template ? { template: inspected.template } : {}),
+          ...(inspected.paperBounds ? { paperBounds: inspected.paperBounds } : {}),
+          ...(inspected.defaultSafeRoi ? { defaultSafeRoi: inspected.defaultSafeRoi } : {}),
+          ...(inspected.detectedPaperCorners ? { detectedPaperCorners: inspected.detectedPaperCorners } : {}),
+          warnings: inspected.warnings,
+          overlayArtifact,
+        };
+        if (includeOverlayImage && inspected.inlineOverlayJpegBase64) {
+          return withMcpImages(response, [{ data: inspected.inlineOverlayJpegBase64, mimeType: "image/jpeg" }]);
+        }
+        return response;
+      }),
+    trace_photo: tool(tracePhotoInputSchema,
+      "Trace a calibrated photo ROI, write a contour overlay PNG (includeOverlayImage for inline JPEG), and optionally save a new .svg (saveSvgName, non-overwriting).",
+      false, async ({
+        photoRef, roi, calibrationOverride, boundary, highDetail, sensitivity,
+        includeInteriorHoles, marginMm, saveSvgName, includeOverlayImage,
+      }, signal) => {
+        if (!this.workspace.readPhoto) {
+          throw new LibraryError("storage", "Photo tracing requires a connected local library folder.");
+        }
+        if (!this.compute.tracePhoto) {
+          throw new LibraryError("storage", "Photo tracing requires a configured trace compute runner.");
+        }
+        if (saveSvgName) {
+          if (RESERVED_POCKETRY_PREFIX_RE.test(saveSvgName)) {
+            throw new LibraryError("validation", "saveSvgName must not start with the reserved pocketry- prefix.");
+          }
+          if (!this.workspace.writeSvgImport) {
+            throw new LibraryError("storage", "Saving traced SVGs requires a writable local library folder.");
+          }
+          if (this.workspace.svgImportExists && await this.workspace.svgImportExists(saveSvgName)) {
+            throw new LibraryError(
+              "conflict",
+              `An SVG file named "${saveSvgName}" already exists in the library folder. Choose a different saveSvgName.`,
+              { svgRef: saveSvgName },
+            );
+          }
+        }
+        const loaded = await this.workspace.readPhoto(photoRef, TRACE_PHOTO_MAX_BYTES);
+        checkCancellation(signal);
+        const traced = await this.compute.tracePhoto({
+          photoBytes: loaded.bytes,
+          roi,
+          calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
+          boundary,
+          highDetail,
+          sensitivity,
+          includeInteriorHoles,
+          marginMm,
+          includeInlineJpeg: Boolean(includeOverlayImage),
+        }, signal);
+        checkCancellation(signal);
+        const overlayPath = await this.artifacts.write("png", traced.overlayPng);
+        const overlayArtifact = {
+          path: overlayPath,
+          bytes: traced.overlayPng.byteLength,
+          sha256: await digest(traced.overlayPng),
+          mimeType: "image/png" as const,
+        };
+        let savedSvg: { svgRef: string; path: string; bytes: number; sha256: string } | undefined;
+        if (saveSvgName && this.workspace.writeSvgImport) {
+          checkCancellation(signal);
+          const svgBytes = encode(traced.svgText);
+          const svgPath = await this.workspace.writeSvgImport(saveSvgName, svgBytes, MAX_SVG_BYTES);
+          savedSvg = {
+            svgRef: saveSvgName,
+            path: svgPath,
+            bytes: svgBytes.byteLength,
+            sha256: await digest(svgBytes),
+          };
+        }
+        const response: Record<string, unknown> = {
+          photoRef,
+          sourceSha256: traced.sourceSha256,
+          format: traced.format,
+          orientation: traced.orientation,
+          workingSizePx: traced.workingSizePx,
+          roi: traced.roi,
+          calibrationStatus: traced.calibrationStatus,
+          mmPerPx: traced.mmPerPx,
+          detector: traced.detector,
+          outlineSummary: traced.outlineSummary,
+          inferredOccludedEdge: traced.inferredOccludedEdge,
+          estimatedEdgeRegionCount: traced.estimatedEdgeRegionCount,
+          warnings: traced.warnings,
+          overlayArtifact,
+          ...(savedSvg ? { savedSvg } : {}),
+        };
+        if (includeOverlayImage && traced.inlineOverlayJpegBase64) {
+          return withMcpImages(response, [{ data: traced.inlineOverlayJpegBase64, mimeType: "image/jpeg" }]);
+        }
+        return response;
+      }),
     read_project: tool(targetRef.extend({
       detail: z.enum(readDetails).default("summary"),
     }), "Read a completed revision. Prefer detail:\"layout\" for compact IDs, positions, depths, and bin envelope without polygon vertices.", true,

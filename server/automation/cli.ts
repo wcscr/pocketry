@@ -1,5 +1,6 @@
 import { NodeLibraryFolder } from "../project-library/node-folder";
 import { ConnectedLibrary } from "../../shared/project-library/library";
+import { LibraryError } from "../../shared/project-library/format";
 import { AutomationService, commandFailure, CommandError } from "./service";
 import { nodeArtifacts, nodeCompute } from "./node-artifacts";
 import { nodeProjectEditLocks } from "./project-locks";
@@ -24,7 +25,18 @@ try {
   try {
     if (command === "mcp") await serveMcp(service, process.stdin, process.stdout);
     else {
-      const result = await service.execute(command, await readCliInput(process.stdin));
+      const input = await readCliInput(process.stdin);
+      if (
+        (command === "inspect_photo" || command === "trace_photo") &&
+        input && typeof input === "object" && "includeOverlayImage" in input &&
+        (input as { includeOverlayImage?: unknown }).includeOverlayImage === true
+      ) {
+        throw new LibraryError(
+          "validation",
+          "includeOverlayImage is only supported over MCP stdio. Use the returned overlayArtifact.path file from the CLI.",
+        );
+      }
+      const result = await service.execute(command, input);
       console.log(JSON.stringify({ ok: true, result }));
     }
   } finally {

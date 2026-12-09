@@ -59,6 +59,8 @@ describe("stdio automation", () => {
         }) }),
         expect.objectContaining({ name: "apply_edits", annotations: expect.objectContaining({ readOnlyHint: true }) }),
         expect.objectContaining({ name: "list_imports", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.objectContaining({ name: "inspect_photo", annotations: expect.objectContaining({ readOnlyHint: false }) }),
+        expect.objectContaining({ name: "trace_photo", annotations: expect.objectContaining({ readOnlyHint: false }) }),
         expect.objectContaining({ name: "read_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({
           detail: expect.objectContaining({ enum: expect.arrayContaining(["summary", "layout", "geometry", "history"]) }),
         }) }) }),
@@ -123,8 +125,8 @@ describe("stdio automation", () => {
     expect(byName.has("stage_edits")).toBe(false);
     // No advertised MCP tool name, description, or schema may steer agents toward CLI-only stage_edits.
     expect(serialized).not.toContain("stage_edits");
-    // Guard against silent MCP catalog bloat (Option 1B: 17 self-contained edits advertised only on apply_edits + commit_project).
-    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(44_000);
+    // Guard against silent MCP catalog bloat (Option 1B + Phase 8C inspect_photo & trace_photo + parity guards <= 50,000 B).
+    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(50_000);
 
     // Only apply_edits and commit_project advertise the full edit union; copy_project stays a pure copy.
     expect(JSON.stringify(byName.get("copy_project")!.inputSchema)).not.toContain("set_compartments");
@@ -314,6 +316,29 @@ describe("stdio automation", () => {
       ["export_revision", { projectId: "bin-1", revision, format: "stl" }, true],
       ["export_revision", { projectId: "bin-1", revision, format: "stl", thicknessMm: 0.8 }, false],
       ["export_revision", { projectId: "bin-1", revision, format: "3mf", fitCheckStyle: "full" }, false],
+
+      // inspect_photo & trace_photo: photoRef, ROI, calibrationOverride, highDetail, and saveSvgName parity.
+      ["inspect_photo", { photoRef: "wrench.jpg" }, true],
+      ["inspect_photo", { photoRef: "IMG_1042.PNG", includeOverlayImage: true }, true],
+      ["inspect_photo", { photoRef: "photo.webp", calibrationOverride: { kind: "manual-ruler", startPx: { x: 0, y: 0 }, endPx: { x: 400, y: 0 }, lengthMm: 100 } }, true],
+      ["inspect_photo", { photoRef: "photo.jpg", calibrationOverride: { kind: "paper-corners", paper: "letter", orientation: "landscape", corners: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }] } }, true],
+      ["inspect_photo", { photoRef: "photo.jpg", calibrationOverride: { kind: "paper-corners", paper: "letter", corners: [{ x: 0, y: 0 }, { x: 100, y: 0 }] } }, false],
+      ["inspect_photo", { photoRef: "bad..photo.jpg" }, false],
+      ["inspect_photo", { photoRef: "NUL.png" }, false],
+      ["inspect_photo", { photoRef: "pocketry-export-11111111-2222-3333-4444-555555555555.png" }, false],
+      ["inspect_photo", { photoRef: "tool.gif" }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", roi: { x: 10, y: 20, width: 200, height: 150 }, boundary: "teed", highDetail: true, marginMm: 0.5, saveSvgName: "wrench.svg", includeOverlayImage: true }, true],
+      ["trace_photo", { photoRef: "wrench.jpg", boundary: "color", highDetail: true }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", includeInteriorHoles: true, highDetail: true }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", boundary: "auto", includeInteriorHoles: true, highDetail: true }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", boundary: "teed", includeInteriorHoles: true, highDetail: true }, true],
+      ["trace_photo", { photoRef: "wrench.jpg", roi: { x: 10, y: 20, width: 8, height: 150 } }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", boundary: "invalid" }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", marginMm: 6 }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", saveSvgName: "bad..name.svg" }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", saveSvgName: "pocketry-reserved.svg" }, false],
+      ["trace_photo", { photoRef: "wrench.jpg", saveSvgName: "CON.svg" }, false],
+      ["stage_svg_bin", { svgRef: "LPT1.svg", options: { objectDepthMm: 10 } }, false],
     ];
 
     for (const [toolName, payload, expected] of cases) {
@@ -594,10 +619,36 @@ describe("stdio automation", () => {
       { data: validJpegBase64, mimeType: "image/jpeg" },
       { data: validPngBase64, mimeType: "image/png" },
     ]);
+    expect(Object.isFrozen(extractMcpImages(payload)[0])).toBe(true);
 
-    // Reject malformed/non-canonical base64 and invalid or mismatched image payloads.
+    // Reject malformed/non-canonical base64, invalid/mismatched payloads, APNG, 0-byte IDAT/scan, and >16384 px bombs.
     expect(() => withMcpImages({ summary: "bad-b64" }, [{ data: "not base64!!!", mimeType: "image/png" }])).toThrow(/base64/i);
     expect(() => withMcpImages({ summary: "header-only-jpeg" }, [{ data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64"), mimeType: "image/jpeg" }])).toThrow(/not a valid image\/jpeg/);
+    const emptyScanJpeg = Buffer.from([
+      0xff, 0xd8,
+      0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
+      0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+      0xff, 0xd9,
+    ]).toString("base64");
+    expect(() => withMcpImages({ summary: "empty-scan-jpeg" }, [{ data: emptyScanJpeg, mimeType: "image/jpeg" }])).toThrow(/not a valid image\/jpeg/);
+    expect(() => withMcpImages({ summary: "zero-idat-png" }, [{ data: makeSizedPng(0), mimeType: "image/png" }])).toThrow(/not a valid image\/png/);
+    const apngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const apng = Buffer.concat([
+      apngSig,
+      makePngChunk("IHDR", Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
+      makePngChunk("acTL", Buffer.alloc(8)),
+      makePngChunk("IDAT", Buffer.from([0])),
+      makePngChunk("IEND", Buffer.alloc(0)),
+    ]).toString("base64");
+    expect(() => withMcpImages({ summary: "apng" }, [{ data: apng, mimeType: "image/png" }])).toThrow(/not a valid image\/png/);
+    const bombIhdr = Buffer.from([0, 0, 0x4e, 0x20, 0, 0, 0, 1, 8, 2, 0, 0, 0]); // 20000x1
+    const bombPng = Buffer.concat([
+      apngSig,
+      makePngChunk("IHDR", bombIhdr),
+      makePngChunk("IDAT", Buffer.from([0])),
+      makePngChunk("IEND", Buffer.alloc(0)),
+    ]).toString("base64");
+    expect(() => withMcpImages({ summary: "bomb-png" }, [{ data: bombPng, mimeType: "image/png" }])).toThrow(/not a valid image\/png/);
     expect(() => withMcpImages({ summary: "wrong-mime" }, [{ data: validPngBase64, mimeType: "image/jpeg" }])).toThrow(/not a valid image\/jpeg/);
     expect(() => withMcpImages({ summary: "wrong-mime-2" }, [{ data: validJpegBase64, mimeType: "image/png" }])).toThrow(/not a valid image\/png/);
 
@@ -644,5 +695,93 @@ describe("stdio automation", () => {
       ok: true,
       result: caps,
     });
+    expect(caps.limits).toMatchObject({
+      photoBytes: 10 * 1024 * 1024,
+      photoMaxPixels: 50_000_000,
+      photoMaxSidePx: 16_384,
+      traceTimeoutMs: 60_000,
+    });
+
+    // Verify notifications/cancelled aborts an in-flight trace_photo call before writing overlay or SVG.
+    let traceStarted!: () => void;
+    const startedPromise = new Promise<void>(resolve => { traceStarted = resolve; });
+    let traceAborted = false;
+    let writes = 0;
+    const cancelService = new AutomationService(
+      new ConnectedLibrary({
+        async *entries() {},
+        async read() { return null; },
+        async publish() { throw new Error("Unexpected publish"); },
+      }),
+      {
+        async write() { writes++; return "/tmp/unexpected.png"; },
+        async model() { throw new Error("Unexpected model"); },
+      },
+      new ProjectEditLocks(async () => () => {}),
+      {
+        async listSvgImports() { return { imports: [], truncated: false }; },
+        async readSvgImport() { throw new Error("Unexpected svg read"); },
+        async svgImportExists() { return false; },
+        async writeSvgImport() { writes++; return "/tmp/unexpected.svg"; },
+        async readPhoto() {
+          return { bytes: new Uint8Array([1, 2, 3]), modifiedAt: new Date(0).toISOString(), header: { format: "png", mimeType: "image/png", width: 1, height: 1 } };
+        },
+        async savePlan() {},
+        async readPlan() { return null; },
+      },
+      {
+        async planSvgBin() { throw new Error("unused"); },
+        async importSvgShape() { throw new Error("unused"); },
+        async renderLayoutSvg() { throw new Error("unused"); },
+        async tracePhoto(_input, signal) {
+          traceStarted();
+          return await new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () => {
+              traceAborted = true;
+              reject(new Error("aborted"));
+            }, { once: true });
+          });
+        },
+      },
+    );
+    const cancelIn = new PassThrough();
+    const cancelReplies: Array<{ id: number; result?: unknown }> = [];
+    let cancelWaiter: (() => void) | null = null;
+    const cancelOut = new Writable({
+      write(chunk, _enc, cb) {
+        cancelReplies.push(JSON.parse(chunk.toString()));
+        cancelWaiter?.();
+        cancelWaiter = null;
+        cb();
+      },
+    });
+    const waitReply = async (frame: object) => {
+      const before = cancelReplies.length;
+      const done = new Promise<void>(resolve => { cancelWaiter = resolve; });
+      cancelIn.write(JSON.stringify(frame) + "\n");
+      if (cancelReplies.length === before) await done;
+      return cancelReplies.at(-1)!;
+    };
+    const cancelServer = serveMcp(cancelService, cancelIn, cancelOut);
+    try {
+      await waitReply({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } } });
+      cancelIn.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+      cancelIn.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "trace_photo", arguments: { photoRef: "tool.png", saveSvgName: "cancelled.svg" } },
+      }) + "\n");
+      await startedPromise;
+      cancelIn.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 2 } }) + "\n");
+      const pingReply = await waitReply({ jsonrpc: "2.0", id: 3, method: "ping" });
+      expect(pingReply.id).toBe(3);
+    } finally {
+      cancelIn.end();
+      await cancelServer;
+    }
+    expect(traceAborted).toBe(true);
+    expect(writes).toBe(0);
+    expect(cancelReplies.some(r => r.id === 2)).toBe(false);
   });
 });

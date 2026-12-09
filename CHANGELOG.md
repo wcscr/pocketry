@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added local CLI/MCP photo inspection and tracing (`inspect_photo`, `trace_photo`, and `photos` in `list_imports`): decodes still JPEG/PNG/WebP photos with pre-decode bomb/animation guards and EXIF orientation via `@jsquash/*` WASM codecs, runs Pocketry's shared OpenCV/TEED calibration and outline pipeline inside a disposable 60 s worker, saves gridded/contour verification overlays (with optional inline `<= 512 KiB` MCP JPEG blocks), and writes non-overwriting calibrated `.svg` outlines with source provenance metadata ready for `stage_svg_bin` or `add_svg_pocket`.
+
 ## 1.36.0 — 2026-12-09
 
 - Add refined side-entry magnets for full-pitch feet. Pocket, finger-access and base controls explain which settings protect the magnet retainers.
