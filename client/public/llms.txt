@@ -38,6 +38,11 @@ repository's contributor and agent instructions; agents cannot accept the CLA.
 - [Connected project folders](https://raw.githubusercontent.com/wcscr/pocketry/main/docs/library-folder.md): Local storage and opening a saved design in Pocketry.
 - [Local CLI and MCP](https://raw.githubusercontent.com/wcscr/pocketry/main/docs/local-automation.md): Setup, supported commands, and edit limits.
 
+## Published designs
+
+- [Pocketry on MakerWorld](https://makerworld.com/en/@pocketryapp): Published printable bin designs.
+- [Pocketry on Printables](https://www.printables.com/@PocketryApp_5811856): Published printable bin designs.
+
 ## Feedback
 
 - [Feedback guidance for AI assistants](https://github.com/wcscr/pocketry#for-ai-assistants)

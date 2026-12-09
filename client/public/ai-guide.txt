@@ -151,6 +151,9 @@ or available, give the user a reviewable draft or patch.
   Gemini Gem.
 - https://github.com/wcscr/pocketry: source code and public issue tracker. Ask
   separately before sharing user photos or private project data publicly.
+- https://makerworld.com/en/@pocketryapp and
+  https://www.printables.com/@PocketryApp_5811856: marketplace profiles with the
+  published printable Pocketry.xyz bin designs.
 - https://github.com/wcscr/pocketry/blob/main/CONTRIBUTING.md: contribution process,
   local verification, licensing, and AI attribution.
 - https://github.com/wcscr/pocketry/blob/main/AGENTS.md: repository instructions for

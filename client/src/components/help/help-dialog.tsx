@@ -8,6 +8,7 @@ import {
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { MAKERWORLD_PROFILE_URL, PRINTABLES_PROFILE_URL } from "@shared/marketplace-links";
 import type { FeedbackKind } from "./feedback-dialog";
 
 export interface HelpDialogProps {
@@ -263,6 +264,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
                 }}>Send feedback</Link>
               </Button>
               <a className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="https://github.com/wcscr/pocketry/issues/new" target="_blank" rel="noopener noreferrer">Report an issue on GitHub<span className="sr-only"> (opens in a new tab)</span></a>
+              <a className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href={MAKERWORLD_PROFILE_URL} target="_blank" rel="noopener noreferrer">Designs on MakerWorld<span className="sr-only"> (opens in a new tab)</span></a>
+              <a className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href={PRINTABLES_PROFILE_URL} target="_blank" rel="noopener noreferrer">Designs on Printables<span className="sr-only"> (opens in a new tab)</span></a>
               <a className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" href="/ai-guide.txt" target="_blank" rel="noopener noreferrer">AI assistant guide<span className="sr-only"> (opens a new tab)</span></a>
             </div>
           </section>

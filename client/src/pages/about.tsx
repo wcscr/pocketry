@@ -2,6 +2,7 @@ import { ExternalLink, Github, Scale } from "lucide-react";
 import { version } from "../../../package.json";
 
 import { Button } from "@/components/ui/button";
+import { MAKERWORLD_PROFILE_URL, PRINTABLES_PROFILE_URL } from "@shared/marketplace-links";
 import {
   Card,
   CardContent,
@@ -223,6 +224,20 @@ export default function About(): JSX.Element {
               <a href={SOURCE_URL} target="_blank" rel="noreferrer">
                 <Github aria-hidden />
                 View source on GitHub
+              </a>
+            </Button>
+            <Button asChild variant="outline">
+              <a href={MAKERWORLD_PROFILE_URL} target="_blank" rel="noopener noreferrer">
+                MakerWorld designs
+                <ExternalLink aria-hidden />
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </Button>
+            <Button asChild variant="outline">
+              <a href={PRINTABLES_PROFILE_URL} target="_blank" rel="noopener noreferrer">
+                Printables designs
+                <ExternalLink aria-hidden />
+                <span className="sr-only"> (opens in a new tab)</span>
               </a>
             </Button>
             <Button asChild variant="outline">
