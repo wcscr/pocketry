@@ -24,6 +24,7 @@ and internal refactors usually need no changelog entry.
   available from Help, or More options on a phone.
 - [Reporting a tracing problem](tracing-photo-reports.md): original-photo reports sent by email.
 - [AI assistant guide](../client/public/ai-guide.txt) and [AI information index](../client/public/llms.txt): measurement review, editable bin handoff, local automation, and feedback.
+- [Assistant skills](assistant-skills/README.md): bin design guide for AI assistants, packaged as a Claude skill, ChatGPT GPT, and Gemini Gem.
 - [Sample projects](../samples/README.md): 16 editable designs, original print
   photos, and variant-specific limits.
 

@@ -145,6 +145,10 @@ or available, give the user a reviewable draft or patch.
   local folder setup and browser handoff.
 - https://github.com/wcscr/pocketry/blob/main/docs/local-automation.md: CLI and
   MCP setup, supported commands, and edit limits.
+- https://github.com/wcscr/pocketry/blob/main/docs/assistant-skills/README.md:
+  a detailed bin design guide (photos, tracing, depths, clearance, finger
+  access, layout, compartments) packaged as a Claude skill, ChatGPT GPT and
+  Gemini Gem.
 - https://github.com/wcscr/pocketry: source code and public issue tracker. Ask
   separately before sharing user photos or private project data publicly.
 - https://github.com/wcscr/pocketry/blob/main/CONTRIBUTING.md: contribution process,
