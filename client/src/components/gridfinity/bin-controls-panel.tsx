@@ -13,7 +13,7 @@ import { PocketColorControls } from "./pocket-color-controls";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
 import { useBinObjectContextMenu } from "./object-context-menu";
 import { contextMenuPoint, usesNativeEditingMenu } from "@/components/ui/pointer-context-menu";
-import { arbitrarySizePatch, gridSizeFromArbitrary } from "@shared/gridfinity/bin-size";
+import { arbitrarySizePatch, gridSizeFromArbitrary, supportsLipNotches } from "@shared/gridfinity/bin-size";
 import { ultim8Defaults } from "@shared/gridfinity/ultim8-defaults";
 import { readImportJson, withinImportLimits, IMPORT_LIMIT_ERROR } from "@shared/gridfinity/import-limits";
 import { sameJsonData } from "@shared/json-data-equal";
@@ -424,6 +424,7 @@ export function BinControlsPanel({
     dispatch,
   } = bin;
   const isJig = !!spec.pegBottom;
+  const canNotchLip = supportsLipNotches(spec);
   const constructionGroup = (key: ConstructionGroupId) => ({
     open: constructionGroups[key] ?? (isJig ? key === "base" : key === "walls"),
     onOpenChange: (open: boolean) => onConstructionGroupChange(key, open),
@@ -1917,6 +1918,11 @@ export function BinControlsPanel({
             disabled={spec.wallSlant !== null || spec.heightUnits < 1}
             onChange={(on) => patchSpec({ lip: on ? "standard" : "none" })}
           />}
+          {!isJig && <FeatureSwitch label="Top notches"
+            description={canNotchLip ? "Shape the perimeter rim around each grid cell" : "Requires a stacking lip and full 42 mm grid pitch"}
+            checked={canNotchLip && !!spec.lipNotches}
+            disabled={!canNotchLip}
+            onChange={lipNotches => patchSpec({ lipNotches })} />}
             {!isJig && (spec.wallSlant !== null || spec.heightUnits < 1) && <p className="text-xs text-muted-foreground">{spec.wallSlant ? "Slanted walls require a flush rim." : "Stacking lips require a height of at least 1u."}</p>}
           {experimentalEnabled && <div className="space-y-3"><FeatureSwitch
             label="Slanted walls (prototype)"

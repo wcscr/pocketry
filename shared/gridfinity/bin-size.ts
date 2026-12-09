@@ -8,6 +8,11 @@ export interface BinSizeSpec {
   arbitrarySizeMm?: { width: number; length: number } | null;
 }
 
+/** A saved notch preference takes effect only on standard full-pitch Gridfinity rims. */
+export function supportsLipNotches(spec: Pick<BinSizeSpec, "gridPitch" | "arbitrarySizeMm"> & { lip?: BinSpec["lip"] }): boolean {
+  return spec.lip !== "none" && (spec.gridPitch ?? "full") === "full" && !spec.arbitrarySizeMm;
+}
+
 /** Actual outer size, without the Gridfinity gap being applied to explicit mm sizes. */
 export function binWidthMm(spec: BinSizeSpec): number {
   return spec.arbitrarySizeMm?.width ?? binFootprintMm(spec.gridX, spec.gridPitch);

@@ -349,6 +349,10 @@ Surface labels include 18 hardware symbols adapted from
 then **Symbol** to pair one with wording or use it alone. See
 [symbol provenance and regeneration](docs/hardware-symbols.md).
 
+Arucious ported the optional notched stacking lip from ostat's Gridfinity Extended
+(GPL-3.0-only). Its receiving profile draws on Jamie's (vector76) MIT-licensed
+pad geometry. [Notched lip sources and licenses](docs/notched-lips.md#provenance-and-licensing)
+
 Snap-in label latches adapt [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels)
 by Cullen J Webb under MIT. See the [snap-in label guide](docs/snap-in-labels.md)
 and [NOTICE](NOTICE) for the pinned source and full license text.

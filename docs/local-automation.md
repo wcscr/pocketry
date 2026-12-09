@@ -60,11 +60,11 @@ Keep the installed `node_modules` alongside the build. The worker resolves
 `manifold-3d/manifold.wasm` from that package and bundles the same Three.js
 typeface data as the editor. Project backups carry supported embedded font
 sources and glyphs, so saved labels do not depend on fonts installed on the
-machine running the CLI. When distributing a build, include the repository
-license, [NOTICE](../NOTICE), the typeface notices in
-`client/public/licenses/`, and the applicable npm dependency notices.
-`npm run build` also generates the browser distribution’s consolidated
-`dist/public/NOTICE.txt`.
+machine running the CLI. The automation build copies the project license, [NOTICE](../NOTICE)
+and supplemental licenses into `dist/automation/`. Distribute those files with
+the worker, including `licenses/GridfinityExtended-GPL-3.0.txt`, and retain the
+notices for the installed npm dependencies. A full browser build also emits
+`dist/public/NOTICE.txt` with its bundled dependency notices.
 
 ## MCP over stdio
 

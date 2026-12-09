@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.35.0 — 2026-12-09
+
+- Add optional top notches where full 42 mm grid cells meet the perimeter of a stacking rim.
+
 ## 1.34.0 — 2026-12-08
 
 - Improved local CLI/MCP bin-design ergonomics: added `includeLayout` to `apply_edits`, exposed conservative placed pocket `boundsMm`, `labelTabSurfaces` writable areas (`null` when covered by the stacking lip), active `snapLabels` state, and `defaultPocketFloorMm` alongside physical `baseHeightMm` in `read_project(detail: "layout")`, supported renaming and mirroring pockets via `update_pocket`, clarified finger-access and hollow-bin material schema notes, and added validated, size-capped MCP image content-block transport support.
