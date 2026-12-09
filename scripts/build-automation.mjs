@@ -16,6 +16,10 @@ await build({
       // Browser and Node use the same bundled Three typefaces. Node otherwise
       // expects import attributes on an external JSON module.
       builder.onResolve({ filter: /^three\/examples\/fonts\// }, args => ({ path: require.resolve(args.path) }));
+      // Vite `?url` asset imports (such as `manifold-3d/manifold.wasm?url`) are browser-only;
+      // Node runtimes resolve the package asset through `createRequire(import.meta.url).resolve(...)`.
+      builder.onResolve({ filter: /\?url$/ }, args => ({ path: args.path, namespace: "pocketry-node-url" }));
+      builder.onLoad({ filter: /.*/, namespace: "pocketry-node-url" }, () => ({ contents: 'export default "";', loader: "js" }));
     },
   }],
 });

@@ -443,6 +443,9 @@ Each project retains its own copyright and licence notices.
 
 Apache License 2.0:
 
+  @jsquash/jpeg (described separately below)
+  @jsquash/png (described separately below)
+  @jsquash/webp (described separately below)
   class-variance-authority
   idb-keyval
   manifold-3d (described separately above)
@@ -659,3 +662,93 @@ with AGPLv3 code into one work. The adapted module retains GPLv3; AGPLv3's
 section 13 network-interaction requirements apply to the combined application.
 No new runtime dependency or OpenSCAD binary is bundled. Preserve this notice,
 both license texts, and corresponding source when distributing the application.
+
+================================================================================
+@jsquash/jpeg 1.6.0, @jsquash/png 3.1.1, @jsquash/webp 1.5.0, and
+wasm-feature-detect 1.10.1 — Apache License 2.0 (with bundled permissive codecs)
+================================================================================
+
+Local Node automation photo decoding and diagnostic overlay encoding use the
+WebAssembly codec packages from jSquash (derived from GoogleChromeLabs Squoosh):
+
+- @jsquash/jpeg 1.6.0 (https://github.com/jamsinclair/jSquash) — Apache-2.0
+  Copyright 2023 Jamie Sinclair (jamsinclair); derived from Squoosh (Google Inc.).
+  Bundles MozJPEG / libjpeg-turbo (https://github.com/mozilla/mozjpeg), licensed
+  under the Independent JPEG Group (IJG), Modified (3-clause) BSD, and zlib
+  licenses. This software is based in part on the work of the Independent JPEG
+  Group.
+- @jsquash/png 3.1.1 (https://github.com/jamsinclair/jSquash) — Apache-2.0
+  Copyright 2023 Jamie Sinclair (jamsinclair); derived from Squoosh (Google Inc.).
+  Statically links the Rust `png` crate (https://github.com/image-rs/image-png)
+  along with supporting crates including `flate2`, `miniz_oxide`, `crc32fast`,
+  and `wasm-bindgen`, licensed under MIT OR Apache-2.0 (and Zlib for portions of
+  `miniz_oxide`).
+- @jsquash/webp 1.5.0 (https://github.com/jamsinclair/jSquash) — Apache-2.0
+  Copyright 2023 Jamie Sinclair (jamsinclair); derived from Squoosh (Google Inc.).
+  Bundles libwebp (https://chromium.googlesource.com/webm/libwebp), licensed
+  under the 3-clause BSD license below.
+- wasm-feature-detect 1.10.1
+  (https://github.com/GoogleChromeLabs/wasm-feature-detect) — Apache-2.0
+  Copyright 2017 Google Inc.
+
+These packages are used only in the local Node automation runtime and are not
+bundled into the browser frontend.
+
+--- MozJPEG / libjpeg-turbo Modified (3-clause) BSD License ---
+
+Copyright (C)2009-2020 D. R. Commander. All Rights Reserved.
+Copyright (C)2015 Viktor Szathmáry. All Rights Reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+- Neither the name of the libjpeg-turbo Project nor the names of its
+  contributors may be used to endorse or promote products derived from this
+  software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS",
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+--- libwebp 3-clause BSD License ---
+
+Copyright (c) 2010, Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

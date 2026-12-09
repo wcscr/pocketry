@@ -1,0 +1,1204 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runAutoCalibration, type AutoCalibrationResult } from "../../client/src/lib/calibrate/auto-calibrate";
+import { hasArucoSupport } from "../../client/src/lib/calibrate/detect";
+import { findPaperCorners } from "../../client/src/lib/calibrate/paper-corners";
+import {
+  proposalFromPageCorners,
+  RECTIFIED_IMAGE_MAX,
+  runPerspectiveCorrection,
+  scalePerspectiveProposal,
+  validPerspectiveQuad,
+  type PerspectiveCorrectionResult,
+  type PerspectiveProposal,
+  type PerspectiveQuad,
+} from "../../client/src/lib/calibrate/perspective";
+import { SKEW_WARN_FRACTION } from "../../client/src/lib/calibrate/solve";
+import {
+  rectifiedSheetInkRegions,
+  TEMPLATE_PAPER_MM,
+  templateInkRegionsMm,
+  templateMarkerCentersMm,
+  templateMarkerSizeMm,
+  templatePaper,
+  type TemplatePaper,
+  type TemplateVariant,
+} from "../../client/src/lib/calibrate/template";
+import { hasWhitePaperBackground } from "../../client/src/lib/detect/background-choice";
+import { MatScope, type OpenCV } from "../../client/src/lib/detect/segment-opencv";
+import {
+  createTeedDetector,
+  TEED_HIGH_DETAIL_SHA256,
+  TEED_MODEL_BYTES,
+  TEED_MODEL_SHA256,
+} from "../../client/src/lib/detect/teed";
+import type { DetectResult, ImageLike } from "../../client/src/lib/detect/types";
+import { generateOutlineSVG } from "../../client/src/lib/export/svg";
+import { traceMaterialOutline } from "../../client/src/lib/geometry/contour-role";
+import { fitImageWithin, type ImageRasterLimit } from "../../client/src/lib/geometry/image-rotation";
+import { outlineBounds } from "../../client/src/lib/geometry/outline";
+import { processImage } from "../../client/src/lib/image-processor";
+import { withKernel } from "../../client/src/lib/manifold/runtime";
+import { CURVE_TOLERANCE_MM, sampleCurves } from "../../shared/geometry/curves";
+import { projectPoint, type Homography } from "../../shared/geometry/projective";
+import { mmPerPixel, type Calibration } from "../../shared/geometry/scale";
+import type { Outline, Point, Rect, Ring } from "../../shared/geometry/types";
+import { LibraryError } from "../../shared/project-library/format";
+import {
+  decodePhoto,
+  encodeJpeg,
+  encodePng,
+  type ExifOrientation,
+  type PhotoFormat,
+} from "./photo-codec";
+
+export const DETECTION_CANVAS_MAX: ImageRasterLimit = { width: 1600, height: 1600 };
+export const AID_RETRY_CANVAS_MAX: ImageRasterLimit = { width: 2400, height: 2400 };
+export const OVERLAY_MAX_SIDE_PX = 1024;
+export const DEFAULT_OVERLAY_JPEG_QUALITY = 80;
+export const MAX_INLINE_OVERLAY_BYTES = 512 * 1024;
+const MIN_ROI_SIDE_PX = 16;
+
+export type CalibrationOverride =
+  | {
+      kind: "paper-corners";
+      paper: TemplatePaper;
+      corners: PerspectiveQuad;
+      orientation?: "portrait" | "landscape";
+    }
+  | {
+      kind: "manual-ruler";
+      startPx: Point;
+      endPx: Point;
+      lengthMm: number;
+    };
+
+export type InspectCalibrationStatus =
+  | "calibrated"
+  | "calibrated-strip"
+  | "paper-corners"
+  | "manual-ruler"
+  | "foreign-sheet"
+  | "invalid-strip"
+  | "no-markers";
+
+export interface InspectPhotoInput {
+  photoBytes: Uint8Array;
+  calibrationOverride?: CalibrationOverride;
+  includeInlineJpeg?: boolean;
+}
+
+export interface InspectPhotoRuntimeResult {
+  sourceSha256: string;
+  format: PhotoFormat;
+  orientation: ExifOrientation;
+  originalSizePx: { width: number; height: number };
+  workingSizePx: { width: number; height: number };
+  rectified: boolean;
+  calibrationStatus: InspectCalibrationStatus;
+  mmPerPx: number | null;
+  paper?: TemplatePaper;
+  template?: TemplateVariant;
+  paperBounds?: Rect;
+  defaultSafeRoi?: Rect;
+  detectedPaperCorners?: PerspectiveQuad;
+  warnings: string[];
+  overlayPng: Uint8Array;
+  inlineOverlayJpegBase64?: string;
+}
+
+export interface TracePhotoInput {
+  photoBytes: Uint8Array;
+  roi?: Rect;
+  calibrationOverride?: CalibrationOverride;
+  boundary?: "auto" | "teed" | "color";
+  highDetail?: boolean;
+  sensitivity?: number;
+  includeInteriorHoles?: boolean;
+  marginMm?: number;
+  includeInlineJpeg?: boolean;
+  signal?: AbortSignal;
+}
+
+export interface TraceOutlineSummary {
+  widthMm: number;
+  heightMm: number;
+  partCount: number;
+  holeCount: number;
+  vertexCount: number;
+}
+
+export interface TracePhotoRuntimeResult {
+  sourceSha256: string;
+  format: PhotoFormat;
+  orientation: ExifOrientation;
+  workingSizePx: { width: number; height: number };
+  roi: Rect;
+  calibrationStatus: InspectCalibrationStatus;
+  mmPerPx: number;
+  detector: {
+    requested: "auto" | "teed" | "color";
+    selected: "teed" | "color";
+    engine: DetectResult["engine"];
+    highDetail: boolean;
+    refinement?: DetectResult["refinement"];
+  };
+  outlineSummary: TraceOutlineSummary;
+  svgText: string;
+  inferredOccludedEdge: boolean;
+  estimatedEdgeRegionCount: number;
+  warnings: string[];
+  overlayPng: Uint8Array;
+  inlineOverlayJpegBase64?: string;
+}
+
+const require = createRequire(import.meta.url);
+let cachedCvPromise: Promise<OpenCV> | null = null;
+
+/** Resolve a bundled static asset under `client/public/` from either `server/automation/` or `dist/automation/`. */
+export function resolveAutomationPublicAsset(relativePath: string): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(here, "../../client/public", relativePath),
+    resolve(here, "../public", relativePath),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new LibraryError(
+    "storage",
+    `Required automation asset could not be located: client/public/${relativePath}`,
+  );
+}
+
+/** Load Pocketry's bundled OpenCV.js WASM runtime once per Node process/worker. */
+export function loadNodeOpenCV(): Promise<OpenCV> {
+  if (!cachedCvPromise) {
+    cachedCvPromise = (async () => {
+      const cvPath = resolveAutomationPublicAsset("opencv/opencv.js");
+      const cv = await (require(cvPath) as Promise<OpenCV>);
+      if (!hasArucoSupport(cv) || typeof cv.warpPerspective !== "function") {
+        throw new LibraryError("storage", "Loaded OpenCV runtime is missing ArUco or perspective support.");
+      }
+      return cv;
+    })().catch((error) => {
+      cachedCvPromise = null;
+      throw error;
+    });
+  }
+  return cachedCvPromise;
+}
+
+/** Read and SHA-256-verify a bundled TEED ONNX model directly from disk. */
+export function loadNodeTeedModelBytes(highDetail = false): Uint8Array {
+  const filename = highDetail ? "teed-768-b50a01b1.onnx" : "teed-512-f1a4f305.onnx";
+  const expectedSha256 = highDetail ? TEED_HIGH_DETAIL_SHA256 : TEED_MODEL_SHA256;
+  const modelPath = resolveAutomationPublicAsset(`models/teed/${filename}`);
+  const bytes = new Uint8Array(readFileSync(modelPath));
+  if (bytes.byteLength !== TEED_MODEL_BYTES) {
+    throw new LibraryError("corrupt", `TEED model ${filename} has unexpected size (${bytes.byteLength} bytes).`);
+  }
+  const actualSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (actualSha256 !== expectedSha256) {
+    throw new LibraryError("corrupt", `TEED model ${filename} SHA-256 verification failed.`);
+  }
+  return bytes;
+}
+
+function asImageData(image: ImageLike): ImageData {
+  return {
+    width: image.width,
+    height: image.height,
+    data: image.data,
+    colorSpace: "srgb",
+  } as ImageData;
+}
+
+function resizeRgba(cv: OpenCV, image: ImageLike, targetWidth: number, targetHeight: number): ImageLike {
+  if (image.width === targetWidth && image.height === targetHeight) return image;
+  const scope = new MatScope();
+  try {
+    const src = scope.track(cv.matFromImageData(asImageData(image)));
+    const dst = scope.track(new cv.Mat());
+    const interpolation = targetWidth < image.width || targetHeight < image.height
+      ? (cv as unknown as { INTER_AREA: number }).INTER_AREA
+      : cv.INTER_LINEAR;
+    cv.resize(src, dst, new cv.Size(targetWidth, targetHeight), 0, 0, interpolation);
+    return {
+      width: dst.cols,
+      height: dst.rows,
+      data: new Uint8ClampedArray(dst.data),
+    };
+  } finally {
+    scope.dispose();
+  }
+}
+
+function fitRgbaWithin(
+  cv: OpenCV,
+  image: ImageLike,
+  limit: ImageRasterLimit,
+): { image: ImageLike; toWorking: { x: number; y: number } } {
+  const fitted = fitImageWithin({ width: image.width, height: image.height }, limit);
+  if (fitted.width === image.width && fitted.height === image.height) {
+    return { image, toWorking: { x: 1, y: 1 } };
+  }
+  const resized = resizeRgba(cv, image, fitted.width, fitted.height);
+  return {
+    image: resized,
+    toWorking: {
+      x: image.width / resized.width,
+      y: image.height / resized.height,
+    },
+  };
+}
+
+function cropRgba(image: ImageLike, rect: Rect): ImageLike {
+  const x0 = Math.max(0, Math.floor(rect.x));
+  const y0 = Math.max(0, Math.floor(rect.y));
+  const x1 = Math.min(image.width, Math.ceil(rect.x + rect.width));
+  const y1 = Math.min(image.height, Math.ceil(rect.y + rect.height));
+  const width = x1 - x0;
+  const height = y1 - y0;
+  if (width <= 0 || height <= 0) {
+    throw new LibraryError("validation", "ROI falls outside the photo bounds.");
+  }
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const srcStart = ((y0 + y) * image.width + x0) * 4;
+    out.set(image.data.subarray(srcStart, srcStart + width * 4), y * width * 4);
+  }
+  return { width, height, data: out };
+}
+
+function exactTemplatePaperBounds(
+  corrected: PerspectiveCorrectionResult,
+  template: TemplateVariant,
+): Rect {
+  const page = TEMPLATE_PAPER_MM[templatePaper(template)];
+  const first = templateMarkerCentersMm(template)[0];
+  return {
+    x: corrected.destination[0].x - first.x * corrected.pxPerMm,
+    y: corrected.destination[0].y - first.y * corrected.pxPerMm,
+    width: page.width * corrected.pxPerMm,
+    height: page.height * corrected.pxPerMm,
+  };
+}
+
+function computeTemplateSafeRoi(
+  template: TemplateVariant,
+  exactPaperBounds: Rect,
+  workingWidth: number,
+  workingHeight: number,
+): Rect | undefined {
+  const page = TEMPLATE_PAPER_MM[templatePaper(template)];
+  const centers = templateMarkerCentersMm(template);
+  const markerHalf = templateMarkerSizeMm(template) / 2;
+  if (centers.length < 4 || page.width <= 0 || page.height <= 0) return undefined;
+  const pxPerMmX = exactPaperBounds.width / page.width;
+  const pxPerMmY = exactPaperBounds.height / page.height;
+  // Stay cleanly inside the four corner markers, below all printed header/label text, and above the 100 mm bar.
+  const xs = centers.map(c => c.x);
+  const ys = centers.map(c => c.y);
+  const leftMm = Math.min(...xs) + markerHalf + 4;
+  const rightMm = Math.max(...xs) - markerHalf - 4;
+  let topMm = Math.min(...ys) + markerHalf + 4;
+  let bottomMm = Math.max(...ys) - markerHalf - 4;
+  for (const region of templateInkRegionsMm(template)) {
+    const regionBottom = region.y + region.height;
+    if (regionBottom < page.height * 0.45) {
+      topMm = Math.max(topMm, regionBottom + 3);
+    } else if (region.y > page.height * 0.55) {
+      bottomMm = Math.min(bottomMm, region.y - 3);
+    }
+  }
+  if (rightMm <= leftMm + 10 || bottomMm <= topMm + 10) return undefined;
+
+  const x = Math.max(0, Math.round(exactPaperBounds.x + leftMm * pxPerMmX));
+  const y = Math.max(0, Math.round(exactPaperBounds.y + topMm * pxPerMmY));
+  const x2 = Math.min(workingWidth, Math.round(exactPaperBounds.x + rightMm * pxPerMmX));
+  const y2 = Math.min(workingHeight, Math.round(exactPaperBounds.y + bottomMm * pxPerMmY));
+  if (x2 - x < MIN_ROI_SIDE_PX || y2 - y < MIN_ROI_SIDE_PX) return undefined;
+  return { x, y, width: x2 - x, height: y2 - y };
+}
+
+function scaleRing(ring: Ring, scaleX: number, scaleY: number): Ring {
+  return ring.map(p => ({ x: p.x * scaleX, y: p.y * scaleY }));
+}
+
+function projectRingSafe(ring: Ring, homography: Homography, referencePoint: Point): Ring | undefined {
+  const weight = (p: Point) => homography[6] * p.x + homography[7] * p.y + homography[8];
+  const refWeight = weight(referencePoint);
+  if (!Number.isFinite(refWeight) || Math.abs(refWeight) < 1e-12) return undefined;
+  const projected: Ring = [];
+  for (const p of ring) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return undefined;
+    if (weight(p) * refWeight <= 0) return undefined;
+    try {
+      const out = projectPoint(homography, p);
+      if (!Number.isFinite(out.x) || !Number.isFinite(out.y)) return undefined;
+      projected.push(out);
+    } catch {
+      return undefined;
+    }
+  }
+  return projected;
+}
+
+function roundNum(value: number, decimals = 2): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+interface PreparedWorkspace {
+  sourceSha256: string;
+  format: PhotoFormat;
+  orientation: ExifOrientation;
+  originalSizePx: { width: number; height: number };
+  workingImage: ImageLike;
+  rectified: boolean;
+  calibrationStatus: InspectCalibrationStatus;
+  calibration: Calibration | null;
+  mmPerPx: number | null;
+  paper?: TemplatePaper;
+  template?: TemplateVariant;
+  paperBounds?: Rect;
+  exactPaperBounds?: Rect;
+  defaultSafeRoi?: Rect;
+  detectedPaperCorners?: PerspectiveQuad;
+  recognizedSheet: boolean;
+  aidOutlineWorking?: Ring;
+  wholeSheetSample?: { image: ImageLike; toWorking: { x: number; y: number } };
+  warnings: string[];
+}
+
+function signedQuadAreaTwice(points: readonly Point[]): number {
+  let areaTwice = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    areaTwice += a.x * b.y - b.x * a.y;
+  }
+  return areaTwice;
+}
+
+function validateCalibrationOverride(
+  override: CalibrationOverride,
+  width: number,
+  height: number,
+): void {
+  const inBounds = (p: Point) =>
+    Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+  if (override.kind === "paper-corners") {
+    if (
+      override.corners.length !== 4 ||
+      !override.corners.every(inBounds) ||
+      !validPerspectiveQuad(override.corners) ||
+      signedQuadAreaTwice(override.corners) <= 0
+    ) {
+      throw new LibraryError(
+        "validation",
+        `calibrationOverride.corners must be 4 clockwise corners (TL, TR, BR, BL) inside the uncalibrated workingSizePx (${width}x${height}) forming a convex quad.`,
+      );
+    }
+    return;
+  }
+  if (!inBounds(override.startPx) || !inBounds(override.endPx)) {
+    throw new LibraryError(
+      "validation",
+      `calibrationOverride ruler endpoints must lie inside the uncalibrated workingSizePx (${width}x${height}).`,
+    );
+  }
+  const distPx = Math.hypot(override.endPx.x - override.startPx.x, override.endPx.y - override.startPx.y);
+  if (!Number.isFinite(override.lengthMm) || override.lengthMm <= 0 || distPx < 10) {
+    throw new LibraryError("validation", "calibrationOverride manual ruler must have positive lengthMm and >= 10 px span.");
+  }
+}
+
+async function preparePhotoWorkspace(
+  cv: OpenCV,
+  photoBytes: Uint8Array,
+  calibrationOverride?: CalibrationOverride,
+): Promise<PreparedWorkspace> {
+  const sourceSha256 = createHash("sha256").update(photoBytes).digest("hex");
+  const decoded = await decodePhoto(photoBytes);
+  const upright = decoded.image;
+  const originalSizePx = { width: upright.width, height: upright.height };
+  const warnings: string[] = [];
+
+  if (calibrationOverride) {
+    // Uncalibrated inspect_photo emits grid labels and detectedPaperCorners in
+    // workingSizePx = fitImageWithin(originalSizePx, RECTIFIED_IMAGE_MAX).
+    const boundedSize = fitImageWithin(originalSizePx, RECTIFIED_IMAGE_MAX);
+    validateCalibrationOverride(calibrationOverride, boundedSize.width, boundedSize.height);
+    if (calibrationOverride.kind === "paper-corners") {
+      const baseProposal = proposalFromPageCorners(calibrationOverride.corners);
+      if (!baseProposal) {
+        throw new LibraryError("validation", "Invalid paper corner quad.");
+      }
+      const proposal: PerspectiveProposal = calibrationOverride.orientation
+        ? {
+            source: "manual",
+            points: baseProposal.points,
+            ...(calibrationOverride.orientation === "landscape" ? { paperOrientation: "landscape" as const } : {}),
+          }
+        : baseProposal;
+      const scaledProposal = scalePerspectiveProposal(
+        proposal,
+        upright.width / boundedSize.width,
+        upright.height / boundedSize.height,
+      );
+      const corrected = runPerspectiveCorrection(cv, asImageData(upright), scaledProposal, calibrationOverride.paper);
+      const workingImage: ImageLike = {
+        width: corrected.imageData.width,
+        height: corrected.imageData.height,
+        data: corrected.imageData.data,
+      };
+      if (corrected.fullPhotoUnavailableReason) {
+        warnings.push(`Perspective correction cropped to paper bounds: ${corrected.fullPhotoUnavailableReason}`);
+      }
+      warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
+      return {
+        sourceSha256,
+        format: decoded.format,
+        orientation: decoded.orientation,
+        originalSizePx,
+        workingImage,
+        rectified: true,
+        calibrationStatus: "paper-corners",
+        calibration: corrected.calibration,
+        mmPerPx: mmPerPixel(corrected.calibration),
+        paper: calibrationOverride.paper,
+        paperBounds: corrected.paperBounds ?? { x: 0, y: 0, width: workingImage.width, height: workingImage.height },
+        recognizedSheet: false,
+        warnings,
+      };
+    }
+
+    // Manual ruler override: coordinates are already in uncalibrated workingSizePx.
+    const bounded = fitRgbaWithin(cv, upright, RECTIFIED_IMAGE_MAX);
+    const calibration: Calibration = {
+      startX: calibrationOverride.startPx.x,
+      startY: calibrationOverride.startPx.y,
+      endX: calibrationOverride.endPx.x,
+      endY: calibrationOverride.endPx.y,
+      lengthMm: calibrationOverride.lengthMm,
+    };
+    warnings.push("Manual ruler calibration does not correct camera perspective skew.");
+    warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
+    return {
+      sourceSha256,
+      format: decoded.format,
+      orientation: decoded.orientation,
+      originalSizePx,
+      workingImage: bounded.image,
+      rectified: false,
+      calibrationStatus: "manual-ruler",
+      calibration,
+      mmPerPx: mmPerPixel(calibration),
+      recognizedSheet: false,
+      warnings,
+    };
+  }
+
+  // Automatic calibration: start at DETECTION_CANVAS_MAX (1600 px) and retry at AID_RETRY_CANVAS_MAX (2400 px)
+  // if a measurement aid was partially seen (matching client/src/pages/trace.tsx).
+  let detFrame = fitRgbaWithin(cv, upright, DETECTION_CANVAS_MAX);
+  let auto: AutoCalibrationResult = runAutoCalibration(cv, asImageData(detFrame.image));
+  let sheetCandidate: {
+    paper: TemplatePaper;
+    template: TemplateVariant;
+    perspectiveProposal: PerspectiveProposal;
+    frame: typeof detFrame;
+  } | null =
+    auto.kind === "calibrated"
+      ? { paper: auto.paper, template: auto.template, perspectiveProposal: auto.perspectiveProposal, frame: detFrame }
+      : auto.kind === "calibrated-strip" && auto.sheet
+        ? { paper: auto.sheet.paper, template: auto.sheet.template, perspectiveProposal: auto.sheet.perspectiveProposal, frame: detFrame }
+        : null;
+
+  if (
+    (auto.kind === "invalid-strip" || (auto.kind === "calibrated" && auto.stripFallbackReason)) &&
+    (upright.width > DETECTION_CANVAS_MAX.width! || upright.height > DETECTION_CANVAS_MAX.height!)
+  ) {
+    const retryFrame = fitRgbaWithin(cv, upright, AID_RETRY_CANVAS_MAX);
+    const retryAuto = runAutoCalibration(cv, asImageData(retryFrame.image));
+    if (retryAuto.kind === "calibrated-strip") {
+      detFrame = retryFrame;
+      auto = retryAuto;
+      if (retryAuto.sheet) {
+        sheetCandidate = {
+          paper: retryAuto.sheet.paper,
+          template: retryAuto.sheet.template,
+          perspectiveProposal: retryAuto.sheet.perspectiveProposal,
+          frame: retryFrame,
+        };
+      }
+    } else if (retryAuto.kind === "calibrated" && auto.kind !== "calibrated") {
+      detFrame = retryFrame;
+      auto = retryAuto;
+      sheetCandidate = {
+        paper: retryAuto.paper,
+        template: retryAuto.template,
+        perspectiveProposal: retryAuto.perspectiveProposal,
+        frame: retryFrame,
+      };
+    }
+  }
+
+  if (auto.kind === "calibrated") {
+    const scaledProposal = scalePerspectiveProposal(auto.perspectiveProposal, detFrame.toWorking.x, detFrame.toWorking.y);
+    const corrected = runPerspectiveCorrection(cv, asImageData(upright), scaledProposal, auto.template);
+    const workingImage: ImageLike = {
+      width: corrected.imageData.width,
+      height: corrected.imageData.height,
+      data: corrected.imageData.data,
+    };
+    const exactBounds = exactTemplatePaperBounds(corrected, auto.template);
+    const visiblePaperBounds = corrected.paperBounds ?? { x: 0, y: 0, width: workingImage.width, height: workingImage.height };
+    if (auto.stripFallbackReason) {
+      warnings.push(`Measurement aid was detected but unusable (${auto.stripFallbackReason}); fell back to sheet calibration.`);
+    }
+    if (auto.solution.maxDeviation > SKEW_WARN_FRACTION) {
+      warnings.push(`Calibration skew warning: marker distances differed by ${roundNum(auto.solution.maxDeviation * 100, 1)}%.`);
+    }
+    if (corrected.fullPhotoUnavailableReason) {
+      warnings.push(`Perspective correction cropped to paper bounds: ${corrected.fullPhotoUnavailableReason}`);
+    }
+    warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
+    const wholeSheet = fitRgbaWithin(cv, workingImage, DETECTION_CANVAS_MAX);
+    return {
+      sourceSha256,
+      format: decoded.format,
+      orientation: decoded.orientation,
+      originalSizePx,
+      workingImage,
+      rectified: true,
+      calibrationStatus: "calibrated",
+      calibration: corrected.calibration,
+      mmPerPx: mmPerPixel(corrected.calibration),
+      paper: auto.paper,
+      template: auto.template,
+      paperBounds: visiblePaperBounds,
+      exactPaperBounds: exactBounds,
+      defaultSafeRoi: computeTemplateSafeRoi(auto.template, exactBounds, workingImage.width, workingImage.height),
+      recognizedSheet: true,
+      wholeSheetSample: { image: wholeSheet.image, toWorking: wholeSheet.toWorking },
+      warnings,
+    };
+  }
+
+  if (auto.kind === "calibrated-strip") {
+    if (sheetCandidate) {
+      const scaledSheetProposal = scalePerspectiveProposal(
+        sheetCandidate.perspectiveProposal,
+        sheetCandidate.frame.toWorking.x,
+        sheetCandidate.frame.toWorking.y,
+      );
+      const scaledAidCal: Calibration = {
+        startX: auto.calibration.startX * detFrame.toWorking.x,
+        startY: auto.calibration.startY * detFrame.toWorking.y,
+        endX: auto.calibration.endX * detFrame.toWorking.x,
+        endY: auto.calibration.endY * detFrame.toWorking.y,
+        lengthMm: auto.calibration.lengthMm,
+      };
+      const corrected = runPerspectiveCorrection(
+        cv,
+        asImageData(upright),
+        scaledSheetProposal,
+        sheetCandidate.template,
+        RECTIFIED_IMAGE_MAX,
+        scaledAidCal,
+      );
+      const workingImage: ImageLike = {
+        width: corrected.imageData.width,
+        height: corrected.imageData.height,
+        data: corrected.imageData.data,
+      };
+      const exactBounds = exactTemplatePaperBounds(corrected, sheetCandidate.template);
+      const visiblePaperBounds = corrected.paperBounds ?? { x: 0, y: 0, width: workingImage.width, height: workingImage.height };
+      const aidOutlineWorking = auto.aidOutline && corrected.sourceToCorrected
+        ? projectRingSafe(
+            scaleRing(auto.aidOutline, detFrame.toWorking.x, detFrame.toWorking.y),
+            corrected.sourceToCorrected,
+            scaledSheetProposal.points[0],
+          )
+        : undefined;
+      if (auto.requiresPerspectiveCorrection) {
+        warnings.push("Measurement aid required sheet perspective correction; paper warp was applied.");
+      }
+      if (auto.solution.maxDeviation > SKEW_WARN_FRACTION) {
+        warnings.push(`Measurement aid skew warning: marker geometry deviated by ${roundNum(auto.solution.maxDeviation * 100, 1)}%; verify length and width.`);
+      }
+      if (corrected.fullPhotoUnavailableReason) {
+        warnings.push(`Perspective correction cropped to paper bounds: ${corrected.fullPhotoUnavailableReason}`);
+      }
+      warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
+      const wholeSheet = fitRgbaWithin(cv, workingImage, DETECTION_CANVAS_MAX);
+      return {
+        sourceSha256,
+        format: decoded.format,
+        orientation: decoded.orientation,
+        originalSizePx,
+        workingImage,
+        rectified: true,
+        calibrationStatus: "calibrated-strip",
+        calibration: corrected.calibration,
+        mmPerPx: mmPerPixel(corrected.calibration),
+        paper: sheetCandidate.paper,
+        template: sheetCandidate.template,
+        paperBounds: visiblePaperBounds,
+        exactPaperBounds: exactBounds,
+        defaultSafeRoi: computeTemplateSafeRoi(sheetCandidate.template, exactBounds, workingImage.width, workingImage.height),
+        recognizedSheet: true,
+        aidOutlineWorking,
+        wholeSheetSample: { image: wholeSheet.image, toWorking: wholeSheet.toWorking },
+        warnings,
+      };
+    }
+
+    // Measurement aid without a Pocketry calibration sheet.
+    const bounded = fitRgbaWithin(cv, upright, RECTIFIED_IMAGE_MAX);
+    const detToWorkingX = detFrame.toWorking.x / bounded.toWorking.x;
+    const detToWorkingY = detFrame.toWorking.y / bounded.toWorking.y;
+    const calibration: Calibration = {
+      startX: auto.calibration.startX * detToWorkingX,
+      startY: auto.calibration.startY * detToWorkingY,
+      endX: auto.calibration.endX * detToWorkingX,
+      endY: auto.calibration.endY * detToWorkingY,
+      lengthMm: auto.calibration.lengthMm,
+    };
+    const aidOutlineWorking = auto.aidOutline
+      ? scaleRing(auto.aidOutline, detToWorkingX, detToWorkingY)
+      : undefined;
+    if (auto.solution.maxDeviation > SKEW_WARN_FRACTION) {
+      warnings.push(`Measurement aid skew warning: marker geometry deviated by ${roundNum(auto.solution.maxDeviation * 100, 1)}%; verify length and width.`);
+    }
+    warnings.push("Calibrated from measurement aid without a Pocketry sheet; specify an explicit roi around the tool.");
+    warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
+    return {
+      sourceSha256,
+      format: decoded.format,
+      orientation: decoded.orientation,
+      originalSizePx,
+      workingImage: bounded.image,
+      rectified: false,
+      calibrationStatus: "calibrated-strip",
+      calibration,
+      mmPerPx: mmPerPixel(calibration),
+      recognizedSheet: false,
+      aidOutlineWorking,
+      warnings,
+    };
+  }
+
+  // Uncalibrated: report status, try plain-paper corner detection as a hint.
+  const bounded = fitRgbaWithin(cv, upright, RECTIFIED_IMAGE_MAX);
+  const detToWorkingX = detFrame.toWorking.x / bounded.toWorking.x;
+  const detToWorkingY = detFrame.toWorking.y / bounded.toWorking.y;
+  const paperQuadDet = findPaperCorners(cv, asImageData(detFrame.image));
+  const detectedPaperCorners = paperQuadDet
+    ? (paperQuadDet.map(p => ({ x: roundNum(p.x * detToWorkingX, 1), y: roundNum(p.y * detToWorkingY, 1) })) as PerspectiveQuad)
+    : undefined;
+
+  let calibrationStatus: InspectCalibrationStatus = "no-markers";
+  if (auto.kind === "foreign-sheet") {
+    calibrationStatus = "foreign-sheet";
+    warnings.push(`Detected non-Pocketry or incomplete ArUco sheet (${auto.family}: ${auto.reason}).`);
+  } else if (auto.kind === "invalid-strip") {
+    calibrationStatus = "invalid-strip";
+    warnings.push(`Detected partial/invalid measurement aid (${auto.reason}).`);
+  } else {
+    warnings.push("No Pocketry calibration sheet or measurement aid markers detected.");
+  }
+  if (detectedPaperCorners) {
+    warnings.push("Plain paper corners were detected; pass calibrationOverride { kind: \"paper-corners\", paper: \"letter\"|\"a4\", corners } or a manual-ruler override to calibrate.");
+  } else {
+    warnings.push("Provide calibrationOverride (paper-corners or manual-ruler) or retake the photo on a Pocketry calibration sheet.");
+  }
+
+  return {
+    sourceSha256,
+    format: decoded.format,
+    orientation: decoded.orientation,
+    originalSizePx,
+    workingImage: bounded.image,
+    rectified: false,
+    calibrationStatus,
+    calibration: null,
+    mmPerPx: null,
+    detectedPaperCorners,
+    recognizedSheet: false,
+    warnings,
+  };
+}
+
+function chooseGridStep(spanPx: number): number {
+  const candidates = [50, 100, 200, 250, 400, 500, 800, 1000];
+  for (const step of candidates) {
+    if (spanPx / step <= 9) return step;
+  }
+  return 1000;
+}
+
+function drawPolygonOnMat(
+  cv: OpenCV,
+  mat: unknown,
+  scope: MatScope,
+  ring: readonly Point[],
+  scaleX: number,
+  scaleY: number,
+  color: [number, number, number, number],
+  thickness: number,
+): void {
+  if (ring.length < 2) return;
+  const coords: number[] = [];
+  for (const p of ring) {
+    coords.push(Math.round(p.x * scaleX), Math.round(p.y * scaleY));
+  }
+  const cvDraw = cv as unknown as {
+    CV_32SC2: number;
+    LINE_AA: number;
+    MatVector: new () => { push_back(m: unknown): void; delete(): void };
+    matFromArray(rows: number, cols: number, type: number, data: number[]): { delete(): void };
+    polylines(img: unknown, pts: unknown, isClosed: boolean, color: unknown, thickness: number, lineType: number): void;
+  };
+  const ptsMat = scope.track(cvDraw.matFromArray(ring.length, 1, cvDraw.CV_32SC2, coords));
+  const vec = scope.track(new cvDraw.MatVector());
+  vec.push_back(ptsMat);
+  cvDraw.polylines(mat, vec, true, new cv.Scalar(...color), thickness, cvDraw.LINE_AA);
+}
+
+function drawLabelOnMat(
+  cv: OpenCV,
+  mat: unknown,
+  text: string,
+  x: number,
+  y: number,
+  textColor: [number, number, number, number] = [255, 255, 255, 255],
+  bgColor: [number, number, number, number] = [20, 24, 32, 255],
+): void {
+  const cvDraw = cv as unknown as {
+    FONT_HERSHEY_SIMPLEX: number;
+    LINE_AA: number;
+    Point: new (x: number, y: number) => unknown;
+    rectangle(img: unknown, pt1: unknown, pt2: unknown, color: unknown, thickness: number): void;
+    putText(img: unknown, text: string, org: unknown, fontFace: number, fontScale: number, color: unknown, thickness: number, lineType: number): void;
+  };
+  const boxW = Math.max(24, text.length * 7 + 8);
+  const boxH = 16;
+  const rx = Math.max(0, Math.round(x));
+  const ry = Math.max(0, Math.round(y));
+  cvDraw.rectangle(mat, new cvDraw.Point(rx, ry), new cvDraw.Point(rx + boxW, ry + boxH), new cv.Scalar(...bgColor), -1);
+  cvDraw.putText(
+    mat,
+    text,
+    new cvDraw.Point(rx + 4, ry + 12),
+    cvDraw.FONT_HERSHEY_SIMPLEX,
+    0.4,
+    new cv.Scalar(...textColor),
+    1,
+    cvDraw.LINE_AA,
+  );
+}
+
+/** Render a bounded (<= 1024 px) diagnostic grid + calibration/ROI overlay directly via OpenCV.js. */
+export function renderInspectOverlayRgba(
+  cv: OpenCV,
+  workingImage: ImageLike,
+  details: {
+    paperBounds?: Rect;
+    defaultSafeRoi?: Rect;
+    aidOutline?: Ring;
+    detectedPaperCorners?: PerspectiveQuad;
+  },
+): ImageLike {
+  const fitted = fitImageWithin(
+    { width: workingImage.width, height: workingImage.height },
+    { width: OVERLAY_MAX_SIDE_PX, height: OVERLAY_MAX_SIDE_PX },
+  );
+  const base = resizeRgba(cv, workingImage, fitted.width, fitted.height);
+  const scaleX = base.width / workingImage.width;
+  const scaleY = base.height / workingImage.height;
+
+  const cvDraw = cv as unknown as {
+    LINE_AA: number;
+    Point: new (x: number, y: number) => unknown;
+    line(img: unknown, pt1: unknown, pt2: unknown, color: unknown, thickness: number, lineType: number): void;
+    rectangle(img: unknown, pt1: unknown, pt2: unknown, color: unknown, thickness: number, lineType: number): void;
+  };
+
+  const scope = new MatScope();
+  try {
+    const mat = scope.track(cv.matFromImageData(asImageData(base)));
+    const step = chooseGridStep(Math.max(workingImage.width, workingImage.height));
+    const gridColor = new cv.Scalar(80, 120, 180, 255);
+    for (let x = step; x < workingImage.width; x += step) {
+      const gx = Math.round(x * scaleX);
+      cvDraw.line(mat, new cvDraw.Point(gx, 0), new cvDraw.Point(gx, base.height - 1), gridColor, 1, cvDraw.LINE_AA);
+      drawLabelOnMat(cv, mat, String(x), Math.min(base.width - 36, gx + 2), 2);
+    }
+    for (let y = step; y < workingImage.height; y += step) {
+      const gy = Math.round(y * scaleY);
+      cvDraw.line(mat, new cvDraw.Point(0, gy), new cvDraw.Point(base.width - 1, gy), gridColor, 1, cvDraw.LINE_AA);
+      drawLabelOnMat(cv, mat, String(y), 2, Math.min(base.height - 18, gy + 2));
+    }
+
+    if (details.paperBounds) {
+      const b = details.paperBounds;
+      cvDraw.rectangle(
+        mat,
+        new cvDraw.Point(Math.round(b.x * scaleX), Math.round(b.y * scaleY)),
+        new cvDraw.Point(Math.round((b.x + b.width) * scaleX), Math.round((b.y + b.height) * scaleY)),
+        new cv.Scalar(0, 190, 255, 255),
+        2,
+        cvDraw.LINE_AA,
+      );
+    }
+    if (details.detectedPaperCorners) {
+      drawPolygonOnMat(cv, mat, scope, details.detectedPaperCorners, scaleX, scaleY, [255, 165, 0, 255], 2);
+    }
+    if (details.aidOutline && details.aidOutline.length >= 3) {
+      drawPolygonOnMat(cv, mat, scope, details.aidOutline, scaleX, scaleY, [220, 50, 220, 255], 2);
+    }
+    if (details.defaultSafeRoi) {
+      const r = details.defaultSafeRoi;
+      const x1 = Math.round(r.x * scaleX);
+      const y1 = Math.round(r.y * scaleY);
+      const x2 = Math.round((r.x + r.width) * scaleX);
+      const y2 = Math.round((r.y + r.height) * scaleY);
+      cvDraw.rectangle(mat, new cvDraw.Point(x1, y1), new cvDraw.Point(x2, y2), new cv.Scalar(30, 200, 80, 255), 2, cvDraw.LINE_AA);
+      drawLabelOnMat(cv, mat, "SAFE ROI", x1 + 4, y1 + 4, [255, 255, 255, 255], [20, 120, 50, 255]);
+    }
+    return { width: base.width, height: base.height, data: new Uint8ClampedArray(mat.data) };
+  } finally {
+    scope.dispose();
+  }
+}
+
+/** Render a bounded (<= 1024 px) contour verification overlay directly via OpenCV.js. */
+export function renderTraceOverlayRgba(
+  cv: OpenCV,
+  workingImage: ImageLike,
+  details: {
+    roi: Rect;
+    outline: Outline;
+    estimatedEdgeRegions?: readonly Ring[];
+  },
+): ImageLike {
+  const fitted = fitImageWithin(
+    { width: workingImage.width, height: workingImage.height },
+    { width: OVERLAY_MAX_SIDE_PX, height: OVERLAY_MAX_SIDE_PX },
+  );
+  const base = resizeRgba(cv, workingImage, fitted.width, fitted.height);
+  const scaleX = base.width / workingImage.width;
+  const scaleY = base.height / workingImage.height;
+
+  const cvDraw = cv as unknown as {
+    LINE_AA: number;
+    Point: new (x: number, y: number) => unknown;
+    rectangle(img: unknown, pt1: unknown, pt2: unknown, color: unknown, thickness: number, lineType: number): void;
+  };
+
+  const scope = new MatScope();
+  try {
+    const mat = scope.track(cv.matFromImageData(asImageData(base)));
+    const r = details.roi;
+    cvDraw.rectangle(
+      mat,
+      new cvDraw.Point(Math.round(r.x * scaleX), Math.round(r.y * scaleY)),
+      new cvDraw.Point(Math.round((r.x + r.width) * scaleX), Math.round((r.y + r.height) * scaleY)),
+      new cv.Scalar(40, 120, 255, 255),
+      2,
+      cvDraw.LINE_AA,
+    );
+    for (const part of details.outline) {
+      drawPolygonOnMat(cv, mat, scope, part.outer, scaleX, scaleY, [20, 220, 70, 255], 2);
+      for (const hole of part.holes) {
+        drawPolygonOnMat(cv, mat, scope, hole, scaleX, scaleY, [0, 210, 240, 255], 2);
+      }
+    }
+    for (const est of details.estimatedEdgeRegions ?? []) {
+      drawPolygonOnMat(cv, mat, scope, est, scaleX, scaleY, [255, 165, 0, 255], 3);
+    }
+    return { width: base.width, height: base.height, data: new Uint8ClampedArray(mat.data) };
+  } finally {
+    scope.dispose();
+  }
+}
+
+/** Encode an overlay RGBA image to a base64 JPEG guaranteed to fit within MAX_INLINE_OVERLAY_BYTES (512 KiB). */
+export async function encodeBoundedInlineOverlayJpeg(cv: OpenCV, overlay: ImageLike): Promise<string> {
+  let current = overlay;
+  for (const quality of [DEFAULT_OVERLAY_JPEG_QUALITY, 65, 50, 35]) {
+    const jpeg = await encodeJpeg(current, quality);
+    if (jpeg.byteLength <= MAX_INLINE_OVERLAY_BYTES) {
+      return Buffer.from(jpeg).toString("base64");
+    }
+  }
+  // If still > 512 KiB on a very noisy image, downscale to 768 px and encode at quality 60.
+  const smaller = fitRgbaWithin(cv, current, { width: 768, height: 768 }).image;
+  const jpeg = await encodeJpeg(smaller, 60);
+  if (jpeg.byteLength > MAX_INLINE_OVERLAY_BYTES) {
+    throw new LibraryError("resource-limit", "Encoded overlay image exceeded the 512 KiB inline MCP image cap.");
+  }
+  return Buffer.from(jpeg).toString("base64");
+}
+
+function sanitizeXmlCommentToken(value: string): string {
+  const cleaned = value
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "unknown";
+}
+
+function injectTraceProvenanceComment(
+  svgText: string,
+  meta: {
+    sourceSha256: string;
+    calibrationStatus: InspectCalibrationStatus;
+    detector: string;
+    fallbackReason?: string;
+  },
+): string {
+  const safeFields = [
+    `sourcePhotoSha256=${sanitizeXmlCommentToken(meta.sourceSha256)}`,
+    `calibration=${sanitizeXmlCommentToken(meta.calibrationStatus)}`,
+    `detector=${sanitizeXmlCommentToken(meta.detector)}`,
+    ...(meta.fallbackReason ? [`fallback=${sanitizeXmlCommentToken(meta.fallbackReason)}`] : []),
+  ].join(" ");
+  const comment = `  <!-- Pocketry trace provenance: ${safeFields} -->`;
+  const svgStart = svgText.indexOf("<svg");
+  if (svgStart < 0) return svgText;
+  const idx = svgText.indexOf(">\n", svgStart);
+  if (idx < 0) return svgText;
+  return `${svgText.slice(0, idx + 2)}${comment}\n${svgText.slice(idx + 2)}`;
+}
+
+/** Run headless Node photo inspection: decode, EXIF-orient, calibrate, rectify, and render gridded overlay. */
+export async function inspectPhotoInNode(input: InspectPhotoInput): Promise<InspectPhotoRuntimeResult> {
+  const cv = await loadNodeOpenCV();
+  const ws = await preparePhotoWorkspace(cv, input.photoBytes, input.calibrationOverride);
+  const overlayRgba = renderInspectOverlayRgba(cv, ws.workingImage, {
+    paperBounds: ws.paperBounds,
+    defaultSafeRoi: ws.defaultSafeRoi,
+    aidOutline: ws.aidOutlineWorking,
+    detectedPaperCorners: ws.detectedPaperCorners,
+  });
+  const overlayPng = await encodePng(overlayRgba);
+  const inlineOverlayJpegBase64 = input.includeInlineJpeg
+    ? await encodeBoundedInlineOverlayJpeg(cv, overlayRgba)
+    : undefined;
+
+  return {
+    sourceSha256: ws.sourceSha256,
+    format: ws.format,
+    orientation: ws.orientation,
+    originalSizePx: ws.originalSizePx,
+    workingSizePx: { width: ws.workingImage.width, height: ws.workingImage.height },
+    rectified: ws.rectified,
+    calibrationStatus: ws.calibrationStatus,
+    mmPerPx: ws.mmPerPx !== null ? roundNum(ws.mmPerPx, 6) : null,
+    ...(ws.paper ? { paper: ws.paper } : {}),
+    ...(ws.template ? { template: ws.template } : {}),
+    ...(ws.paperBounds ? {
+      paperBounds: {
+        x: roundNum(ws.paperBounds.x, 1),
+        y: roundNum(ws.paperBounds.y, 1),
+        width: roundNum(ws.paperBounds.width, 1),
+        height: roundNum(ws.paperBounds.height, 1),
+      },
+    } : {}),
+    ...(ws.defaultSafeRoi ? { defaultSafeRoi: ws.defaultSafeRoi } : {}),
+    ...(ws.detectedPaperCorners ? { detectedPaperCorners: ws.detectedPaperCorners } : {}),
+    warnings: ws.warnings,
+    overlayPng,
+    ...(inlineOverlayJpegBase64 ? { inlineOverlayJpegBase64 } : {}),
+  };
+}
+
+/** Run headless Node photo tracing: calibrate, rectify, crop ROI, run OpenCV/TEED processImage, render overlay & SVG. */
+export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePhotoRuntimeResult> {
+  const cv = await loadNodeOpenCV();
+  const ws = await preparePhotoWorkspace(cv, input.photoBytes, input.calibrationOverride);
+  if (!ws.calibration || ws.mmPerPx === null || !(ws.mmPerPx > 0)) {
+    throw new LibraryError(
+      "validation",
+      `Cannot trace uncalibrated photo (${ws.calibrationStatus}). Run inspect_photo first and supply a calibrationOverride or use a Pocketry calibration sheet.`,
+    );
+  }
+
+  const rawRoi = input.roi ?? ws.defaultSafeRoi;
+  if (!rawRoi) {
+    throw new LibraryError(
+      "validation",
+      "An explicit roi ({ x, y, width, height } in working pixels) is required when no Pocketry calibration sheet defaultSafeRoi is available. Run inspect_photo first.",
+    );
+  }
+  if (![rawRoi.x, rawRoi.y, rawRoi.width, rawRoi.height].every(Number.isFinite)) {
+    throw new LibraryError("validation", "ROI coordinates and dimensions must be finite numbers.");
+  }
+  const roiX0 = Math.max(0, Math.round(rawRoi.x));
+  const roiY0 = Math.max(0, Math.round(rawRoi.y));
+  const roiX1 = Math.min(ws.workingImage.width, Math.round(rawRoi.x + rawRoi.width));
+  const roiY1 = Math.min(ws.workingImage.height, Math.round(rawRoi.y + rawRoi.height));
+  const roi: Rect = {
+    x: roiX0,
+    y: roiY0,
+    width: Math.max(0, roiX1 - roiX0),
+    height: Math.max(0, roiY1 - roiY0),
+  };
+  if (roi.width < MIN_ROI_SIDE_PX || roi.height < MIN_ROI_SIDE_PX) {
+    throw new LibraryError(
+      "validation",
+      `ROI (${roi.width}x${roi.height} px) is too small or outside the working photo (${ws.workingImage.width}x${ws.workingImage.height} px).`,
+    );
+  }
+
+  const crop = cropRgba(ws.workingImage, roi);
+  const includeInteriorHoles = input.includeInteriorHoles ?? false;
+  const requestedBoundary = input.boundary ?? "auto";
+  const selectedBoundary: "teed" | "color" = requestedBoundary === "auto"
+    ? (!includeInteriorHoles && hasWhitePaperBackground(crop, ws.recognizedSheet) ? "teed" : "color")
+    : requestedBoundary;
+  if (input.highDetail && selectedBoundary === "color") {
+    throw new LibraryError("validation", "highDetail is only supported with TEED boundary detection (boundary: \"teed\" or \"auto\" on light paper).");
+  }
+
+  const sheetInkBounds = ws.exactPaperBounds ?? ws.paperBounds;
+  const sheetInk = ws.rectified && ws.template && sheetInkBounds
+    ? rectifiedSheetInkRegions(
+        { source: "template", template: ws.template, paperBounds: sheetInkBounds },
+        true,
+        ws.wholeSheetSample
+          ? { image: ws.wholeSheetSample.image, toWorking: ws.wholeSheetSample.toWorking }
+          : undefined,
+      )
+    : undefined;
+
+  const occlusions: Ring[] = ws.aidOutlineWorking
+    ? [ws.aidOutlineWorking.map(p => ({ x: p.x - roi.x, y: p.y - roi.y }))]
+    : [];
+
+  const warnings = [...ws.warnings];
+  const teed = createTeedDetector(async (_signal, highDetail) => loadNodeTeedModelBytes(Boolean(highDetail)));
+  try {
+    const marginMm = input.marginMm ?? 0;
+    const processed = await processImage(crop, {
+      autoCleanup: true,
+      smoothBoundary: true,
+      sheetInk,
+      includeInteriorHoles,
+      region: { originalRegion: roi, isCropped: true },
+      margin: marginMm,
+      calibration: ws.calibration,
+      detect: {
+        boundary: selectedBoundary,
+        highDetail: input.highDetail,
+        sensitivity: input.sensitivity,
+        occlusions,
+        signal: input.signal,
+      },
+      runtime: {
+        loadCV: async () => cv,
+        teed,
+      },
+      onNotice: (title, message) => {
+        warnings.push(`${title}: ${message}`);
+      },
+    });
+
+    if (!processed.outline.length) {
+      throw new LibraryError(
+        "validation",
+        "No closed tool outline was detected in the selected ROI. Adjust the ROI or try boundary: \"color\".",
+      );
+    }
+
+    const sampled = processed.curves
+      ? sampleCurves(processed.curves, CURVE_TOLERANCE_MM / ws.mmPerPx)
+      : processed.outline;
+    const needsMaterialMerge =
+      sampled.some(part => part.holes.length > 0) ||
+      (sampled.length > 1 && marginMm > 0);
+    const exportOutline = needsMaterialMerge
+      ? await withKernel(kernel => traceMaterialOutline(kernel, sampled))
+      : processed.outline;
+    if (!exportOutline.length) {
+      throw new LibraryError("validation", "Detected outline collapsed after material-hole resolution.");
+    }
+
+    const boundsPx = outlineBounds(exportOutline);
+    if (!boundsPx) {
+      throw new LibraryError("validation", "Detected outline had no finite bounds.");
+    }
+    let holeCount = 0;
+    let vertexCount = 0;
+    for (const part of exportOutline) {
+      vertexCount += part.outer.length;
+      holeCount += part.holes.length;
+      for (const hole of part.holes) vertexCount += hole.length;
+    }
+
+    const baseSvg = generateOutlineSVG(exportOutline, {
+      curves: needsMaterialMerge ? undefined : processed.curves,
+      width: ws.workingImage.width,
+      height: ws.workingImage.height,
+      mmPerPx: ws.mmPerPx,
+      calibration: ws.calibration,
+    });
+    const fallbackReason = processed.refinement?.status === "fallback" ? processed.refinement.reason : undefined;
+    const svgText = injectTraceProvenanceComment(baseSvg, {
+      sourceSha256: ws.sourceSha256,
+      calibrationStatus: ws.calibrationStatus,
+      detector: `${selectedBoundary}/${processed.engine}`,
+      fallbackReason,
+    });
+
+    const overlayRgba = renderTraceOverlayRgba(cv, ws.workingImage, {
+      roi,
+      outline: exportOutline,
+      estimatedEdgeRegions: processed.estimatedEdgeRegions,
+    });
+    const overlayPng = await encodePng(overlayRgba);
+    const inlineOverlayJpegBase64 = input.includeInlineJpeg
+      ? await encodeBoundedInlineOverlayJpeg(cv, overlayRgba)
+      : undefined;
+
+    return {
+      sourceSha256: ws.sourceSha256,
+      format: ws.format,
+      orientation: ws.orientation,
+      workingSizePx: { width: ws.workingImage.width, height: ws.workingImage.height },
+      roi,
+      calibrationStatus: ws.calibrationStatus,
+      mmPerPx: roundNum(ws.mmPerPx, 6),
+      detector: {
+        requested: requestedBoundary,
+        selected: selectedBoundary,
+        engine: processed.engine,
+        highDetail: Boolean(input.highDetail),
+        ...(processed.refinement ? { refinement: processed.refinement } : {}),
+      },
+      outlineSummary: {
+        widthMm: roundNum((boundsPx.maxX - boundsPx.minX) * ws.mmPerPx, 2),
+        heightMm: roundNum((boundsPx.maxY - boundsPx.minY) * ws.mmPerPx, 2),
+        partCount: processed.outline.length,
+        holeCount,
+        vertexCount,
+      },
+      svgText,
+      inferredOccludedEdge: Boolean(processed.inferredOccludedEdge),
+      estimatedEdgeRegionCount: processed.estimatedEdgeRegions?.length ?? 0,
+      warnings,
+      overlayPng,
+      ...(inlineOverlayJpegBase64 ? { inlineOverlayJpegBase64 } : {}),
+    };
+  } finally {
+    teed.dispose();
+  }
+}
