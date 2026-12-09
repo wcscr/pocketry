@@ -146,8 +146,10 @@ export const projectEditSchema = z.discriminatedUnion("type", [
     type: z.literal("update_pocket"),
     pocketId: z.string().min(1).max(128),
     settings: z.strictObject({
+      name: z.string().trim().min(1).max(80).optional(),
       positionMm: pocketPositionSchema.optional(),
       rotationDeg: z.number().finite().min(-360).max(360).optional(),
+      mirrored: z.boolean().optional(),
       clearanceMm: pocketShape.clearanceMm.removeDefault().optional(),
       cornerRoundMm: pocketShape.cornerRoundMm.removeDefault().optional(),
       topFilletMm: pocketShape.topFilletMm.removeDefault().optional(),
@@ -166,10 +168,13 @@ export const projectEditSchema = z.discriminatedUnion("type", [
     kind: fingerAccessKindSchema.optional(),
     diameterMm: z.number().finite().min(MIN_FINGER_HOLE_DIAMETER_MM).max(MAX_FINGER_SLOT_WIDTH_MM).optional(),
     depthMm: z.number().finite().min(1).max(120).optional(),
-    lengthMm: z.number().finite().min(MIN_FINGER_HOLE_DIAMETER_MM).max(MAX_FINGER_SLOT_LENGTH_MM).optional(),
-    rotationDeg: z.number().finite().min(-360).max(360).optional(),
+    lengthMm: z.number().finite().min(MIN_FINGER_HOLE_DIAMETER_MM).max(MAX_FINGER_SLOT_LENGTH_MM).optional()
+      .describe("Tip-to-tip slot length in mm."),
+    rotationDeg: z.number().finite().min(-360).max(360).optional()
+      .describe("CCW deg; 0 aligns lengthMm along X, 90 along Y."),
     topFilletMm: z.number().finite().min(0).max(5).optional(),
-    bottomFilletMm: z.number().finite().min(0).max(6).optional(),
+    bottomFilletMm: z.number().finite().min(0).max(6).optional()
+      .describe("Flat-bottom kinds only (straight, oblong-straight, flat-ended-straight)."),
   }),
   z.strictObject({
     type: z.literal("update_finger_access"),
@@ -180,10 +185,13 @@ export const projectEditSchema = z.discriminatedUnion("type", [
       kind: fingerAccessKindSchema.optional(),
       diameterMm: z.number().finite().min(MIN_FINGER_HOLE_DIAMETER_MM).max(MAX_FINGER_SLOT_WIDTH_MM).optional(),
       depthMm: z.number().finite().min(1).max(120).optional(),
-      lengthMm: z.number().finite().min(MIN_FINGER_HOLE_DIAMETER_MM).max(MAX_FINGER_SLOT_LENGTH_MM).optional(),
-      rotationDeg: z.number().finite().min(-360).max(360).optional(),
+      lengthMm: z.number().finite().min(MIN_FINGER_HOLE_DIAMETER_MM).max(MAX_FINGER_SLOT_LENGTH_MM).optional()
+        .describe("Tip-to-tip slot length in mm."),
+      rotationDeg: z.number().finite().min(-360).max(360).optional()
+        .describe("CCW deg; 0 aligns lengthMm along X, 90 along Y."),
       topFilletMm: z.number().finite().min(0).max(5).optional(),
-      bottomFilletMm: z.number().finite().min(0).max(6).optional(),
+      bottomFilletMm: z.number().finite().min(0).max(6).optional()
+        .describe("Flat-bottom kinds only (straight, oblong-straight, flat-ended-straight)."),
     }).refine(nonempty, "Provide at least one finger-access setting.").meta({ minProperties: 1 }),
   }),
   z.strictObject({
@@ -260,7 +268,8 @@ export const projectEditSchema = z.discriminatedUnion("type", [
       stackingRimColor: materials.stackingRimColor.optional(),
       labelBackgroundColor: materials.labelBackgroundColor.removeDefault().optional(),
       textColor: textColorSchema.nullable().optional(),
-      colorPocketFloors: materials.colorPocketFloors.optional(),
+      colorPocketFloors: materials.colorPocketFloors.optional()
+        .describe("Also colors hollow bin floors; set false for 2-color hollow bins."),
       colorStackingRim: materials.colorStackingRim.optional(),
       colorDividerTops: materials.colorDividerTops.removeDefault().optional(),
       colorSubBinLabelFrontEdges: materials.colorSubBinLabelFrontEdges.removeDefault().optional(),
