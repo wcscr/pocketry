@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.35.1 — 2026-12-09
+
+- Added links to the published MakerWorld and Printables designs on the About page and in Help.
+
 ## 1.35.0 — 2026-12-09
 
 - Add optional top notches where full 42 mm grid cells meet the perimeter of a stacking rim.

@@ -224,6 +224,15 @@ describe("App", () => {
     expect(window.location.pathname).toBe("/about");
     expect(container.textContent).toContain("About Pocketry");
     expect(container.querySelector('main a[href="https://github.com/wcscr/pocketry"]')?.textContent).toContain("View source on GitHub");
+    for (const [href, text] of [
+      ["https://makerworld.com/en/@pocketryapp", "MakerWorld designs"],
+      ["https://www.printables.com/@PocketryApp_5811856", "Printables designs"],
+    ]) {
+      const link = container.querySelector<HTMLAnchorElement>(`main a[href="${href}"]`);
+      expect(link?.textContent).toContain(text);
+      expect(link?.target).toBe("_blank");
+      expect(link?.rel).toContain("noopener");
+    }
     expect(container.textContent).toContain(
       "Pocketry began in March 2025 as ToolTrace SVG Generator and was renamed in August 2026.",
     );

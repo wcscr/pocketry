@@ -43,6 +43,15 @@ it("keeps GitHub feedback available in Help after the welcome has been dismissed
     const github = dialog.querySelector('a[href="https://github.com/wcscr/pocketry/issues/new"]');
     expect(github?.getAttribute("target")).toBe("_blank");
     expect(github?.getAttribute("rel")).toContain("noopener");
+    for (const [href, text] of [
+      ["https://makerworld.com/en/@pocketryapp", "Designs on MakerWorld"],
+      ["https://www.printables.com/@PocketryApp_5811856", "Designs on Printables"],
+    ]) {
+      const link = dialog.querySelector<HTMLAnchorElement>(`a[href="${href}"]`);
+      expect(link?.textContent).toContain(text);
+      expect(link?.getAttribute("target")).toBe("_blank");
+      expect(link?.getAttribute("rel")).toContain("noopener");
+    }
     const aiGuide = dialog.querySelector('a[href="/ai-guide.txt"]');
     expect(aiGuide?.textContent).toContain("AI assistant guide");
     expect(aiGuide?.getAttribute("target")).toBe("_blank");
