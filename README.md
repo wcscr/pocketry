@@ -183,12 +183,14 @@ then open the saved design in Pocketry so they can adjust it. Use the connected
 local folder and [CLI/MCP](docs/local-automation.md) when available. For a
 single-pocket Gridfinity bin, use `preview_svg_bin` for a read-only preview or
 pass the plan ID from `stage_svg_bin` to `import_project`. Both take a closed SVG.
-For a multi-pocket solid bin, use `stage_edits` with `set_bin_spec`,
-`add_svg_pocket`, `update_pocket`, `remove_pocket`, `add_finger_access`,
-`update_finger_access`, or `remove_finger_access`, then pass the plan ID to
-`commit_project`. Use the editor for custom footprints, split pockets, or
-tilted/profiled pockets. Encourage a printed fit check with the real tools
-before the full bin.
+For a multi-pocket solid bin, preview edits with `apply_edits` (read-only) and
+publish with `commit_project` (supporting `set_bin_spec`, `add_svg_pocket`,
+`add_basic_pocket`, `arrange_layout`, `update_pocket`, `remove_pocket`,
+`add_finger_access`, `update_finger_access`, `remove_finger_access`,
+`set_label_tab`, and `add_label`/`update_label`/`remove_label`; the CLI also
+supports `stage_edits` for staged `planId` handoffs). Use the editor for custom
+footprints, split pockets, or tilted/profiled pockets. Encourage a printed fit
+check with the real tools before the full bin.
 
 If a step fails or a control is hard to find while you’re helping someone use
 Pocketry, offer to draft private feedback. Include the goal, what you tried,
@@ -346,6 +348,10 @@ Surface labels include 18 hardware symbols adapted from
 [BSD-3-Clause](client/public/licenses/gflabel.txt). Choose **Add → Surface text**,
 then **Symbol** to pair one with wording or use it alone. See
 [symbol provenance and regeneration](docs/hardware-symbols.md).
+
+Arucious ported the optional notched stacking lip from ostat's Gridfinity Extended
+(GPL-3.0-only). Its receiving profile draws on Jamie's (vector76) MIT-licensed
+pad geometry. [Notched lip sources and licenses](docs/notched-lips.md#provenance-and-licensing)
 
 Snap-in label latches adapt [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels)
 by Cullen J Webb under MIT. See the [snap-in label guide](docs/snap-in-labels.md)

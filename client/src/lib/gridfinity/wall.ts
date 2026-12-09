@@ -1,4 +1,4 @@
-import { binWidthMm, binLengthMm } from "@shared/gridfinity/bin-size";
+import { binWidthMm, binLengthMm, supportsLipNotches } from "@shared/gridfinity/bin-size";
 // Type-only import: the kernel is injected (see `Kernel` in ../manifold/runtime).
 import type { CrossSection, Manifold } from "manifold-3d";
 
@@ -145,7 +145,7 @@ export function buildStackingLip(
       circularSegments,
       profileStepMm,
     );
-    return spec.lipNotches && (spec.gridPitch ?? "full") === "full" && !spec.arbitrarySizeMm
+    return spec.lipNotches && supportsLipNotches(spec)
       ? notchedStackingLip(kernel, spec, lip, circularSegments) : lip;
   }
   const widthMm = binWidthMm(spec);
@@ -160,7 +160,7 @@ export function buildStackingLip(
     circularSegments,
   );
   const lip = arena.track(swept.translate([0, 0, BASE_HEIGHT]));
-  return spec.lipNotches && (spec.gridPitch ?? "full") === "full" && !spec.arbitrarySizeMm
+  return spec.lipNotches && supportsLipNotches(spec)
     ? notchedStackingLip(kernel, spec, lip, circularSegments) : lip;
 }
 

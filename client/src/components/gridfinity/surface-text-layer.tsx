@@ -10,13 +10,36 @@ import { useBin } from "@/state/bin-store";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useObjectToolbar } from "./object-toolbar-context";
 
+export interface LayoutTextAdapter {
+  labels: SurfaceText[];
+  selectedId: string | null;
+  select: (id: string | null) => void;
+  write: (label: SurfaceText, transient: boolean, historyLabel: string) => void;
+  remove: (id: string) => void;
+}
+
 /** Millimetre SVG outlines share the printable font, including letter holes. */
-export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edgeBandColor = STACKING_RIM_COLOR, invalidIds }: {
+export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edgeBandColor = STACKING_RIM_COLOR, invalidIds, adapter }: {
   interactive: boolean; onSelect?: (id: string, inline?: boolean) => void; inverseScale?: number; edgeBandColor?: string;
   /** Labels the build left out (blocked or overlapping); outlined like conflicting pockets. */
   invalidIds?: ReadonlySet<string>;
+  adapter?: LayoutTextAdapter;
 }): JSX.Element {
   const { spec, selectedSurfaceTextId, dispatch, history, textTool, textSnap } = useBin();
+  const textLabels = adapter?.labels ?? spec.surfaceTexts;
+  const selectedId = adapter ? adapter.selectedId : selectedSurfaceTextId;
+  const select = (id: string | null) => adapter ? adapter.select(id) : dispatch({ type: "SELECT_SURFACE_TEXT", id });
+  const write = (draft: SurfaceText[], id: string, transient: boolean, historyLabel: string) => {
+    if (!adapter) {
+      dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: draft }, transient, historyLabel });
+      return;
+    }
+    const label = draft.find(item => item.id === id);
+    if (label) adapter.write(label, transient, historyLabel);
+    else adapter.remove(id);
+  };
+  const writeRef = useRef(write);
+  writeRef.current = write;
   const inspector = useSelectionInspector();
   const toolbar = useObjectToolbar();
   const group = useRef<SVGGElement>(null);
@@ -29,8 +52,8 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
   } | null>(null);
   // Undo, project replacement, or another committed edit ends the old gesture.
   useEffect(() => { drag.current = null; setEditingId(null); }, [history]);
-  useEffect(() => { if (!interactive || editingId !== selectedSurfaceTextId) setEditingId(null); }, [interactive, selectedSurfaceTextId]);
-  const labels = useMemo(() => spec.surfaceTexts.map(label => {
+  useEffect(() => { if (!interactive || editingId !== selectedId) setEditingId(null); }, [interactive, selectedId]);
+  const labels = useMemo(() => textLabels.map(label => {
     try {
       const outline = surfaceTextOutline(label);
       const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]).map(ring => ring.map(p => binToCanvas(p, spec)));
@@ -48,12 +71,16 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
       }
       const atHeight = (height: number) => ({ x: center.x - Math.sin(angle) * height, y: center.y - Math.cos(angle) * height });
       return { label, d, bounds, center, stem: atHeight(top), handle: atHeight(top + 24 * inverseScale) };
-    } catch { return { label, d: "", bounds: null, center: binToCanvas(label.position, spec), stem: null, handle: null }; }
-  }), [spec, inverseScale]);
+    } catch {
+      const center = binToCanvas(label.position, spec);
+      const bounds = adapter ? { minX: center.x - 2, maxX: center.x + 2, minY: center.y - 2, maxY: center.y + 2 } : null;
+      return { label, d: "", bounds, center, stem: null, handle: null };
+    }
+  }), [textLabels, spec, inverseScale, adapter]);
   const commit = () => {
     const active = drag.current;
     drag.current = null;
-    if (active?.moved) dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: active.labels }, historyLabel: active.kind === "rotate" ? "Rotate surface text" : "Move surface text" });
+    if (active?.moved) writeRef.current(active.labels, active.id, false, active.kind === "rotate" ? "Rotate surface text" : "Move surface text");
   };
   const cancel = () => {
     const active = drag.current;
@@ -70,7 +97,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (!interactive || editingId || !canHandleCanvasShortcut(event) || event.altKey || event.ctrlKey || event.metaKey) return;
-      const label = spec.surfaceTexts.find(item => item.id === selectedSurfaceTextId);
+      const label = textLabels.find(item => item.id === selectedId);
       if (!label) return;
       if (["w", "e"].includes(event.key.toLowerCase())) {
         const tool = event.key.toLowerCase() === "w" ? "translate" : "rotate";
@@ -85,11 +112,11 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
         return;
       }
       if (event.key === "Escape") {
-        event.preventDefault(); dispatch({ type: "SELECT_SURFACE_TEXT", id: null }); return;
+        event.preventDefault(); select(null); return;
       }
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
-        dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: spec.surfaceTexts.filter(item => item.id !== label.id) }, historyLabel: "Remove surface text" });
+        write(textLabels.filter(item => item.id !== label.id), label.id, false, "Remove surface text");
         return;
       }
       const step = event.shiftKey ? 0.1 : 1;
@@ -101,11 +128,11 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
       const clamp = (value: number) => Math.max(-672, Math.min(672, value));
       const next = rotate ? { ...label, rotationDeg: normalizeSurfaceTextRotation(label.rotationDeg + (event.shiftKey ? -15 : 15)) }
         : { ...label, position: { x: clamp(label.position.x + dx), y: clamp(label.position.y + dy) } };
-      dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: spec.surfaceTexts.map(item => item.id === label.id ? next : item) }, historyLabel: rotate ? "Rotate surface text" : "Move surface text" });
+      write(textLabels.map(item => item.id === label.id ? next : item), label.id, false, rotate ? "Rotate surface text" : "Move surface text");
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [interactive, editingId, selectedSurfaceTextId, spec.surfaceTexts, dispatch]);
+  }, [interactive, editingId, selectedId, textLabels, adapter, dispatch, spec]);
   const point = (event: PointerEvent<SVGElement>) => {
     const matrix = group.current?.getScreenCTM();
     return matrix ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()) : null;
@@ -116,11 +143,11 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
     if (!start) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    dispatch({ type: "SELECT_SURFACE_TEXT", id: label.id });
+    select(label.id);
     if (inspector?.tool !== "translate" && inspector?.tool !== "rotate") inspector?.setTool("properties");
-    drag.current = { kind, pointerId: event.pointerId, id: label.id, start, center: binToCanvas(label.position, spec), clientX: event.clientX, clientY: event.clientY, moved: false, original: label, labels: spec.surfaceTexts };
+    drag.current = { kind, pointerId: event.pointerId, id: label.id, start, center: binToCanvas(label.position, spec), clientX: event.clientX, clientY: event.clientY, moved: false, original: label, labels: textLabels };
   };
-  return <g ref={group} data-testid="surface-text-layer">
+  return <g ref={group} data-testid={adapter ? "snap-label-text-layer" : "surface-text-layer"}>
     {labels.map(({ label, d, bounds, center, stem, handle }) => <g key={label.id} data-surface-text-id={label.id} className="group"
       style={{ cursor: interactive ? "grab" : undefined }}
       onPointerDown={event => begin(event, label, (inspector ? inspector.tool === "rotate" : textTool === "rotate") ? "rotate" : "move")}
@@ -128,10 +155,10 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
         if (!interactive || event.button !== 0) return;
         event.stopPropagation();
         commit();
-        dispatch({ type: "SELECT_SURFACE_TEXT", id: label.id });
+        select(label.id);
         inspector?.setTool("properties");
         onSelect?.(label.id, true);
-        setEditingId(label.id);
+        if (!adapter) setEditingId(label.id);
       }}
       onPointerMove={event => {
         const active = drag.current;
@@ -157,8 +184,8 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
         if ((!patch.position || patch.position.x === current.position.x && patch.position.y === current.position.y) &&
           (patch.rotationDeg === undefined || patch.rotationDeg === current.rotationDeg)) return;
         active.moved = true;
-        active.labels = spec.surfaceTexts.map(item => item.id === active.id ? { ...item, ...patch } : item);
-        dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: active.labels }, transient: true, historyLabel: active.kind === "rotate" ? "Rotate surface text" : "Move surface text" });
+        active.labels = textLabels.map(item => item.id === active.id ? { ...item, ...patch } : item);
+        write(active.labels, active.id, true, active.kind === "rotate" ? "Rotate surface text" : "Move surface text");
       }}
       onPointerUp={event => {
         const active = drag.current;
@@ -175,14 +202,14 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
       {bounds && <rect x={bounds.minX - 0.5} y={bounds.minY - 0.5}
         width={bounds.maxX - bounds.minX + 1} height={bounds.maxY - bounds.minY + 1}
         className={invalidIds?.has(label.id) ? "fill-destructive/10 stroke-destructive"
-          : interactive && selectedSurfaceTextId === label.id ? "fill-transparent stroke-primary" : interactive ? "fill-transparent stroke-transparent group-hover:stroke-primary/50" : "fill-transparent stroke-transparent"}
+          : interactive && selectedId === label.id ? "fill-transparent stroke-primary" : interactive ? adapter && !d ? "fill-primary/10 stroke-primary/60" : "fill-transparent stroke-transparent group-hover:stroke-primary/50" : "fill-transparent stroke-transparent"}
         strokeWidth={invalidIds?.has(label.id) ? 1.5 : 1} strokeDasharray={invalidIds?.has(label.id) ? undefined : "3 3"} vectorEffect="non-scaling-stroke"
         pointerEvents={interactive ? "all" : "none"} data-testid={`surface-text-hit-${label.id}`}
         data-invalid={invalidIds?.has(label.id) || undefined} />}
       <path d={d} fillRule="nonzero" fill={spec.textColor ?? edgeBandColor}
         stroke="currentColor" strokeOpacity={0.35} strokeWidth={0.6} vectorEffect="non-scaling-stroke"
         pointerEvents="none" data-testid={`surface-text-${label.id}`} />
-      {interactive && selectedSurfaceTextId === label.id && !editingId && stem && handle && <>
+      {interactive && selectedId === label.id && !editingId && stem && handle && <>
         <line x1={stem.x} y1={stem.y} x2={handle.x} y2={handle.y} className="stroke-primary" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
         <circle cx={handle.x} cy={handle.y} r={6 * inverseScale} className="fill-primary stroke-background" strokeWidth={1.5} vectorEffect="non-scaling-stroke"
           style={{ cursor: 'url("/cursors/rotate.svg") 16 16, grab' }} data-testid={`surface-text-rotate-handle-${label.id}`}

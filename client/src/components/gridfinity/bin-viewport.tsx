@@ -1,3 +1,4 @@
+import { SNAP_LABEL_BODY_COLOR } from "@shared/gridfinity/snap-label";
 import { useBinObjectContextMenu } from "./object-context-menu";
 import { SurfaceTextTransformScene, type SurfaceTextEditor } from "./surface-text-transform-scene";
 import { SurfaceTextMesh } from "./surface-text-mesh";
@@ -79,6 +80,9 @@ export interface BinViewportProps {
   /** Exact printable material below the label writing surface. */
   labelBackgroundGeometry?: BufferGeometry | null;
   labelBackgroundColor?: string;
+  /** Optional in-place view of the separately printed labels. */
+  installedSnapLabelGeometry?: BufferGeometry | null;
+  installedSnapLabelTextGeometry?: BufferGeometry | null;
   /** Separate raised labels sharing the project text color. */
   textGeometries?: { label: SurfaceText; geometry: BufferGeometry }[];
   textColor?: string;
@@ -287,6 +291,8 @@ export function BinViewport({
   stackingRimGeometry = null,
   labelBackgroundGeometry = null,
   labelBackgroundColor = BIN_BODY_COLOR,
+  installedSnapLabelGeometry = null,
+  installedSnapLabelTextGeometry = null,
   textGeometries = [],
   textColor = STACKING_RIM_COLOR,
   surfaceTextEditor,
@@ -482,6 +488,12 @@ export function BinViewport({
           <meshStandardMaterial color={labelBackgroundColor} roughness={0.55} metalness={0.02}
             polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
         </mesh>}
+        {installedSnapLabelGeometry && <mesh geometry={installedSnapLabelGeometry}>
+          <meshStandardMaterial color={SNAP_LABEL_BODY_COLOR} roughness={0.55} />
+        </mesh>}
+        {installedSnapLabelTextGeometry && <mesh geometry={installedSnapLabelTextGeometry}>
+          <meshStandardMaterial color={textColor} roughness={0.55} />
+        </mesh>}
         {textGeometries.map(part => {
           const display = surfaceTextEditor?.label.id === part.label.id ? textPreview ?? surfaceTextEditor.label : part.label;
           return <group key={part.label.id} position={[display.position.x, display.position.y, 0]}
@@ -595,7 +607,7 @@ export function BinViewport({
         pivot={pivot} setPivot={setPivot} limited={transformLimited} onClose={() => { setObjectControlsOpen(false); toolbar?.setTool("properties"); }} />}
 
       {surfaceTextEditor && objectControlsOpen && !inspector && !isMobile && !rulerActive && <div className="property-surface property-floating absolute left-3 top-16 z-20 w-64 rounded-xl border bg-background p-3 text-xs shadow-lg md:top-12" data-property-tone="cyan" data-testid="text-3d-controls">
-        <div className="flex items-center justify-between"><span className="font-medium">Object controls</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Close object controls" onClick={() => setObjectControlsOpen(false)}><X className="h-4 w-4" /></Button></div>
+        <div className="flex items-center justify-between"><span className="font-medium">Object controls</span><Button size="icon" variant="ghost" className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label="Close object controls" onClick={() => setObjectControlsOpen(false)}><X className="h-4 w-4" /></Button></div>
         <div className="flex gap-2">{(["translate", "rotate"] as const).map(mode => <Button key={mode} size="sm" variant={(surfaceTextEditor.tool ?? transformMode) === mode ? "secondary" : "ghost"} aria-pressed={(surfaceTextEditor.tool ?? transformMode) === mode} onClick={() => { setTransformMode(mode); surfaceTextEditor.onToolChange?.(mode); }}>{mode === "translate" ? "Move" : "Rotate"}</Button>)}
           <Button size="sm" variant={(surfaceTextEditor.snap ?? snapTransform) ? "secondary" : "ghost"} aria-pressed={surfaceTextEditor.snap ?? snapTransform} onClick={() => { setSnapTransform(value => !value); surfaceTextEditor.onSnapChange?.(!surfaceTextEditor.snap); }}>Snap</Button></div>
       </div>}

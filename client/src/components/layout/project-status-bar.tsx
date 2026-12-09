@@ -1,29 +1,36 @@
 import { useEffect, useState } from "react";
-import { useLocation, useRoute } from "wouter";
+import { useLocation } from "wouter";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { projectActivityLabel, useProjectActivity, useProjectActivityActions } from "@/state/project-activity";
 import { usePanelState } from "./panel-context";
+import { useAppRoute } from "./app-routes";
 
 /** Project identity remains visible with collapsed controls and on small screens. */
 export function ProjectStatusBar() {
   const activity = useProjectActivity();
   const actions = useProjectActivityActions();
-  const [location, navigate] = useLocation();
-  const [isFeedbackLink] = useRoute("/feedback");
+  const [, navigate] = useLocation();
+  const route = useAppRoute();
   const { setLibraryRequested, setNewProjectRequested, setProjectStatusHost, hasWorkspaceProjectStatus } = usePanelState();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const recoveries = activity?.recoveryBackups ?? [];
   useEffect(() => { if (recoveries.length < 2) setRecoveryOpen(false); }, [recoveries.length]);
+  const isTraceRoute = route === "trace";
+  const isWorkspace = isTraceRoute || route === "bin" || route === "fixture";
   const name = activity?.name ?? "Untitled project";
   useEffect(() => {
     const previous = document.title;
-    document.title = isFeedbackLink ? "Send feedback · Pocketry"
-      : location === "/help/ultim8" ? "ULTIM8 fixture guide · Pocketry"
-      : `${name} · ${location === "/bin" ? "Bin" : location === "/" ? "Trace" : "About"} · Pocketry`;
+    document.title = route === "feedback" ? "Send feedback · Pocketry"
+      : route === "help" ? "ULTIM8 fixture guide · Pocketry"
+      : route === "bin" ? `${name} · Bin · Pocketry`
+      : route === "fixture" ? `${name} · Fixture · Pocketry`
+      : isTraceRoute ? `${name} · Trace · Pocketry`
+      : route === "about" ? "About · Pocketry"
+      : "Page not found · Pocketry";
     return () => { document.title = previous; };
-  }, [name, location, isFeedbackLink]);
+  }, [name, route, isTraceRoute]);
   if (!activity) return null;
   const openLibrary = () => { setLibraryRequested(true); navigate("/bin"); };
   const hasUnsavedWork = recoveries.length > 0 || (activity.status === "error" && activity.hasDocument);
@@ -35,9 +42,9 @@ export function ProjectStatusBar() {
       <span className="block truncate text-xs font-medium" title={name}>Project: {name}</span>
       <span role="status" className={`block text-xs ${activity.status === "error" ? "text-destructive" : "text-muted-foreground"}`}>{projectActivityLabel(activity)}</span>
     </button>}
-    {(location === "/" || location === "/bin") && <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-1.5"
+    {isWorkspace && <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-1.5"
       onClick={() => { setNewProjectRequested(true); navigate("/bin"); }}>
-      <FilePlus2 className="h-4 w-4" aria-hidden="true" />New project
+      <FilePlus2 className="h-4 w-4" aria-hidden="true" />{isTraceRoute ? "New bin project" : "New project"}
     </Button>}
     {hasUnsavedWork && (recoveries.length < 2 ? <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-40 shrink-0 whitespace-normal text-destructive"
       title={`Download unsaved work: ${recoveries[0]?.name ?? name}`}
@@ -46,7 +53,7 @@ export function ProjectStatusBar() {
       <DialogTrigger asChild><Button variant="outline" size="sm" className="h-auto min-h-11 max-w-40 shrink-0 whitespace-normal text-destructive">Download unsaved work</Button></DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Download unsaved work</DialogTitle>
-          <DialogDescription>These edits could not be saved. Download them before closing or reloading this tab, then use Import Project in Bin to recover them.</DialogDescription>
+          <DialogDescription>These edits could not be saved. Download them before closing or reloading this tab, then use Import project in Bin to recover them.</DialogDescription>
         </DialogHeader>
         <section aria-label="Unsaved edit recovery" className="space-y-2">
           {recoveries.map(copy => <Button key={copy.id} variant="outline" className="h-auto min-h-11 w-full whitespace-normal" onClick={() => actions?.downloadRecovery(copy.id)}>Download unsaved edits: {copy.name}</Button>)}

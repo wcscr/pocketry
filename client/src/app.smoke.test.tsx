@@ -122,6 +122,12 @@ describe("App", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     act(() => toggle.click());
     expect(localStorage.getItem("pocketry:experimental-features")).toBe("true");
+    if (mode === "desktop") {
+      expect(container.querySelector('nav[aria-label="Workspaces"] a[aria-current="page"]')?.textContent).toContain("Trace");
+      const settingsButton = container.querySelector<HTMLButtonElement>('[aria-label="App settings (experimental features enabled)"]');
+      expect(settingsButton).not.toBeNull();
+      expect(settingsButton?.querySelector('span[aria-label]')).toBeNull();
+    }
   });
   it.each(["desktop", "mobile"])("offers private, email, and GitHub feedback from the %s header", mode => {
     const matchMedia = window.matchMedia;
@@ -158,7 +164,7 @@ describe("App", () => {
     expect(() => renderApp()).not.toThrow();
   });
 
-  it.each(["/feedback", "/feedback/"])("opens the private form from %s on a first visit", async (path) => {
+  it.each(["/feedback", "/feedback/", "/FEEDBACK/"])("opens the private form from %s on a first visit", async (path) => {
     localStorage.removeItem("pocketry:welcome:1.1.1");
     window.history.replaceState(null, "", path);
     const fetchFeedback = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
@@ -171,6 +177,7 @@ describe("App", () => {
     expect(dialogs[0].querySelector("h2")?.textContent).toBe("Send feedback");
     expect(dialogs[0].querySelector("form")).not.toBeNull();
     expect(document.title).toBe("Send feedback · Pocketry");
+    expect(container.querySelector('[aria-label="Workspace: Feedback"]')).not.toBeNull();
     expect(fetchFeedback.mock.calls).toEqual([["/api/feedback", { signal: expect.any(AbortSignal), cache: "no-store" }]]);
 
     const close = [...dialogs[0].querySelectorAll("button")].find(button => button.textContent === "Close")!;
@@ -305,13 +312,70 @@ describe("App", () => {
     expect(container.querySelector('[aria-label="Hide controls"]')).toBeNull();
   });
 
-  it("no longer registers the retired Baseplate route", () => {
+  it("renders a themed 404 page with Trace and Bin links for retired or unknown routes", () => {
     window.history.replaceState(null, "", "/baseplate");
     renderApp();
-    expect(container.textContent).toContain("404 Page Not Found");
+    expect(container.textContent).toContain("Page not found");
+    expect(document.title).toBe("Page not found · Pocketry");
+    expect(container.querySelector('main a[href="/"]')?.textContent).toContain("Open Trace");
+    expect(container.querySelector('main a[href="/bin"]')?.textContent).toContain("Open Bin");
     expect(container.querySelector("nav")?.textContent).not.toContain(
       "Baseplate",
     );
+  });
+
+  it.each([
+    { path: "/bin/", title: "Untitled project · Bin · Pocketry", workspace: "Bin", newLabel: "New project" },
+    { path: "/ultim8", title: "Untitled project · Fixture · Pocketry", workspace: "Bin", newLabel: "New project" },
+    { path: "/", title: "Untitled project · Trace · Pocketry", workspace: "Trace", newLabel: "New bin project" },
+  ])("shows accurate title, active workspace, and new-project label on $path", ({ path, title, workspace, newLabel }) => {
+    window.history.replaceState(null, "", path);
+    renderApp();
+    expect(document.title).toBe(title);
+    expect(container.querySelector('nav[aria-label="Workspaces"] a[aria-current="page"]')?.textContent?.trim()).toBe(workspace);
+    const statusBar = container.querySelector('[data-testid="global-project-status"]');
+    expect(statusBar?.textContent).toContain(newLabel);
+  });
+
+  it.each([
+    { path: "/about/", label: "About", title: "About · Pocketry", heading: "About Pocketry" },
+    { path: "/ABOUT", label: "About", title: "About · Pocketry", heading: "About Pocketry" },
+    { path: "/help/ultim8/", label: "Help", title: "ULTIM8 fixture guide · Pocketry", heading: "ULTIM8-compatible fixture guide" },
+    { path: "/HELP/Ultim8", label: "Help", title: "ULTIM8 fixture guide · Pocketry", heading: "ULTIM8-compatible fixture guide" },
+    { path: "/BIN/", label: "Menu", title: "Page not found · Pocketry", heading: "Page not found" },
+  ])("keeps mobile route chrome aligned with the actual page on $path", ({ path, label, title, heading }) => {
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...matchMedia(query),
+      matches: query.includes("max-width"),
+    }));
+    window.history.replaceState(null, "", path);
+    renderApp();
+    expect(container.querySelector('main h1')?.textContent).toBe(heading);
+    expect(document.title).toBe(title);
+    const workspace = container.querySelector(`button[aria-label="Workspace: ${label}"]`);
+    expect(workspace?.parentElement?.classList.contains("hidden")).toBe(false);
+  });
+
+  it("toggles the desktop controls panel with [ and ignores it inside text inputs", () => {
+    renderApp();
+    expect(container.querySelector('[aria-label="Hide controls"]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "[", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Show controls"]')).not.toBeNull();
+    const input = document.createElement("input");
+    container.appendChild(input);
+    input.focus();
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "[", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Show controls"]')).not.toBeNull();
+    input.remove();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "[", bubbles: true }));
+    });
+    expect(container.querySelector('[aria-label="Hide controls"]')).not.toBeNull();
   });
 
   it("shows the empty state before an image is loaded", () => {
@@ -352,7 +416,7 @@ describe("App", () => {
     expect(help?.textContent).toContain("All properties");
     expect(help?.textContent).not.toContain("All settings");
     expect(help?.textContent).toContain("Save this draft to Library");
-    expect(help?.textContent).toContain("Import Project");
+    expect(help?.textContent).toContain("Import project");
 
     await act(async () => help!.querySelector<HTMLAnchorElement>('a[href="/feedback"]')!.click());
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Send feedback");

@@ -46,6 +46,22 @@ it("shows a failed load and supports retry", async () => {
   await click("Try again");
   expect(document.querySelector('[aria-label="Sample projects"]')).not.toBeNull();
 });
+it("shows the compartment count for a divided bin", async () => {
+  const doc = {
+    ...sample.doc,
+    cutouts: [],
+    spec: {
+      ...sample.doc.spec,
+      fill: "none" as const,
+      compartments: { ...sample.doc.spec.compartments, enabled: true, rows: 2, columns: 3 },
+    },
+  };
+  vi.mocked(loadSampleLibrary).mockResolvedValue({
+    ...library, projects: [{ ...sample, name: "Divided bin", doc }],
+  });
+  await render();
+  expect(document.querySelector('[aria-label="Sample projects"] li')?.textContent).toContain("6 compartments");
+});
 it("prevents closing or importing while an operation is pending", async () => {
   await render(true, true);
   await click("Open"); await click("Add all 1 projects to Library"); await click("Cancel"); await click("Close");

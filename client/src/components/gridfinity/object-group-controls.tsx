@@ -25,8 +25,8 @@ export function ObjectGroupControls(): JSX.Element | null {
   if (selected.length < 2 && !group) return null;
   if (!enabled) return selected.some(objectGroup) ? <section aria-label="Object grouping" className="space-y-1 border-b px-3 py-2 text-xs">
     <p className="font-medium">Grouped objects</p>
-    <p className="text-muted-foreground">Move and rotate together. Enable experimental tools to change grouping.</p>
-    <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setEnabled(true)}>Enable experimental tools</Button>
+    <p className="text-muted-foreground">Move and rotate together. Enable experimental features to change grouping.</p>
+    <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setEnabled(true)}>Enable experimental features</Button>
   </section> : null;
   const ungroup = <Button size="sm" variant="outline" onClick={() => bin.dispatch({ type: "UNGROUP_SELECTION" })}><Ungroup className="mr-1 h-3.5 w-3.5" />Ungroup</Button>;
   return <section aria-label="Object grouping" className="space-y-2 border-b px-3 py-2 text-xs">

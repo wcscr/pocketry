@@ -55,6 +55,9 @@ fillet radius** at the top edge. This rounding is inherited from Rebuilt.
 See the [pinned upstream bin-height notes](https://github.com/kennetek/gridfinity-rebuilt-openscad/blob/910e22d8607fd7f5f51ad5e5cbc5287a76810bfd/gridfinity-rebuilt-bins.scad#L8-L18)
 and the [port provenance](../client/src/lib/gridfinity/UPSTREAM.md).
 
+**Top notches** shape the perimeter of a full-pitch rim while preserving its
+height. See [notched stacking lips](notched-lips.md) for the geometry and source.
+
 For upright bins sized in Gridfinity height units, heights are measured from the
 **bottom of the bin's feet**, excluding any baseplate. Each height unit is 7 mm
 and already includes the base:

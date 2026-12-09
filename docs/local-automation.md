@@ -27,12 +27,7 @@ editable Pocketry backup `document`; the editor can create and save full
 multi-pocket designs to the connected folder. To inspect an existing project's
 IDs, dimensions, pockets, finger access, and labels without dumping polygon
 vertices, call `read_project` with `detail: "layout"`.
-The edit commands cover the settings listed below, including resizing rectangular Gridfinity
-bins (`set_bin_spec`), placing/adjusting/removing calibrated SVG pockets (`add_svg_pocket`,
-`update_pocket`, `remove_pocket`), and adding/adjusting/removing finger access
-(`add_finger_access`, `update_finger_access`, `remove_finger_access`). Use Pocketry in the
-browser for custom footprints, split pockets, tilted or profiled pockets, or other design
-changes rather than assuming an unsupported command exists.
+The edit commands cover the settings listed below, including configuring Gridfinity or exact-mm bins and base hardware (`set_bin_spec`, `create_project`), placing/adjusting/removing calibrated SVG or parametric basic pockets (`add_svg_pocket`, `add_basic_pocket`, `arrange_layout`, `update_pocket`, `remove_pocket`), adding/adjusting/removing finger access (`add_finger_access`, `update_finger_access`, `remove_finger_access`), and authoring label tabs and raised text/hardware-symbol labels (`set_label_tab`, `add_label`, `update_label`, `remove_label`). Use Pocketry in the browser for custom footprints, split pockets, tilted or profiled pockets, snap-in label sockets, or other design changes rather than assuming an unsupported command exists.
 
 After a successful publication, check its outcome and validation findings.
 In Pocketry, refresh the connected folder and open the named project in Bin
@@ -65,11 +60,11 @@ Keep the installed `node_modules` alongside the build. The worker resolves
 `manifold-3d/manifold.wasm` from that package and bundles the same Three.js
 typeface data as the editor. Project backups carry supported embedded font
 sources and glyphs, so saved labels do not depend on fonts installed on the
-machine running the CLI. When distributing a build, include the repository
-license, [NOTICE](../NOTICE), the typeface notices in
-`client/public/licenses/`, and the applicable npm dependency notices.
-`npm run build` also generates the browser distribution’s consolidated
-`dist/public/NOTICE.txt`.
+machine running the CLI. The automation build copies the project license, [NOTICE](../NOTICE)
+and supplemental licenses into `dist/automation/`. Distribute those files with
+the worker, including `licenses/GridfinityExtended-GPL-3.0.txt`, and retain the
+notices for the installed npm dependencies. A full browser build also emits
+`dist/public/NOTICE.txt` with its bundled dependency notices.
 
 ## MCP over stdio
 
@@ -120,21 +115,21 @@ Example structured content for an empty folder.
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
 | `list_imports` | List `.svg` files directly inside the connected library folder. Use a returned filename as `svgRef` in `preview_svg_bin`, `stage_svg_bin`, or an `add_svg_pocket` edit. |
-| `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope without polygon vertices, or `"geometry"` / `"history"` explicitly. |
+| `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope (including physical `baseHeightMm`, `defaultPocketFloorMm`, base hardware, wall slant, dormant compartment state, computed `labelTabSurfaces` writable bounds or `null` when covered by the lip, active `snapLabels` metadata, conservative world-space pocket `boundsMm`, and effective/requested pocket and finger-access edge radii) without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
 | `end_edit` | Release the edit session held by this MCP connection |
-| `apply_edits` | Read-only preview of a batch against a pinned revision; writes nothing and returns validation findings |
-| `stage_edits` | Preview and stage a validated batch as `pocketry-plan-<sha256>.json` in the library folder, returning a content-addressed `planId` (bound to `projectId` and base revision) for `commit_project` or `copy_project` |
+| `apply_edits` | Read-only preview of a batch against a pinned revision; writes nothing and returns `previewToken` (or `null` if invalid, binding `projectId`, `baseRevision`, `edits`, and referenced SVG digests), `summary`, surviving `created` IDs (`pocketIds`, `fingerIds`, `labelIds`), any fill-height-adjusted `adjustedPockets`, optional post-edit `layout` (when `includeLayout: true`), and validation findings |
+| `stage_edits` | CLI only. Preview and stage a validated batch as `pocketry-plan-<sha256>.json` in the library folder, returning a content-addressed `planId` (bound to `projectId` and base revision) plus `summary`, `created` IDs, any `adjustedPockets`, and validation findings for CLI `commit_project` or `copy_project` |
 | `preview_svg_bin` | Read-only preview of an editable single-pocket Gridfinity bin from `svgRef` (an `.svg` file in the library folder) or inline `svg`. Writes nothing; returns `summary` and `project` by default (set `includeProject: false` for a sizing-only preview). |
 | `stage_svg_bin` | Plan and stage a single-pocket Gridfinity bin from `svgRef` or inline `svg` as `pocketry-plan-<sha256>.json` in the library folder. Returns compact `summary` and `planId` for `import_project` without echoing geometry. |
-| `create_project` | Commit a new named Gridfinity project |
+| `create_project` | Commit a new named Gridfinity or exact-mm (`arbitrarySizeMm`) project with optional `gridX`, `gridY`, `gridPitch`, `heightUnits`, `lip`, `fill`, `flatBottom`, `magnetHoles`, `screwHoles`, `magnetCrushRibs`, and `adjustFixedPocketDepths` |
 | `import_project` | Commit a staged `planId` (from `stage_svg_bin`) or an editable backup `document` as a named project, preserving internal object IDs |
-| `copy_project` | Copy a pinned source with fresh project identity. Optionally pass a staged `planId` (from `stage_edits`) or inline `edits` before publishing the copy. |
-| `commit_project` | Apply a staged `planId` (from `stage_edits`) or inline `edits` to an existing project with its expected head token |
+| `copy_project` | Copy a pinned source with fresh project identity. Over MCP this is a pure copy (follow with `commit_project` to edit the copy); over the CLI you may also pass a staged `planId` (from `stage_edits`) or inline `edits` before publishing the copy. |
+| `commit_project` | Apply inline `edits` (with optional `previewToken` from `apply_edits` to verify the revision, edits, and referenced SVG files still match the preview) or a CLI-staged `planId` (from `stage_edits`) to an existing project with its expected head token. Over MCP, only `apply_edits` (read-only preview) and `commit_project` (publish) advertise the edit-batch schema so `tools/list` stays compact. |
 | `inspect_request` | Retrieve durable publication evidence after a lost reply. Optionally pass the candidate `revision` when the full folder scan fails. |
 | `keep_both` | Choose a version for the original ID and copy other live heads, given every expected head |
-| `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), 2D top-down layout preview SVG (`layout-svg`, no 3D build), or an editable backup from a pinned revision |
+| `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), 2D top-down layout preview SVG (`layout-svg`, no 3D build), or an editable backup from a pinned revision. 3D formats (`stl`, `3mf*`) fail fast with `validation` on layout errors before launching the geometry worker. |
 
 In a complex `layout-svg` preview, the header indicates when rigid pockets
 show individual cell edges. The preview keeps their footprints and uses a
@@ -148,7 +143,7 @@ pin the source even if later edits have been saved. Inspect a lost reply
 before retrying with the same ID and arguments. The
 [folder publication contract](library-folder.md#publication-and-recovery)
 defines the status fields and concurrent reuse behavior. Staged `planId`
-handoffs (`stage_svg_bin` → `import_project` and `stage_edits` →
+handoffs (`stage_svg_bin` → `import_project`, plus CLI-only `stage_edits` →
 `commit_project` / `copy_project`) persist verified `pocketry-plan-<sha256>.json`
 files directly in the connected library folder; the folder must be writable for
 staging and cross-process CLI handoff. If a plan is later pruned, re-run the
@@ -181,25 +176,34 @@ also apply when an automation worker has a lock. [Node SQLite API](https://nodej
 ### Edit batches
 
 A batch contains at most 16 semantic edits. Use `update_pocket` to change
-an existing pocket's position, rotation, clearance, or depth. Finger-access
-placements, the bin footprint, and existing object IDs are preserved.
-Compartment changes use the same label-tab attachment behavior as the editor. A successful
-batch that changes the design adds one undo step and truncates the redo
-tail, as an editor change would. A rejected batch publishes nothing.
+an existing pocket's position, rotation, clearance, corner rounding, edge fillets,
+or depth. Finger-access placements, the bin footprint, and existing object IDs are
+preserved. Compartment changes use the same label-tab attachment behavior as the
+editor. `apply_edits` and `stage_edits` return surviving `created` IDs
+(`pocketIds`, `fingerIds`, `labelIds`) and any `adjustedPockets` whose depths were
+changed by a `fillHeightPercent` adjustment during the batch. A successful batch
+that changes the design adds one undo step and truncates the redo tail, as an
+editor change would. A rejected batch publishes nothing.
 
 | Edit | Supported settings |
 | --- | --- |
-| `set_bin_spec` | Update `gridX`, `gridY`, `heightUnits`, `lip`, `fill`, `fillHeightPercent` (solid bins), or `wallThicknessMm` (hollow bins, or `null` for automatic). `gridX`/`gridY` edits require a rectangular Gridfinity bin (custom footprints and exact-mm bins stay in the editor), switching `fill` to `none` requires removing pockets and finger access first, and settings changes that would shrink or convert existing finger-access cutouts are rejected (update or remove them first). |
+| `set_bin_spec` | Update `gridX`, `gridY`, `gridPitch` (`full`/`half`/`quarter`), `arbitrarySizeMm` (`{ width, length }` or `null` to return to a grid), `heightUnits`, `lip`, `fill`, `fillHeightPercent` (solid bins), `adjustFixedPocketDepths` (solid bins), `wallThicknessMm` (hollow bins, or `null` for automatic), `flatBottom`, `magnetHoles`, `screwHoles`, or `magnetCrushRibs`. `gridX`/`gridY` edits require a rectangular Gridfinity bin (or simultaneous `arbitrarySizeMm: null`), pitch-only changes preserve physical size when divisible, magnet/screw holes require full 42 mm Gridfinity feet (`magnetCrushRibs` requires `magnetHoles`), switching `fill` to `none` requires removing pockets and finger access first, and changes that would alter existing finger access or silently clamp pocket edge fillets are rejected. |
 | `set_compartments` | Hollow bins. Update `enabled`, `rows`, `columns`, `dividerThicknessMm`, or `scoop`. Rows run from front to back, columns left to right. Both counts range from 1 to 32. Enabling an otherwise unused grid without counts starts with two rows, as in the editor. Divider thickness ranges from 0.95 to 3 mm under the schema, with layout validation enforcing clear span. |
-| `add_svg_pocket` | Solid bins. Add a calibrated pocket from an `.svg` file directly inside the connected library folder (`svgRef`), with required `depth` (`mm`, `remaining`, or `through`) and optional `positionMm`, `rotationDeg`, `clearanceMm` (default 0.3), `name`, and `widthMm` (when the SVG lacks physical units). `stage_edits` pins the raw-byte SHA-256 digest of each referenced SVG so replacing or removing the file before `commit_project` / `copy_project` fails with `conflict`. |
-| `update_pocket` | Move, rotate, re-clear, or change the depth of an existing `pocketId` (`positionMm`, `rotationDeg`, `clearanceMm`, or `depth` on non-split pockets). Existing placement-group and linked-design restrictions apply. |
+| `add_svg_pocket` | Solid bins. Add a calibrated pocket from an `.svg` file directly inside the connected library folder (`svgRef`), with required `depth` (`mm`, `remaining`, or `through`) and optional `positionMm`, `rotationDeg`, `clearanceMm` (default 0.3), `cornerRoundMm` (0–5, default 0), `topFilletMm` (0–5, default 0), `bottomFilletMm` (0–6, default 0), `name`, and `widthMm` (when the SVG lacks physical units). Rejects `topFilletMm`/`bottomFilletMm` values that would be clamped for the pocket's depth (`bottomFilletMm` applies only to pockets with a floor, not `through` cuts) and `clearanceMm`/`cornerRoundMm` values that collapse the opening. When previewed via `apply_edits` (and passed back via `previewToken` on `commit_project`) or staged through the CLI `stage_edits` command, each referenced SVG's raw-byte SHA-256 digest is pinned so replacing or removing the file before committing fails with `conflict`. |
+| `add_basic_pocket` | Solid bins. Add a parametric `rectangle` (`widthMm`, `lengthMm`), `rounded-rectangle` (`widthMm`, `lengthMm`, `cornerRadiusMm`), or `circle` (`diameterMm`) pocket in millimeters without synthesizing an SVG file. Accepts `depth` plus optional `name`, `positionMm`, `rotationDeg`, `clearanceMm` (default 0), `cornerRoundMm`, `topFilletMm`, and `bottomFilletMm`, enforcing the same edge-fillet and opening-collapse guards as `add_svg_pocket`. |
+| `arrange_layout` | Solid bins with at least one pocket. Rotate pockets to their min-area OBB and shelf-pack them cleanly without overlap, auto-sizing rectangular Gridfinity bins unless `keepBinSize: true` (or on exact-mm / custom-footprint bins). Rejects grouped objects, overflowing arrangements, or resizes that would alter existing finger access. |
+| `update_pocket` | Rename, move, rotate, mirror, re-clear, round edges, or change the depth of an existing `pocketId` (`name`, `positionMm`, `rotationDeg`, `mirrored`, `clearanceMm`, `cornerRoundMm`, `topFilletMm`, `bottomFilletMm`, or `depth` on non-split pockets). Existing placement-group, linked-design, edge-fillet, and opening-collapse guards apply (reducing depth also requires lowering any `topFilletMm` or `bottomFilletMm` that would otherwise be silently clamped). |
 | `remove_pocket` | Remove an existing `pocketId` from the layout. |
-| `add_finger_access` | Solid bins. Add an independent finger-access cutout at bin-local `centerMm` with optional `kind` (`straight`, `scoop`, `deep-scoop`, `oblong-straight`, `oblong-deep-scoop`, `flat-ended-straight`, or `flat-ended-scoop`), `diameterMm` (6 to 80, default 18), `depthMm` (1 to 120, default 12 or `min(12, diameterMm / 2)` for round `scoop`), `lengthMm` (for elongated slots), `rotationDeg`, `topFilletMm`, `bottomFilletMm`, and `name`. Round `scoop` rejects `depthMm > diameterMm / 2` (use `deep-scoop` for deeper cuts), dimensions that exceed bin limits are rejected rather than silently shrunk, and `topFilletMm`/`bottomFilletMm` values the exporter cannot honor for the cut's depth, opening size, or kind (`bottomFilletMm` applies only to flat-bottom kinds) are rejected. |
+| `add_finger_access` | Solid bins. Add an independent finger-access cutout at bin-local `centerMm` with optional `kind` (`straight`, `scoop`, `deep-scoop`, `oblong-straight`, `oblong-deep-scoop`, `flat-ended-straight`, or `flat-ended-scoop`), `diameterMm` (6 to 80, default 18), `depthMm` (1 to 120, default 12 or `min(12, diameterMm / 2)` for round `scoop`), `lengthMm` (overall tip-to-tip length for elongated slots), `rotationDeg` (CCW degrees; `0` aligns `lengthMm` along X, `90` along Y), `topFilletMm`, `bottomFilletMm`, and `name`. Round `scoop` rejects `depthMm > diameterMm / 2` (use `deep-scoop` for deeper cuts), dimensions that exceed bin limits are rejected rather than silently shrunk, and `topFilletMm`/`bottomFilletMm` values the exporter cannot honor for the cut's depth, opening size, or kind (`bottomFilletMm` applies only to flat-bottom kinds) are rejected. |
 | `update_finger_access` | Update `name`, `centerMm`, `kind`, `diameterMm`, `depthMm`, `lengthMm`, `rotationDeg`, `topFilletMm`, or `bottomFilletMm` on an existing `fingerId`. Existing placement-group, linked-design, bin-dimension, and edge-radius limits apply (lowering `depthMm` or `diameterMm` also requires lowering any `topFilletMm` or `bottomFilletMm` that would otherwise be silently clamped). |
 | `remove_finger_access` | Remove an existing `fingerId` from the layout. |
-| `set_pocket_clearance` | Set the existing `pocketId` clearance in millimeters per side, from -5 to +5. Positive offsets expand the opening. Existing linked-design restrictions apply. |
+| `set_pocket_clearance` | Set the existing `pocketId` clearance in millimeters per side, from -5 to +5. Positive offsets expand the opening; inward clearance that collapses the opening is rejected. Existing linked-design restrictions apply. |
+| `set_label_tab` | Enable, configure, or disable (`enabled: false`) label tabs: `wall` (`north`/`south`/`east`/`west`/`auto`), `width` (`full`/`center`/`left`/`right`), `widthMm`, `depthMm`, `recessMm`, `frontRim`, and `scope` (`outer` or hollow-bin `compartments`). Unavailable on ULTIM8 peg-bottom fixtures. |
+| `add_label` | Add a raised or flush color-filled inset label (up to 32 per bin) with `text` and/or bundled hardware `symbol`, plus optional `name`, `surface` (`bin` on solid fill or `label-tab`, rejecting fixed tab placement when snap-in label sockets are active), `positionMm` (auto-placed clear of pockets/tabs when omitted), `font` (`sans`, `sans-bold`, `mono`, `helvetiker`, `helvetiker-bold`), `style` (`raised` or `inset`), `sizeMm`, `heightMm`, `rotationDeg`, `symbolRotationDeg`, `symbolSizeMm`, and `symbolGapMm`. |
+| `update_label` | Update wording, hardware `symbol` (or `null` to clear), `name`, `surface`, `positionMm`, `font`, `style` (`raised` or `inset`), `sizeMm`, `heightMm`, `rotationDeg`, or symbol sizing/rotation/gap on an existing `labelId`. Switching `surface` without `positionMm` auto-places the label on the target surface. |
+| `remove_label` | Remove an existing `labelId` from the bin. |
 | `set_label_text` | Change up to 120 characters for an existing `labelId`. Keep the font, symbol, rotation, and attachment. The font must provide the requested glyphs. |
-| `set_materials` | Set the body, floor, rim, or label-background color and enable or disable existing color regions. Colors are six-digit hex strings. |
+| `set_materials` | Set `binColor`, `pocketFloorColor`, `stackingRimColor`, `labelBackgroundColor`, `textColor` (six-digit hex or `null`), and enable or disable existing color regions (`colorPocketFloors` also colors hollow bin floors; set `false` for 2-color hollow bins). |
 
 Dimensions and positions are in millimeters, with rightward positive X,
 backward positive Y, and upward positive Z in bin space. Coordinates are

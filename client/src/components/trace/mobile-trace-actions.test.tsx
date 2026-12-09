@@ -136,7 +136,9 @@ describe("Mobile trace progression", () => {
     expect(trace.mode).toBe("pan");
     React.act(() => button("Use a ruler instead").click());
     expect(trace.manualPerspectivePoints).toHaveLength(0);
-    expect(button("Set scale")).toBeDefined();
+    expect(trace.mode).toBe("calibrate");
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Tap the first ruler point");
+    expect([...host.querySelectorAll("button")].some(btn => btn.textContent === "Set scale")).toBe(false);
   });
 
   it("confirms Start over and keeps the trace untouched when cancelled", () => {
@@ -401,4 +403,46 @@ describe("Mobile trace progression", () => {
     expect(addToBin).toHaveBeenCalledOnce();
     expect(openSettings).not.toHaveBeenCalled();
   });
+  it("shows inline ruler placement prompts in calibrate mode and replaces the redundant Set scale button", () => {
+    load();
+    React.act(() => trace.dispatch({ type: "AUTO_CALIBRATION_FAILED", sourceImageUrl: "photo" }));
+    expect(trace.mode).toBe("calibrate");
+    expect([...host.querySelectorAll("button")].some(btn => btn.textContent === "Set scale")).toBe(false);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Tap the first ruler point");
+    React.act(() => trace.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: { startX: 10, startY: 20 } }));
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Tap the second ruler point");
+    React.act(() => trace.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: { startX: 10, startY: 20, endX: 90, endY: 20 } }));
+    expect(host.querySelector("#mobile-ruler-length")).not.toBeNull();
+    expect(button("Confirm scale")).toBeDefined();
+  });
+  it("exposes Save SVG to local folder in mobile outline adjustments when a handler is provided", () => {
+    const onSaveSvgToFolder = vi.fn();
+    React.act(() => root.render(
+      <MobileCanvasOverlayContext.Provider value={overlay}>
+        <PanelProvider>
+          <TraceProvider>
+            <ExperimentalFeaturesProvider>
+              <MobileTraceActions onExport={exportOutline} onSaveSvgToFolder={onSaveSvgToFolder} onAddToBin={addToBin}
+                onChoosePhoto={choosePhoto} onOpenSettings={openSettings} onApplyPerspective={applyPerspective}
+                onReprocess={reprocess} onDetectMarkers={detectMarkers} onStartOver={startOver} />
+              <ProbeRef />
+            </ExperimentalFeaturesProvider>
+          </TraceProvider>
+        </PanelProvider>
+      </MobileCanvasOverlayContext.Provider>,
+    ));
+    readyOutline();
+    React.act(() => button("Adjust").click());
+    const saveButton = host.querySelector<HTMLButtonElement>('[data-testid="mobile-button-save-svg-folder"]')!;
+    expect(saveButton).not.toBeNull();
+    expect(saveButton.textContent).toBe("Save SVG to local folder");
+    expect(saveButton.disabled).toBe(false);
+    React.act(() => saveButton.click());
+    expect(onSaveSvgToFolder).toHaveBeenCalledOnce();
+  });
 });
+
+function ProbeRef(): null {
+  trace = useTrace();
+  return null;
+}

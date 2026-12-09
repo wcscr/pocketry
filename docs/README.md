@@ -24,6 +24,7 @@ and internal refactors usually need no changelog entry.
   available from Help, or More options on a phone.
 - [Reporting a tracing problem](tracing-photo-reports.md): original-photo reports sent by email.
 - [AI assistant guide](../client/public/ai-guide.txt) and [AI information index](../client/public/llms.txt): measurement review, editable bin handoff, local automation, and feedback.
+- [Assistant skills](assistant-skills/README.md): bin design guide for AI assistants, packaged as a Claude skill, ChatGPT GPT, and Gemini Gem.
 - [Sample projects](../samples/README.md): 16 editable designs, original print
   photos, and variant-specific limits.
 
@@ -82,7 +83,8 @@ issues for remaining work. A proposal is not a shipped feature.
 - [Preview performance](preview-performance.md), [pocket dragging](pocket-drag-performance.md),
   [geometry export integrity](geometry-export-integrity.md),
   [surface rounding](pocket-surface-rounding.md), [label supports](label-tab-support.md),
-  and [local MCP automation efficiency (2026-12-02)](automation-efficiency-2026-12-02.md).
+  and local MCP automation efficiency ([2026-12-02](automation-efficiency-2026-12-02.md),
+  [2026-12-07 live evaluation](automation-efficiency-2026-12-07.md)).
 - [Detector backend comparison](detector-backend-validation.md) and
   [reflective-photo validation](reflective-photo-validation.md), plus
   [GrabCut and neural-boundary evaluation](photo-refinement-evaluation.md).

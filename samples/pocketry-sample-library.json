@@ -3622,19 +3622,19 @@
                 "outer": [
                   {
                     "x": -1.75,
-                    "y": -11.0
+                    "y": -11
                   },
                   {
                     "x": 1.75,
-                    "y": -11.0
+                    "y": -11
                   },
                   {
                     "x": 1.75,
-                    "y": 11.0
+                    "y": 11
                   },
                   {
                     "x": -1.75,
-                    "y": 11.0
+                    "y": 11
                   }
                 ],
                 "holes": []
@@ -3642,9 +3642,9 @@
             ],
             "bboxMm": {
               "minX": -1.75,
-              "minY": -11.0,
+              "minY": -11,
               "maxX": 1.75,
-              "maxY": 11.0
+              "maxY": 11
             },
             "pointCount": 4,
             "source": "basic-shape",
@@ -3657,19 +3657,19 @@
               {
                 "outer": [
                   {
-                    "x": -26.0,
+                    "x": -26,
                     "y": -1.9
                   },
                   {
-                    "x": 26.0,
+                    "x": 26,
                     "y": -1.9
                   },
                   {
-                    "x": 26.0,
+                    "x": 26,
                     "y": 1.9
                   },
                   {
-                    "x": -26.0,
+                    "x": -26,
                     "y": 1.9
                   }
                 ],
@@ -3677,9 +3677,9 @@
               }
             ],
             "bboxMm": {
-              "minX": -26.0,
+              "minX": -26,
               "minY": -1.9,
-              "maxX": 26.0,
+              "maxX": 26,
               "maxY": 1.9
             },
             "pointCount": 4,
@@ -3693,19 +3693,19 @@
               {
                 "outer": [
                   {
-                    "x": -51.0,
+                    "x": -51,
                     "y": -1.9
                   },
                   {
-                    "x": 51.0,
+                    "x": 51,
                     "y": -1.9
                   },
                   {
-                    "x": 51.0,
+                    "x": 51,
                     "y": 1.9
                   },
                   {
-                    "x": -51.0,
+                    "x": -51,
                     "y": 1.9
                   }
                 ],
@@ -3713,9 +3713,9 @@
               }
             ],
             "bboxMm": {
-              "minX": -51.0,
+              "minX": -51,
               "minY": -1.9,
-              "maxX": 51.0,
+              "maxX": 51,
               "maxY": 1.9
             },
             "pointCount": 4,
@@ -3729,19 +3729,19 @@
               {
                 "outer": [
                   {
-                    "x": -101.0,
+                    "x": -101,
                     "y": -1.9
                   },
                   {
-                    "x": 101.0,
+                    "x": 101,
                     "y": -1.9
                   },
                   {
-                    "x": 101.0,
+                    "x": 101,
                     "y": 1.9
                   },
                   {
-                    "x": -101.0,
+                    "x": -101,
                     "y": 1.9
                   }
                 ],
@@ -3749,9 +3749,9 @@
               }
             ],
             "bboxMm": {
-              "minX": -101.0,
+              "minX": -101,
               "minY": -1.9,
-              "maxX": 101.0,
+              "maxX": 101,
               "maxY": 1.9
             },
             "pointCount": 4,
@@ -5729,9 +5729,9 @@
     {
       "id": "pocketry-sample-wiha-drivers",
       "name": "Wiha 150 mm drivers",
-      "updatedAt": "2026-10-08T20:05:00.000Z",
+      "updatedAt": "2026-12-07T22:22:13.129Z",
       "doc": {
-        "schemaVersion": 36,
+        "schemaVersion": 61,
         "shapes": [
           {
             "id": "11ab9d7d-9d59-43bd-8172-37d756c4b8fe",
@@ -6666,21 +6666,32 @@
           "gridX": 3,
           "gridY": 7,
           "gridPitch": "full",
+          "arbitrarySizeMm": null,
           "footprint": {
             "kind": "rectangle"
           },
           "heightUnits": 3.5,
           "lip": "standard",
           "fill": "solid",
-          "wallThicknessMm": 0.95,
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "rows": 1,
+            "columns": 1,
+            "dividerThicknessMm": 1.2,
+            "scoop": false
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
           "fillHeightPercent": 80,
           "adjustFixedPocketDepths": true,
           "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
           "magnetHoles": false,
           "magnetCrushRibs": false,
           "screwHoles": false,
           "labelTab": null,
-          "textColor": "#e8783d",
+          "textColor": "#E8783D",
           "surfaceTexts": [
             {
               "id": "sample-wiha-drivers-text-1",
@@ -6712,7 +6723,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 11
+              "value": 12
             },
             "split": {
               "boundary": [
@@ -6728,11 +6739,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 },
                 {
                   "mode": "mm",
-                  "value": 11
+                  "value": 12
                 }
               ]
             },
@@ -6757,7 +6768,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -6773,11 +6784,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5
+                  "value": 6
                 }
               ]
             },
@@ -6802,7 +6813,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -6818,11 +6829,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5
+                  "value": 6
                 }
               ]
             },
@@ -6847,7 +6858,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 11
+              "value": 12
             },
             "split": {
               "boundary": [
@@ -6863,11 +6874,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 },
                 {
                   "mode": "mm",
-                  "value": 11
+                  "value": 12
                 }
               ]
             },
@@ -6892,7 +6903,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 11
+              "value": 12
             },
             "split": {
               "boundary": [
@@ -6908,11 +6919,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 },
                 {
                   "mode": "mm",
-                  "value": 11
+                  "value": 12
                 }
               ]
             },
@@ -6932,7 +6943,7 @@
               "y": 0.8040618896484778
             },
             "diameterMm": 31.03087053852386,
-            "depthMm": 10,
+            "depthMm": 11,
             "topFilletMm": 0,
             "bottomFilletMm": 0,
             "lengthMm": 119.5094140581321,
@@ -6940,8 +6951,21 @@
             "kind": "oblong-deep-scoop"
           }
         ],
-        "name": "Wiha 150 mm drivers",
-        "keepBinSize": false
+        "name": "Wiha 150 mm drivers — Stacking trial, pockets 1 mm deeper",
+        "keepBinSize": false,
+        "materials": {
+          "binColor": "#303238",
+          "pocketFloorColor": "#E8783D",
+          "stackingRimColor": "#E8783D",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": true,
+          "colorStackingRim": true,
+          "colorDividerTops": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
+        }
       }
     },
     {
@@ -7038,11 +7062,9 @@
     {
       "id": "pocketry-sample-wiha-40mm-drivers",
       "name": "Wiha 40 mm drivers",
-      "updatedAt": "2026-10-05T15:21:33.942Z",
+      "updatedAt": "2026-12-07T22:22:13.131Z",
       "doc": {
-        "schemaVersion": 31,
-        "name": "Wiha 40 mm drivers",
-        "keepBinSize": true,
+        "schemaVersion": 61,
         "shapes": [
           {
             "id": "wiha-40mm-calibrated",
@@ -7170,20 +7192,32 @@
           "gridX": 4,
           "gridY": 7,
           "gridPitch": "half",
+          "arbitrarySizeMm": null,
           "footprint": {
             "kind": "rectangle"
           },
           "heightUnits": 3,
           "lip": "standard",
           "fill": "solid",
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "rows": 1,
+            "columns": 1,
+            "dividerThicknessMm": 1.2,
+            "scoop": false
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
           "fillHeightPercent": 80,
           "adjustFixedPocketDepths": true,
           "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
           "magnetHoles": false,
           "magnetCrushRibs": false,
           "screwHoles": false,
           "labelTab": null,
-          "textColor": null,
+          "textColor": "#E8783D",
           "surfaceTexts": [
             {
               "id": "f18faec5-9e71-4092-bdc5-ee062504db4d",
@@ -7219,7 +7253,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -7235,11 +7269,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 }
               ]
             },
@@ -7268,7 +7302,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -7284,11 +7318,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 }
               ]
             },
@@ -7317,7 +7351,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -7333,11 +7367,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 }
               ]
             },
@@ -7366,7 +7400,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -7382,11 +7416,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 }
               ]
             },
@@ -7406,7 +7440,7 @@
               "y": -32.273389
             },
             "diameterMm": 23,
-            "depthMm": 9,
+            "depthMm": 10,
             "topFilletMm": 1,
             "bottomFilletMm": 0,
             "cornerRoundMm": 0,
@@ -7416,6 +7450,8 @@
             "kind": "flat-ended-scoop"
           }
         ],
+        "name": "Wiha 40 mm drivers — Stacking trial, pockets 1 mm deeper",
+        "keepBinSize": true,
         "transformOrigins": {
           "pockets": [
             {
@@ -7472,15 +7508,27 @@
                 "gridX": 2,
                 "gridY": 4,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 3,
                 "lip": "standard",
                 "fill": "solid",
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 80,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -7543,15 +7591,27 @@
                 "gridX": 2,
                 "gridY": 4,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 3,
                 "lip": "standard",
                 "fill": "solid",
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 80,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -7614,15 +7674,27 @@
                 "gridX": 2,
                 "gridY": 4,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 3,
                 "lip": "standard",
                 "fill": "solid",
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 80,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -7685,15 +7757,27 @@
                 "gridX": 2,
                 "gridY": 4,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 3,
                 "lip": "standard",
                 "fill": "solid",
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 80,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -7722,17 +7806,28 @@
               "kind": "flat-ended-scoop"
             }
           ]
+        },
+        "materials": {
+          "binColor": "#303238",
+          "pocketFloorColor": "#E8783D",
+          "stackingRimColor": "#E8783D",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": true,
+          "colorStackingRim": true,
+          "colorDividerTops": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
         }
       }
     },
     {
       "id": "pocketry-sample-wiha-50mm-drivers",
       "name": "Wiha 50 mm drivers",
-      "updatedAt": "2026-10-05T15:20:23.685Z",
+      "updatedAt": "2026-12-07T22:22:13.131Z",
       "doc": {
-        "schemaVersion": 31,
-        "name": "Wiha 50 mm drivers",
-        "keepBinSize": true,
+        "schemaVersion": 61,
         "shapes": [
           {
             "id": "wiha-50mm-calibrated",
@@ -7852,20 +7947,32 @@
           "gridX": 1,
           "gridY": 4,
           "gridPitch": "full",
+          "arbitrarySizeMm": null,
           "footprint": {
             "kind": "rectangle"
           },
           "heightUnits": 3,
           "lip": "standard",
           "fill": "solid",
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "rows": 1,
+            "columns": 1,
+            "dividerThicknessMm": 1.2,
+            "scoop": false
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
           "fillHeightPercent": 80,
           "adjustFixedPocketDepths": true,
           "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
           "magnetHoles": false,
           "magnetCrushRibs": false,
           "screwHoles": false,
           "labelTab": null,
-          "textColor": null,
+          "textColor": "#E8783D",
           "surfaceTexts": [
             {
               "id": "86951416-eea5-4cd9-a0fa-7f0d96facad4",
@@ -7901,7 +8008,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -7917,11 +8024,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 }
               ]
             },
@@ -7950,7 +8057,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 10.25
+              "value": 11.25
             },
             "split": {
               "boundary": [
@@ -7966,11 +8073,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 },
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 }
               ]
             },
@@ -7990,7 +8097,7 @@
               "y": -41.511848
             },
             "diameterMm": 23,
-            "depthMm": 9,
+            "depthMm": 10,
             "topFilletMm": 1,
             "bottomFilletMm": 0,
             "lengthMm": 34,
@@ -7999,6 +8106,8 @@
             "kind": "flat-ended-scoop"
           }
         ],
+        "name": "Wiha 50 mm drivers — Stacking trial, pockets 1 mm deeper",
+        "keepBinSize": true,
         "transformOrigins": {
           "pockets": [
             {
@@ -8055,15 +8164,27 @@
                 "gridX": 1,
                 "gridY": 4,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 3,
                 "lip": "standard",
                 "fill": "solid",
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 80,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -8126,15 +8247,27 @@
                 "gridX": 1,
                 "gridY": 4,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 3,
                 "lip": "standard",
                 "fill": "solid",
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 80,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -8161,15 +8294,28 @@
               "kind": "oblong-deep-scoop"
             }
           ]
+        },
+        "materials": {
+          "binColor": "#303238",
+          "pocketFloorColor": "#E8783D",
+          "stackingRimColor": "#E8783D",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": true,
+          "colorStackingRim": true,
+          "colorDividerTops": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
         }
       }
     },
     {
       "id": "pocketry-sample-wiha-60mm-drivers",
       "name": "Wiha 60 mm drivers",
-      "updatedAt": "2026-10-05T15:21:14.797Z",
+      "updatedAt": "2026-12-07T22:22:13.131Z",
       "doc": {
-        "schemaVersion": 32,
+        "schemaVersion": 61,
         "shapes": [
           {
             "id": "123aba23-d356-4288-ad8d-db26a2fc545a",
@@ -8388,21 +8534,32 @@
           "gridX": 1,
           "gridY": 5,
           "gridPitch": "full",
+          "arbitrarySizeMm": null,
           "footprint": {
             "kind": "rectangle"
           },
           "heightUnits": 3,
           "lip": "standard",
           "fill": "solid",
-          "wallThicknessMm": 0.95,
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "rows": 1,
+            "columns": 1,
+            "dividerThicknessMm": 1.2,
+            "scoop": false
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
           "fillHeightPercent": 80,
           "adjustFixedPocketDepths": true,
           "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
           "magnetHoles": false,
           "magnetCrushRibs": false,
           "screwHoles": false,
           "labelTab": null,
-          "textColor": null,
+          "textColor": "#E8783D",
           "surfaceTexts": [
             {
               "id": "cd1a8f48-40a3-4770-91ed-915cf506ca73",
@@ -8438,7 +8595,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 4.739999999999998
+              "value": 5.739999999999998
             },
             "split": {
               "boundary": [
@@ -8454,11 +8611,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 },
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 }
               ]
             },
@@ -8487,7 +8644,7 @@
             "aspectRatioLocked": true,
             "depth": {
               "mode": "mm",
-              "value": 4.739999999999998
+              "value": 5.739999999999998
             },
             "split": {
               "boundary": [
@@ -8503,11 +8660,11 @@
               "depths": [
                 {
                   "mode": "mm",
-                  "value": 5.5
+                  "value": 6.5
                 },
                 {
                   "mode": "mm",
-                  "value": 10.25
+                  "value": 11.25
                 }
               ]
             },
@@ -8526,7 +8683,7 @@
               "y": 45.21695137023923
             },
             "diameterMm": 23,
-            "depthMm": 9,
+            "depthMm": 10,
             "topFilletMm": 1,
             "bottomFilletMm": 0,
             "lengthMm": 34,
@@ -8535,7 +8692,7 @@
             "kind": "flat-ended-scoop"
           }
         ],
-        "name": "Wiha 60 mm drivers",
+        "name": "Wiha 60 mm drivers — Stacking trial, pockets 1 mm deeper",
         "keepBinSize": false,
         "transformOrigins": {
           "pockets": [
@@ -8566,16 +8723,27 @@
                 "gridX": 1,
                 "gridY": 5,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 6,
                 "lip": "standard",
                 "fill": "solid",
-                "wallThicknessMm": 0.95,
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 100,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -8612,16 +8780,27 @@
                 "gridX": 1,
                 "gridY": 5,
                 "gridPitch": "full",
+                "arbitrarySizeMm": null,
                 "footprint": {
                   "kind": "rectangle"
                 },
                 "heightUnits": 6,
                 "lip": "standard",
                 "fill": "solid",
-                "wallThicknessMm": 0.95,
+                "bottomFilletRadiusMm": 0,
+                "compartments": {
+                  "rows": 1,
+                  "columns": 1,
+                  "dividerThicknessMm": 1.2,
+                  "scoop": false
+                },
+                "wallThicknessMm": null,
+                "wallSlant": null,
                 "fillHeightPercent": 100,
                 "adjustFixedPocketDepths": true,
                 "flatBottom": false,
+                "autoFlatBottom": false,
+                "pegBottom": null,
                 "magnetHoles": false,
                 "magnetCrushRibs": false,
                 "screwHoles": false,
@@ -8647,6 +8826,19 @@
               "kind": "oblong-deep-scoop"
             }
           ]
+        },
+        "materials": {
+          "binColor": "#303238",
+          "pocketFloorColor": "#E8783D",
+          "stackingRimColor": "#E8783D",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": true,
+          "colorStackingRim": true,
+          "colorDividerTops": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
         }
       }
     },

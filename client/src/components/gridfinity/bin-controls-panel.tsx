@@ -13,7 +13,7 @@ import { PocketColorControls } from "./pocket-color-controls";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
 import { useBinObjectContextMenu } from "./object-context-menu";
 import { contextMenuPoint, usesNativeEditingMenu } from "@/components/ui/pointer-context-menu";
-import { arbitrarySizePatch, gridSizeFromArbitrary } from "@shared/gridfinity/bin-size";
+import { arbitrarySizePatch, gridSizeFromArbitrary, supportsLipNotches } from "@shared/gridfinity/bin-size";
 import { ultim8Defaults } from "@shared/gridfinity/ultim8-defaults";
 import { readImportJson, withinImportLimits, IMPORT_LIMIT_ERROR } from "@shared/gridfinity/import-limits";
 import { sameJsonData } from "@shared/json-data-equal";
@@ -215,6 +215,8 @@ export interface BinControlsPanelProps {
   /** Session UI state survives both inspector navigation and responsive remounts. */
   constructionGroups: ConstructionDisclosureState;
   onConstructionGroupChange: (group: ConstructionGroupId, open: boolean) => void;
+  showInstalledSnapLabels: boolean;
+  onShowInstalledSnapLabelsChange: (show: boolean) => void;
   /** Entry intent is transient; the project spec remains the profile source. */
   ultim8Entry?: boolean;
   onUltim8EntryComplete?: () => void;
@@ -236,6 +238,9 @@ export interface BinControlsPanelProps {
   statsAreStale?: boolean;
   geometryError?: string | null;
   onPositionText: () => void;
+  onPositionSnapLabel: (index: number) => void;
+  onSelectSnapLabel: (index: number | null) => void;
+  selectedSnapLabelIndex: number | null;
   building: boolean;
   previewIsDraft?: boolean;
   exporting: boolean;
@@ -306,6 +311,8 @@ export interface BinControlsPanelProps {
 export function BinControlsPanel({
   constructionGroups,
   onConstructionGroupChange,
+  showInstalledSnapLabels,
+  onShowInstalledSnapLabelsChange,
   ultim8Entry = false,
   onUltim8EntryComplete,
   issues,
@@ -318,6 +325,9 @@ export function BinControlsPanel({
   statsAreStale = false,
   geometryError,
   onPositionText,
+  onPositionSnapLabel,
+  onSelectSnapLabel,
+  selectedSnapLabelIndex,
   building,
   previewIsDraft = false,
   exporting,
@@ -414,6 +424,7 @@ export function BinControlsPanel({
     dispatch,
   } = bin;
   const isJig = !!spec.pegBottom;
+  const canNotchLip = supportsLipNotches(spec);
   const constructionGroup = (key: ConstructionGroupId) => ({
     open: constructionGroups[key] ?? (isJig ? key === "base" : key === "walls"),
     onOpenChange: (open: boolean) => onConstructionGroupChange(key, open),
@@ -507,13 +518,18 @@ export function BinControlsPanel({
   const savedSnap = spec.labelTab?.snap;
   const snap = activeSnapLabelSettings(spec);
   const expandedFace = snap && activeSnapLabelFace(snap);
+  const fixedTextCount = spec.surfaceTexts.length;
   const snapLabelTabs = snap && experimentalEnabled ? labelTabSurfaces(spec) : [];
   const showNoCutoutsWarning = spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
   const [fitCheckDepthMm, setFitCheckDepthMm] = useState(0.6);
   const [surfaceFitCheckThicknessMm, setSurfaceFitCheckThicknessMm] = useState(
     SURFACE_FIT_CHECK_DEFAULT_THICKNESS_MM,
   );
-  const [surfaceFitCheckStyle, setSurfaceFitCheckStyle] = useState<SurfaceFitCheckStyle>("outline");
+  const [surfaceFitCheckStyle, setSurfaceFitCheckStyle] = useState<SurfaceFitCheckStyle>(
+    () => (cutouts.length === 0 && fingerHoles.length > 0 ? "full" : "outline"),
+  );
+  const effectiveSurfaceFitCheckStyle: SurfaceFitCheckStyle =
+    cutouts.length === 0 && fingerHoles.length > 0 ? "full" : surfaceFitCheckStyle;
   const [ultim8DialogOpen, setUltim8DialogOpen] = useState(false);
   const [jigThicknessDraft, setJigThicknessDraft] = useState("");
   const jigThicknessRef = useRef<HTMLInputElement>(null);
@@ -547,11 +563,13 @@ export function BinControlsPanel({
     binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
     pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, labelBackgroundColor, labelBackgroundThicknessMm,
   }).some(([key, value]) => value !== DEFAULT_BIN_MATERIALS[key as keyof typeof DEFAULT_BIN_MATERIALS]);
+  const textLabelCount = fixedTextCount + (experimentalEnabled && !isJig ? snap?.labels.length ?? 0 : 0);
+  const hasVisibleTextColor = fixedTextCount > 0 || (snap?.labels.some(Boolean) ?? false);
   const hasSelectedMulticolor =
-    hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || spec.surfaceTexts.length > 0;
+    hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || fixedTextCount > 0;
   const activeColorCount =
     new Set([binColor, ...(hasSelectedLabelColor ? [labelBackgroundColor!] : []), ...(hasSelectedFloorColor ? [pocketFloorColor] : []),
-      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(spec.surfaceTexts.length ? [spec.textColor ?? edgeBandColor] : [])]
+      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(hasVisibleTextColor ? [spec.textColor ?? edgeBandColor] : [])]
       .map(color => color.toLowerCase())).size;
 
   const patchSpec = (
@@ -741,7 +759,7 @@ export function BinControlsPanel({
               >
                 <div className="flex items-center gap-2">
                   <Label className="w-20 shrink-0 text-xs">Shape</Label>
-                  <Select value={surfaceFitCheckStyle} onValueChange={value => setSurfaceFitCheckStyle(surfaceFitCheckStyleSchema.parse(value))}>
+                  <Select value={effectiveSurfaceFitCheckStyle} onValueChange={value => setSurfaceFitCheckStyle(surfaceFitCheckStyleSchema.parse(value))}>
                     <SelectTrigger className="h-8" aria-label="Surface fit test shape" data-testid="select-surface-fit-test-style">
                       <SelectValue />
                     </SelectTrigger>
@@ -766,7 +784,7 @@ export function BinControlsPanel({
                       )
                     }
                     onValueChange={setSurfaceFitCheckThicknessMm}
-                    aria-label="Surface fit test thickness in millimetres"
+                    aria-label="Surface fit test thickness in millimeters"
                     data-testid="input-surface-fit-test-thickness"
                   />
                   <span className="text-xs text-muted-foreground">mm</span>
@@ -775,15 +793,15 @@ export function BinControlsPanel({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  disabled={exporting || hasNonTextErrors || (surfaceFitCheckStyle === "outline" && cutouts.length === 0)}
+                  disabled={exporting || hasNonTextErrors || (effectiveSurfaceFitCheckStyle === "outline" && cutouts.length === 0)}
                   onClick={() =>
                     setPendingExport({
                       title: "Save surface fit test STL?",
-                      description: surfaceFitCheckStyle === "outline"
+                      description: effectiveSurfaceFitCheckStyle === "outline"
                         ? `Download ${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines, ${surfaceFitCheckThicknessMm} mm thick.`
                         : `Download the complete pocket layout as a ${surfaceFitCheckThicknessMm} mm thin plate.`,
                       confirmLabel: "Download STL",
-                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, surfaceFitCheckStyle),
+                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, effectiveSurfaceFitCheckStyle),
                     })
                   }
                   data-testid="button-export-surface-fit-test"
@@ -812,7 +830,7 @@ export function BinControlsPanel({
                     step={0.1}
                     normalize={(value) => Math.min(30, Math.max(0.5, value))}
                     onValueChange={setFitCheckDepthMm}
-                    aria-label="Fit template thickness in millimetres"
+                    aria-label="Fit template thickness in millimeters"
                     data-testid="input-fit-check-depth"
                   />
                   <span className="text-xs text-muted-foreground">mm</span>
@@ -891,31 +909,44 @@ export function BinControlsPanel({
                       onChange={() => { inspector?.keepObjectsOpen(); dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: true }); }} /></label>}
                     {renamingPocketId === cutout.id && shape ? (
                       <EditableObjectName key={cutout.id} name={name} kind="shape" onRename={(name) => dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { name }, historyLabel: cutout.role === "hole" ? "Rename hole" : "Rename pocket" })} onDone={() => setRenamingPocketId(null)} />
-                    ) : (
-                    <button
-                      type="button"
-                      className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
-                      aria-label={`${name} — edit ${cutout.role === "hole" ? "hole" : "pocket"} properties`}
-                      aria-pressed={isSelected}
-                      aria-controls="pocket-properties"
-                      data-testid={`button-select-${cutout.id}`}
-                      title="Double-click to rename"
-                      onDoubleClick={startRenaming}
-                      onClick={event => {
-                        // Keep the name under the pointer for a possible second click.
-                        selectingPocketFromList.current = selectedCutoutId !== cutout.id;
-                        dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) });
-                        if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen();
-                        else inspector?.setTool("properties");
-                      }}
-                    >
-                      <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}>{name}</span>
-                      {cutout.role === "hole" && <span className="text-[10px] text-muted-foreground">Hole</span>}
-                      {cutout.depthPending && <span className="text-[10px] text-muted-foreground">Depth needed</span>}
-                      {cutout.placementGroup && <span className="text-[10px] text-muted-foreground">Grouped</span>}
-                      {cutout.designLink && <Link2 className="h-3 w-3 shrink-0" aria-label="Linked geometry" />}
-                    </button>
-                    )}
+                    ) : (() => {
+                      const statusBadges = [
+                        cutout.role === "hole" ? "Hole" : null,
+                        cutout.depthPending ? "Depth needed" : null,
+                        cutout.placementGroup ? "Grouped" : null,
+                        cutout.designLink ? "Linked geometry" : null,
+                      ].filter((badge): badge is string => badge !== null);
+                      const statusId = statusBadges.length > 0 ? `pocket-status-${cutout.id}` : undefined;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                            aria-label={`${name} — edit ${cutout.role === "hole" ? "hole" : "pocket"} properties`}
+                            aria-describedby={statusId}
+                            aria-pressed={isSelected}
+                            aria-controls="pocket-properties"
+                            data-testid={`button-select-${cutout.id}`}
+                            title="Double-click to rename"
+                            onDoubleClick={startRenaming}
+                            onClick={event => {
+                              // Keep the name under the pointer for a possible second click.
+                              selectingPocketFromList.current = selectedCutoutId !== cutout.id;
+                              dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) });
+                              if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen();
+                              else inspector?.setTool("properties");
+                            }}
+                          >
+                            <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}>{name}</span>
+                            {cutout.role === "hole" && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Hole</span>}
+                            {cutout.depthPending && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Depth needed</span>}
+                            {cutout.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
+                            {cutout.designLink && <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                          </button>
+                          {statusId && <span id={statusId} className="sr-only">{statusBadges.join(", ")}</span>}
+                        </>
+                      );
+                    })()}
                     <ObjectActions name={name}>
                     <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Rename ${name}`} disabled={!shape} data-testid={`button-rename-${cutout.id}`} onClick={startRenaming}>
                       <Pencil className="h-3.5 w-3.5" />
@@ -923,7 +954,7 @@ export function BinControlsPanel({
                     <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={cutout.placementGroup ? `Duplicate group containing ${name}` : `Duplicate ${name}`} data-testid={`button-duplicate-${cutout.id}`} onClick={() => cutout.placementGroup ? groupAction({ kind: "pocket", id: cutout.id }, "duplicate") : dispatch({ type: "DUPLICATE_CUTOUT", id: cutout.id, newId: crypto.randomUUID(), labels: new Map(cutouts.map(c => [c.id, pocketName(c, shapesById.get(c.shapeId))])) })}>
                       <Copy className="h-3.5 w-3.5" />
                     </button>
-                    <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={cutout.placementGroup ? `Remove group containing ${name}` : `Remove ${name}`} data-testid={`button-remove-${cutout.id}`} onClick={() => cutout.placementGroup ? groupAction({ kind: "pocket", id: cutout.id }, "remove") : dispatch({ type: "REQUEST_REMOVE_CUTOUT", id: cutout.id })}>
+                    <button type="button" className="flex h-8 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:ml-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={cutout.placementGroup ? `Remove group containing ${name}` : `Remove ${name}`} data-testid={`button-remove-${cutout.id}`} onClick={() => cutout.placementGroup ? groupAction({ kind: "pocket", id: cutout.id }, "remove") : dispatch({ type: "REQUEST_REMOVE_CUTOUT", id: cutout.id })}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                     </ObjectActions>
@@ -952,19 +983,29 @@ export function BinControlsPanel({
                         <EditableObjectName key={hole.id} name={name} kind="finger-hole"
                           onRename={(name) => dispatch({ type: "UPDATE_FINGER_HOLE", id: hole.id, patch: { name }, historyLabel: "Rename finger access" })}
                           onDone={() => setRenamingFingerId(null)} />
-                      ) : (
-                        <button type="button"
-                          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          aria-label={`${name} — edit finger access properties`} aria-pressed={isSelected} aria-controls="finger-access-properties"
-                          data-testid={`button-select-finger-hole-${hole.id}`}
-                          title="Double-click to rename"
-                          onDoubleClick={startRenaming}
-                          onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else inspector?.setTool("properties"); }}>
-                          <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}>{name}</span>
-                          {hole.placementGroup && <span className="text-[10px] text-muted-foreground">Grouped</span>}
-                          {hole.designLink && <Link2 className="h-3 w-3 shrink-0" aria-label="Linked geometry" />}
-                        </button>
-                      )}
+                      ) : (() => {
+                        const statusBadges = [
+                          hole.placementGroup ? "Grouped" : null,
+                          hole.designLink ? "Linked geometry" : null,
+                        ].filter((badge): badge is string => badge !== null);
+                        const statusId = statusBadges.length > 0 ? `finger-status-${hole.id}` : undefined;
+                        return (
+                          <>
+                            <button type="button"
+                              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              aria-label={`${name} — edit finger access properties`} aria-describedby={statusId} aria-pressed={isSelected} aria-controls="finger-access-properties"
+                              data-testid={`button-select-finger-hole-${hole.id}`}
+                              title="Double-click to rename"
+                              onDoubleClick={startRenaming}
+                              onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else inspector?.setTool("properties"); }}>
+                              <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}>{name}</span>
+                              {hole.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
+                              {hole.designLink && <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                            </button>
+                            {statusId && <span id={statusId} className="sr-only">{statusBadges.join(", ")}</span>}
+                          </>
+                        );
+                      })()}
                       <ObjectActions name={name}>
                       <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         aria-label={`Rename ${name}`} data-testid={`button-rename-finger-hole-${hole.id}`}
@@ -972,7 +1013,7 @@ export function BinControlsPanel({
                         onClick={startRenaming}>
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:ml-1"
                         title={`Remove ${name}`}
                         aria-label={hole.placementGroup ? `Remove group containing ${name}` : `Remove ${name}`} onClick={() => hole.placementGroup ? groupAction({ kind: "finger", id: hole.id }, "remove") : dispatch({ type: "REMOVE_FINGER_HOLE", id: hole.id })}>
                         <Trash2 className="h-3.5 w-3.5" />
@@ -1010,11 +1051,11 @@ export function BinControlsPanel({
                     <HelpHint label={selectedCutout.role === "hole" ? "hole offset" : "extra pocket clearance"}>
                       {selectedCutout.role === "hole" ? "Adjusts the kept outline after scaling. Positive values enlarge the kept area and reduce the surrounding pocket opening; negative values shrink the kept area. Zero keeps the original outline size. Narrow features can disappear when shrunk." : "Adjusts each edge after scaling. Negative values shrink the pocket; positive values enlarge it. Zero keeps the original outline size. Narrow features can disappear when shrunk."}
                       <span className="mt-1 block">{selectedCutout.role === "hole"
-                        ? selectedShape.source === "basic-shape" ? `Drawn in millimetres. Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
+                        ? selectedShape.source === "basic-shape" ? `Drawn in millimeters. Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : selectedShape.traceMarginMm === undefined ? `Original trace margin unknown (older project). Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                         : selectedShape.source === "basic-shape"
-                          ? `Drawn in millimetres. Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
+                          ? `Drawn in millimeters. Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : selectedShape.traceMarginMm === undefined
                           ? `Original trace margin unknown (older project). Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
                           : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional pocket clearance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`}</span>
@@ -1128,7 +1169,7 @@ export function BinControlsPanel({
                     {depthCutout!.depth.mode === "mm" && (
                       <DraftNumberInput
                         className="h-9 w-20 text-base font-semibold"
-                        aria-label={selectedCutout.role === "hole" ? "Hole kept depth in millimetres" : "Pocket cut depth in millimetres"}
+                        aria-label={selectedCutout.role === "hole" ? "Hole kept depth in millimeters" : "Pocket cut depth in millimeters"}
                         value={depthCutout!.depth.value}
                         displayPrecision={3}
                         min={1}
@@ -1161,7 +1202,7 @@ export function BinControlsPanel({
 
               {!selectedCutout.profileBottom && <details className="group/more border-t pt-1 text-xs" data-testid="pocket-edge-settings">
                 <summary className="flex cursor-pointer list-none items-center justify-between py-1.5 font-medium [&::-webkit-details-marker]:hidden">
-                  <span className="flex items-center gap-1">Edges &amp; corners <HelpHint label="edges and corners">Soften sharp corners and edges. Values are rounding radii in millimetres; 0 keeps an edge sharp.</HelpHint></span>
+                  <span className="flex items-center gap-1">Edges &amp; corners <HelpHint label="edges and corners">Soften sharp corners and edges. Values are rounding radii in millimeters; 0 keeps an edge sharp.</HelpHint></span>
                   <ChevronDown className="h-3.5 w-3.5 transition-transform group-open/more:rotate-180" />
                 </summary>
                 <div className="space-y-3 pt-2" key={selectedCutout.id}>
@@ -1535,6 +1576,7 @@ export function BinControlsPanel({
   const openProjectName = () => {
     if (!hydrated || !projectLibraryReady || projectBusy || (savingToFolder && libraryStorage?.busy)) return;
     if (savingToFolder && !libraryStorage?.canSave) { setLibraryRequested(true); return; }
+    libraryStorage?.clearFeedback?.();
     projectNameReturnFocusRef.current = projectNameButtonRef.current;
     if (inspector) inspector.showSection("bin-settings-project");
     else revealPanelSection("bin-settings-project", BIN_SETTINGS_SECTIONS);
@@ -1571,7 +1613,7 @@ export function BinControlsPanel({
           (cutouts.some(c => c.designLink) || fingerHoles.some(h => h.designLink)) && "linked designs",
           (cutouts.some(c => c.placementGroup) || fingerHoles.some(h => h.placementGroup)) && "grouped objects",
         ].filter(Boolean).join(", ")}. Preserved in previews and exports.</p>
-        <Button size="sm" variant="link" className="min-h-11 whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental tools</Button>
+        <Button size="sm" variant="link" className="min-h-11 whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental features</Button>
       </div>}
       {inspector ? <div className="shrink-0 border-b py-3 pl-3 pr-9">
         <h2 className="text-xs font-semibold">{isJig ? <>Wham Bam Systems <Ultim8Link />-compatible fixture <span className="ml-1 rounded border px-1 text-[10px] font-normal">Beta</span></> : "Design workflow"}</h2>
@@ -1612,7 +1654,7 @@ export function BinControlsPanel({
               {(["width", "length"] as const).map(axis => <div key={axis} className="flex items-center justify-between gap-2">
                 <Label className="text-xs" htmlFor={`arbitrary-${axis}`}>{axis === "width" ? "Width" : "Length"}</Label>
                 <div className="flex items-center gap-1.5">
-                  <DraftNumberInput id={`arbitrary-${axis}`} className="h-8 w-24" aria-label={`${isJig ? "Fixture" : "Bin"} ${axis} in millimetres`} value={spec.arbitrarySizeMm?.[axis] ?? (axis === "width" ? dims.widthMm : dims.lengthMm)} displayPrecision={2} min={10} max={671.5} step={0.1}
+                  <DraftNumberInput id={`arbitrary-${axis}`} className="h-8 w-24" aria-label={`${isJig ? "Fixture" : "Bin"} ${axis} in millimeters`} value={spec.arbitrarySizeMm?.[axis] ?? (axis === "width" ? dims.widthMm : dims.lengthMm)} displayPrecision={2} min={10} max={671.5} step={0.1}
                     onValueChange={value => patchSpec({ arbitrarySizeMm: { width: dims.widthMm, length: dims.lengthMm, [axis]: value } }, true)}
                     onValueCommit={value => patchSpec({ arbitrarySizeMm: { width: dims.widthMm, length: dims.lengthMm, [axis]: value } })} />
                   <span className="text-xs text-muted-foreground">mm</span>
@@ -1647,7 +1689,7 @@ export function BinControlsPanel({
           {isJig || spec.arbitrarySizeMm ? <div className="flex items-center justify-between gap-2">
             <SettingLabel label={isJig ? "Body thickness" : "Height"} htmlFor="arbitrary-height" hint="Body height, excluding the stacking lip and peg length. Pocket floors stay measured from the flat backing." />
             <div className="flex items-center gap-1.5">
-              <DraftNumberInput id="arbitrary-height" className="h-8 w-24" aria-label={isJig ? "Fixture body thickness in millimetres" : "Bin height in millimetres"} value={spec.heightUnits * HEIGHT_UNIT_MM} displayPrecision={2} min={spec.footprint.kind === "rectangle" ? 2 : 7} max={MAX_HEIGHT_UNITS * HEIGHT_UNIT_MM} step={spec.footprint.kind === "rectangle" ? 0.1 : 3.5}
+              <DraftNumberInput id="arbitrary-height" className="h-8 w-24" aria-label={isJig ? "Fixture body thickness in millimeters" : "Bin height in millimeters"} value={spec.heightUnits * HEIGHT_UNIT_MM} displayPrecision={2} min={spec.footprint.kind === "rectangle" ? 2 : 7} max={MAX_HEIGHT_UNITS * HEIGHT_UNIT_MM} step={spec.footprint.kind === "rectangle" ? 0.1 : 3.5}
                 onValueChange={value => patchSpec({ ...(isJig ? arbitrarySizePatch(spec) : {}), heightUnits: value / HEIGHT_UNIT_MM, ...(value < 7 ? { lip: "none" } : {}) }, true)}
                 onValueCommit={value => patchSpec({ ...(isJig ? arbitrarySizePatch(spec) : {}), heightUnits: value / HEIGHT_UNIT_MM, ...(value < 7 ? { lip: "none" } : {}) })} />
               <span className="text-xs text-muted-foreground">mm</span>
@@ -1688,7 +1730,7 @@ export function BinControlsPanel({
                 {HEIGHT_UNIT_MM} mm, including the base.
               </p>
               <p className="mt-2">
-                {spec.arbitrarySizeMm ? <>Height is the body height in millimetres. Pegs and an enabled lip add to the total height.</> : spec.lip === "standard" ? <>
+                {spec.arbitrarySizeMm ? <>Height is the body height in millimeters. Pegs and an enabled lip add to the total height.</> : spec.lip === "standard" ? <>
                   Pocketry uses Gridfinity Rebuilt’s {STACKING_LIP_FILLET_RADIUS} mm
                   lip rounding. The displayed height includes this lip, which adds
                   approximately {STACKING_LIP_HEIGHT_ACTUAL.toFixed(2)} mm above the{" "}
@@ -1702,7 +1744,7 @@ export function BinControlsPanel({
             </HelpHint>
           </div>
           {!isJig && <div className="flex items-center gap-2">
-            <SettingLabel label="Grid pitch" hint="Grid pitches preserve the outer size. Arbitrary sizes use millimetres and do not support Gridfinity feet; choose a flat bottom or Wham Bam Systems ULTIM8-compatible pegs. Returning to a grid restores feet only if Arbitrary applied the flat bottom automatically. Explicit bottom choices stay selected. Sizes must fit the grid's pitch and height increments." className="shrink-0" />
+            <SettingLabel label="Grid pitch" hint="Grid pitches preserve the outer size. Arbitrary sizes use millimeters and do not support Gridfinity feet; choose a flat bottom or Wham Bam Systems ULTIM8-compatible pegs. Returning to a grid restores feet only if Arbitrary applied the flat bottom automatically. Explicit bottom choices stay selected. Sizes must fit the grid's pitch and height increments." className="shrink-0" />
             <Select
               value={spec.arbitrarySizeMm ? "arbitrary" : spec.gridPitch}
               onValueChange={(value) => {
@@ -1740,7 +1782,7 @@ export function BinControlsPanel({
             </Select>
           </div>}
           {!isJig && (spec.arbitrarySizeMm ? <div className="flex items-center justify-between gap-3">
-            <SettingLabel label={`Keep ${bodyNoun} size fixed`} hint={`Arbitrary sizes always keep the entered dimensions. Change the millimetre fields or use Fit ${bodyNoun} to contents to resize.`} />
+            <SettingLabel label={`Keep ${bodyNoun} size fixed`} hint={`Arbitrary sizes always keep the entered dimensions. Change the millimeter fields or use Fit ${bodyNoun} to contents to resize.`} />
             <Switch checked disabled aria-label={`Keep ${bodyNoun} size fixed`} />
           </div> : <FeatureSwitch label={`Keep ${bodyNoun} size fixed`} description="Adding tools keeps these dimensions. Tools that do not fit stay visible for adjustment." checked={keepBinSize} onChange={(fixed) => onKeepBinSizeChange?.(fixed)} />)}
           {showPreviewBusy && (
@@ -1782,6 +1824,11 @@ export function BinControlsPanel({
             <LayoutGrid className="h-4 w-4" />
             {editorMode === "footprint" ? "Finish footprint editing" : "Edit footprint"}
           </Button>
+          {spec.arbitrarySizeMm && (
+            <p className="text-[11px] text-muted-foreground" data-testid="edit-footprint-disabled-reason">
+              Choose a Gridfinity pitch above to edit a custom footprint.
+            </p>
+          )}
           {spec.footprint.kind === "custom" && (
             <Button
               variant="ghost"
@@ -1849,7 +1896,7 @@ export function BinControlsPanel({
                 <SettingLabel label="Wall thickness" htmlFor="bin-wall-thickness"
                   hint={`Recommended for this height: ${defaultBinWallThicknessMm(spec.heightUnits)} mm. Below 8U: 0.95 mm; 8U to below 16U: 1.2 mm; 16U and above: 1.6 mm. Editing the thickness keeps your value fixed when height changes. Use recommended restores automatic thickness. Thicker walls grow inward, reducing storage space. Outside dimensions and stacking fit stay the same. Applies to hollow walls below the stacking lip; retained when solid fill is on.`} />
                 <div className="flex items-center gap-1">
-                  <DraftNumberInput id="bin-wall-thickness" className="h-8 w-20" aria-label="Wall thickness in millimetres"
+                  <DraftNumberInput id="bin-wall-thickness" className="h-8 w-20" aria-label="Wall thickness in millimeters"
                     value={binWallThicknessMm(spec)} displayPrecision={2} min={D_WALL} max={MAX_HOLLOW_WALL_THICKNESS_MM} step={0.05}
                     onValueChange={wallThicknessMm => patchSpec({ wallThicknessMm }, true)}
                     onValueCommit={wallThicknessMm => patchSpec({ wallThicknessMm })} />
@@ -1872,9 +1919,9 @@ export function BinControlsPanel({
             onChange={(on) => patchSpec({ lip: on ? "standard" : "none" })}
           />}
           {!isJig && <FeatureSwitch label="Top notches"
-            description="Per-cell receiving relief in the stacking rim"
-            checked={spec.lipNotches ?? false}
-            disabled={spec.lip !== "standard" || spec.gridPitch !== "full" || !!spec.arbitrarySizeMm}
+            description={canNotchLip ? "Shape the perimeter rim around each grid cell" : "Requires a stacking lip and full 42 mm grid pitch"}
+            checked={canNotchLip && !!spec.lipNotches}
+            disabled={!canNotchLip}
             onChange={lipNotches => patchSpec({ lipNotches })} />}
             {!isJig && (spec.wallSlant !== null || spec.heightUnits < 1) && <p className="text-xs text-muted-foreground">{spec.wallSlant ? "Slanted walls require a flush rim." : "Stacking lips require a height of at least 1u."}</p>}
           {experimentalEnabled && <div className="space-y-3"><FeatureSwitch
@@ -1914,7 +1961,7 @@ export function BinControlsPanel({
               {matchedPocketSlant && <Button size="sm" variant="outline" className="w-full" onClick={() => patchSpec({ wallSlant: { ...spec.wallSlant, ...matchedPocketSlant }, lip: "none" })}>Match selected pocket angle</Button>}
             </div>}
           </div>}
-            {!experimentalEnabled && spec.wallSlant && <p className="text-xs text-muted-foreground">Saved slant: {spec.wallSlant.angleDeg}°. Enable experimental tools in App settings to edit it.</p>}
+            {!experimentalEnabled && spec.wallSlant && <p className="text-xs text-muted-foreground">Saved slant: {spec.wallSlant.angleDeg}°. Enable experimental features in App settings to edit it.</p>}
           </SettingsGroup>
           <SettingsGroup title="Compartments" {...constructionGroup("compartments")}
             summary={spec.fill !== "none" ? "Available with Hollow interior" : compartmentError ? "Check compartment size" : internalCompartmentsOn ? `${spec.compartments.rows} × ${spec.compartments.columns} grid` : "Off"}>
@@ -1938,7 +1985,7 @@ export function BinControlsPanel({
                   <div className="flex items-center justify-between gap-2">
                     <SettingLabel label="Divider thickness" htmlFor="divider-thickness" hint="Defaults to 1.2 mm. Divider material is included when spacing the sub-bins." />
                     <div className="flex items-center gap-1">
-                      <DraftNumberInput id="divider-thickness" className="h-8 w-20" aria-label="Divider thickness in millimetres"
+                      <DraftNumberInput id="divider-thickness" className="h-8 w-20" aria-label="Divider thickness in millimeters"
                         value={spec.compartments.dividerThicknessMm} min={D_WALL} max={MAX_HOLLOW_WALL_THICKNESS_MM} step={0.05}
                         onValueChange={dividerThicknessMm => patchSpec({ compartments: { ...spec.compartments, dividerThicknessMm } }, true)}
                         onValueCommit={dividerThicknessMm => patchSpec({ compartments: { ...spec.compartments, dividerThicknessMm } })} />
@@ -1962,7 +2009,7 @@ export function BinControlsPanel({
                 <SettingLabel label="Bottom edge fillet" htmlFor="bin-bottom-fillet"
                   hint="Round the interior floor into walls and dividers. Zero leaves sharp edges. Scoops keep the larger curve at their edge. Slanted walls deform the upright radius with the rest of the bin. The radius is limited to fit; your entered value is retained when resizing or enabling Solid fill." />
                 <div className="flex items-center gap-1">
-                  <DraftNumberInput id="bin-bottom-fillet" className="h-8 w-20" aria-label="Bottom edge fillet in millimetres"
+                  <DraftNumberInput id="bin-bottom-fillet" className="h-8 w-20" aria-label="Bottom edge fillet in millimeters"
                     value={spec.bottomFilletRadiusMm} min={0} max={50} step={0.5} displayPrecision={2}
                     onValueChange={bottomFilletRadiusMm => patchSpec({ bottomFilletRadiusMm }, true)}
                     onValueCommit={bottomFilletRadiusMm => patchSpec({ bottomFilletRadiusMm })} />
@@ -2027,7 +2074,7 @@ export function BinControlsPanel({
                 <SettingLabel label={key === "diameterMm" ? "Peg diameter" : "Peg length"} htmlFor={`peg-bottom-${key}`}
                   hint={key === "diameterMm" ? "Locating pegs fit the jig’s 5 mm holes. Print a small fit check before a full fixture." : "Straight peg length below the backing or root; tune it to your mat depth."} />
                 <div className="flex items-center gap-1.5">
-                  <DraftNumberInput id={`peg-bottom-${key}`} className="h-8 w-20" aria-label={key === "diameterMm" ? "Peg diameter in millimetres" : "Peg length in millimetres"}
+                  <DraftNumberInput id={`peg-bottom-${key}`} className="h-8 w-20" aria-label={key === "diameterMm" ? "Peg diameter in millimeters" : "Peg length in millimeters"}
                     value={spec.pegBottom![key]} min={key === "diameterMm" ? 4 : 2} max={5} step={0.1}
                     onValueChange={(value) => patchSpec({ pegBottom: { ...spec.pegBottom!, [key]: value } }, true)}
                     onValueCommit={(value) => patchSpec({ pegBottom: { ...spec.pegBottom!, [key]: value } })} />
@@ -2079,7 +2126,7 @@ export function BinControlsPanel({
           {!isJig && <SettingsGroup title="Label tabs" {...constructionGroup("labels")}
             summary={issues.some(issue => issue.code.startsWith("label-tab-")) ? "Check label tab" : spec.labelTab ? `${({ full: "Full width", center: "Center", left: "Left", right: "Right" } as const)[spec.labelTab.width]} · ${spec.labelTab.autoWall ? "Auto" : labelWallNames[spec.labelTab.wall]}` : "Off"}>
           <FeatureSwitch label="Label tab"
-            description="A sloped shelf under the rim for labelling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
+            description="A sloped shelf under the rim for labeling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
             checked={spec.labelTab !== null}
             disabled={Boolean(savedSnap) && !experimentalEnabled}
             onChange={enabled => {
@@ -2096,7 +2143,7 @@ export function BinControlsPanel({
                 <div className="flex items-center justify-between gap-3">
                   <SettingLabel label="Recess" htmlFor="bin-label-tab-recess" hint="Lower the shelf below its wall or divider top. New tabs and raised lettering both default to 0.5 mm, so the lettering finishes flush with the wall. Use 0 for a flush shelf." />
                   <div className="flex items-center gap-1.5">
-                    <DraftNumberInput id="bin-label-tab-recess" className="h-8 w-20" aria-label="Label tab recess in millimetres"
+                    <DraftNumberInput id="bin-label-tab-recess" className="h-8 w-20" aria-label="Label tab recess in millimeters"
                       value={labelTabRecessMm(spec)} min={0} max={10} step={0.1}
                       onValueChange={recessMm => patchSpec({ labelTab: { ...spec.labelTab!, recessMm } }, true)}
                       onValueCommit={recessMm => patchSpec({ labelTab: { ...spec.labelTab!, recessMm } })} />
@@ -2172,6 +2219,13 @@ export function BinControlsPanel({
                   <MousePointerClick className="h-4 w-4" />
                   {editorMode === "label-edge" ? "Cancel edge selection" : "Choose any edge"}
                 </Button>
+                {(spec.arbitrarySizeMm || (spec.fill === "none" && spec.labelTab.scope === "compartments")) && (
+                  <p className="text-[11px] text-muted-foreground" data-testid="choose-label-edge-disabled-reason">
+                    {spec.arbitrarySizeMm
+                      ? "Choose a Gridfinity pitch in Size to pick a custom label edge."
+                      : "Switch Label placement to Outer edge to choose a single edge."}
+                  </p>
+                )}
                 {experimentalEnabled && <FeatureSwitch label="Snap-in labels"
                   description="Cut a socket in each tab for a separately printed label. Turning this off keeps your label and fit settings. The retaining profile adapts Cullenect Labels v2 by Cullen J Webb (MIT)."
                   checked={!!snap}
@@ -2179,16 +2233,19 @@ export function BinControlsPanel({
                 {savedSnap && !experimentalEnabled && <div className="rounded-md border px-2.5 py-1.5 text-xs" data-testid="saved-snap-labels">
                   <p>{snap ? "Saved snap-in labels" : "Saved snap-in label settings"}</p>
                   <Button id="enable-snap-label-editing" type="button" size="sm" variant="link" className="h-auto min-h-9 whitespace-normal px-0 text-xs"
-                    onClick={() => setExperimentalEnabled(true)}>Enable experimental tools to edit</Button>
+                    onClick={() => setExperimentalEnabled(true)}>Enable experimental features to edit</Button>
                 </div>}
                 {snap && experimentalEnabled && <div className="space-y-3 rounded-md border p-2.5" data-testid="snap-label-settings">
                   <div className="space-y-1">
                     <SettingLabel label="Label face" hint="Flush sits at the socket opening. Expanded follows the shelf and uses the same socket. Switching to Flush keeps your expanded-face settings." />
                     <RadioGroup aria-label="Label face" value={expandedFace ? "expanded" : "flush"} className="grid grid-cols-2 gap-2"
-                      onValueChange={style => patchSnap({ face: {
-                        ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
-                        enabled: style === "expanded",
-                      } })}>
+                      onValueChange={style => patchSnap({
+                        ...(!snap.face && style === "expanded" && !snap.textStyle ? { textStyle: "inset" } : {}),
+                        face: {
+                          ...(snap.face ?? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 }),
+                          enabled: style === "expanded",
+                        },
+                      })}>
                       <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
                         <RadioGroupItem value="flush" aria-label="Flush" />Flush
                       </Label>
@@ -2197,18 +2254,23 @@ export function BinControlsPanel({
                       </Label>
                     </RadioGroup>
                   </div>
-                  <SnapLabelRows snap={snap} surfaces={snapLabelTabs} onChange={patchSnap} />
+                  <FeatureSwitch label="Preview installed labels"
+                    description="Show the first printable label for each assigned socket in 3D. Add at least one label to use the preview."
+                    checked={showInstalledSnapLabels} disabled={!snap.labels.length}
+                    onChange={onShowInstalledSnapLabelsChange} />
+                  <Button type="button" variant="outline" size="sm" className="w-full"
+                    onClick={() => onNavigateSettings({ id: "bin-settings-text", focusId: "snap-label-text-editor" })}>Edit label text</Button>
                   <details className="space-y-2 border-t pt-2" data-testid="snap-label-advanced-fit">
                     <summary className="min-h-8 cursor-pointer text-xs font-medium">Advanced fit</summary>
                     <div className="flex items-center justify-between gap-3">
                       <SettingLabel label="Latch width" htmlFor="snap-label-width" hint="Width of the retaining base and socket. The visible face has separate sizing." />
-                      <DraftNumberInput id="snap-label-width" className="h-8 w-20" aria-label="Snap label width in millimetres"
+                      <DraftNumberInput id="snap-label-width" className="h-8 w-20" aria-label="Snap label width in millimeters"
                         value={snap.widthMm} min={8} max={100} step={0.5}
                         onValueChange={widthMm => patchSnap({ widthMm }, true)} onValueCommit={widthMm => patchSnap({ widthMm })} />
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <SettingLabel label="Default clearance" htmlFor="snap-label-clearance" hint="Added to both socket dimensions. Start at 0.25 mm and adjust after a physical fit test." />
-                      <DraftNumberInput id="snap-label-clearance" className="h-8 w-20" aria-label="Default snap label clearance in millimetres"
+                      <DraftNumberInput id="snap-label-clearance" className="h-8 w-20" aria-label="Default snap label clearance in millimeters"
                         value={snap.clearanceMm} min={0.05} max={0.5} step={0.05}
                         onValueChange={clearanceMm => patchSnap({ clearanceMm }, true)} onValueCommit={clearanceMm => patchSnap({ clearanceMm })} />
                     </div>
@@ -2229,7 +2291,7 @@ export function BinControlsPanel({
                       ] : [])] as ["marginMm" | "thicknessMm" | "textSizeMm" | "widthMm" | "heightMm", string, number, number, number][]).map(([field, label, min, max, step]) =>
                         <div key={field} className="flex items-center justify-between gap-3">
                           <SettingLabel label={label} htmlFor={`snap-face-${field}`} />
-                          <DraftNumberInput id={`snap-face-${field}`} className="h-8 w-20" aria-label={`Snap ${label.toLowerCase()} in millimetres`}
+                          <DraftNumberInput id={`snap-face-${field}`} className="h-8 w-20" aria-label={`Snap ${label.toLowerCase()} in millimeters`}
                             value={expandedFace[field]} min={min} max={max} step={step}
                             onValueChange={value => patchSnap({ face: { ...expandedFace, [field]: value } }, true)}
                             onValueCommit={value => patchSnap({ face: { ...expandedFace, [field]: value } })} />
@@ -2242,7 +2304,7 @@ export function BinControlsPanel({
                         const override = snap.clearanceByTab?.[key];
                         return <div key={key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                           <SettingLabel label={name} htmlFor={`snap-clearance-${key}`} />
-                          <DraftNumberInput id={`snap-clearance-${key}`} className="h-8 w-20" aria-label={`Clearance for ${name} in millimetres`}
+                          <DraftNumberInput id={`snap-clearance-${key}`} className="h-8 w-20" aria-label={`Clearance for ${name} in millimeters`}
                             value={override ?? snap.clearanceMm} min={0.05} max={0.5} step={0.05}
                             onValueChange={clearanceMm => patchSnap({ clearanceByTab: { ...snap.clearanceByTab, [key]: clearanceMm } }, true)}
                             onValueCommit={clearanceMm => patchSnap({ clearanceByTab: { ...snap.clearanceByTab, [key]: clearanceMm } })} />
@@ -2316,15 +2378,32 @@ export function BinControlsPanel({
           </div>
         </PanelSection>
 
-        <PanelSection key={spec.surfaceTexts.length ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
-          hint="Add raised text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
-          summary={`${spec.surfaceTexts.length} label${spec.surfaceTexts.length === 1 ? "" : "s"}`} defaultOpen={spec.surfaceTexts.length > 0} className="scroll-mt-16">
+        <PanelSection key={fixedTextCount ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
+          hint="Add text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
+          summary={`${textLabelCount} label${textLabelCount === 1 ? "" : "s"}`} defaultOpen={textLabelCount > 0} className="scroll-mt-16">
           <SurfaceTextControls onPositionText={onPositionText} />
+          {snap && experimentalEnabled && !isJig && <div id="snap-label-text-editor" tabIndex={-1} role="group"
+            aria-label="Snap-in label text" className="space-y-2 border-t pt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div className="text-xs font-medium">Snap-in labels</div>
+            <div className="space-y-1">
+              <SettingLabel label="Lettering" hint="Inset fills the lettering with the text color up to the face. Raised prints it above the face. Leave the wording blank for a smooth label." />
+              <RadioGroup aria-label="Snap-in label lettering" value={snap.textStyle ?? "raised"} className="grid grid-cols-2 gap-2"
+                onValueChange={value => patchSnap({ textStyle: value === "inset" ? "inset" : "raised" })}>
+                <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                  <RadioGroupItem value="inset" aria-label="Inset" />Inset
+                </Label>
+                <Label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                  <RadioGroupItem value="raised" aria-label="Raised" />Raised
+                </Label>
+              </RadioGroup>
+            </div>
+            <SnapLabelRows snap={snap} surfaces={snapLabelTabs} selectedIndex={selectedSnapLabelIndex} onChange={patchSnap} onPosition={onPositionSnapLabel} onSelect={onSelectSnapLabel} />
+          </div>}
           {/* Misplaced labels are left out of the preview and block export until moved. */}
           {issues.filter(issue => issue.surfaceTextIds?.length).map(issue =>
             <p key={`${issue.code}-${issue.surfaceTextIds!.join(",")}-${issue.message}`} role="alert" className="text-xs text-destructive"
               data-testid="surface-text-issue">{issue.message}</p>)}
-          {geometryError && spec.surfaceTexts.length > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
+          {geometryError && fixedTextCount > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
         </PanelSection>
 
         <PanelSection
@@ -2369,7 +2448,7 @@ export function BinControlsPanel({
                   <DraftNumberInput id="input-label-background-thickness" className="h-7 w-20 text-right text-xs"
                     value={labelBackgroundThicknessMm} min={MULTICOLOR_MIN_THICKNESS_MM} max={MULTICOLOR_FLOOR_MAX_THICKNESS_MM}
                     step={0.2} disabled={!spec.labelTab} onValueChange={onLabelBackgroundThicknessChange}
-                    aria-label="Label background color thickness in millimetres" />
+                    aria-label="Label background color thickness in millimeters" />
                   <span className="text-[11px] text-muted-foreground">mm down</span>
                 </div>
               </div>
@@ -2377,7 +2456,7 @@ export function BinControlsPanel({
           </div>
           <div className="space-y-2 rounded-md border bg-background/60 px-2.5 py-2" data-testid="view-color-row-text">
             <div className="flex items-center justify-between gap-3">
-              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Applies to all surface text in the preview and multi-color 3MF. By default, text matches the edge band." />
+              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Applies to surface text and snap-in lettering in the preview and color 3MF. By default, text matches the edge band." />
               <MaterialColorSwatch id="input-text-color" sources={materialColors} label="Text" value={spec.textColor ?? edgeBandColor}
                 onChange={textColor => dispatch({ type: "PATCH_SPEC", patch: { textColor }, historyLabel: "Change text color" })} />
             </div>
@@ -2430,7 +2509,7 @@ export function BinControlsPanel({
                     )
                   }
                   onValueChange={onPocketFloorThicknessChange}
-                  aria-label={spec.fill === "none" ? "Bin floor color thickness in millimetres" : "Pocket floor color thickness in millimetres"}
+                  aria-label={spec.fill === "none" ? "Bin floor color thickness in millimeters" : "Pocket floor color thickness in millimeters"}
                   data-testid="input-pocket-floor-thickness"
                 />
                 <span className="text-[11px] text-muted-foreground">mm down</span>
@@ -2484,7 +2563,7 @@ export function BinControlsPanel({
                     )
                   }
                   onValueChange={onStackingRimThicknessChange}
-                  aria-label={spec.lip === "standard" ? "Stacking rim color thickness in millimetres" : "Top border color depth in millimetres"}
+                  aria-label={spec.lip === "standard" ? "Stacking rim color thickness in millimeters" : "Top border color depth in millimeters"}
                   data-testid="input-stacking-rim-thickness"
                 />
                 <span className="text-[11px] text-muted-foreground">mm down</span>
@@ -2521,7 +2600,7 @@ export function BinControlsPanel({
                   normalize={value => Number(Math.min(MULTICOLOR_BORDER_MAX_WIDTH_MM,
                     Math.max(MULTICOLOR_MIN_THICKNESS_MM, value)).toFixed(2))}
                   onValueChange={onBorderWidthChange}
-                  aria-label="Top border color width in millimetres"
+                  aria-label="Top border color width in millimeters"
                   data-testid="input-border-width"
                 />
                 <span className="text-[11px] text-muted-foreground">mm in</span>
@@ -2682,7 +2761,7 @@ export function BinControlsPanel({
                 disabled={exporting || hasErrors}
                 onClick={() => setPendingExport({
                   title: hasSelectedMulticolor ? "STL will not include your colors" : `Save ${bodyNoun} STL?`,
-                  description: exportDimensions + (spec.surfaceTexts.length ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
+                  description: exportDimensions + (fixedTextCount ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
                     ? "STL stores geometry only. Use multi-color 3MF to preserve your selected material colors."
                     : `Download the complete ${bodyNoun} at print quality.`),
                   confirmLabel: hasSelectedMulticolor ? "Export STL without colors" : "Download STL",
@@ -2708,7 +2787,7 @@ export function BinControlsPanel({
               <SettingLabel label={spec.pegBottom ? "Alignment layout" : "Export layout"}
                 hint={spec.pegBottom
                   ? "The alignment SVG includes the fixture outline, pocket openings, finger access, and actual peg locations at 1:1 scale. Align its peg circles with a zero-point-calibrated mat template. The origin is the fixture’s top-left, not a bed position. DXF saves the ordinary pocket layout without pegs."
-                  : "Bin footprint and pocket silhouettes in millimetres, for CNC or laser shadow boards."} />
+                  : "Bin footprint and pocket silhouettes in millimeters, for CNC or laser shadow boards."} />
               <div className="flex gap-2">
                 <Button
                   variant="outline"
@@ -2716,7 +2795,7 @@ export function BinControlsPanel({
                   className="flex-1"
                   onClick={() => setPendingExport({
                     title: "Save layout DXF?",
-                    description: "Download the footprint and pocket outlines in millimetres.",
+                    description: "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download DXF",
                     onConfirm: (includeProject) => onExportLayout("dxf", includeProject),
                   })}
@@ -2732,8 +2811,8 @@ export function BinControlsPanel({
                   onClick={() => setPendingExport({
                     title: spec.pegBottom ? "Save Wham Bam Systems ULTIM8-compatible alignment SVG?" : "Save layout SVG?",
                     description: spec.pegBottom
-                      ? "Installed top view at 1:1 millimetres: fixture outline, pocket openings, finger access, and retained pegs. Align the blue peg circles with matching holes in your calibrated mat template. The SVG origin is the fixture’s top-left; it does not set a bed position."
-                      : "Download the footprint and pocket outlines in millimetres.",
+                      ? "Installed top view at 1:1 millimeters: fixture outline, pocket openings, finger access, and retained pegs. Align the blue peg circles with matching holes in your calibrated mat template. The SVG origin is the fixture’s top-left; it does not set a bed position."
+                      : "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download SVG",
                     onConfirm: (includeProject) => onExportLayout("svg", includeProject),
                   })}
@@ -2845,7 +2924,7 @@ export function BinControlsPanel({
             </>} />
             <div className="flex shrink-0 items-center gap-1.5">
               <Input ref={jigThicknessRef} id="ultim8-jig-thickness" type="number" className="h-8 w-24"
-                aria-label="Jig body thickness in millimetres" aria-invalid={!!jigSetup?.error}
+                aria-label="Jig body thickness in millimeters" aria-invalid={!!jigSetup?.error}
                 aria-describedby={jigSetup?.error ? "ultim8-jig-thickness-error" : undefined}
                 min={spec.footprint.kind === "rectangle" ? 2 : HEIGHT_UNIT_MM} max={MAX_HEIGHT_UNITS * HEIGHT_UNIT_MM}
                 step={spec.footprint.kind === "rectangle" ? 0.1 : HEIGHT_UNIT_MM / 2}
@@ -2878,7 +2957,7 @@ export function BinControlsPanel({
               Resize the {bodyNoun} after removing “{pendingRemoval ? pocketName(pendingRemoval, pendingRemovalShape) : "this part"}”?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Pocketry can recenter the remaining layout objects and shrink the
+              Pocketry can recenter the remaining layout objects and shrink the{" "}
               {bodyNoun} to the smallest {isJig ? "footprint" : "Gridfinity size"} that contains them.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2949,18 +3028,20 @@ export function BinControlsPanel({
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">Single-color 3MF</span>
                 <span className="block text-[11px] font-normal text-muted-foreground">
-                  {spec.surfaceTexts.length ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
+                  {fixedTextCount ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
                 </span>
               </span>
             </Button>
-            <div id="bambu-multicolor-import-warning" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-bambu-color-warning">
-              <p className="font-medium">Bambu Studio 2.9.1.70: separate-part color issue</p>
-              <p className="mt-1">Regular Multi-color 3MF loses colors on separate parts in this version. Use Bambu 3MF below to keep colors in one model. A fix for separate-part imports is in progress. <a href="https://github.com/wcscr/pocketry/issues/211" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Follow the fix</a>.</p>
-            </div>
+            {hasSelectedMulticolor && (
+              <div id="bambu-multicolor-import-warning" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-bambu-color-warning">
+                <p className="font-medium">Bambu Studio 2.9.1.70: separate-part color issue</p>
+                <p className="mt-1">Regular Multi-color 3MF loses colors on separate parts in this version. Use Bambu 3MF below to keep colors in one model. A fix for separate-part imports is in progress. <a href="https://github.com/wcscr/pocketry/issues/211" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Follow the fix</a>.</p>
+              </div>
+            )}
             <Button
               className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
               disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              aria-describedby="bambu-multicolor-import-warning"
+              aria-describedby={hasSelectedMulticolor ? "bambu-multicolor-import-warning" : undefined}
               onClick={() => {
                 setThreeMfDialogOpen(false);
                 onExport("3mf-multicolor", includeThreeMfProject);
@@ -2980,7 +3061,7 @@ export function BinControlsPanel({
                           ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
                           : null,
                         hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
-                        spec.surfaceTexts.length ? "colored text parts" : null,
+                        fixedTextCount ? "colored text parts" : null,
                       ]
                         .filter(Boolean)
                         .join(" and ")} for slicer assignment.`
@@ -3065,6 +3146,8 @@ interface LibraryStorageControls {
   canSave: boolean;
   busy: boolean;
   error: string;
+  staleFolderBase?: boolean;
+  clearFeedback?: () => void;
 }
 
 interface FolderLibraryActions {
@@ -3245,9 +3328,16 @@ function ProjectControls({
   const requestSave = () => {
     if (!ready || busy || folderBusy) return;
     if (folderSaveBlocked) { setSaveOpen(false); setLibraryOpen(true); return; }
+    libraryStorage?.clearFeedback?.();
     setSaveOpen(true);
   };
-  const saveDraftFromLibrary = () => { returnToLibrary.current = true; setLibraryOpen(false); setSaveOpen(true); };
+  const saveDraftFromLibrary = () => {
+    if (!ready || busy || folderBusy) return;
+    if (folderSaveBlocked) return;
+    returnToLibrary.current = true;
+    setLibraryOpen(false);
+    requestSave();
+  };
   const returnAfterNaming = () => {
     if (returnToLibrary.current) { returnToLibrary.current = false; setLibraryOpen(true); }
   };
@@ -3432,13 +3522,21 @@ function ProjectControls({
   const renderNameDialog = (project?: ProjectLibraryItem): JSX.Element => {
     const renaming = !!project || (!usingFolder && !!activeProjectId);
     const updatingFolderProject = usingFolder && openedInFolder && !project;
+    const staleFolderBase = updatingFolderProject && !!libraryStorage?.staleFolderBase;
     const saveAction = usingFolder ? "Save to local folder" : renaming ? "Rename project" : "Save to library";
     const setOpen = (open: boolean) => {
       if (project) setRenameProjectId(open ? project.id : null);
       else if (open) requestSave();
-      else setSaveOpen(false);
+      else { libraryStorage?.clearFeedback?.(); setSaveOpen(false); }
       if (open) setProjectName(project?.name ?? currentProjectName ?? "");
       else returnAfterNaming();
+    };
+    const reviewLatestInLibrary = () => {
+      returnToLibrary.current = false;
+      libraryStorage?.clearFeedback?.();
+      setSaveOpen(false);
+      setLibraryOpen(true);
+      refreshSelectedLibrary();
     };
     return (
       <Dialog open={project ? renameProjectId === project.id : saveOpen} onOpenChange={setOpen}>
@@ -3462,7 +3560,7 @@ function ProjectControls({
           <form className="contents" onSubmit={async (event) => {
             event.preventDefault();
             if (busy || folderBusy) return;
-            const asNew = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save-as-new";
+            const asNew = staleFolderBase || ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save-as-new";
             const saved = project ? await onRenameProject(project.id, projectName) : await onSaveProject(projectName, asNew);
             if (saved) setOpen(false);
           }}>
@@ -3489,14 +3587,23 @@ function ProjectControls({
               />
             </div>
             {usingFolder && libraryStorage?.error && <p role="alert" className="break-words text-sm text-destructive">{libraryStorage.error}</p>}
-            {folderSaveBlocked && <Button type="button" variant="outline" onClick={() => { setOpen(false); setLibraryOpen(true); }}>Check folder in Library</Button>}
-            <DialogFooter>
+            {folderSaveBlocked && <Button type="button" variant="outline" onClick={reviewLatestInLibrary}>Check folder in Library</Button>}
+            <DialogFooter className="flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
-                {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
-              </Button>
-              {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
-                disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
+              {staleFolderBase ? <>
+                <Button type="button" variant="outline" onClick={reviewLatestInLibrary} data-testid="button-review-latest-library">
+                  Review latest in Library
+                </Button>
+                <Button type="submit" value="save-as-new" disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()} data-testid="button-save-edits-as-new">
+                  {busy ? "Saving…" : "Save my edits as a new project"}
+                </Button>
+              </> : <>
+                <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
+                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
+                </Button>
+                {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
+                  disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
+              </>}
             </DialogFooter>
           </form>
         </DialogContent>
@@ -3865,7 +3972,7 @@ function ProjectControls({
           title={usingFolder ? "Import an editable project into the local folder" : "Import an editable Pocketry project file"}
           data-testid="button-import-project"
         >
-          <FolderOpen className="h-3.5 w-3.5 shrink-0" />{usingFolder ? "Import to folder" : "Import Project"}
+          <FolderOpen className="h-3.5 w-3.5 shrink-0" />{usingFolder ? "Import to folder" : "Import project"}
         </Button>
         <Button
           variant="outline"
@@ -4128,7 +4235,7 @@ function MmSlider({
           {hint && hintAsTooltip && <HelpHint label={label.toLowerCase()}>{hint}</HelpHint>}
         </div>}
         <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-          <DraftNumberInput className="inline-block h-8 w-16" aria-label={`${label} in millimetres`} value={value} displayPrecision={2} min={min} max={max} step={step} onValueChange={(next) => onChange(next, true)} onValueCommit={(next) => onChange(next, false)} /> mm
+          <DraftNumberInput className="inline-block h-8 w-16" aria-label={`${label} in millimeters`} value={value} displayPrecision={2} min={min} max={max} step={step} onValueChange={(next) => onChange(next, true)} onValueCommit={(next) => onChange(next, false)} /> mm
         </span>
       </div>
       <div className={cn("space-y-1.5", inline && "col-start-1 row-start-1 pt-3")}>

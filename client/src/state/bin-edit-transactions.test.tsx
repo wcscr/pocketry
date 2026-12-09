@@ -137,7 +137,7 @@ it.each([
   const doc = getCommittedBinDoc(ui.bin()), history = ui.bin().history;
   ui.dispatch(command(ui.bin()));
   expect(ui.bin().cutouts).toEqual(doc.cutouts); expect(ui.bin().fingerHoles).toEqual(doc.fingerHoles); expect(ui.bin().spec).toEqual(doc.spec);
-  expect(ui.bin().history).toBe(history); expect(ui.bin().editError).toContain("Enable experimental tools");
+  expect(ui.bin().history).toBe(history); expect(ui.bin().editError).toContain("Enable experimental features");
   expect(ui.preferences().enabled).toBe(false);
 });
 

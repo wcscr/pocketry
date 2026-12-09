@@ -36,10 +36,10 @@ export function ReferenceStripDownloads(): JSX.Element {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        15 mm wide × 2 mm thick · labelled · 1 mm ruler ticks · chamfered underside · rounded top edge
+        15 mm wide × 2 mm thick · labeled · 1 mm ruler ticks · chamfered underside · rounded top edge
       </p>
       <p className="text-[11px] text-muted-foreground">
-        Two-colour 3MF. Print flat at 100% and verify the end-to-end length. Keep the parts assembled
+        Two-color 3MF. Print flat at 100% and verify the end-to-end length. Keep the parts assembled
         and assign opaque white to the carrier and black to the markings. Use one
         aid per photo and check a tool dimension before printing a pocket.
       </p>

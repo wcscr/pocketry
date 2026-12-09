@@ -20,7 +20,7 @@ export function issueSettingsTarget(code: string, snapLabel?: ValidationIssue["s
         socket: `snap-label-socket-${index}`,
         face: "snap-face-mode",
       }[control];
-      return { id: "bin-settings-construction", label, focusId };
+      return { id: control === "face" ? "bin-settings-construction" : "bin-settings-text", label, focusId };
     }
     case "label-tab-edge-missing":
     case "label-tab-shadow":

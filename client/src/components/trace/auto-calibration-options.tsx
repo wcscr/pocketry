@@ -57,6 +57,11 @@ export function AutoCalibrationOptions({ onSetManually, onApplyPerspective, onDe
           Accept detected scale
         </Button>
       )}
+      {!hasPerspective && pendingAidRequiresPerspective && (
+        <p className="text-xs text-amber-900 dark:text-amber-100" data-testid="tilted-aid-disabled-reason">
+          This tilted reference strip needs paper perspective correction. Retake with all four sheet markers visible, or choose Set manually instead.
+        </p>
+      )}
       <Button variant="outline" size="sm" className={actionClass} disabled={processing}
         data-testid="button-set-scale" onClick={onSetManually}>Set manually instead</Button>
       <details data-testid="advanced-calibration-options" className="text-xs">
@@ -88,7 +93,7 @@ export function AutoCalibrationOptions({ onSetManually, onApplyPerspective, onDe
           : "Review the ruler on the image before accepting the detected scale."}
           {template && <> {templateDisplayName(template)} template detected automatically.</>}
         </p>
-        {source === "strip" && <p>The ruler joins the marker centres, {aid.lengthMm} mm apart
+        {source === "strip" && <p>The ruler joins the marker centers, {aid.lengthMm} mm apart
           on the {referenceStripFromRulerLength(aid.lengthMm)?.lengthMm} mm strip.
           Keep the aid near the tool edge you need to fit and verify that dimension.
           {pendingAidRequiresPerspective && " This tilted aid needs paper perspective correction before its scale can be used."}

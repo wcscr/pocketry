@@ -36,12 +36,20 @@ describe("notched stacking lip", () => {
       const foot = arena.track(buildBase(kernel, { gridX: 1, gridY: 1 }, quality.circularSegments).translate([x, 0, rim]));
       expect(arena.track(built.solid.intersect(foot)).volume()).toBeLessThan(1e-5);
     }
-    // Cell centres have receiving relief; the grid junction retains its web.
+    // The long perimeter edge is relieved at the cell midpoint and retains a web at the grid line.
     expect(volumeAt(built.solid, -21, 19.45, rim + 3.2)).toBe(0);
     expect(volumeAt(built.solid, 0, 19.45, rim + 3.2)).toBeCloseTo(.000008, 8);
     expect(extractPrintableMeshData(kernel, built.solid).indices.length).toBeGreaterThan(0);
     expect(validateBinSpec(spec).ok).toBe(true);
   });
+});
+
+it("leaves the central cell of a 3×3 hollow bin open at the stacking plane", () => {
+  const spec = parseBinSpec({ gridX: 3, gridY: 3, heightUnits: 3, fill: "none", ...notchedPreset() });
+  const { solid } = buildBin(kernel, spec, EXPORT_QUALITY);
+  const interior = arena.track(arena.track(wasm.Manifold.cube([42, 42, 1])).translate([-21, -21, 23.5]));
+  expect(arena.track(solid.intersect(interior)).volume()).toBe(0);
+  expect(volumeAt(solid, 21, 61.45, 24.2)).toBeCloseTo(.000008, 8);
 });
 
 it("exports a notched bin with non-overlapping floor and rim materials", () => {
@@ -91,10 +99,14 @@ it("exports a notched bin with non-overlapping floor and rim materials", () => {
   }
 });
 
-it("leaves unnotched and flush-lipped bins unchanged", () => {
+it("exports ordinary geometry whenever the saved notch preference is dormant or off", () => {
   const legacy = parseBinSpec({ gridX: 1, gridY: 1, heightUnits: 3 });
   const flush = parseBinSpec({ ...legacy, lip: "none" });
-  for (const [a, b] of [[legacy, parseBinSpec({ ...legacy, lipNotches: false })], [flush, parseBinSpec({ ...flush, lipNotches: true })]]) {
+  const half = parseBinSpec({ ...legacy, gridPitch: "half" });
+  const quarter = parseBinSpec({ ...legacy, gridPitch: "quarter" });
+  const arbitrary = parseBinSpec({ ...legacy, arbitrarySizeMm: { width: 60, length: 40 }, flatBottom: true });
+  for (const a of [legacy, flush, half, quarter, arbitrary]) {
+    const b = parseBinSpec({ ...a, lipNotches: a !== legacy });
     const before = buildBin(kernel, a, PREVIEW_QUALITY).solid, after = buildBin(kernel, b, PREVIEW_QUALITY).solid;
     expect(arena.track(before.subtract(after)).volume()).toBe(0);
     expect(arena.track(after.subtract(before)).volume()).toBe(0);

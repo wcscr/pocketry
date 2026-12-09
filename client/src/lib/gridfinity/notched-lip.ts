@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from Gridfinity Extended by ostat, revision 94d5a3e2d39e0b90894c042a255fc487cfcc9197.
-// Pocketry adaptation modified 2026-11-02.
+// Arucious ported the Extended rim to Pocketry's Manifold geometry (2026-12-05).
+// The pad_oversize bevel and clearance come from Jamie (vector76), MIT; see NOTICE.
 // See NOTICE and client/public/licenses/GridfinityExtended-GPL-3.0.txt. Native Manifold port
 // of per-cell receiving cavities in the stacking lip. Pocketry's existing foot profile
 // and lip height are retained; this is not an Extended mesh.
@@ -14,7 +15,7 @@ import { roundedRectPolygon } from "./profiles";
 
 /** Replace the upper continuous rim with cell-by-cell receiving relief.
  * Like Extended's frame_cavity/pad_oversize, rounded cell corners leave webs
- * at grid boundaries. Native lower support and all standard foot dimensions
+ * where grid boundaries meet the perimeter. Native lower support and all standard foot dimensions
  * are preserved; the upper female taper has at least 0.25 mm radial clearance. */
 export function notchedStackingLip(kernel: Kernel, spec: WallSpec, ordinary: Manifold, segments: number): Manifold {
   const { arena, Manifold } = kernel;

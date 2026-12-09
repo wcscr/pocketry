@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { INITIAL_BIN_SPEC, applyProjectEditBatch } from "../../client/src/state/bin-store";
+import { INITIAL_BIN_SPEC } from "../../client/src/state/bin-store";
+import { applyProjectEditBatch } from "../../client/src/state/project-edit-batch";
 import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import {
@@ -9,24 +10,34 @@ import {
 } from "../../client/src/lib/gridfinity/worker-api";
 import { MODEL_FORMATS } from "../../client/src/lib/project/model-export";
 import { minAreaObb } from "../../shared/geometry/obb";
+import { ringBounds } from "../../shared/geometry/rings";
 import { binLengthMm, binWidthMm } from "../../shared/gridfinity/bin-size";
 import {
+  defaultPocketFloorThicknessMm,
   effectiveFingerHoleBottomFilletMm,
   effectiveFingerHoleDepthMm,
   effectiveFingerHoleTopFilletMm,
+  effectivePocketBottomFilletMm,
+  effectivePocketSectionBottomFilletMm,
+  effectivePocketTopFilletMm,
   hasFlatFingerHoleBottom,
   pocketDepths,
+  pocketLayoutAllowanceMm,
+  pocketOccupiedOutline,
+  pocketSectionOutlines,
   resolvePlacedPocketDepth,
   type TracedShape,
 } from "../../shared/gridfinity/cutout";
 import { infillTopZ } from "../../shared/gridfinity/fill";
 import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
+import { labelTabSurfaces, labelTabWritingArea } from "../../shared/gridfinity/label-tab-surfaces";
 import { renderProjectLayoutSvg } from "../../shared/gridfinity/layout-svg";
 import type { AutomationModelFormat, FitCheckExportOptions } from "./export-worker";
 import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_PROJECT_EDITS, projectEditSchema, svgRefSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
-import { BASE_HEIGHT, binWallThicknessMm, D_WALL, STACKING_LIP_DEPTH } from "../../shared/gridfinity/standard";
+import { activeSnapLabelFace, activeSnapLabelSettings, snapLabelTabKeys } from "../../shared/gridfinity/snap-label";
+import { BASE_HEIGHT, binHeightMm, binWallThicknessMm, D_WALL, STACKING_LIP_DEPTH } from "../../shared/gridfinity/standard";
 import { surfaceTextSurface } from "../../shared/gridfinity/surface-text";
 import { planSvgBin, svgBinOptionsSchema, type SvgBinOptions, type SvgBinSummary } from "../../shared/gridfinity/svg-bin";
 import { binSpecSchema, parseBinSpec } from "../../shared/gridfinity/types";
@@ -96,21 +107,31 @@ export interface AutomationWorkspace {
   readPlan(planId: string, maxBytes: number): Promise<Uint8Array | null>;
 }
 
-/** Decode raw SVG bytes read from disk, honoring an explicit XML encoding declaration when present. */
-function decodeSvgBytes(bytes: Uint8Array): string {
-  const prefix = new TextDecoder("latin1").decode(bytes.subarray(0, 256));
-  const declared = prefix.match(/^\s*(?:\uFEFF)?<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().toLowerCase();
+/** Decode raw SVG bytes read from disk, honoring UTF-16/UTF-8 BOMs and explicit XML encoding declarations. */
+export function decodeSvgBytes(bytes: Uint8Array): string {
+  if (bytes.byteLength >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+      return new TextDecoder("utf-16le", { fatal: false }).decode(bytes.subarray(2));
+    }
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+      return new TextDecoder("utf-16be", { fatal: false }).decode(bytes.subarray(2));
+    }
+  }
+  const hasUtf8Bom = bytes.byteLength >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  const payload = hasUtf8Bom ? bytes.subarray(3) : bytes;
+  const prefix = new TextDecoder("latin1").decode(payload.subarray(0, 256));
+  const declared = prefix.match(/^\s*<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().toLowerCase();
   if (declared && declared !== "utf-8" && declared !== "utf8") {
     const label = declared === "iso-8859-1" || declared === "iso8859-1" || declared === "latin1" || declared === "latin-1"
       ? "windows-1252"
       : declared;
     try {
-      return new TextDecoder(label).decode(bytes);
+      return new TextDecoder(label).decode(payload);
     } catch {
       throw new LibraryError("validation", `Unsupported SVG character encoding "${declared}". Save the SVG as UTF-8.`);
     }
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  return new TextDecoder("utf-8", { fatal: false }).decode(payload);
 }
 
 function memoryWorkspace(): AutomationWorkspace {
@@ -201,6 +222,8 @@ const planIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId 
   .describe("Content-addressed plan ID from stage_svg_bin.");
 const editPlanIdSchema = z.string().regex(/^plan-[0-9a-f]{64}$/, "Expected a planId returned by stage_edits.")
   .describe("Content-addressed plan ID from stage_edits (bound to this projectId and base revision).");
+const previewTokenSchema = z.string().regex(/^preview-[0-9a-f]{64}$/, "Expected a previewToken returned by apply_edits.")
+  .describe("Optional read-only preview token from apply_edits. When supplied, commit_project verifies that the revision, edits, and referenced SVG files still match the preview.");
 const svgDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const stagedEditPlanSchema = z.strictObject({
   kind: z.literal(STAGED_EDIT_PLAN_KIND),
@@ -211,14 +234,43 @@ const stagedEditPlanSchema = z.strictObject({
   svgDigests: z.record(svgRefSchema, svgDigestSchema).optional(),
 });
 
-const copyProjectInput = projectRef.extend({
+async function computeEditPreviewToken(
+  projectId: string,
+  baseRevision: string,
+  edits: readonly ProjectEdit[],
+  svgDigests: Readonly<Record<string, string>>,
+): Promise<string> {
+  const hash = await inputFingerprint({
+    kind: "edit-preview",
+    version: 1,
+    projectId,
+    baseRevision,
+    edits,
+    svgDigests,
+  });
+  return `preview-${hash}`;
+}
+
+export const copyProjectMcpInput = projectRef.extend({
   requestId: requestIdSchema,
   name: projectNameSchema,
   expectedBase: z.null(),
+});
+
+const copyProjectInput = copyProjectMcpInput.extend({
   planId: editPlanIdSchema.optional(),
   edits: editList.optional(),
 }).refine(input => !(input.planId && input.edits), "Provide either planId or edits, not both.").meta({
   not: { required: ["planId", "edits"] },
+});
+
+export const commitProjectMcpInput = z.strictObject({
+  requestId: requestIdSchema,
+  projectId: projectIdSchema,
+  expectedBase: revisionIdSchema,
+  edits: editList,
+  previewToken: previewTokenSchema.optional(),
+  editToken: editTokenSchema.optional(),
 });
 
 const commitProjectInput = z.strictObject({
@@ -227,12 +279,19 @@ const commitProjectInput = z.strictObject({
   expectedBase: revisionIdSchema,
   planId: editPlanIdSchema.optional(),
   edits: editList.optional(),
+  previewToken: previewTokenSchema.optional(),
   editToken: editTokenSchema.optional(),
 }).refine(
   input => Boolean(input.planId) !== Boolean(input.edits),
   "Provide either planId (from stage_edits) or edits, not both.",
+).refine(
+  input => !(input.planId && input.previewToken),
+  "Do not combine planId with previewToken.",
 ).meta({
-  oneOf: [{ required: ["planId"] }, { required: ["edits"] }],
+  allOf: [
+    { oneOf: [{ required: ["planId"] }, { required: ["edits"] }] },
+    { not: { required: ["planId", "previewToken"] } },
+  ],
 });
 
 const svgBinSourceFields = {
@@ -297,12 +356,59 @@ function summarize(doc: ProjectDoc) {
   };
 }
 
+function describeEditChanges(before: ProjectDoc, after: ProjectDoc, adjustedPocketIds: readonly string[]) {
+  const beforePocketIds = new Set(before.cutouts.map(cutout => cutout.id));
+  const beforeFingerIds = new Set(before.fingerHoles.map(hole => hole.id));
+  const beforeLabelIds = new Set(before.spec.surfaceTexts.map(label => label.id));
+  const created = {
+    pocketIds: after.cutouts.filter(cutout => !beforePocketIds.has(cutout.id)).map(cutout => cutout.id),
+    fingerIds: after.fingerHoles.filter(hole => !beforeFingerIds.has(hole.id)).map(hole => hole.id),
+    labelIds: after.spec.surfaceTexts.filter(label => !beforeLabelIds.has(label.id)).map(label => label.id),
+  };
+
+  const adjustedSet = new Set(adjustedPocketIds);
+  const adjustedPockets = after.cutouts.flatMap(cutout => {
+    if (!adjustedSet.has(cutout.id)) return [];
+    return [{
+      id: cutout.id,
+      ...(cutout.split ? { splitDepths: cutout.split.depths } : { depth: cutout.depth }),
+    }];
+  });
+
+  return {
+    created,
+    ...(adjustedPockets.length > 0 ? { adjustedPockets } : {}),
+  };
+}
+
 /** Token-efficient, vertex-free object inventory and physical bin envelope. */
 function summarizeLayout(doc: ProjectDoc) {
   const { spec } = doc;
   const wallMm = binWallThicknessMm(spec);
   const shapesById = new Map(doc.shapes.map(shape => [shape.id, shape]));
   const outerMm = binDimensionsMm(spec);
+  const defaultFloorMm = defaultPocketFloorThicknessMm(spec);
+  const tabSurfaces = labelTabSurfaces(spec);
+  const resolvedTabSurfaces = tabSurfaces.map(surface => {
+    const area = labelTabWritingArea(spec, surface, 0);
+    const bounds = area && area.bounds.maxX - area.bounds.minX > 1e-6 && area.bounds.maxY - area.bounds.minY > 1e-6
+      ? area.bounds
+      : null;
+    return {
+      key: surface.key,
+      topZMm: roundMm(surface.z),
+      textRotationDeg: surface.textRotationDeg,
+      writableBoundsMm: bounds
+        ? {
+            minX: roundMm(bounds.minX),
+            maxX: roundMm(bounds.maxX),
+            minY: roundMm(bounds.minY),
+            maxY: roundMm(bounds.maxY),
+          }
+        : null,
+    };
+  });
+  const activeSnap = activeSnapLabelSettings(spec);
   let remainingObbPoints = MAX_LAYOUT_OBB_TOTAL_POINTS;
   return {
     envelope: {
@@ -323,15 +429,34 @@ function summarizeLayout(doc: ProjectDoc) {
         ...(spec.arbitrarySizeMm ? { arbitrarySizeMm: spec.arbitrarySizeMm } : {}),
       },
       bottom: spec.pegBottom ? "peg" : spec.flatBottom ? "flat" : "gridfinity",
+      magnetHoles: spec.magnetHoles,
+      screwHoles: spec.screwHoles,
+      magnetCrushRibs: spec.magnetCrushRibs,
       lip: spec.lip,
       lipIntrusionMm: spec.lip === "standard" ? roundMm(STACKING_LIP_DEPTH - D_WALL) : 0,
       wallThicknessMm: roundMm(wallMm),
+      ...(spec.wallSlant ? { wallSlant: spec.wallSlant } : {}),
       fill: spec.fill,
       fillHeightPercent: spec.fillHeightPercent ?? 100,
+      adjustFixedPocketDepths: spec.adjustFixedPocketDepths,
       infillTopZMm: roundMm(infillTopZ(spec)),
-      baseHeightMm: BASE_HEIGHT,
-      compartments: spec.compartments,
+      baseHeightMm: roundMm(Math.min(BASE_HEIGHT, binHeightMm(spec.heightUnits))),
+      defaultPocketFloorMm: roundMm(defaultFloorMm),
+      compartments: {
+        ...spec.compartments,
+        ...(spec.fill === "solid" ? { dormant: true } : {}),
+      },
       ...(spec.labelTab ? { labelTab: spec.labelTab } : {}),
+      ...(resolvedTabSurfaces.length ? { labelTabSurfaces: resolvedTabSurfaces } : {}),
+      ...(activeSnap ? {
+        snapLabels: {
+          enabled: true,
+          face: activeSnapLabelFace(activeSnap) ? "expanded" : "flush",
+          labelCount: activeSnap.labels.length,
+          tabKeys: snapLabelTabKeys(activeSnap, tabSurfaces),
+        },
+      } : {}),
+      ...(spec.textColor ? { textColor: spec.textColor } : {}),
     },
     shapes: doc.shapes.map(shape => {
       let outerCount = 0;
@@ -362,15 +487,51 @@ function summarizeLayout(doc: ProjectDoc) {
     pockets: doc.cutouts.map(cutout => {
       const shape = shapesById.get(cutout.shapeId);
       const activeDepths = pocketDepths(cutout);
-      const resolvedDepths = activeDepths.map(depth => {
-        const resolved = shape ? resolvePlacedPocketDepth(spec, depth, shape, cutout) : null;
+      const requestedCornerRoundMm = roundMm(cutout.cornerRoundMm);
+      const effectiveCornerRoundMm = cutout.profileBottom ? 0 : requestedCornerRoundMm;
+      const requestedTopFilletMm = roundMm(cutout.topFilletMm);
+      const effectiveTopFilletMm = roundMm(effectivePocketTopFilletMm(spec, cutout, shape));
+      const requestedBottomFilletMm = roundMm(cutout.bottomFilletMm);
+      const effectiveBottomFilletMm = roundMm(effectivePocketBottomFilletMm(spec, cutout, shape));
+      const sectionShapes = pocketSectionOutlines(cutout, shape);
+      const resolvedDepths = activeDepths.map((depth, index) => {
+        const sectionShape = sectionShapes[index];
+        const resolved = sectionShape ? resolvePlacedPocketDepth(spec, depth, sectionShape, cutout) : null;
+        const sectionBottomFilletMm = roundMm(effectivePocketSectionBottomFilletMm(spec, cutout, depth, sectionShape));
         return {
           depth,
           resolvedDepthMm: resolved?.depthMm != null ? roundMm(resolved.depthMm) : null,
           floorZMm: resolved?.floorZ != null ? roundMm(resolved.floorZ) : null,
+          ...(activeDepths.length > 1 && (sectionBottomFilletMm > 0 || requestedBottomFilletMm > 0)
+            ? {
+                bottomFilletMm: sectionBottomFilletMm,
+                ...(sectionBottomFilletMm !== requestedBottomFilletMm ? { requestedBottomFilletMm } : {}),
+              }
+            : {}),
         };
       });
       const single = resolvedDepths.length === 1 ? resolvedDepths[0] : null;
+      let boundsMm: { minX: number; maxX: number; minY: number; maxY: number } | undefined;
+      if (shape) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const part of pocketOccupiedOutline(shape, cutout, spec)) {
+          const b = ringBounds(part.outer);
+          if (!b) continue;
+          if (b.minX < minX) minX = b.minX;
+          if (b.minY < minY) minY = b.minY;
+          if (b.maxX > maxX) maxX = b.maxX;
+          if (b.maxY > maxY) maxY = b.maxY;
+        }
+        if (Number.isFinite(minX)) {
+          const allowance = pocketLayoutAllowanceMm(cutout);
+          boundsMm = {
+            minX: roundMm(minX - allowance),
+            maxX: roundMm(maxX + allowance),
+            minY: roundMm(minY - allowance),
+            maxY: roundMm(maxY + allowance),
+          };
+        }
+      }
       return {
         id: cutout.id,
         ...(cutout.name ? { name: cutout.name } : {}),
@@ -378,7 +539,21 @@ function summarizeLayout(doc: ProjectDoc) {
         role: cutout.role ?? "pocket",
         positionMm: { x: roundMm(cutout.position.x), y: roundMm(cutout.position.y) },
         rotationDeg: roundMm(cutout.rotationDeg),
+        ...(cutout.mirrored ? { mirrored: true } : {}),
+        ...(boundsMm ? { boundsMm } : {}),
         clearanceMm: cutout.clearanceMm,
+        ...(effectiveCornerRoundMm > 0 || requestedCornerRoundMm > 0 ? {
+          cornerRoundMm: effectiveCornerRoundMm,
+          ...(effectiveCornerRoundMm !== requestedCornerRoundMm ? { requestedCornerRoundMm } : {}),
+        } : {}),
+        ...(effectiveTopFilletMm > 0 || requestedTopFilletMm > 0 ? {
+          topFilletMm: effectiveTopFilletMm,
+          ...(effectiveTopFilletMm !== requestedTopFilletMm ? { requestedTopFilletMm } : {}),
+        } : {}),
+        ...(effectiveBottomFilletMm > 0 || requestedBottomFilletMm > 0 ? {
+          bottomFilletMm: effectiveBottomFilletMm,
+          ...(effectiveBottomFilletMm !== requestedBottomFilletMm ? { requestedBottomFilletMm } : {}),
+        } : {}),
         ...(single
           ? {
               depth: single.depth,
@@ -428,9 +603,15 @@ function summarizeLayout(doc: ProjectDoc) {
       text: label.text,
       surface: surfaceTextSurface(spec, label),
       positionMm: { x: roundMm(label.position.x), y: roundMm(label.position.y) },
+      font: typeof label.font === "string" ? label.font : label.font.name,
+      style: label.style ?? "raised",
       sizeMm: label.sizeMm,
+      heightMm: label.heightMm,
       ...(label.rotationDeg ? { rotationDeg: roundMm(label.rotationDeg) } : {}),
       ...(label.symbol ? { symbol: label.symbol } : {}),
+      ...(label.symbolRotationDeg !== undefined ? { symbolRotationDeg: roundMm(label.symbolRotationDeg) } : {}),
+      ...(label.symbolSizeMm !== undefined ? { symbolSizeMm: label.symbolSizeMm } : {}),
+      ...(label.symbolGapMm !== undefined ? { symbolGapMm: label.symbolGapMm } : {}),
     })),
     materials: doc.materials ?? null,
   };
@@ -537,14 +718,32 @@ export class AutomationService {
         this.locks.end(projectId, editToken);
         return { projectId, released: true };
       }),
-    apply_edits: tool(projectRef.extend({ edits: editList }), "Read-only preview of a bounded semantic edit batch. Writes nothing. Use stage_edits to stage a reusable planId, or pass edits directly to commit_project or copy_project.", true,
-      async ({ projectId, revision, edits }, signal) => {
+    apply_edits: tool(projectRef.extend({
+      edits: editList,
+      includeLayout: z.boolean().optional().describe("Include post-edit layout (envelope, pocket bounds, tab surfaces, labels)."),
+    }), "Read-only preview of a bounded semantic edit batch. Writes nothing. Returns previewToken (or null if invalid) binding revision, edits, and referenced SVG digests for commit_project.", true,
+      async ({ projectId, revision, edits, includeLayout }, signal) => {
         const saved = await this.library.read(projectId, revision);
         checkCancellation(signal);
-        const { resolvedSvgs } = await this.resolveSvgEdits(edits);
+        const { resolvedSvgs, svgDigests } = await this.resolveSvgEdits(edits);
         checkCancellation(signal);
         const result = await this.edit(saved.doc, edits, resolvedSvgs, signal);
-        return { projectId, baseRevision: revision, summary: summarize(result.project), validation: result.validation };
+        const previewToken = result.validation.ok
+          ? await computeEditPreviewToken(projectId, revision, edits, svgDigests)
+          : null;
+        const layout = includeLayout ? summarizeLayout(result.project) : undefined;
+        if (layout && encode(JSON.stringify(layout)).byteLength > MAX_DETAIL_BYTES) {
+          throw new LibraryError("resource-limit", "The previewed layout exceeds the response size limit.", { projectId, revision });
+        }
+        return {
+          projectId,
+          baseRevision: revision,
+          previewToken,
+          summary: summarize(result.project),
+          ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
+          ...(layout ? { layout } : {}),
+          validation: result.validation,
+        };
       }),
     stage_edits: tool(projectRef.extend({ edits: editList }), "Preview and stage a validated semantic edit batch as a content-addressed plan file in the library folder (pinning SHA-256 digests of any referenced SVG imports). Returns planId (or null if invalid) to pass to commit_project or copy_project without repeating edits.", false,
       async ({ projectId, revision, edits }, signal) => {
@@ -565,7 +764,14 @@ export class AutomationService {
           }));
           planId = await this.stagePlan(planBytes, signal);
         }
-        return { projectId, baseRevision: revision, planId, summary: summarize(result.project), validation: result.validation };
+        return {
+          projectId,
+          baseRevision: revision,
+          planId,
+          summary: summarize(result.project),
+          ...describeEditChanges(saved.doc, result.project, result.adjustedPocketIds),
+          validation: result.validation,
+        };
       }),
     preview_svg_bin: tool(previewSvgBinInput,
       "Read-only preview of a single-pocket Gridfinity bin from svgRef (in the library folder) or inline svg. Writes nothing. Returns summary and project by default (includeProject: false omits project). Use stage_svg_bin for compact planId handoff to import_project.",
@@ -596,15 +802,67 @@ export class AutomationService {
       expectedBase: z.null(),
       gridX: binSpecSchema.in.shape.gridX.optional(),
       gridY: binSpecSchema.in.shape.gridY.optional(),
-      heightUnits: binSpecSchema.in.shape.heightUnits.optional().describe("Body height in 7 mm units. Grid bins use 0.5 unit increments."),
+      gridPitch: binSpecSchema.in.shape.gridPitch.removeDefault().optional(),
+      arbitrarySizeMm: binSpecSchema.in.shape.arbitrarySizeMm.removeDefault().optional(),
+      heightUnits: binSpecSchema.in.shape.heightUnits.optional().describe("Body height in 7 mm units. Grid bins use 0.5u increments."),
+      lip: binSpecSchema.in.shape.lip.removeDefault().optional(),
       fill: z.enum(["none", "solid"]).optional(),
-    }), "Create and commit an empty Gridfinity project with a new stable ID.", false,
+      adjustFixedPocketDepths: z.boolean().optional(),
+      flatBottom: z.boolean().optional(),
+      magnetHoles: z.boolean().optional(),
+      screwHoles: z.boolean().optional(),
+      magnetCrushRibs: z.boolean().optional(),
+    }), "Create and commit an empty Gridfinity or exact-mm project with a new stable ID.", false,
       async (input, signal) => this.publish("create_project", input, signal, async () => {
-        const { name, gridX, gridY, heightUnits, fill } = input;
+        const {
+          name, gridX, gridY, gridPitch, arbitrarySizeMm, heightUnits, lip, fill,
+          adjustFixedPocketDepths, flatBottom, magnetHoles, screwHoles, magnetCrushRibs,
+        } = input;
+        const nextFill = fill ?? INITIAL_BIN_SPEC.fill;
+        if (adjustFixedPocketDepths !== undefined && nextFill !== "solid") {
+          throw new LibraryError("validation", "adjustFixedPocketDepths requires a solid-fill bin.");
+        }
+        const isArbitrary = arbitrarySizeMm !== undefined && arbitrarySizeMm !== null;
+        if (isArbitrary) {
+          if (gridX !== undefined || gridY !== undefined || gridPitch !== undefined) {
+            throw new LibraryError("validation", "Do not mix gridX, gridY, or gridPitch with arbitrarySizeMm.");
+          }
+          if (flatBottom === false) {
+            throw new LibraryError("validation", "Arbitrary sizes require flatBottom: true.");
+          }
+          if (magnetHoles || screwHoles || magnetCrushRibs) {
+            throw new LibraryError("validation", "Magnet and screw holes apply only to Gridfinity feet, not arbitrary-size bins.");
+          }
+        }
+        const nextFlatBottom = isArbitrary ? true : (flatBottom ?? INITIAL_BIN_SPEC.flatBottom);
+        const nextAutoFlatBottom = isArbitrary && flatBottom === undefined;
+        const nextPitch = gridPitch ?? INITIAL_BIN_SPEC.gridPitch;
+        if (magnetHoles || screwHoles || magnetCrushRibs) {
+          if (nextFlatBottom) {
+            throw new LibraryError("validation", "Magnet and screw holes apply only to Gridfinity feet, not flat-bottom bins.");
+          }
+          if (nextPitch !== "full") {
+            throw new LibraryError("validation", "Magnet and screw holes require the full 42 mm grid pitch.");
+          }
+        }
+        if (magnetCrushRibs && !magnetHoles) {
+          throw new LibraryError("validation", "magnetCrushRibs requires magnetHoles: true.");
+        }
         const spec = parseBinSpec({
           ...INITIAL_BIN_SPEC,
-          gridX: gridX ?? INITIAL_BIN_SPEC.gridX, gridY: gridY ?? INITIAL_BIN_SPEC.gridY,
-          heightUnits: heightUnits ?? INITIAL_BIN_SPEC.heightUnits, fill: fill ?? INITIAL_BIN_SPEC.fill,
+          gridX: gridX ?? INITIAL_BIN_SPEC.gridX,
+          gridY: gridY ?? INITIAL_BIN_SPEC.gridY,
+          gridPitch: nextPitch,
+          arbitrarySizeMm: arbitrarySizeMm ?? null,
+          heightUnits: heightUnits ?? INITIAL_BIN_SPEC.heightUnits,
+          lip: lip ?? INITIAL_BIN_SPEC.lip,
+          fill: nextFill,
+          adjustFixedPocketDepths: adjustFixedPocketDepths ?? INITIAL_BIN_SPEC.adjustFixedPocketDepths,
+          flatBottom: nextFlatBottom,
+          autoFlatBottom: nextAutoFlatBottom,
+          magnetHoles: magnetHoles ?? false,
+          screwHoles: screwHoles ?? false,
+          magnetCrushRibs: magnetCrushRibs ?? false,
         });
         const project = { schemaVersion: PROJECT_SCHEMA_VERSION, name, spec, shapes: [], cutouts: [], fingerHoles: [] };
         return { project, parents: [], requireValidLayout: true };
@@ -619,7 +877,7 @@ export class AutomationService {
           if (inlineProject) return { project: { ...inlineProject, name: input.name }, parents: [] };
           const parsed = await this.readStagedJson(input.planId!, "Staged plan not found. Run stage_svg_bin again.");
           if (parsed.kind === STAGED_EDIT_PLAN_KIND) {
-            throw new LibraryError("validation", "This planId is an edit batch from stage_edits; pass it to commit_project or copy_project.", { planId: input.planId });
+            throw new LibraryError("validation", "This planId is a CLI edit batch from stage_edits; pass it to commit_project or copy_project via the CLI (over MCP, call commit_project with inline edits).", { planId: input.planId });
           }
           const project = readFolderProject(parsed);
           return { project: { ...project, name: input.name }, parents: [] };
@@ -641,13 +899,13 @@ export class AutomationService {
         };
       })),
     commit_project: tool(commitProjectInput,
-      "Commit a validated batch (via planId from stage_edits or inline edits) against the expected single head, retaining one undo step.", false,
+      "Commit a validated batch (via planId from stage_edits or inline edits with optional previewToken from apply_edits) against the expected single head, retaining one undo step.", false,
       async ({ editToken, ...input }, signal) => {
         let resolvedBatch: { edits: ProjectEdit[]; resolvedSvgs: Map<string, { text: string; digest: string }> } | undefined;
         return this.publish("commit_project", input, signal, async () => {
           const batch = resolvedBatch ?? (input.planId
             ? await this.resolveStagedEdits(input.planId, input.projectId, input.expectedBase)
-            : { edits: input.edits!, resolvedSvgs: (await this.resolveSvgEdits(input.edits!)).resolvedSvgs });
+            : await this.resolveDirectEdits(input.projectId, input.expectedBase, input.edits!, input.previewToken));
           const source = await this.library.read(input.projectId, input.expectedBase);
           return {
             project: (await this.edit(source.doc, batch.edits, batch.resolvedSvgs, signal)).project,
@@ -656,10 +914,12 @@ export class AutomationService {
         }, {
           projectId: input.projectId,
           editToken,
-          // Verify immutable staged planId and pinned SVG digests after idempotency lookup and before claiming the project lock.
+          // Verify immutable staged planId or read-only previewToken (including pinned SVG digests) after idempotency lookup and before claiming the project lock.
           preflight: input.planId
             ? async () => { resolvedBatch = await this.resolveStagedEdits(input.planId!, input.projectId, input.expectedBase); }
-            : undefined,
+            : input.previewToken
+              ? async () => { resolvedBatch = await this.resolveDirectEdits(input.projectId, input.expectedBase, input.edits!, input.previewToken); }
+              : undefined,
         });
       }),
     inspect_request: tool(z.strictObject({ requestId: requestIdSchema, revision: revisionIdSchema.optional() }), "Find an operation’s durable publication and its current heads after a lost or uncertain reply.", true,
@@ -698,6 +958,12 @@ export class AutomationService {
           }
           // Match Bin's surface fit-check gating: non-text layout errors block export, while misplaced labels do not.
           const blocking = projectLayoutIssues(saved.doc).filter(issue => issue.severity === "error" && !issue.surfaceTextIds?.length);
+          if (blocking.length) {
+            throw new LibraryError("validation", blocking.map(issue => issue.message).join("\n"));
+          }
+        } else if (format !== "backup" && format !== "layout-svg") {
+          // Match Bin's 3D export gating: fail fast on layout errors before spawning a Manifold WASM worker.
+          const blocking = projectLayoutIssues(saved.doc).filter(issue => issue.severity === "error");
           if (blocking.length) {
             throw new LibraryError("validation", blocking.map(issue => issue.message).join("\n"));
           }
@@ -792,6 +1058,7 @@ export class AutomationService {
     edits: readonly ProjectEdit[],
     pinnedDigests?: Readonly<Record<string, string>>,
     planId?: string,
+    previewPinned = false,
   ): Promise<{ resolvedSvgs: Map<string, { text: string; digest: string }>; svgDigests: Record<string, string> }> {
     const refs = [...new Set(
       edits
@@ -811,8 +1078,13 @@ export class AutomationService {
       try {
         rawBytes = await this.workspace.readSvgImport(svgRef, MAX_SVG_BYTES);
       } catch (cause) {
-        if (pinnedDigests !== undefined && cause instanceof LibraryError && cause.code === "not-found") {
-          throw new LibraryError("conflict", "A staged SVG import was removed after staging. Run stage_edits again.", { svgRef, planId });
+        if (cause instanceof LibraryError && cause.code === "not-found") {
+          if (pinnedDigests !== undefined) {
+            throw new LibraryError("conflict", "A staged SVG import was removed after staging. Run stage_edits again.", { svgRef, planId });
+          }
+          if (previewPinned) {
+            throw new LibraryError("conflict", "A previewed SVG import was removed after preview. Run apply_edits again.", { svgRef });
+          }
         }
         throw cause;
       }
@@ -827,6 +1099,26 @@ export class AutomationService {
       svgDigests[svgRef] = actualDigest;
     }
     return { resolvedSvgs, svgDigests };
+  }
+
+  private async resolveDirectEdits(
+    projectId: string,
+    expectedBase: string,
+    edits: readonly ProjectEdit[],
+    previewToken?: string,
+  ): Promise<{ edits: ProjectEdit[]; resolvedSvgs: Map<string, { text: string; digest: string }> }> {
+    const { resolvedSvgs, svgDigests } = await this.resolveSvgEdits(edits, undefined, undefined, previewToken !== undefined);
+    if (previewToken !== undefined) {
+      const actualToken = await computeEditPreviewToken(projectId, expectedBase, edits, svgDigests);
+      if (actualToken !== previewToken) {
+        throw new LibraryError(
+          "conflict",
+          "The previewToken does not match the current project revision, edits, or SVG imports. Run apply_edits again before committing.",
+          { projectId, expectedBase },
+        );
+      }
+    }
+    return { edits: [...edits], resolvedSvgs };
   }
 
   private async resolveStagedEdits(
@@ -884,7 +1176,7 @@ export class AutomationService {
       throw new LibraryError("validation", result.error.message, { editIndex: result.error.index });
     }
     const normalized = readFolderProject(serializeProjectDoc(result.project));
-    return { project: normalized, validation: validationFor(normalized) };
+    return { project: normalized, adjustedPocketIds: result.adjustedPocketIds, validation: validationFor(normalized) };
   }
 
   private async publish(

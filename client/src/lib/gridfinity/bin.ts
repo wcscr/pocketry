@@ -298,6 +298,8 @@ export interface BuildBinWithCutoutsOptions {
   /** Share the rim material and depth with internal divider tops. */
   colorDividerTops?: boolean;
   colorSubBinLabelFrontEdges?: boolean;
+  /** Assemble a separate overlay for the 3D preview. */
+  previewInstalledSnapLabels?: boolean;
 }
 
 /** Keep the color cutter clear of coincident wall and tab faces during CSG. */
@@ -323,6 +325,7 @@ export function buildBinWithCutouts(
   bodySolid: Manifold;
   textParts: SurfaceTextPart[];
   snapLabelParts: SnapLabelPart[];
+  installedSnapLabels: ReturnType<typeof buildSnapLabels>["installed"];
   cutoutReports: CutoutBuildReport[];
   validationIssues: ValidationIssue[];
 } {
@@ -366,8 +369,6 @@ export function buildBinWithCutouts(
   const snapSockets = buildSnapSockets(kernel, spec, solid);
   solid = snapSockets.body;
   validationIssues.push(...snapSockets.issues);
-  const { parts: snapLabelParts, issues: snapLabelIssues } = buildSnapLabels(kernel, spec, solid, quality.circularSegments);
-  validationIssues.push(...snapLabelIssues);
   const status = solid.status();
   if (status !== "NoError") {
     throw new Error(`buildBinWithCutouts: manifold reported ${status}`);
@@ -403,6 +404,21 @@ export function buildBinWithCutouts(
     floorInserts = [...floorInserts, floorRegion];
     floorRegions = [...floorRegions, floorRegion];
   }
+
+  // Inset text replaces original material before any floor, tab, or rim color is clipped.
+  const unletteredBody = solid;
+  const { parts: textParts, issues: textIssues } = spec.surfaceTexts.length
+    ? buildSurfaceTexts(kernel, spec, unletteredBody) : { parts: [], issues: [] };
+  validationIssues.push(...textIssues);
+  // Expanded labels must clear the printed bin, including raised fixed lettering.
+  // Inset lettering fills existing material and leaves the same exterior.
+  const raisedParts = textParts.filter(part => part.label.style !== "inset").map(part => part.solid);
+  const printedBody = raisedParts.length ? arena.track(Manifold.union([unletteredBody, ...raisedParts])) : unletteredBody;
+  const { parts: snapLabelParts, issues: snapLabelIssues, installed: installedSnapLabels } = buildSnapLabels(
+    kernel, spec, printedBody, quality.circularSegments, options.previewInstalledSnapLabels ? snapSockets.socketKeys : undefined);
+  validationIssues.push(...snapLabelIssues);
+  const insetParts = textParts.filter(part => part.label.style === "inset");
+  if (insetParts.length) solid = arena.track(Manifold.difference([solid, ...insetParts.map(part => part.solid)]));
 
   let materialParts: BinMaterialParts | null = null;
   let pocketFloors: Manifold | null = null;
@@ -504,14 +520,8 @@ export function buildBinWithCutouts(
   }
 
   const bodySolid = solid;
-  // A misplaced label is reported, not fatal: the bin still previews without it.
-  const { parts: textParts, issues: textIssues } = spec.surfaceTexts.length
-    ? buildSurfaceTexts(kernel, spec, bodySolid) : { parts: [], issues: [] };
-  validationIssues.push(...textIssues);
-  if (textParts.length) solid = arena.track(Manifold.union([bodySolid, ...textParts.map(part => part.solid)]));
-  if (layout) validationIssues.push(...validateInsertionPaths(kernel, solid, insertionPaths, layout.cutouts, layout.shapesById,
-    textParts.map(part => part.solid)));
-  return { parts: base.parts, solid, bodySolid, textParts, snapLabelParts, materialParts, cutoutReports: reports, validationIssues };
+  if (layout) validationIssues.push(...validateInsertionPaths(kernel, printedBody, insertionPaths, layout.cutouts, layout.shapesById, raisedParts));
+  return { parts: base.parts, solid: printedBody, bodySolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
 }
 
 /**

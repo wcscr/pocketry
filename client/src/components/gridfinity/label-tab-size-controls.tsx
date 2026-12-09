@@ -28,7 +28,7 @@ export function LabelTabSizeControls({ spec, onChange }: {
         <HelpHint label="label tab depth">How far the tab reaches into the bin. Smaller depths leave more storage space. Sub-bins limit tabs to half their depth; height and recess can also limit supported shelves. Your entered size is retained. The front rim uses part of this depth.</HelpHint>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <DraftNumberInput id="bin-label-tab-depth" aria-label="Label tab depth in millimetres" className="h-8 w-20"
+        <DraftNumberInput id="bin-label-tab-depth" aria-label="Label tab depth in millimeters" className="h-8 w-20"
           value={depth} min={MIN_LABEL_TAB_DEPTH_MM} max={TAB_DEPTH_MM} step={0.5} displayPrecision={2}
           onValueChange={depthMm => onChange({ depthMm }, true)} onValueCommit={depthMm => onChange({ depthMm })} />
         <span className="text-xs text-muted-foreground">mm</span>
@@ -40,7 +40,7 @@ export function LabelTabSizeControls({ spec, onChange }: {
         <HelpHint label="label tab width">Length along the wall, centered or aligned to the selected end. Limited to the available wall or sub-bin width. Full width follows the wall and keeps this setting for when you return to a partial-width style.</HelpHint>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <DraftNumberInput id="bin-label-tab-width" aria-label="Label tab width in millimetres" className="h-8 w-20"
+        <DraftNumberInput id="bin-label-tab-width" aria-label="Label tab width in millimeters" className="h-8 w-20"
           value={width} min={MIN_LABEL_TAB_WIDTH_MM} max={TAB_WIDTH_NOMINAL_MM} step={1} displayPrecision={2}
           onValueChange={widthMm => onChange({ widthMm }, true)} onValueCommit={widthMm => onChange({ widthMm })} />
         <span className="text-xs text-muted-foreground">mm</span>

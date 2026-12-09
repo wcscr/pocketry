@@ -20,7 +20,7 @@ Automatic hollow-wall thickness uses the numerical height bands documented by
 Gridfinity Extended: 0.95 mm below 8U, 1.2 mm below 16U, and 1.6 mm thereafter.
 Source: https://gridfinity-extended.ostat.com/gridfinity_basic_cup
 This is an independent Pocketry implementation of those dimensional defaults;
-no Gridfinity Extended source code or model assets are incorporated.
+the hollow-wall thickness calculation uses only the published dimensions.
 
 ================================================================================
 GFLabel hardware symbols — BSD-3-Clause
@@ -204,10 +204,11 @@ editing was used for these sample photographs; the supplied originals remain
 unchanged.
 
 The Wiha collection includes 40, 50, 60, and 150 mm blade-length examples and
-an additional photograph showing the bins stacked in a drawer. The three new
-editable examples are final design snapshots; the 60 mm project was recovered
-from the contributor's supplied library backup. Individual JSONs and the
-combined sample library contain the same design snapshots.
+an additional photograph showing the bins stacked in a drawer. The 60 mm project was recovered
+from the contributor's supplied library backup. The original projects and print
+exports are preserved in each Wiha sample's rev-1 directory. The four current
+projects and multicolor exports use the Pocketry.xyz Rev 2 designs with deeper
+driver pockets and finger access. The combined library includes those projects.
 
 The Bessey and Gerber samples use the contributor-supplied tool traces and
 combined design. The individual bins rearrange one tool pocket with transverse
@@ -220,8 +221,8 @@ The SVGs are Pocketry layout illustrations.
 Editable text in the Wiha 150 mm, DeWalt, wire-stripper, mouldline-remover,
 Ryobi, and combined Bessey/Gerber projects was reconstructed from the supplied
 print photographs using the bundled fonts, with approximate sizing, placement,
-and colors. The Bessey spelling was corrected. These project updates leave
-the tool pockets and supplied 3MFs unchanged; the manifest records each photo
+and colors. The Bessey spelling was corrected. Those lettering edits alone left
+the tool pockets and original 3MFs unchanged; the manifest records each photo
 reference and updated project hash.
 
 The mini socket set sample includes the supplied project, print export, and
@@ -593,15 +594,39 @@ client/src/lib/gridfinity/notched-lip.ts adapts the per-cell receiving-cavity
 construction from Gridfinity Extended by ostat, pinned to
 94d5a3e2d39e0b90894c042a255fc487cfcc9197:
 https://github.com/ostat/gridfinity_extended_openscad
-modules/module_gridfinity.scad and module_lip.scad. The adapted module retains
-GPL-3.0-only; its license text is included at
-client/public/licenses/GridfinityExtended-GPL-3.0.txt and ships as
-licenses/GridfinityExtended-GPL-3.0.txt in the browser distribution. Manifold
-construction and the integration with Pocketry's native foot and lip heights
-are new. This is not a byte-for-byte Extended geometry export.
+modules/module_lip.scad uses the frame_cavity and pad_oversize geometry in
+modules/module_gridfinity.scad. Arucious adapted it to Pocketry's native feet,
+lip heights and Manifold kernel. The adapted module retains GPL-3.0-only.
+The GPL text ships in licenses/GridfinityExtended-GPL-3.0.txt in both the browser
+and automation distributions and in client/public/licenses/ in the source tree.
 
-Compatibility review: GPLv3 section 13 expressly permits combining GPLv3 code
-with AGPLv3 code into one work. The adapted module retains GPLv3; AGPLv3's
-section 13 network-interaction requirements apply to the combined application.
-No new runtime dependency or OpenSCAD binary is bundled. Preserve this notice,
-both license texts, and corresponding source when distributing the application.
+GPLv3 and AGPLv3 section 13 permit the combined application. Preserve both
+licenses, this notice and the corresponding source when distributing it.
+The GPL-covered module requires separate rights for proprietary distribution.
+
+The pad_oversize bevel and clearance trace back to gridfinity_openscad by
+Jamie (vector76), gridfinity_modules.scad at revision
+0e7308cd8fc7fb4191aa69d81175a90d10de751c:
+https://github.com/vector76/gridfinity_openscad
+
+MIT License
+
+Copyright (c) 2022 Jamie
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

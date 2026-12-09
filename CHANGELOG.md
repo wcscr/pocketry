@@ -2,7 +2,79 @@
 
 ## Unreleased
 
-- Add optional top notches to the stacking lip, giving each stacked cell its own receiving pocket to reduce wobble.
+## 1.35.0 — 2026-12-09
+
+- Add optional top notches where full 42 mm grid cells meet the perimeter of a stacking rim.
+
+## 1.34.0 — 2026-12-08
+
+- Improved local CLI/MCP bin-design ergonomics: added `includeLayout` to `apply_edits`, exposed conservative placed pocket `boundsMm`, `labelTabSurfaces` writable areas (`null` when covered by the stacking lip), active `snapLabels` state, and `defaultPocketFloorMm` alongside physical `baseHeightMm` in `read_project(detail: "layout")`, supported renaming and mirroring pockets via `update_pocket`, clarified finger-access and hollow-bin material schema notes, and added validated, size-capped MCP image content-block transport support.
+
+## 1.33.4 — 2026-12-07
+
+- Improved mobile touch accessibility: enlarged small destructive controls (including contour delete in Trace and text/selection delete in Bin) to `44×44 px` on touch pointers with clearer spacing from adjacent actions, added a single-tap touch path with a `44 px` hit area for editing the on-canvas Trace ruler length on phones and tablets, and added direct contour selection to the mobile Trace toolbar.
+
+## 1.33.3 — 2026-12-07
+
+- Standardized UI copy and accessibility labels to American English, fixed minor copy bugs (including missing spacing in the pocket removal dialog, storage-neutral sample library copy, touch-appropriate mobile text hints, and sentence-case **Import project**), and accepted locale decimal commas in the on-canvas Trace ruler editor.
+
+## 1.33.2 — 2026-12-07
+
+- Unified core terminology (**Pocket clearance** vs. **Insertion path**, **Keep floor thickness**, **Finger access**, **Experimental features**, and **New bin project** on Trace), replaced the 404 page with a themed screen linking to Trace and Bin, aligned route labels/titles with the router, bound the `[` panel-toggle shortcut across desktop and tablet layouts, and updated in-app Help.
+
+## 1.33.1 — 2026-12-07
+
+- Improved feedback and disabled-control clarity: failed **Add to bin** contour normalization now shows an error toast, Trace detection failures report once instead of twice, Trace announces active tasks with a **Cancel** action for abortable detection, the Bambu Studio multi-color warning appears only when multi-color export is active, and disabled workflow steps and controls explain the next required action inline.
+
+## 1.33.0 — 2026-12-07
+
+- Improved local folder handoff: Trace now honors the active Library storage mode, exposes **Save SVG to local folder** on mobile with a **Copy filename** toast action, moves raw folder request IDs and hashes into collapsible technical details with actionable error text, and passively checks for newer, removed, or competing folder revisions on tab focus without disturbing the open draft.
+
+## 1.32.5 — 2026-12-06
+
+- Improved keyboard and screen-reader accessibility: basic and SVG pocket dialogs now move initial focus into the dialog title, the **3D / Layout** view toggle exposes `role="group"` and `aria-pressed`, pocket and finger-access status badges are exposed via `aria-describedby`, and desktop header links expose `aria-current="page"` and experimental status cleanly.
+
+## 1.32.4 — 2026-12-06
+
+- Surface fit tests now default to **Full surface** when a bin has finger access and no tool pockets, keeping export immediately usable instead of starting in a disabled state.
+
+## 1.32.3 — 2026-12-06
+
+- Local folder saves that hit a newer external revision now show plain recovery choices (**Review latest in Library** and **Save my edits as a new project**), **Project Library** includes a direct **Refresh** button, and competing revisions display timestamps and clarify that other live versions are kept as copies.
+
+## 1.32.2 — 2026-12-06
+
+- Mobile Quick Adjust now matches desktop finger-access depth limits, legacy scoop promotion, fixed pocket minimum depth (`1 mm`), undo labels, and the **Adjust fixture** heading for ULTIM8 fixtures.
+
+## 1.32.1 — 2026-12-06
+
+- Clicking **Trace a Photo** on the empty Trace screen now opens the photo picker directly, and mobile manual calibration shows inline first/second ruler point prompts instead of a redundant **Set scale** button.
+
+## 1.32.0 — 2026-12-06
+
+- In the experimental MCP interface, preview changes with `apply_edits` and pass the returned `previewToken` with the same edits to `commit_project`. If a referenced SVG changes before commit, Pocketry rejects the edit.
+- The MCP tool catalog is about 40% smaller. To edit a copy, call `copy_project` and then `commit_project`. Existing staged edit workflows using `stage_edits` and `planId` remain available through the CLI.
+
+## 1.31.1 — 2026-12-06
+
+Maintenance release.
+
+## 1.31.0 — 2026-12-06
+
+- Set Gridfinity pitch, exact bin dimensions, base hardware, and pocket-depth behavior from the local CLI or MCP.
+- Add rectangular, rounded-rectangular, and circular pockets by dimension, then arrange them together.
+- Configure label tabs and place raised or inset text and hardware symbols, with control over lettering color and rotation.
+
+## 1.30.0 — 2026-12-05
+
+- Preview snap-in labels installed by default. Edit label locations, wording, offsets, rotation, and hardware symbols in Surface text and Layout. Preserve assignments through compartment changes and keep existing fixed lettering on socketed bins.
+- Choose raised or flush color-filled lettering for snap-in labels and ordinary surface text. New tab lettering faces the compartment opening by default. Separate labels with inset lettering export face down.
+
+## 1.29.0 — 2026-12-04
+
+- Expose pocket `cornerRoundMm`, `topFilletMm`, and `bottomFilletMm` in layout reads and pocket edits, and reject pocket depth or fill-height edits that would silently clamp pocket edge fillets.
+- Return created object IDs (`created`) and fill-height-adjusted pocket depths (`adjustedPockets`) from `apply_edits` and `stage_edits`, and expose base hardware, wall slant, and dormant compartment state in `read_project(detail: "layout")`.
+- Report the package version in MCP `serverInfo.version`, decode UTF-16 and UTF-8 BOM SVG imports, fail fast on 3D export layout errors before launching the geometry worker, round fill-height depth adjustments cleanly, and trim redundant MCP schema text to keep `tools/list` compact.
 
 ## 1.28.0 — 2026-12-04
 

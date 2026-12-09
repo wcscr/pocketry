@@ -67,7 +67,7 @@ describe("BinDesignerPage", () => {
     try {
       await flushHydration();
       openConstructionSettings(container);
-      const field = () => container.querySelector<HTMLInputElement>('[aria-label="Bottom edge fillet in millimetres"]');
+      const field = () => container.querySelector<HTMLInputElement>('[aria-label="Bottom edge fillet in millimeters"]');
       const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
       const toggle = (label: string) => toggleConstructionFeature(container, label);
       const enter = (value: string) => {
@@ -114,7 +114,7 @@ describe("BinDesignerPage", () => {
       unmount = reopened.unmount;
       await flushHydration();
       openConstructionSettings(reopened.container);
-      expect(reopened.container.querySelector<HTMLInputElement>('[aria-label="Bottom edge fillet in millimetres"]')!.value).toBe("50");
+      expect(reopened.container.querySelector<HTMLInputElement>('[aria-label="Bottom edge fillet in millimeters"]')!.value).toBe("50");
       expect(current().compartments.scoop).toBe(true);
     } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
   });
@@ -150,7 +150,7 @@ describe("BinDesignerPage", () => {
       toggle("Internal compartments");
       expect(disclosure()!.closest("[hidden]")).toBeNull();
       enter("Sub-bin rows", "2"); enter("Sub-bin columns", "3");
-      enter("Divider thickness in millimetres", "1.5"); toggle("Scoop bottoms");
+      enter("Divider thickness in millimeters", "1.5"); toggle("Scoop bottoms");
       expect(vi.mocked(useBinGeometry).mock.lastCall![0].compartments).toEqual({ enabled: true, rows: 2, columns: 3, dividerThicknessMm: 1.5, scoop: true });
       clickBinHistory(container, "undo");
       expect(vi.mocked(useBinGeometry).mock.lastCall![0].compartments.scoop).toBe(false);
@@ -409,7 +409,7 @@ describe("BinDesignerPage", () => {
     try {
       await flushHydration();
       openConstructionSettings(container);
-      const field = () => container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimetres"]');
+      const field = () => container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimeters"]');
       const toggle = () => toggleInterior(container);
       expect(field()).toBeNull();
       toggle();
@@ -455,7 +455,7 @@ describe("BinDesignerPage", () => {
     }));
     const { container, unmount } = renderPage({ experimental: false });
     const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
-    const field = () => container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimetres"]')!;
+    const field = () => container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimeters"]')!;
     const reset = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Use recommended")!;
     const enter = (label: string, value: string) => {
       const input = container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
@@ -483,7 +483,7 @@ describe("BinDesignerPage", () => {
       }
       expect(container.textContent).toContain("Recommended · follows bin height");
       expect(field().disabled).toBe(false);
-      enter("Wall thickness in millimetres", "0.95");
+      enter("Wall thickness in millimeters", "0.95");
       openSettingsSection(container, "size");
       enter("Bin height in units", "30");
       expect(binWallThicknessMm(current())).toBe(0.95);
@@ -524,8 +524,8 @@ describe("BinDesignerPage", () => {
       if (historyOnly) React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.click());
       openConstructionSettings(container);
       expect(experimentalSettings.enabled).toBe(false);
-      expect(container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimetres"]')!.value).toBe("2.4");
-      expect(container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimetres"]')!.disabled).toBe(false);
+      expect(container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimeters"]')!.value).toBe("2.4");
+      expect(container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimeters"]')!.disabled).toBe(false);
       expect(container.querySelector('[aria-label="Override wall thickness"]')).toBeNull();
       expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toMatchObject({ fill: "none", wallThicknessMm: 2.4 });
     } finally { unmount(); }
@@ -539,7 +539,7 @@ describe("BinDesignerPage", () => {
     });
     const { container, unmount } = renderPage({ experimental: false });
     const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
-    const field = () => container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimetres"]')!;
+    const field = () => container.querySelector<HTMLInputElement>('[aria-label="Wall thickness in millimeters"]')!;
     const warnings = () => projectToast.mock.calls.filter(([message]) => message.title === "Wall thickness below recommendation");
     const draft = (input: HTMLInputElement, value: string) => {
       React.act(() => input.focus());
@@ -642,7 +642,7 @@ describe("BinDesignerPage", () => {
       const group = container.querySelector('[role="group"][aria-label="Wham Bam Systems ULTIM8 peg settings"]')!;
       expect(group.getAttribute("data-property-tone")).toBe("rose");
       expect(group.hasAttribute("data-property-surface")).toBe(true);
-      for (const label of ["Peg underside", "Peg density", "Peg diameter in millimetres", "Peg length in millimetres"]) {
+      for (const label of ["Peg underside", "Peg density", "Peg diameter in millimeters", "Peg length in millimeters"]) {
         expect(group.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
       }
       expect(group.contains(trigger())).toBe(false);
@@ -678,7 +678,7 @@ describe("BinDesignerPage", () => {
       expect(prompt).toContain("set Solid fill to 100%");
       expect(prompt.includes("switch Grid pitch to Arbitrary")).toBe(footprint === "rectangle");
       expect(current()).toEqual(original);
-      expect(document.querySelector<HTMLInputElement>('[aria-label="Jig body thickness in millimetres"]')!.value).toBe("42");
+      expect(document.querySelector<HTMLInputElement>('[aria-label="Jig body thickness in millimeters"]')!.value).toBe("42");
       enterJigThickness("8.5");
       expect(jigDialogButton("Use jig settings").disabled).toBe(footprint === "custom");
       respond("Cancel");
@@ -696,9 +696,9 @@ describe("BinDesignerPage", () => {
       openSettingsSection(container, "size");
       expect(container.querySelector('[aria-label="Grid pitch"]')).toBeNull();
       if (footprint === "rectangle") {
-        expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture width in millimetres"]')!.value).toBe("83.5");
-        expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture length in millimetres"]')!.value).toBe("83.5");
-        expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture body thickness in millimetres"]')!.value).toBe("42");
+        expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture width in millimeters"]')!.value).toBe("83.5");
+        expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture length in millimeters"]')!.value).toBe("83.5");
+        expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture body thickness in millimeters"]')!.value).toBe("42");
       }
       for (const region of ["bin", "floor", "rim", "text"]) expect(viewport().getAttribute(`data-${region}-color`)).toBe(materials.binColor);
       expect(viewport().getAttribute("data-pocket-floor-color")).toBe("off");
@@ -731,7 +731,7 @@ describe("BinDesignerPage", () => {
     const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
     try {
       openUltim8Setup(container);
-      expect(document.querySelector<HTMLInputElement>('[aria-label="Jig body thickness in millimetres"]')!.value).toBe("21");
+      expect(document.querySelector<HTMLInputElement>('[aria-label="Jig body thickness in millimeters"]')!.value).toBe("21");
       for (const value of ["", "1.9", "421"]) {
         enterJigThickness(value);
         expect(jigDialogButton("Use jig settings").disabled).toBe(true);
@@ -825,17 +825,17 @@ describe("BinDesignerPage", () => {
       expect(document.querySelector('[role="alertdialog"]')).toBeNull();
       expect(container.querySelector('[aria-label="Wham Bam Systems ULTIM8 peg settings"]')).not.toBeNull();
       expect(container.querySelector('[data-testid="select-bin-bottom"]')!.textContent).toBe("Wham Bam Systems ULTIM8-compatible pegs");
-      for (const label of ["Peg underside", "Peg density", "Peg diameter in millimetres"]) expect(container.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
+      for (const label of ["Peg underside", "Peg density", "Peg diameter in millimeters"]) expect(container.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
       expect(container.querySelector('[data-testid="experimental-design-notice"]')).toBeNull();
       expect(container.querySelector('[aria-label="Slanted walls (prototype)"]')).toBeNull();
       expect(experimentalSettings.enabled).toBe(false);
-      const diameter = container.querySelector<HTMLInputElement>('[aria-label="Peg diameter in millimetres"]')!;
+      const diameter = container.querySelector<HTMLInputElement>('[aria-label="Peg diameter in millimeters"]')!;
       React.act(() => { diameter.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(diameter,"4.6");diameter.dispatchEvent(new Event("input", { bubbles: true })); });
       React.act(() => diameter.blur());
       React.act(() => experimentalSettings.setEnabled(false));
       expect(current().pegBottom).toEqual({ ...spec.pegBottom!, diameterMm: 4.6 });
       expect(current().arbitrarySizeMm).toEqual(spec.arbitrarySizeMm);expect(current().heightUnits).toBe(spec.heightUnits);
-      expect(container.querySelector('[aria-label="Peg diameter in millimetres"]')).not.toBeNull();
+      expect(container.querySelector('[aria-label="Peg diameter in millimeters"]')).not.toBeNull();
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.click());
       expect(experimentalSettings.enabled).toBe(false);expect(current().pegBottom).toEqual(spec.pegBottom);
     } finally { unmount(); }
@@ -865,7 +865,7 @@ describe("BinDesignerPage", () => {
       expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("4.0 mm below the fixture");
       React.act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
       expect(vi.mocked(useBinGeometry).mock.lastCall?.[0].pegBottom).toEqual({ diameterMm: 4.8, lengthMm: 4, underside: "flat", density: "corners" });
-      const input = () => container.querySelector<HTMLInputElement>('[aria-label="Peg diameter in millimetres"]')!;
+      const input = () => container.querySelector<HTMLInputElement>('[aria-label="Peg diameter in millimeters"]')!;
       React.act(() => {
         input().focus();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), "4.6");
@@ -958,7 +958,7 @@ describe("BinDesignerPage", () => {
           if (current().pegBottom) {
             openSettingsSection(container, "size");
             expect(container.querySelector('[aria-label="Grid pitch"]')).toBeNull();
-            const width = container.querySelector<HTMLInputElement>('[aria-label="Fixture width in millimetres"]')!;
+            const width = container.querySelector<HTMLInputElement>('[aria-label="Fixture width in millimeters"]')!;
             React.act(() => { width.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(width, "125.5"); width.dispatchEvent(new Event("input", { bubbles: true })); });
             React.act(() => width.blur());
           } else choose("size", "Grid pitch", "Arbitrary · no Gridfinity");
@@ -1022,7 +1022,7 @@ describe("BinDesignerPage", () => {
       // Returning to a matching grid restores the prior user preference.
       openSettingsSection(container, "size");
       for (const axis of ["width", "length"]) {
-        const input = container.querySelector<HTMLInputElement>(`[aria-label="Bin ${axis} in millimetres"]`)!;
+        const input = container.querySelector<HTMLInputElement>(`[aria-label="Bin ${axis} in millimeters"]`)!;
         React.act(() => { input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "83.5"); input.dispatchEvent(new Event("input", { bubbles: true })); });
         React.act(() => input.blur());
       }
@@ -1057,8 +1057,8 @@ describe("BinDesignerPage", () => {
       openSettingsSection(container, "size");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-fit-bin"]')!.click());
       const fitted = vi.mocked(useBinGeometry).mock.lastCall![0].arbitrarySizeMm!;
-      const width = container.querySelector<HTMLInputElement>('[aria-label="Bin width in millimetres"]')!;
-      const length = container.querySelector<HTMLInputElement>('[aria-label="Bin length in millimetres"]')!;
+      const width = container.querySelector<HTMLInputElement>('[aria-label="Bin width in millimeters"]')!;
+      const length = container.querySelector<HTMLInputElement>('[aria-label="Bin length in millimeters"]')!;
       expect(width.value).toBe(String(Number(fitted.width.toFixed(2))));
       expect(length.value).toBe(String(Number(fitted.length.toFixed(2))));
       expect(fitted.width).not.toBe(Number(width.value));
@@ -1092,11 +1092,11 @@ describe("BinDesignerPage", () => {
       expect(container.querySelector('[data-testid="select-grid-pitch"]')).toBeNull();
       const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
       expect(current().arbitrarySizeMm).toBeNull();
-      expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture width in millimetres"]')!.value).toBe("167.5");
-      enter("Fixture width in millimetres", "171.2"); enter("Fixture length in millimetres", "29.7"); enter("Fixture body thickness in millimetres", "7.3");
+      expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture width in millimeters"]')!.value).toBe("167.5");
+      enter("Fixture width in millimeters", "171.2"); enter("Fixture length in millimeters", "29.7"); enter("Fixture body thickness in millimeters", "7.3");
       expect(current().arbitrarySizeMm).toEqual({ width: 171.2, length: 29.7 }); expect(current().heightUnits * 7).toBeCloseTo(7.3);
-      expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture body thickness in millimetres"]')!.max).toBe("420");
-      enter("Fixture body thickness in millimetres", "420");
+      expect(container.querySelector<HTMLInputElement>('[aria-label="Fixture body thickness in millimeters"]')!.max).toBe("420");
+      enter("Fixture body thickness in millimeters", "420");
       expect(current().heightUnits).toBe(MAX_HEIGHT_UNITS);
       clickBinHistory(container, "undo");
       expect(current().heightUnits * 7).toBeCloseTo(7.3);
@@ -1476,7 +1476,7 @@ it.each(["standard", "workflow"])("defaults tabs opposite scoops and retains man
     expect(rim().getAttribute("aria-checked")).toBe("true");
     clickBinHistory(container, "redo");
     expect(rim().getAttribute("aria-checked")).toBe("false");
-    const recess = () => container.querySelector<HTMLInputElement>('[aria-label="Label tab recess in millimetres"]')!;
+    const recess = () => container.querySelector<HTMLInputElement>('[aria-label="Label tab recess in millimeters"]')!;
     expect(recess().value).toBe("0.5");
     const enterRecess = (value: string) => {
       React.act(() => {

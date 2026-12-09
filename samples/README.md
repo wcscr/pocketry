@@ -34,10 +34,14 @@ add the designs alongside your existing projects, then select a design to open i
 | [Klein voltage tester](klein-voltage-tester/) | <a href="klein-voltage-tester/photos/printed-bin-loaded.jpg"><img src="klein-voltage-tester/photos/printed-bin-loaded.jpg" width="150" height="46" alt="Finished klein voltage tester bin"></a> | [JSON](klein-voltage-tester/klein-voltage-tester.pocketry.json)<br>[3MF](klein-voltage-tester/klein-voltage-tester.3mf) | Compact single-tool bin |
 | [Citadel mouldline remover](mouldline-remover/) | <a href="mouldline-remover/photos/printed-bin-loaded.jpg"><img src="mouldline-remover/photos/printed-bin-loaded.jpg" width="32" height="100" alt="Finished Citadel mouldline remover bin"></a> | [JSON](mouldline-remover/mouldline-remover.pocketry.json)<br>[3MF](mouldline-remover/mouldline-remover.3mf) | Fitted tool pocket and rounded finger access |
 
-The Wiha 150 mm, DeWalt, wire-stripper, mouldline-remover, Ryobi, and combined
+The DeWalt, wire-stripper, mouldline-remover, Ryobi, and combined
 Bessey/Gerber projects include editable labels reconstructed from their print
 photos. The Bessey spelling is corrected. The supplied 3MFs are unchanged;
 export the updated projects to print these labels.
+
+The four Wiha project and 3MF links open Rev 2. The driver pockets and shared
+finger access are 1 mm deeper for stacking. Loaded clearance has not been physically
+verified. Each Wiha page also links the original Rev 1 files shown in its photos.
 
 Check each project page for its dimensions, fit and stacking notes, and any
 recommended changes before printing.
@@ -49,7 +53,9 @@ records and the bundled library to generate the catalog, detail pages, and sitem
 The first recorded print photo supplies the preview and catalog thumbnail unless
 the catalog names another published asset. Photos whose names start with
 `printed-bin-pocket` or `printed-bin-empty` also appear on the detail page, along
-with any additional photos named in `detailPhotos`. Use a layout preview for a
+with any additional photos named in `detailPhotos`. For a confirmed match, set `amazonProduct` to the product
+name and its Amazon short-link ID and include the same paid link and disclosure
+in the sample README. Use a layout preview for a
 variant without its own print photo.
 
 ## Using a sample

@@ -1,7 +1,7 @@
 import { SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH } from "./snap-label";
 import { z } from "zod";
 import { MAX_COMPARTMENTS_PER_AXIS } from "./compartments";
-import { surfaceTextSurface, surfaceTextWithLegacyColorSchema, textColorSchema } from "./surface-text";
+import { surfaceTextSurface, surfaceTextWithLegacyColorSchema, textColorSchema, surfaceTextPositionSchema, surfaceTextSymbolFields } from "./surface-text";
 import { withFontSourceValidationCache } from "./local-font";
 
 import {
@@ -52,6 +52,61 @@ const boundaryEdgeSchema = z.object({
   side: z.enum(["north", "south", "east", "west"]),
 }).strict();
 
+const labelTabSchema = z
+  .object({
+    wall: z.enum(["north", "south", "east", "west"]).default("north"),
+    /** New tabs follow the acute-angle side; absent preserves a saved explicit wall. */
+    autoWall: z.boolean().optional(),
+    /** Repeat the selected tab on every hollow sub-bin; absent keeps the outer wall. */
+    scope: z.enum(["outer", "compartments"]).optional(),
+    /** Distance below the mounting wall/divider top; absent preserves legacy flush tabs. */
+    recessMm: z.number().finite().min(0).max(10).optional(),
+    /** Raise the free edge to the mounting top; absent preserves older open shelves. */
+    frontRim: z.boolean().optional(),
+    /** Requested inward reach; absent preserves the standard 15.85 mm profile. */
+    depthMm: z.number().finite().min(MIN_LABEL_TAB_DEPTH_MM).max(TAB_DEPTH_MM).optional(),
+    /** Requested width for center/left/right styles; retained but ignored by full width. */
+    widthMm: z.number().finite().min(MIN_LABEL_TAB_WIDTH_MM).max(TAB_WIDTH_NOMINAL_MM).optional(),
+    /** Exact boundary anchor for an irregular footprint; null keeps wall-based rectangle behavior. */
+    edge: boundaryEdgeSchema.nullable().default(null),
+    width: z.enum(["full", "center", "left", "right"]).default("full"),
+    /** Separately printed labels and their retaining sockets. Absent keeps an ordinary shelf. */
+    snap: z.object({
+      /** Retain the labels and fit settings when sockets are switched off. */
+      enabled: z.boolean().optional(),
+      widthMm: z.number().finite().min(8).max(100),
+      clearanceMm: z.number().finite().min(0.05).max(0.5),
+      /** Optional fit-test clearances keyed by the stable shelf identity. */
+      clearanceByTab: z.record(z.string().regex(/^(outer|r\d{1,2}c\d{1,2})$/),
+        z.number().finite().min(0.05).max(0.5)).optional(),
+      /** An empty string is a separately printable blank label. */
+      labels: z.array(z.string().trim().max(SNAP_LABEL_MAX_TEXT_LENGTH)).max(SNAP_LABEL_MAX_COUNT),
+      /** Absent preserves raised lettering on saved labels. */
+      textStyle: z.enum(["inset", "raised"]).optional(),
+      /** Rotation relative to the socket. Null uses the tab's reading direction. */
+      textRotationsDeg: z.array(z.number().finite().min(-180).max(180).nullable()).max(SNAP_LABEL_MAX_COUNT).optional(),
+      /** Lettering offsets and symbols parallel to the separately printable labels. */
+      lettering: z.array(z.object({
+        offset: surfaceTextPositionSchema.optional(),
+        ...surfaceTextSymbolFields,
+      }).strict()).max(SNAP_LABEL_MAX_COUNT).optional(),
+      /** The face sits above the proven latch; auto follows each assigned tab. */
+      face: z.object({
+        /** Retain the expanded face settings while printing a flush label. */
+        enabled: z.boolean().optional(),
+        mode: z.enum(["auto", "manual"]),
+        marginMm: z.number().finite().min(0).max(5),
+        widthMm: z.number().finite().min(8).max(100),
+        heightMm: z.number().finite().min(6).max(40),
+        thicknessMm: z.number().finite().min(0.2).max(1.2),
+        textSizeMm: z.number().finite().min(1).max(8),
+      }).strict().optional(),
+      /** Parallel to labels; absent entries follow the tab list in order. */
+      tabKeys: z.array(z.string().regex(/^(outer|r\d{1,2}c\d{1,2})$/)).max(SNAP_LABEL_MAX_COUNT).optional(),
+    }).strict().nullable().optional(),
+  })
+  .strict();
+
 export const binSpecSchema = z
   .object({
     /** Editable raised labels on the interior's horizontal surface. */
@@ -73,7 +128,7 @@ export const binSpecSchema = z
     heightUnits: z.number().min(2 / 7).max(MAX_HEIGHT_UNITS),
     /** Stacking lip on the rim. `none` gives a flush top. */
     lip: z.enum(["standard", "none"]).default("standard"),
-    /** Per-cell relief in the receiving rim; absent preserves the standard lip. */
+    /** Remember perimeter notches when the current rim supports them. Absent selects the ordinary rim. */
     lipNotches: z.boolean().optional(),
     /**
      * Interior fill. `solid` fills to the selected height, ready for
@@ -134,53 +189,9 @@ export const binSpecSchema = z
      * (42 mm when widthMm is absent); `wall` names the bin edge in the y-up bin frame
      * (`north` = +y, the layout view's top).
      */
-    labelTab: z
-      .object({
-        wall: z.enum(["north", "south", "east", "west"]).default("north"),
-        /** New tabs follow the acute-angle side; absent preserves a saved explicit wall. */
-        autoWall: z.boolean().optional(),
-        /** Repeat the selected tab on every hollow sub-bin; absent keeps the outer wall. */
-        scope: z.enum(["outer", "compartments"]).optional(),
-        /** Distance below the mounting wall/divider top; absent preserves legacy flush tabs. */
-        recessMm: z.number().finite().min(0).max(10).optional(),
-        /** Raise the free edge to the mounting top; absent preserves older open shelves. */
-        frontRim: z.boolean().optional(),
-        /** Requested inward reach; absent preserves the standard 15.85 mm profile. */
-        depthMm: z.number().finite().min(MIN_LABEL_TAB_DEPTH_MM).max(TAB_DEPTH_MM).optional(),
-        /** Requested width for center/left/right styles; retained but ignored by full width. */
-        widthMm: z.number().finite().min(MIN_LABEL_TAB_WIDTH_MM).max(TAB_WIDTH_NOMINAL_MM).optional(),
-        /** Exact boundary anchor for an irregular footprint; null keeps wall-based rectangle behavior. */
-        edge: boundaryEdgeSchema.nullable().default(null),
-        width: z.enum(["full", "center", "left", "right"]).default("full"),
-        /** Separately printed labels and their retaining sockets. Absent keeps an ordinary shelf. */
-        snap: z.object({
-          /** Retain the labels and fit settings when sockets are switched off. */
-          enabled: z.boolean().optional(),
-          widthMm: z.number().finite().min(8).max(100),
-          clearanceMm: z.number().finite().min(0.05).max(0.5),
-          /** Optional fit-test clearances keyed by the stable shelf identity. */
-          clearanceByTab: z.record(z.string().regex(/^(outer|r\d{1,2}c\d{1,2})$/),
-            z.number().finite().min(0.05).max(0.5)).optional(),
-          /** An empty string is a separately printable blank label. */
-          labels: z.array(z.string().trim().max(SNAP_LABEL_MAX_TEXT_LENGTH)).max(SNAP_LABEL_MAX_COUNT),
-          /** The face sits above the proven latch; auto follows each assigned tab. */
-          face: z.object({
-            /** Retain the expanded face settings while printing a flush label. */
-            enabled: z.boolean().optional(),
-            mode: z.enum(["auto", "manual"]),
-            marginMm: z.number().finite().min(0).max(5),
-            widthMm: z.number().finite().min(8).max(100),
-            heightMm: z.number().finite().min(6).max(40),
-            thicknessMm: z.number().finite().min(0.2).max(1.2),
-            textSizeMm: z.number().finite().min(1).max(8),
-          }).strict().optional(),
-          /** Parallel to labels; absent entries follow the tab list in order. */
-          tabKeys: z.array(z.string().regex(/^(outer|r\d{1,2}c\d{1,2})$/)).max(SNAP_LABEL_MAX_COUNT).optional(),
-        }).strict().nullable().optional(),
-      })
-      .strict()
-      .nullable()
-      .default(null),
+    labelTab: labelTabSchema.nullable().default(null),
+    /** A switched-off shelf that still owns saved snap-in designs. */
+    disabledSnapLabelTab: labelTabSchema.optional(),
   })
   .strict()
   .transform(({ surfaceTexts, textColor, ...spec }) => ({

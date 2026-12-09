@@ -25,7 +25,7 @@ it("starts blank with every depth option visible and lets the user defer without
   expect(button("Done").disabled).toBe(true);
   expect(host.querySelector("details")).toBeNull();
   expect([...host.querySelectorAll('[aria-label="Pocket depth options"] button')].map(button => button.textContent))
-    .toEqual(["Fixed depth", "To bin floor", "Through — no bottom"]);
+    .toEqual(["Fixed depth", "Keep floor thickness", "Through — no bottom"]);
   React.act(() => button("Set later").click());
   expect(later).toHaveBeenCalledOnce(); expect(save).not.toHaveBeenCalled();
 });
@@ -40,7 +40,7 @@ it("accepts decimal commas and makes applying to all an explicit choice", () => 
 });
 it.each([false, true])("uses the destination's actual floor: flat bottom %s", flatBottom => {
   render(flatBottom);
-  React.act(() => button("To bin floor").click());
+  React.act(() => button("Keep floor thickness").click());
   expect(host.textContent).toContain(`Keeps a ${flatBottom ? 2 : 7} mm floor`);
   React.act(() => button("Done").click());
   expect(save).toHaveBeenCalledWith({ mode: "remaining", floorThicknessMm: flatBottom ? 2 : 7 }, false);
@@ -70,7 +70,7 @@ it("explains exposed tool height and draws an open bottom only for Through", () 
   expect(walls).toHaveLength(2);
   expect(Number(walls[0].getAttribute("x")) + Number(walls[0].getAttribute("width")))
     .toBeLessThan(Number(walls[1].getAttribute("x")));
-  React.act(() => button("To bin floor").click());
+  React.act(() => button("Keep floor thickness").click());
   expect(material().querySelector("path")).not.toBeNull();
   expect(material().querySelector("rect")).toBeNull();
   React.act(() => button("Fixed depth").click());

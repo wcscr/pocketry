@@ -128,7 +128,7 @@ describe("TraceScene ruler overlay", () => {
       rulerEditable: true,
     });
     expect(markup).toContain('role="button"');
-    expect(markup).toContain("Double-click to edit the reference length");
+    expect(markup).toContain("Tap or double-click to edit the reference length");
     expect(markup).toContain("Edit reference length, currently 50 mm");
 
     const preview = renderRuler({
@@ -194,7 +194,111 @@ describe("TraceScene ruler overlay", () => {
       expect(input?.type).toBe("text");
       expect(input?.className).toContain("text-xs");
       expect(input?.className).toContain("text-foreground");
+      expect(input?.getAttribute("aria-label")).toBe("Ruler length in millimeters");
       expect(document.activeElement).toBe(input);
+    } finally {
+      React.act(() => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("commits locale decimal-comma ruler lengths from the on-canvas editor", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onRulerLengthCommit = vi.fn();
+    try {
+      await React.act(async () => {
+        root.render(
+          <TraceScene
+            imageUrl="data:image/png;base64,AA=="
+            imageSize={{ width: 200, height: 100 }}
+            transform={{ scale: 4, translateX: 0, translateY: 0 }}
+            outline={[]}
+            selection={null}
+            region={null}
+            calibration={calibration}
+            draftCalibration={null}
+            rulerLengthMm={100}
+            rulerEditable
+            onRulerLengthCommit={onRulerLengthCommit}
+          />,
+        );
+      });
+      await React.act(async () => {
+        host.querySelector<SVGGElement>('[data-testid="ruler-length-label"]')
+          ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      });
+      const input = document.querySelector<HTMLInputElement>('[data-testid="ruler-length-inline-input"]')!;
+      await React.act(async () => {
+        input.value = "25,4";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(onRulerLengthCommit).toHaveBeenCalledWith(25.4);
+    } finally {
+      React.act(() => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens a 44 px touch ruler editor on single touch tap and exposes a 44 px hit area", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onRulerLengthCommit = vi.fn();
+    try {
+      await React.act(async () => {
+        root.render(
+          <TraceScene
+            imageUrl="data:image/png;base64,AA=="
+            imageSize={{ width: 200, height: 100 }}
+            transform={{ scale: 2, translateX: 0, translateY: 0 }}
+            outline={[]}
+            selection={null}
+            region={null}
+            calibration={calibration}
+            draftCalibration={null}
+            rulerLengthMm={100}
+            rulerEditable
+            compactHandles
+            onRulerLengthCommit={onRulerLengthCommit}
+          />,
+        );
+      });
+      const hitArea = host.querySelector<SVGRectElement>('[data-testid="ruler-length-hit-area"]');
+      expect(hitArea).not.toBeNull();
+      expect(Number(hitArea!.getAttribute("height")) * 2).toBeGreaterThanOrEqual(44);
+      const label = host.querySelector<SVGGElement>('[data-testid="ruler-length-label"]')!;
+      const touchEvent = (type: string, x: number, y: number) => {
+        const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperty(event, "pointerType", { value: "touch" });
+        Object.defineProperty(event, "pointerId", { value: 7 });
+        return event;
+      };
+      // Dragging across the label should not trigger the inline editor.
+      await React.act(async () => {
+        label.dispatchEvent(touchEvent("pointerdown", 50, 50));
+        label.dispatchEvent(touchEvent("pointerup", 80, 50));
+      });
+      expect(document.querySelector('[data-testid="ruler-length-inline-editor"]')).toBeNull();
+      // A clean touch tap opens a 44 px tall editor.
+      await React.act(async () => {
+        label.dispatchEvent(touchEvent("pointerdown", 50, 50));
+        label.dispatchEvent(touchEvent("pointerup", 52, 51));
+      });
+      const editor = document.querySelector<HTMLElement>('[data-testid="ruler-length-inline-editor"]');
+      expect(editor).not.toBeNull();
+      expect(editor!.style.height).toBe("44px");
+      const input = document.querySelector<HTMLInputElement>('[data-testid="ruler-length-inline-input"]')!;
+      await React.act(async () => {
+        input.value = "42.5";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(onRulerLengthCommit).toHaveBeenCalledWith(42.5);
     } finally {
       React.act(() => root.unmount());
       host.remove();

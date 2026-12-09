@@ -143,6 +143,10 @@ it("removes a shared hole from every pocket through its context menu, with undo 
     trace.dispatch({ type: "SOURCE_LOADED", imageUrl: "photo", fileName: "test" });
     trace.dispatch({ type: "DETECTED", outline, rawOutline: outline, svg: "", imageUrl: "photo", region: null });
   });
+  const deleteButton = host.querySelector<HTMLButtonElement>('[aria-label="Delete hole 1"]')!;
+  expect(deleteButton.className).toContain("h-7 w-7");
+  expect(deleteButton.className).toContain("[@media(pointer:coarse)]:h-11");
+  expect(deleteButton.className).toContain("[@media(pointer:coarse)]:w-11");
   React.act(() => host.querySelectorAll('li')[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 30 })));
   React.act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === 'Remove hole')!.click());
   expect(trace.outline.every(part => part.holes.length === 0)).toBe(true);
