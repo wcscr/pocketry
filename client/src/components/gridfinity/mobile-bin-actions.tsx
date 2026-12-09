@@ -6,7 +6,7 @@ import { MAX_HEIGHT_UNITS } from "@shared/gridfinity/types";
 import { SurfaceTextQuickControls, SurfaceTextTransformControls } from "./surface-text-controls";
 import { useMobileObjectTools } from "./mobile-object-tools-context";
 import { SlidersHorizontal } from "lucide-react";
-import { pocketName, type DepthSpec } from "@shared/gridfinity/cutout";
+import { effectiveFingerHoleDepthMm, fingerHoleSizeLimits, pocketName, type DepthSpec } from "@shared/gridfinity/cutout";
 import { useBin } from "@/state/bin-store";
 import { useShapeLibrary } from "@/state/shape-library";
 import { MobileAdjustmentTray } from "@/components/layout/mobile-adjustment-tray";
@@ -32,6 +32,7 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
   const { shapes } = useShapeLibrary();
   const cutout = bin.cutouts.find(item => item.id === bin.selectedCutoutId);
   const finger = bin.fingerHoles.find(item => item.id === bin.selectedFingerHoleId);
+  const fingerSizeLimits = finger ? fingerHoleSizeLimits(finger, bin.spec) : null;
   const shape = shapes.find(item => item.id === cutout?.shapeId);
   const selectionTitle = bin.selection.length > 1 ? `${bin.selection.length} objects selected` : text ? surfaceTextName(text) : cutout ? pocketName(cutout, shape) : finger ? finger.name ?? "Finger access" : isJig ? "Fixture" : "Bin";
   const activeTool = mobileTools && mobileTools.tool !== "properties" && bin.editorMode === "placement" && (bin.selection.length > 0 || text) ? mobileTools.tool : null;
@@ -56,6 +57,16 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
       patch: cutout.split && depths ? { split: { ...cutout.split, depths } } : { depth: next },
       transient, historyLabel: cutout.split ? "Change section depth" : cutout.role === "hole" ? "Change kept depth" : "Change pocket depth" });
   };
+  const updateFingerDepth = (depthMm: number, transient: boolean) => {
+    if (!finger) return;
+    bin.dispatch({
+      type: "UPDATE_FINGER_HOLE",
+      id: finger.id,
+      patch: { depthMm, kind: finger.kind === "scoop" ? "deep-scoop" : finger.kind },
+      transient,
+      historyLabel: "Change finger access depth",
+    });
+  };
   const updateClearance = (clearanceMm: number, transient: boolean) => {
     if (cutout) bin.dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { clearanceMm }, transient, historyLabel: cutout.role === "hole" ? "Change hole offset" : "Change pocket clearance" });
   };
@@ -67,9 +78,9 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
       {text && (activeTool === "translate" || activeTool === "rotate") ? <SurfaceTextTransformControls mode={activeTool} /> :
         <div ref={mobileTools!.setControls} className="[&_button]:min-h-11 [&_input:not([type=checkbox])]:min-h-11 [&_select]:min-h-11" data-testid="mobile-object-tool-controls" />}
     </MobileAdjustmentTray>}
-    {open && !activeTool && <MobileAdjustmentTray title={selectionTitle === "Bin" ? "Adjust bin" : selectionTitle}
+    {open && !activeTool && <MobileAdjustmentTray title={selectionTitle === "Bin" ? "Adjust bin" : selectionTitle === "Fixture" ? "Adjust fixture" : selectionTitle}
       onClose={() => onOpenChange(false)} onMore={openProperties}>
-      {text ? <SurfaceTextQuickControls /> : bin.selection.length > 1 ? <p className="text-xs">Use All properties to edit geometry and manage groups.</p> : finger ? <LabelledSlider id="quick-finger-depth" label="Finger access depth" value={finger.depthMm} min={0.5} max={bin.spec.heightUnits * 7} step={0.5} format={mm} touchTarget onChange={depthMm => bin.dispatch({ type: "UPDATE_FINGER_HOLE", id: finger.id, patch: { depthMm }, transient: true })} onCommit={depthMm => bin.dispatch({ type: "UPDATE_FINGER_HOLE", id: finger.id, patch: { depthMm } })} /> : cutout?.depthPending ? <p className="text-xs">Depth needed. Choose Set depth beside the bin.</p> : cutout && depth ? <Fragment key={`${cutout.id}-${bin.selectedPocketSection}-${depth.mode}`}>
+      {text ? <SurfaceTextQuickControls /> : bin.selection.length > 1 ? <p className="text-xs">Use All properties to edit geometry and manage groups.</p> : finger && fingerSizeLimits ? <LabelledSlider id="quick-finger-depth" label="Finger access depth" value={effectiveFingerHoleDepthMm(finger)} min={1} max={fingerSizeLimits.depthMm} step={0.5} format={mm} touchTarget onChange={depthMm => updateFingerDepth(depthMm, true)} onCommit={depthMm => updateFingerDepth(depthMm, false)} /> : cutout?.depthPending ? <p className="text-xs">Depth needed. Choose Set depth beside the bin.</p> : cutout && depth ? <Fragment key={`${cutout.id}-${bin.selectedPocketSection}-${depth.mode}`}>
         {cutout.split && <div className="mb-2 flex gap-2" role="group" aria-label="Section to edit">
           {([0, 1] as const).map(section => <Button key={section} className="min-h-11 flex-1" variant={bin.selectedPocketSection === section ? "secondary" : "outline"}
             aria-pressed={bin.selectedPocketSection === section} onClick={() => bin.dispatch({ type: "SELECT_CUTOUT", id: cutout.id, section })}>Section {section === 0 ? "A" : "B"}</Button>)}
@@ -77,7 +88,7 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
         <div className="grid grid-cols-2 gap-4">
           {depth.mode === "through" ? <p className="text-xs">{cutout.role === "hole" ? hasRigidPocket(cutout) ? "Keeps the original volume. Change kept depth in All properties." : "Keeps material through the bin. Change kept depth in All properties." : "Through pocket. Change depth mode in All properties."}</p> :
             <LabelledSlider id="quick-pocket-depth" label={cutout.role === "hole" ? depth.mode === "remaining" ? "Bottom height" : "Kept depth" : depth.mode === "remaining" ? "Floor thickness" : "Pocket depth"}
-              value={depth.mode === "remaining" ? depth.floorThicknessMm : depth.value} min={depth.mode === "remaining" ? 0 : 0.5}
+              value={depth.mode === "remaining" ? depth.floorThicknessMm : depth.value} min={depth.mode === "remaining" ? 0 : 1}
               max={Math.max(7, bin.spec.heightUnits * 7)} step={0.5} format={mm} touchTarget
               onChange={value => updateDepth(depth.mode === "remaining" ? { ...depth, floorThicknessMm: value } : { mode: "mm", value }, true)}
               onCommit={value => updateDepth(depth.mode === "remaining" ? { ...depth, floorThicknessMm: value } : { mode: "mm", value }, false)} />}

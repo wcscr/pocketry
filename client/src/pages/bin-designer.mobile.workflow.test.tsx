@@ -375,6 +375,9 @@ it.each(["standard", "workflow"])("mobile canvas selection and inline editing re
   try {
     await flushHydration();
     React.act(()=>container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
+    React.act(()=>document.querySelector<HTMLButtonElement>('[aria-label="Show current hint"]')!.click());
+    expect(container.querySelector('.workflow-hint')?.textContent).toContain("Tap text to edit it.");
+    expect(container.querySelector('.workflow-hint')?.textContent).not.toContain("Double-click to edit text");
     const hit=container.querySelector('[data-testid="surface-text-hit-audit-text"]')!;
     const layer = container.querySelector('[data-testid="surface-text-layer"]')!;
     vi.stubGlobal("DOMPoint", class { constructor(public x: number, public y: number) {} matrixTransform() { return this; } });

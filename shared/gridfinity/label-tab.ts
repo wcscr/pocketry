@@ -25,6 +25,11 @@ interface LabelTabProfile {
 
 export const DEFAULT_LABEL_TAB_RECESS_MM = 0.5;
 
+/** Rotate the shelf and its reading direction from the north-wall frame. */
+export function labelTabRotationDeg(wall: CellSide): -90 | 0 | 90 | 180 {
+  return wall === "north" ? 0 : wall === "east" ? -90 : wall === "south" ? 180 : 90;
+}
+
 /** Requested dimensions remain independent of the available shelf space. */
 export function labelTabDepthMm(spec: Pick<BinSpec, "labelTab">): number {
   return spec.labelTab?.depthMm ?? TAB_DEPTH_MM;

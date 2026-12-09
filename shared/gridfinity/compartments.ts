@@ -1,4 +1,4 @@
-import { labelTabProfileMm, labelTabRecessMm, labelTabWidthMm, supportedLabelTabProfileMm } from "./label-tab";
+import { labelTabProfileMm, labelTabRecessMm, labelTabRotationDeg, labelTabWidthMm, supportedLabelTabProfileMm } from "./label-tab";
 import { BASE_HEIGHT, STACKING_LIP_SUPPORT_HEIGHT } from "./standard";
 import type { Ring } from "../geometry/types";
 import type { BinSpec } from "./types";
@@ -93,7 +93,7 @@ export function compartmentLabelTabPlacements(spec: BinSpec) {
   const length = tab.width === "full" ? chord : Math.min(labelTabWidthMm(spec), chord);
   const start = tab.width === "left" ? -chord / 2 : tab.width === "right" ? chord / 2 - length : -length / 2;
   const depth = Math.min(profile.depthMm, (horizontal ? cellLength : cellWidth) / 2);
-  const rotation = tab.wall === "north" ? 0 : tab.wall === "east" ? -90 : tab.wall === "south" ? 180 : 90;
+  const rotation = labelTabRotationDeg(tab.wall);
   // Row 0 is the front (−Y) row and column 0 the left (−X) column; labels key on these.
   return rowFronts.flatMap((y, row) => columnFronts.map((x, column) => {
     const origin = {

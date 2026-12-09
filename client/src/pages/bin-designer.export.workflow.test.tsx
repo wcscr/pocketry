@@ -248,7 +248,7 @@ describe("BinDesignerPage", () => {
         selectPocket(container, "pocket");
         container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click();
       });
-      const precision = container.querySelector<HTMLDetailsElement>('[aria-label="X position in millimetres"]')!.closest("details")!;
+      const precision = container.querySelector<HTMLDetailsElement>('[aria-label="X position in millimeters"]')!.closest("details")!;
       expect(precision.open).toBe(false);
       expect(container.querySelector('[data-testid="button-show-full-bin"]')).toBeNull();
       const before = vi.mocked(useBinGeometry).mock.lastCall!;
@@ -526,4 +526,48 @@ describe("BinDesignerPage", () => {
     ).not.toBeNull();
     expect(document.body.textContent).toContain("Use multi-color 3MF");
     unmount();
-  });});
+  });
+
+  it("defaults surface fit test to Full surface when only finger access is present without pockets", async () => {
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
+      ...EMPTY_PROJECT,
+      fingerHoles: [fingerHoleSchema.parse({ id: "finger-1", center: { x: 0, y: 0 }, diameterMm: 20, depthMm: 10 })],
+    });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "check-fit");
+      const styleTrigger = container.querySelector('[data-testid="select-surface-fit-test-style"]')!;
+      expect(styleTrigger.textContent).toBe("Full surface");
+      const exportButton = container.querySelector<HTMLButtonElement>('[data-testid="button-export-surface-fit-test"]')!;
+      expect(exportButton.disabled).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+
+  it("hides the Bambu Studio multi-color warning in the 3MF dialog when no multi-color options are enabled", async () => {
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
+      ...EMPTY_PROJECT,
+      materials: {
+        ...DEFAULT_BIN_MATERIALS,
+        colorPocketFloors: false,
+        colorStackingRim: false,
+        colorDividerTops: false,
+        labelBackgroundColor: null,
+      },
+    });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "export");
+      React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
+      expect(document.querySelector('[data-testid="export-bambu-color-warning"]')).toBeNull();
+      const multicolorButton = document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!;
+      expect(multicolorButton.disabled).toBe(true);
+      expect(multicolorButton.getAttribute("aria-describedby")).toBeNull();
+    } finally {
+      unmount();
+    }
+  });
+});

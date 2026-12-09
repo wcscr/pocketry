@@ -444,7 +444,7 @@ describe("TraceControlsPanel guided workflow", () => {
     await React.act(async () => link.click());
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.textContent).toContain("3D printable aids");
-    expect(dialog?.textContent).toContain("Two-colour 3MF");
+    expect(dialog?.textContent).toContain("Two-color 3MF");
     expect(dialog?.textContent).not.toContain("STL");
     await React.act(async () => {
       hint.dispatchEvent(new MouseEvent("pointerleave", { bubbles: true }));
@@ -654,7 +654,7 @@ describe("TraceControlsPanel guided workflow", () => {
     expect(recommended.nextElementSibling?.textContent).toBe("Set manually instead");
     expect(host.querySelector('[data-testid="button-use-aid-scale"]')?.closest("details")).toBe(advanced);
     expect(host.querySelector('[data-testid="button-apply-auto-perspective"]')?.closest("details")).toBe(advanced);
-    expect(host.textContent).not.toContain("The ruler joins the marker centres");
+    expect(host.textContent).not.toContain("The ruler joins the marker centers");
     if (choice === "combined") {
       await click("button-correct-perspective-aid-scale");
       expect(applyPerspective).toHaveBeenLastCalledWith(perspective, "letter", aid);

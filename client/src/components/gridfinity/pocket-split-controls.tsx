@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useBin } from "@/state/bin-store";
 
 /** Split is part of one pocket, so it needs no extra list or placement tools. */
-export function PocketSplitControls({ cutout }: { cutout: CutoutPlacement }): JSX.Element {
+export function PocketSplitControls({ cutout, removeDisabledReason }: { cutout: CutoutPlacement; removeDisabledReason?: string | null }): JSX.Element {
   const { editorMode, dispatch } = useBin();
   const begin = () => {
     dispatch({ type: "SET_VIEW_MODE", viewMode: "2d" });
@@ -22,7 +22,7 @@ export function PocketSplitControls({ cutout }: { cutout: CutoutPlacement }): JS
       <Button type="button" size="sm" variant="outline" onClick={begin} disabled={editorMode === "split" || hasPocketTilt(cutout)} title={hasPocketTilt(cutout) ? "Reset to X–Y plane before drawing the split." : undefined}>
         {cutout.split ? "Redraw split" : cutout.role === "hole" ? "Split hole" : "Split pocket"}
       </Button>
-      {cutout.split && <Button type="button" size="sm" variant="ghost"
+      {cutout.split && <Button type="button" size="sm" variant="ghost" disabled={!!removeDisabledReason}
         title={cutout.role === "hole" ? "Restore the original whole-hole depth" : "Restore the original whole-pocket depth"}
         onClick={() => {
           dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { split: undefined }, historyLabel: cutout.role === "hole" ? "Remove hole split" : "Remove pocket split" });
@@ -31,6 +31,7 @@ export function PocketSplitControls({ cutout }: { cutout: CutoutPlacement }): JS
       {editorMode === "split" && <Button type="button" size="sm" variant="ghost"
         onClick={() => dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" })}>Cancel split</Button>}
     </div>
+    {removeDisabledReason && <p className="text-muted-foreground">Removing the split restores the original depth. {removeDisabledReason}</p>}
     </div>
   </details>;
 }

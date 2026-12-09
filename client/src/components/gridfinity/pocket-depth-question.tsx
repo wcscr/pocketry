@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
+import { refinedMagnetPocketConflict, refinedMagnetsActive, THROUGH_MAGNET_CONFLICT, THROUGH_MAGNET_HINT } from "@shared/gridfinity/refined-magnet-compatibility";
 import { defaultPocketFloorThicknessMm, pocketName, resolvePocketDepth, type DepthSpec } from "@shared/gridfinity/cutout";
 import type { BinSpec } from "@shared/gridfinity/types";
 import { Button } from "@/components/ui/button";
@@ -14,10 +15,11 @@ import { useIsMobile } from "@/hooks/use-mobile";
 const EMPTY_DRAFT: PendingPocketDepthDraft = { value: "", mode: "mm", all: false };
 
 /** Resolve a saved pocket without committing draft input to geometry/history. */
-export function PocketDepthQuestion({ spec, name, count = 1, draft, onDraftChange, onSave, onLater, onEditBinHeight }: {
+export function PocketDepthQuestion({ spec, name, count = 1, throughMagnetConflict, draft, onDraftChange, onSave, onLater, onEditBinHeight }: {
   spec: BinSpec;
   name: string;
   count?: number;
+  throughMagnetConflict?: string | null;
   draft: PendingPocketDepthDraft;
   onDraftChange: (draft: PendingPocketDepthDraft) => void;
   onSave: (depth: DepthSpec, all: boolean) => void;
@@ -26,11 +28,12 @@ export function PocketDepthQuestion({ spec, name, count = 1, draft, onDraftChang
 }) {
   const guidanceId = useId();
   const { value, mode, all } = draft;
+  const throughDisabledReason = refinedMagnetsActive(spec) ? throughMagnetConflict : null;
   const depth = Number(value.trim().replace(",", "."));
   const floor = defaultPocketFloorThicknessMm(spec);
   const top = resolvePocketDepth(spec, { mode: "through" }).infillTopZ;
   const maximum = Math.min(120, Math.floor((top - floor) * 10) / 10);
-  const valid = mode === "through" || (mode === "remaining" ? maximum > 0
+  const valid = mode === "through" ? !throughDisabledReason : (mode === "remaining" ? maximum > 0
     : value.trim() !== "" && Number.isFinite(depth) && depth >= 1 && depth <= maximum);
   const needsHeight = mode !== "through" && (maximum < 1
     || mode === "mm" && Number.isFinite(depth) && depth > maximum && depth <= 120);
@@ -70,10 +73,13 @@ export function PocketDepthQuestion({ spec, name, count = 1, draft, onDraftChang
       </svg>
     </div>
       <div className="grid grid-cols-3 gap-1" role="group" aria-label="Pocket depth options">
-        {([ ["mm", "Fixed depth"], ["remaining", "To bin floor"], ["through", "Through — no bottom"] ] as const).map(([choice, label]) =>
+        {([ ["mm", "Fixed depth"], ["remaining", "Keep floor thickness"], ["through", "Through — no bottom"] ] as const).map(([choice, label]) =>
           <Button key={choice} type="button" size="sm" className="h-auto min-h-11 whitespace-normal px-2 py-1 text-xs leading-tight" variant={mode === choice ? "secondary" : "outline"}
-            aria-pressed={mode === choice} onClick={() => onDraftChange({ ...draft, mode: choice })}>{label}</Button>)}
+            disabled={choice === "through" && !!throughDisabledReason} aria-pressed={mode === choice} onClick={() => onDraftChange({ ...draft, mode: choice })}>{label}</Button>)}
       </div>
+    {!throughDisabledReason && mode === "through" && throughMagnetConflict === THROUGH_MAGNET_CONFLICT &&
+      <p role="status" className="text-xs text-muted-foreground">{THROUGH_MAGNET_HINT}</p>}
+    {throughDisabledReason && <p role="status" className="text-xs text-muted-foreground">{throughDisabledReason}</p>}
     {count > 1 && <label className="flex min-h-8 items-center gap-2 text-xs">
       <input type="checkbox" checked={all} onChange={event => onDraftChange({ ...draft, all: event.target.checked })} />
       Use this depth for all {count} pockets
@@ -118,6 +124,12 @@ export function PendingPocketDepthPrompt({ request, fallback, onEditBinHeight }:
   if (!selected) return <>{finished && <div className="flex shrink-0 justify-end border-t bg-background px-3 py-1">
     <Button variant="ghost" size="sm" onClick={traceAnotherPhoto}>Trace another photo</Button>
   </div>}{fallback}</>;
+  const draft = pendingDepthDrafts[selected.id] ?? EMPTY_DRAFT;
+  const targets = draft.all ? pending : pending.filter(cutout => cutout.id === selected.id
+    || (selected.designLink && cutout.designLink?.id === selected.designLink.id));
+  const throughMagnetConflict = targets.map(cutout =>
+    refinedMagnetPocketConflict(spec, { ...cutout, depthPending: undefined, depth: { mode: "through" } },
+      shapes.find(shape => shape.id === cutout.shapeId))).find(Boolean);
   const name = pocketName(selected, shapes.find(shape => shape.id === selected.shapeId));
   return <><div className={fallback ? "bg-background p-1" : "max-h-[45dvh] shrink-0 overflow-y-auto border-t bg-background p-3"} data-testid="pending-pocket-depth">
     <div className="mx-auto w-full max-w-md">
@@ -126,7 +138,7 @@ export function PendingPocketDepthPrompt({ request, fallback, onEditBinHeight }:
         <Button variant="outline" size="sm" onClick={() => setDismissed(new Set())}>Set depth</Button>
         <Button variant="ghost" size="sm" onClick={traceAnotherPhoto}>Trace another photo</Button>
       </div> : <PocketDepthQuestion key={selected.id} spec={spec} name={name} count={pending.length}
-        draft={pendingDepthDrafts[selected.id] ?? EMPTY_DRAFT}
+        draft={draft} throughMagnetConflict={throughMagnetConflict}
         onDraftChange={draft => dispatch({ type: "SET_PENDING_DEPTH_DRAFT", id: selected.id, draft })}
         onEditBinHeight={onEditBinHeight ? () => {
           setDismissed(previous => new Set([...previous, selected.id]));
@@ -136,8 +148,6 @@ export function PendingPocketDepthPrompt({ request, fallback, onEditBinHeight }:
         onSave={(depth, all) => {
           // Linked copies receive the same depth in the reducer. Skip those
           // copies when choosing the next unresolved pocket, too.
-          const targets = all ? pending : pending.filter(cutout => cutout.id === selected.id
-            || (selected.designLink && cutout.designLink?.id === selected.designLink.id));
           dispatch({ type: "UPDATE_OBJECTS", edits: { cutouts: targets.map(cutout => ({ ...cutout, depth, depthPending: undefined, fillHeightReference: undefined })), fingerHoles: [] }, historyLabel: all ? "Set pocket depths" : "Set pocket depth" });
           const next = pending.find(cutout => !targets.includes(cutout) && !dismissed.has(cutout.id));
           if (next) dispatch({ type: "SELECT_CUTOUT", id: next.id });

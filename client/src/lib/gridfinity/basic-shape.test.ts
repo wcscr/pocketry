@@ -4,7 +4,7 @@ import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
 import { validateLayout } from "@shared/gridfinity/validate";
 import { reviseTracedShape } from "./contour-edit";
-import { basicPocketDimensions, createBasicPocket } from "./basic-shape";
+import { basicPocketDimensions, createBasicPocket, createParametricBasicShape } from "./basic-shape";
 
 describe("basic-shape pockets", () => {
   it("centres reverse-drawn rectangles and preserves exact dimensions and sharp corners", () => {
@@ -65,5 +65,32 @@ describe("basic-shape pockets", () => {
       history: { stack: [{ doc: { ...doc, cutouts: [] }, label: "Start" }], index: 0 } };
     expect(parseProjectDoc(legacy)).toMatchObject({ schemaVersion: PROJECT_SCHEMA_VERSION, history: legacy.history });
     expect(parseProjectDoc({ ...legacy, history: project.history })).toBeNull();
+  });
+
+  it("builds parametric rectangle, rounded-rectangle, and circle shapes with exact extents", () => {
+    const rect = createParametricBasicShape({ shape: "rectangle", widthMm: 30, lengthMm: 14 }, "p-rect", "Tray");
+    expect(rect.bboxMm).toEqual({ minX: -15, maxX: 15, minY: -7, maxY: 7 });
+    expect(signedArea(rect.outlineMm[0].outer)).toBeCloseTo(420, 6);
+    expect(rect.name).toBe("Tray");
+
+    const rounded = createParametricBasicShape({ shape: "rounded-rectangle", widthMm: 30, lengthMm: 20, cornerRadiusMm: 4 }, "p-rrect");
+    expect(rounded.bboxMm.minX).toBeCloseTo(-15, 6);
+    expect(rounded.bboxMm.maxX).toBeCloseTo(15, 6);
+    expect(rounded.bboxMm.minY).toBeCloseTo(-10, 6);
+    expect(rounded.bboxMm.maxY).toBeCloseTo(10, 6);
+    expect(signedArea(rounded.outlineMm[0].outer)).toBeCloseTo(600 - (4 - Math.PI) * 16, 0);
+
+    // Stadium case (cornerRadiusMm === min/2) produces clean CCW vertices without duplicates.
+    const stadium = createParametricBasicShape({ shape: "rounded-rectangle", widthMm: 30, lengthMm: 10, cornerRadiusMm: 5 }, "p-stadium");
+    expect(signedArea(stadium.outlineMm[0].outer)).toBeCloseTo(200 + Math.PI * 25, 0);
+
+    const circle = createParametricBasicShape({ shape: "circle", diameterMm: 16 }, "p-circle");
+    expect(circle.bboxMm.minX).toBeCloseTo(-8, 6);
+    expect(circle.bboxMm.maxX).toBeCloseTo(8, 6);
+    expect(signedArea(circle.outlineMm[0].outer)).toBeGreaterThan(200);
+    expect(8 * (1 - Math.cos(Math.PI / circle.pointCount))).toBeLessThanOrEqual(0.02);
+
+    expect(() => createParametricBasicShape({ shape: "rounded-rectangle", widthMm: 20, lengthMm: 10, cornerRadiusMm: 5.5 }, "bad"))
+      .toThrow(/cornerRadiusMm/);
   });
 });

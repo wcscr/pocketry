@@ -16,7 +16,7 @@ provided for each tool below.
 [How to open, edit, and print](../README.md#using-a-sample) ·
 [Complete editable sample library](../pocketry-sample-library.json).
 
-[Bessey D-BKWH on Amazon](https://link.amazon/B04v0c3oz) (affiliate link*).
+[Bessey D-BKWH folding utility knife on Amazon](https://link.amazon/B04v0c3oz) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
 
 ## Original printed bin
 
@@ -50,5 +50,3 @@ Layout previews: [Bessey](bessey-utility-knife-layout.svg) ·
 
 Compare the pockets with your tools and print a fit check when adapting
 the designs.
-
-*As an Amazon Associate I earn from qualifying purchases.*

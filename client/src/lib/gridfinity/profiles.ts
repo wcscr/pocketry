@@ -277,3 +277,28 @@ export function roundedRectPolygonArea(
   const fan = 2 * m * cornerRadiusMm ** 2 * Math.sin(Math.PI / (2 * m));
   return widthMm * lengthMm - cornerRadiusMm ** 2 * 4 + fan;
 }
+
+/**
+ * The crush-rib bore cross-section, upstream `ribbed_circle()`:
+ * r(θ) = waist + range·(1 + sin(ribs·θ)) with range = (bore − waist)/2, so
+ * the radius oscillates between the rib waist and the nominal bore with
+ * `ribs` inward lobes. Sampled at a multiple of the rib count so every lobe
+ * gets the same vertices and the seam closes cleanly.
+ */
+export function ribbedCirclePolygon(
+  outerRadius: number,
+  innerRadius: number,
+  ribs: number,
+  circularSegments: number,
+): [number, number][] {
+  const range = (outerRadius - innerRadius) / 2;
+  const offset = innerRadius + range;
+  const samples = ribs * Math.max(8, Math.ceil(circularSegments / ribs));
+  const points: [number, number][] = [];
+  for (let i = 0; i < samples; i++) {
+    const theta = (2 * Math.PI * i) / samples;
+    const radius = offset + range * Math.sin(ribs * theta);
+    points.push([radius * Math.cos(theta), radius * Math.sin(theta)]);
+  }
+  return points;
+}

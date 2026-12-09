@@ -76,6 +76,8 @@ export interface TraceSceneProps {
   hoveredVertexIndex?: number | null;
   selectedVertexIndex?: number | null;
   compactHandles?: boolean;
+  /** Roomy ruler controls for touch input, independently of the viewport layout. */
+  touchTargets?: boolean;
   /** Selection can highlight a contour without offering point editing. */
   showVertices?: boolean;
   /** Handles for the interaction layer above. */
@@ -156,6 +158,7 @@ export function TraceScene({
   hoveredVertexIndex = null,
   selectedVertexIndex = null,
   compactHandles = false,
+  touchTargets = compactHandles,
   showVertices = true,
   onPointerDown,
   onPointerMove,
@@ -320,6 +323,7 @@ export function TraceScene({
           draft={draftCalibration}
           rulerLengthMm={rulerLengthMm}
           editable={rulerEditable}
+          compact={touchTargets}
           onLengthCommit={onRulerLengthCommit}
           inv={inv}
         />
@@ -396,6 +400,7 @@ function RulerOverlay({
   draft,
   rulerLengthMm,
   editable,
+  compact = false,
   onLengthCommit,
   inv,
 }: {
@@ -403,6 +408,7 @@ function RulerOverlay({
   draft: DraftCalibration | null;
   rulerLengthMm: number;
   editable: boolean;
+  compact?: boolean;
   onLengthCommit?: (lengthMm: number) => void;
   inv: number;
 }): JSX.Element | null {
@@ -457,6 +463,7 @@ function RulerOverlay({
               end={end}
               lengthMm={lengthMm}
               editable={editable}
+              compact={compact}
               onLengthCommit={onLengthCommit}
               inv={inv}
             />
@@ -516,6 +523,7 @@ function RulerLengthLabel({
   end,
   lengthMm,
   editable,
+  compact = false,
   onLengthCommit,
   inv,
 }: {
@@ -523,6 +531,7 @@ function RulerLengthLabel({
   end: Point;
   lengthMm: number;
   editable: boolean;
+  compact?: boolean;
   onLengthCommit?: (lengthMm: number) => void;
   inv: number;
 }): JSX.Element {
@@ -535,6 +544,7 @@ function RulerLengthLabel({
   } | null>(null);
   const labelRef = useRef<SVGGElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const touchTapRef = useRef<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!editing) return;
@@ -546,21 +556,23 @@ function RulerLengthLabel({
     if (!editable) return;
     const bounds = labelRef.current?.getBoundingClientRect();
     const width = Math.max(RULER_EDITOR_MIN_WIDTH, bounds?.width ?? 0);
+    const height = compact ? Math.max(RULER_EDITOR_HEIGHT, 44) : RULER_EDITOR_HEIGHT;
     const centreX = bounds ? bounds.left + bounds.width / 2 : 0;
     const centreY = bounds ? bounds.top + bounds.height / 2 : 0;
     setEditorRect({
       left: centreX - width / 2,
-      top: centreY - RULER_EDITOR_HEIGHT / 2,
+      top: centreY - height / 2,
       width,
-      height: RULER_EDITOR_HEIGHT,
+      height,
     });
     setEditing(true);
   };
 
   const finishEditing = (commit: boolean) => {
     if (commit) {
-      const value = Number(inputRef.current?.value);
-      if (Number.isFinite(value) && value > 0) onLengthCommit?.(value);
+      const raw = inputRef.current?.value.trim() ?? "";
+      const value = Number(raw.replace(",", "."));
+      if (raw !== "" && Number.isFinite(value) && value > 0) onLengthCommit?.(value);
     }
     setEditing(false);
     setEditorRect(null);
@@ -578,6 +590,8 @@ function RulerLengthLabel({
   const displayWidthPx = Math.max(46, label.length * 7 + 14);
   const width = displayWidthPx * inv;
   const height = RULER_LABEL_HEIGHT * inv;
+  const hitWidth = Math.max(width, 44 * inv);
+  const hitHeight = Math.max(height, 44 * inv);
 
   return (
     <g
@@ -596,9 +610,27 @@ function RulerLengthLabel({
               // focus deliberately after the complete gesture.
               event.preventDefault();
               event.stopPropagation();
+              if (event.pointerType === "touch" || event.pointerType === "pen") {
+                touchTapRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+              } else {
+                touchTapRef.current = null;
+              }
             }
           : undefined
       }
+      onPointerUp={
+        editable
+          ? (event) => {
+              const tap = touchTapRef.current;
+              touchTapRef.current = null;
+              if (tap && tap.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= 10) {
+                event.stopPropagation();
+                startEditing();
+              }
+            }
+          : undefined
+      }
+      onPointerCancel={() => { touchTapRef.current = null; }}
       onDoubleClick={
         editable
           ? (event) => {
@@ -618,7 +650,17 @@ function RulerLengthLabel({
           : undefined
       }
     >
-      {editable ? <title>Double-click to edit the reference length</title> : null}
+      {editable ? <title>Tap or double-click to edit the reference length</title> : null}
+      {editable && compact ? (
+        <rect
+          x={x - hitWidth / 2}
+          y={y - hitHeight / 2}
+          width={hitWidth}
+          height={hitHeight}
+          fill="transparent"
+          data-testid="ruler-length-hit-area"
+        />
+      ) : null}
       <rect
         x={x - width / 2}
         y={y - height / 2}
@@ -646,7 +688,7 @@ function RulerLengthLabel({
                 type="text"
                 inputMode="decimal"
                 defaultValue={formatRulerLength(lengthMm)}
-                aria-label="Ruler length in millimetres"
+                aria-label="Ruler length in millimeters"
                 data-testid="ruler-length-inline-input"
                 className="h-full min-w-0 flex-1 bg-transparent text-center text-xs font-semibold text-foreground caret-amber-500 outline-none selection:bg-amber-200 selection:text-slate-950"
                 onPointerDown={(event) => event.stopPropagation()}

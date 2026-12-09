@@ -14,8 +14,9 @@ import { TraceEditingWorkspace } from "@/components/trace/trace-editing-workspac
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { TraceHandoffOptions, useTraceHandoff } from "@/components/trace/trace-handoff";
 import { MobileTraceActions } from "@/components/trace/mobile-trace-actions";
-import { useFolderLibrary } from "@/hooks/use-folder-library";
+import { useFolderLibrary, useLibraryStorage } from "@/hooks/use-folder-library";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { ToastAction } from "@/components/ui/toast";
 import { TraceCanvas, type OutlineToolRequest } from "@/components/trace/trace-canvas";
 import { TracePhotoBoundsControl } from "@/components/trace/trace-photo-bounds-control";
 import { TracePhotoReport } from "@/components/trace/trace-photo-report";
@@ -75,7 +76,7 @@ import { CURVE_TOLERANCE_MM, sampleCurves } from "@shared/geometry/curves";
 import type { ImageRotationDirection } from "@/lib/geometry/image-rotation";
 import { processImage } from "@/lib/image-processor";
 import { hasWhitePaperBackground } from "@/lib/detect/background-choice";
-import { hasPendingManualCalibration, initialTraceState, useTrace } from "@/state/trace-store";
+import { hasPendingManualCalibration, initialTraceState, processingTaskLabel, useTrace } from "@/state/trace-store";
 
 /** The tracing workspace. */
 export default function TracePage(): JSX.Element {
@@ -120,7 +121,9 @@ function TraceWorkspace(): JSX.Element {
   const { panelOpen, setPanelOpen, setSampleLibraryRequested } = usePanelState();
   const isMobile = useIsMobile();
   const { enabled: advancedEditing, inspectorEnabled, straightRunTolerance } = useExperimentalFeatures();
-  const folderLibrary = useFolderLibrary(advancedEditing);
+  const [preferredLibraryStorage] = useLibraryStorage();
+  const usingLocalFolder = advancedEditing && preferredLibraryStorage === "folder";
+  const folderLibrary = useFolderLibrary(usingLocalFolder);
   const workflowLayout = inspectorEnabled && !isMobile;
   const editingOutline = store.outline.length > 0 && (store.mode === "edit" || store.mode === "remove");
   useEffect(() => {
@@ -253,7 +256,7 @@ function TraceWorkspace(): JSX.Element {
       sensitivity: settings?.restart ? initialTraceState.sensitivity : settings?.sensitivity ?? store.sensitivity,
       tolerancePx: settings?.restart ? initialTraceState.tolerancePx : store.tolerancePx,
       smoothing: settings?.restart ? initialTraceState.smoothing : store.smoothing };
-    dispatch({ type: "SET_PROCESSING", processing: true });
+    dispatch({ type: "SET_PROCESSING", processing: true, task: "detecting-outline" });
     try {
       const candidateFrame = requestedBoundary !== "color" ? await getToolDetectionFrame(region, controller.signal) : null;
       const initialPixels = candidateFrame?.imageData ?? getImageData(region);
@@ -402,7 +405,7 @@ function TraceWorkspace(): JSX.Element {
       const isCurrent = () => activeImageUrlRef.current === initialFrame.sourceImageUrl &&
         latestStore.current.sourceRevision === sourceRevision;
 
-      dispatch({ type: "SET_PROCESSING", processing: true });
+      dispatch({ type: "SET_PROCESSING", processing: true, task: "detecting-markers" });
       try {
         const initialResult = await autoCalibrate(frame.imageData).catch((): AutoCalibrationResult => ({ kind: "unsupported" }));
         if (!isCurrent()) return;
@@ -501,7 +504,7 @@ function TraceWorkspace(): JSX.Element {
                 title: "Scale detected — review carefully",
                 description: strip
                   ? `${summary}. Marker edge measurements differ by ${(solution.maxDeviation * 100).toFixed(1)}%. Small markers or camera tilt can cause this. Review the scale; for clearer markers, fill more of the photo with the tool and shoot straight down.`
-                  : `${fallback}${summary}. Marker distances disagree by ${(solution.maxDeviation * 100).toFixed(1)}%. ${perspective ? "Perspective correction is available in Scale." : "Shoot straight down for accurate millimetres."}`,
+                  : `${fallback}${summary}. Marker distances disagree by ${(solution.maxDeviation * 100).toFixed(1)}%. ${perspective ? "Perspective correction is available in Scale." : "Shoot straight down for accurate millimeters."}`,
                 className: "border-amber-500/50 bg-amber-50 text-amber-950 dark:bg-amber-950 dark:text-amber-100",
                 duration: 5000,
               });
@@ -583,7 +586,7 @@ function TraceWorkspace(): JSX.Element {
         return;
       }
 
-      dispatch({ type: "SET_PROCESSING", processing: true });
+      dispatch({ type: "SET_PROCESSING", processing: true, task: "correcting-perspective" });
       try {
         // Canvas points live in working-image coordinates. Correct from the
         // original photo at the correction budget, not the smaller marker
@@ -645,7 +648,7 @@ function TraceWorkspace(): JSX.Element {
     const { imageUrl, sourceRevision, processing } = latestStore.current;
     if (!imageUrl || processing || source.status !== "ready") return;
     const isCurrent = () => activeImageUrlRef.current === imageUrl && latestStore.current.sourceRevision === sourceRevision;
-    dispatch({ type: "SET_PROCESSING", processing: true });
+    dispatch({ type: "SET_PROCESSING", processing: true, task: "detecting-paper" });
     try {
       const frame = getDetectionFrame();
       if (!frame || frame.sourceImageUrl !== imageUrl) throw new Error("The photo is not ready yet.");
@@ -793,6 +796,20 @@ function TraceWorkspace(): JSX.Element {
         toast({
           title: "Saved to local folder",
           description: `Saved ${result.filename} to ${result.folderName}. Ready for local CLI/MCP (svgRef: "${result.filename}").`,
+          action: typeof navigator.clipboard?.writeText === "function" ? (
+            <ToastAction
+              altText="Copy filename"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(result.filename);
+                } catch {
+                  toast({ title: "Could not copy filename", description: `Copy this filename manually: ${result.filename}`, variant: "destructive" });
+                }
+              }}
+            >
+              Copy filename
+            </ToastAction>
+          ) : undefined,
         });
       } else {
         toast({ title: "Could not save SVG to folder", description: result.error, variant: "destructive" });
@@ -938,6 +955,8 @@ function TraceWorkspace(): JSX.Element {
         mobileActions={<MobileTraceActions
           onAddToBin={handoff.addToBin}
           onExport={requestExport}
+          onSaveSvgToFolder={usingLocalFolder && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
+          saveSvgToFolderBusy={folderLibrary.busy}
           addToBinReady={handoff.ready}
           addToBinHint={<TraceHandoffOptions handoff={handoff} />}
           onChoosePhoto={() => photoInputRef.current?.click()}
@@ -960,9 +979,9 @@ function TraceWorkspace(): JSX.Element {
             onStartOver={startOver}
             onRotateImage={handleRotateImage}
             onExport={requestExport}
-            onSaveSvgToFolder={advancedEditing && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
+            onSaveSvgToFolder={usingLocalFolder && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
             saveSvgToFolderBusy={folderLibrary.busy}
-            connectedFolderName={folderLibrary.folder?.name}
+            connectedFolderName={usingLocalFolder ? folderLibrary.folder?.name : undefined}
             onReprocess={(settings) => void runDetection(settings)}
             onDetectMarkers={() => void detectMarkers(true)}
             onDetectPaperCorners={() => void findPageCorners()}
@@ -974,6 +993,29 @@ function TraceWorkspace(): JSX.Element {
         canvas={
           <div className="flex h-full min-h-0 flex-col">
             <TracePhotoBoundsControl />
+            {store.processing && (
+              <div role="status" aria-live="polite" data-testid="trace-processing-status"
+                className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/60 px-3 py-1.5 text-xs">
+                <span>{processingTaskLabel(store.processingTask)}</span>
+                {store.processingTask === "detecting-outline" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-xs"
+                    data-testid="button-cancel-trace-processing"
+                    onClick={() => {
+                      detectionRequest.current += 1;
+                      detectionAbort.current?.abort();
+                      detectionAbort.current = null;
+                      brushDetection.current = null;
+                      dispatch({ type: "SET_PROCESSING", processing: false });
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            )}
             {photoError && <div role="alert" data-testid="trace-photo-error"
               className={`flex shrink-0 items-start gap-2 bg-destructive/10 px-3 py-2 text-sm ${isMobile ? "order-last border-t" : "border-b"}`}>
               <p className="min-w-0 flex-1">{photoError}</p>
@@ -1007,7 +1049,10 @@ function TraceWorkspace(): JSX.Element {
                     <div className="flex h-full min-h-[24rem] w-full flex-col gap-3 text-center">
                       <div className="w-full max-w-2xl self-center">
                         <StartDesignActions traceActive
-                          onTracePhoto={showCanvas}
+                          onTracePhoto={() => {
+                            showCanvas();
+                            photoInputRef.current?.click();
+                          }}
                           onDesignBin={() => navigate("/bin")}
                           onOpenSamples={() => {
                             setSampleLibraryRequested(true);

@@ -52,23 +52,23 @@ function rectOverlapsRing(rect: Rect, ring: Ring, ringRect: Rect): boolean {
 }
 
 /**
- * Start new solid-surface text at the first clear spot, scanning from the
- * front edge toward the back and from the centre outward, so it does not land
- * on a pocket. The label's bounding box is tested against `obstacles` (see
- * `surfaceTextObstacles`) and kept inside the walls and stacking lip. This is
- * a fast 2D estimate; the worker's solid check stays authoritative and reports
- * any remaining conflict. Labels on label tabs, and hollow bins, are returned
- * unchanged, as is the label when no clear spot exists.
+ * Find the first clear spot on a solid bin surface, scanning from the front
+ * edge toward the back and from the centre outward, or return null when no
+ * clear spot fits the label.
  */
-export function placeSurfaceTextOnSurface(spec: BinSpec, label: SurfaceText, obstacles: readonly SurfaceTextObstacle[]): SurfaceText {
-  if (surfaceTextSurface(spec, label) !== "bin") return label;
+export function tryPlaceSurfaceTextOnSurface(
+  spec: BinSpec,
+  label: SurfaceText,
+  obstacles: readonly SurfaceTextObstacle[],
+): SurfaceText | null {
+  if (surfaceTextSurface(spec, label) !== "bin") return null;
   let local;
   try {
     local = outlineBounds(surfaceTextOutline({ ...label, position: { x: 0, y: 0 } }));
   } catch {
-    return label;
+    return null;
   }
-  if (!local) return label;
+  if (!local) return null;
   // Lettering sits on the fill: inside the (possibly slanted) walls and clear of the lip's overhang.
   const straight = footprintInteriorRingMm(spec);
   const interiorRing = spec.wallSlant ? wallSlantOutlineMm(spec, straight, infillTopZ(spec)) : straight;
@@ -92,7 +92,7 @@ export function placeSurfaceTextOnSurface(spec: BinSpec, label: SurfaceText, obs
   };
 
   const interior = ringBounds(interiorRing);
-  if (!interior) return label;
+  if (!interior) return null;
   const halfW = (local.maxX - local.minX) / 2, halfH = (local.maxY - local.minY) / 2;
   const width = interior.maxX - interior.minX, length = interior.maxY - interior.minY;
   const step = Math.max(1, Math.sqrt((width * length) / MAX_CANDIDATES));
@@ -107,7 +107,20 @@ export function placeSurfaceTextOnSurface(spec: BinSpec, label: SurfaceText, obs
       if (fits(center)) return { ...label, position: { x: round(center.x), y: round(center.y) } };
     }
   }
-  return label;
+  return null;
+}
+
+/**
+ * Start new solid-surface text at the first clear spot, scanning from the
+ * front edge toward the back and from the centre outward, so it does not land
+ * on a pocket. The label's bounding box is tested against `obstacles` (see
+ * `surfaceTextObstacles`) and kept inside the walls and stacking lip. This is
+ * a fast 2D estimate; the worker's solid check stays authoritative and reports
+ * any remaining conflict. Labels on label tabs, and hollow bins, are returned
+ * unchanged, as is the label when no clear spot exists.
+ */
+export function placeSurfaceTextOnSurface(spec: BinSpec, label: SurfaceText, obstacles: readonly SurfaceTextObstacle[]): SurfaceText {
+  return tryPlaceSurfaceTextOnSurface(spec, label, obstacles) ?? label;
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;

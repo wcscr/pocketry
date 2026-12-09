@@ -9,7 +9,17 @@ bores until explicitly changed.
 The defaults target 6 × 2 mm magnets: a 6.25 mm bore, 2.1 mm thickness plus
 0.1 mm height allowance, 0.4 mm retaining skin, right entry, corner-only
 placement, automatic removal relief and 0.15 mm friction crush depth.
-Screw bores and standard crush ribs cannot be combined with refined magnets.
+A through pocket can cut away the magnet retainers. Choose a fixed depth or keep a
+floor of at least 7 mm before selecting refined magnets. To cut through the
+bottom, switch to standard magnets or turn magnets off. An outline that keeps
+material can still extend to the bottom. For split pockets, each cutting
+section must leave enough floor.
+
+Turn off screw holes and standard crush ribs before selecting refined magnets.
+Use **Refined crush depth** to adjust grip. The editor explains unavailable
+choices beside the control and keeps existing pockets and hardware selections.
+An imported backup can be opened for repair. Browser and CLI 3D exports and
+CLI edit commits report conflicts until they are resolved.
 Flat and peg bottoms retain these settings without using socket holes.
 
 The bottom skin prevents downward escape; sideways retention relies on the
@@ -29,6 +39,18 @@ entries rotate toward exposed sides.
 
 `client/src/lib/gridfinity/refined-base.ts` adapts Gridfinity Extended by ostat,
 revision `94d5a3e2d39e0b90894c042a255fc487cfcc9197`, under GPL-3.0-only.
+Arucious ported Extended’s captive side entry and extraction relief. The eight
+crush contacts reuse Pocketry’s MIT-licensed Gridfinity Rebuilt profile by
+Kenneth Hodson. Its bore diameter is the outer limit of the ribs.
+[Extended recess and release](https://github.com/ostat/gridfinity_extended_openscad/blob/94d5a3e2d39e0b90894c042a255fc487cfcc9197/modules/module_magnet.scad)
+· [Rebuilt rib profile](https://github.com/kennetek/gridfinity-rebuilt-openscad/blob/910e22d8607fd7f5f51ad5e5cbc5287a76810bfd/src/core/gridfinity-rebuilt-holes.scad)
+
+The Extended history credits trysten for captive magnet voids. yawkat reported
+the side-access orientation issue, and wonderfjord pointed to Rebuilt when
+requesting crush ribs. [Captive magnet contribution](https://github.com/ostat/gridfinity_extended_openscad/pull/183)
+· [Side-access orientation](https://github.com/ostat/gridfinity_extended_openscad/issues/275)
+· [Crush-rib request](https://github.com/ostat/gridfinity_extended_openscad/issues/252)
+
 The source modules, adaptations and full license location are recorded in
 `NOTICE`. The existing MIT Gridfinity Rebuilt port retains its separate notice.
 This adds GPL source to the direct projects covered by the historical
@@ -39,7 +61,7 @@ the adapted module retains GPLv3, Pocketry's original work retains AGPLv3,
 and the AGPL network-source requirement applies to the combination. Preserve
 both licenses, attribution and corresponding source in distribution. The GPL
 text is retained at `client/public/licenses/GridfinityExtended-GPL-3.0.txt`
-and ships at `licenses/GridfinityExtended-GPL-3.0.txt` alongside the browser app.
+and ships at `licenses/GridfinityExtended-GPL-3.0.txt` in the browser and standalone CLI builds.
 No new runtime dependency or OpenSCAD executable is included. This review uses
 the actual license texts in the repository, not a relicensing of the GPL module.
 

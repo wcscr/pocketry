@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Settings,
 } from "lucide-react";
-import { Link, useLocation, useRoute } from "wouter";
+import { Link } from "wouter";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { FeedbackMenu, FeedbackMenuItems } from "./feedback-menu";
 
 import { WORKSPACES } from "./workspaces";
+import { BIN_PATH, TRACE_PATH, useAppRoute } from "./app-routes";
 import type { FeedbackKind } from "@/components/help/feedback-dialog";
 import { usePanelState } from "./panel-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
@@ -51,11 +52,15 @@ export function AppHeader({
   onStartOver,
 }: AppHeaderProps): JSX.Element {
   const isMobile = useIsMobile();
-  const [isAbout] = useRoute("/about");
-  const [location] = useLocation();
+  const route = useAppRoute();
+  const isAbout = route === "about";
   const { setLibraryRequested } = usePanelState();
   const { enabled: experimentalEnabled, inspectorEnabled, setSettingsOpen } = useExperimentalFeatures();
-  const currentWorkspace = WORKSPACES.find(workspace => workspace.path === location);
+  const isBinRoute = route === "bin" || route === "fixture";
+  const currentWorkspace = WORKSPACES.find(workspace =>
+    workspace.path === (isBinRoute ? BIN_PATH : route === "trace" ? TRACE_PATH : undefined));
+  const routeLabel = currentWorkspace?.label
+    ?? (route === "help" ? "Help" : route === "feedback" ? "Feedback" : isAbout ? "About" : "Menu");
 
   return (
     <>
@@ -94,7 +99,7 @@ export function AppHeader({
 
       <nav className={cn("items-center gap-1 ml-4", isMobile ? "hidden" : "flex")} aria-label="Workspaces">
         {WORKSPACES.map((workspace) => (
-          <WorkspaceLink key={workspace.path} path={workspace.path}>
+          <WorkspaceLink key={workspace.path} path={workspace.path} isActive={currentWorkspace?.path === workspace.path}>
             <workspace.icon className="h-4 w-4" aria-hidden />
             {workspace.label}
           </WorkspaceLink>
@@ -115,13 +120,13 @@ export function AppHeader({
         </Link>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-11 gap-1 px-2" aria-label={`Workspace: ${currentWorkspace?.label ?? (location === "/help/ultim8" ? "Help" : "About")}`}>
-              {currentWorkspace?.label ?? (location === "/help/ultim8" ? "Help" : "About")}<ChevronDown className="h-4 w-4" aria-hidden />
+            <Button variant="ghost" className="h-11 gap-1 px-2" aria-label={`Workspace: ${routeLabel}`}>
+              {routeLabel}<ChevronDown className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {WORKSPACES.map(workspace => <DropdownMenuItem key={workspace.path} asChild className="min-h-11">
-              <Link href={workspace.path} aria-current={location === workspace.path ? "page" : undefined} onClick={() => onPanelOpenChange(false)}>
+              <Link href={workspace.path} aria-current={currentWorkspace?.path === workspace.path ? "page" : undefined} onClick={() => onPanelOpenChange(false)}>
                 <workspace.icon className="mr-2 h-4 w-4" aria-hidden />{workspace.label}
               </Link>
             </DropdownMenuItem>)}
@@ -133,7 +138,7 @@ export function AppHeader({
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" className="h-11 w-11 p-0" aria-label="More options"><Ellipsis className="h-5 w-5" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {currentWorkspace && !(location === "/bin" && inspectorEnabled) && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
+            {currentWorkspace && !(isBinRoute && inspectorEnabled) && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
             <DropdownMenuItem className="min-h-11" onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" />App settings{experimentalEnabled && <span className="ml-auto pl-3 text-xs text-muted-foreground">Experimental on</span>}</DropdownMenuItem>
             <DropdownMenuItem className="min-h-11" onSelect={onHelpClick}><CircleHelp className="mr-2 h-4 w-4" />Help</DropdownMenuItem>
             <DropdownMenuItem asChild className="min-h-11"><Link href="/about"><Info className="mr-2 h-4 w-4" />About Pocketry</Link></DropdownMenuItem>
@@ -146,9 +151,15 @@ export function AppHeader({
       <div className={cn("ml-auto shrink-0 items-center gap-1", isMobile ? "hidden" : "flex")}>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="App settings" onClick={() => setSettingsOpen(true)} className="relative">
-              <Settings className="h-4 w-4" />
-              {experimentalEnabled && <span aria-label="Experimental features enabled" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={experimentalEnabled ? "App settings (experimental features enabled)" : "App settings"}
+              onClick={() => setSettingsOpen(true)}
+              className="relative"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+              {experimentalEnabled && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
             </Button>
           </TooltipTrigger>
           <TooltipContent>{experimentalEnabled ? "App settings · experimental features on" : "App settings"}</TooltipContent>
@@ -157,8 +168,8 @@ export function AppHeader({
         <Tooltip>
           <TooltipTrigger asChild>
             <Button asChild variant={isAbout ? "secondary" : "ghost"} size="icon">
-              <Link href="/about" aria-label="About Pocketry">
-                <Info className="h-4 w-4" />
+              <Link href="/about" aria-label="About Pocketry" aria-current={isAbout ? "page" : undefined}>
+                <Info className="h-4 w-4" aria-hidden="true" />
               </Link>
             </Button>
           </TooltipTrigger>
@@ -188,14 +199,16 @@ export function AppHeader({
 function WorkspaceLink({
   path,
   children,
+  isActive,
 }: {
   path: string;
   children: React.ReactNode;
+  isActive: boolean;
 }): JSX.Element {
-  const [isActive] = useRoute(path);
   return (
     <Link
       href={path}
+      aria-current={isActive ? "page" : undefined}
       className={cn(
         "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition-colors",
         isActive

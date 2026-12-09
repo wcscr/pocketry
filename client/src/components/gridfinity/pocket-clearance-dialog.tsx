@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { defaultPocketFloorThicknessMm, pocketName, resolvePlacedPocketDepth, type CutoutPlacement, type DepthSpec } from "@shared/gridfinity/cutout";
+import { refinedMagnetsActive, refinedMagnetPocketConflict, throughChoiceConflict, THROUGH_MAGNET_HINT } from "@shared/gridfinity/refined-magnet-compatibility";
 import { pocketDepthChangePatch } from "@shared/gridfinity/pocket-depth-change";
 import { resolvePocketSplit } from "@shared/gridfinity/pocket-split";
 import { pocketInsertionAxis, pocketInsertionError } from "@shared/gridfinity/pocket-insertion";
-import { rigidPocket } from "@shared/gridfinity/rigid-pocket";
+import { hasRigidPocket, rigidPocket } from "@shared/gridfinity/rigid-pocket";
 import { expandLinkedObjectEdits, type EditableObject } from "@/lib/gridfinity/object-arrangement";
 import { useBin, type BinStore } from "@/state/bin-store";
 import { useShapeLibrary } from "@/state/shape-library";
@@ -110,7 +111,8 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
   const proposed = new Map(edits?.cutouts.map(cutout => [cutout.id, cutout]));
   const invalid = groups.flatMap(group => group.members).flatMap(member => {
     const cutout = proposed.get(member.id);
-    const error = cutout && pocketInsertionError(cutout);
+    const error = cutout && (pocketInsertionError(cutout) || (refinedMagnetsActive(bin.spec)
+      && refinedMagnetPocketConflict(bin.spec, cutout, shapeMap.get(cutout.shapeId))));
     return error ? [{ id: member.id, message: `${name(member)}: ${error}` }] : [];
   });
   const invalidDepth = Object.values(choices).some(choice => choice.depths.some(depth => !chosenDepth(depth)));
@@ -125,7 +127,7 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
         if (focusTarget.current?.isConnected) { event.preventDefault(); focusTarget.current.focus({ preventScroll: true }); }
       }}>
       <DialogHeader>
-        <DialogTitle>Confirm depth and clearance</DialogTitle>
+        <DialogTitle>Confirm depth and insertion path</DialogTitle>
         <DialogDescription>Your rotation is applied. Confirm the depth and how the object reaches the bin top. You can change these settings later in its properties.</DialogDescription>
       </DialogHeader>
       <div className="min-w-0 space-y-3">
@@ -139,14 +141,20 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
             <legend className="max-w-full px-1 text-sm font-medium [overflow-wrap:anywhere]">{name(group.representative)}</legend>
             {group.members.length > 1 && <p className="text-xs text-muted-foreground">Applies to {group.members.length} linked copies.</p>}
             {locked && <div className="text-xs">
-              <p className="text-muted-foreground">Shared depth, height and clearance settings require experimental tools. X/Y placement stays independent.</p>
-              <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental tools</Button>
+              <p className="text-muted-foreground">Shared depth, height, and insertion path settings require experimental features. X/Y placement stays independent.</p>
+              <Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental features</Button>
             </div>}
             {choice.depths.map((depth, index) => {
               const section = choice.depths.length > 1 ? `Section ${index === 0 ? "A" : "B"} ` : "";
               const update = (patch: Partial<DepthChoice>) => change(group.key, {
                 depths: choice.depths.map((previous, i) => i === index ? { ...previous, ...patch } : previous),
               });
+              const throughDisabledReason = refinedMagnetsActive(bin.spec) && group.members.map(member => {
+                const shape = shapeMap.get(member.shapeId);
+                if (!shape) return null;
+                const base = choice.mode === "none" ? member : rigidPocket(member, shape, bin.spec);
+                return throughChoiceConflict(bin.spec, base, shape, index as 0 | 1);
+              }).find(Boolean);
               const valid = !!chosenDepth(depth);
               return <div key={index} className="space-y-2 border-b pb-3">
                 <Label className="block space-y-1 text-xs">
@@ -155,10 +163,15 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
                     aria-label={`${section}Depth mode for ${name(group.representative)}`} disabled={locked}
                     value={depth.mode} onChange={event => update({ mode: event.target.value as DepthSpec["mode"] })}>
                     <option value="mm">{hole ? "Fixed kept depth" : "Fixed depth"}</option>
-                    <option value="remaining">{hole ? "Set bottom height" : "To bin floor — keep floor thickness"}</option>
-                    <option value="through">{hole ? "Keep original depth" : "Through — no floor limit"}</option>
+                    <option value="remaining">{hole ? "Set bottom height" : "Keep floor thickness"}</option>
+                    <option value="through" disabled={!!throughDisabledReason}>{hole ? "Keep original depth" : "Through — no floor limit"}</option>
                   </select>
                 </Label>
+                {!throughDisabledReason && depth.mode === "through" && !hole
+                  && !hasRigidPocket(proposed.get(group.representative.id) ?? group.representative)
+                  && !group.representative.profileBottom &&
+                  <p className="text-xs text-muted-foreground">{THROUGH_MAGNET_HINT}</p>}
+                {throughDisabledReason && <p className="text-xs text-muted-foreground">{throughDisabledReason}</p>}
                 {depth.mode !== "through" && <Label className="flex items-center justify-between gap-2 text-xs">
                   <span>{depth.mode === "mm" ? "Fixed depth (mm)" : hole ? "Bottom height (mm)" : "Remaining floor thickness (mm)"}</span>
                   <Input className="h-9 w-24" inputMode="decimal" disabled={locked} aria-invalid={!valid}
@@ -175,10 +188,10 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
               </div>;
             })}
             <Label className="block space-y-1 text-xs">
-              <span>{hole ? "Kept-volume extension" : "Clearance style"}</span>
-              <select className="h-9 min-w-0 w-full rounded-md border bg-background px-2" aria-label={`${hole ? "Extension" : "Clearance"} style for ${name(group.representative)}`}
+              <span>{hole ? "Kept-volume extension" : "Insertion path"}</span>
+              <select className="h-9 min-w-0 w-full rounded-md border bg-background px-2" aria-label={`${hole ? "Extension" : "Insertion path"} style for ${name(group.representative)}`}
                 disabled={locked} value={choice.mode} onChange={event => change(group.key, { mode: event.target.value as ClearanceChoice["mode"] })}>
-                <option value="none">{hole ? "No extra extension" : "No extra clearance"}</option>
+                <option value="none">{hole ? "No extra extension" : "No extra insertion path"}</option>
                 <option value="axis">{hole ? "Follow object angle" : "Follow pocket angle"}</option>
                 <option value="vertical">{hole ? "Vertical projection" : "Vertical drop-in"}</option>
               </select>

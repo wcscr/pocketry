@@ -180,7 +180,7 @@ describe("automation project locks across worker processes", () => {
     expect((await stat(lock)).size).toBe(0);
   }, 20_000);
 
-  it("serializes concurrent stage_edits across two MCP processes so staged plans never exceed the 32-plan limit", async () => {
+  it("serializes concurrent stage_svg_bin across two MCP processes so staged plans never exceed the 32-plan limit", async () => {
     const { owner, other } = await pair();
     const listPlans = async () => (await readdir(root)).filter(name => /^pocketry-plan-[0-9a-f]{64}\.json$/.test(name));
 
@@ -196,17 +196,11 @@ describe("automation project locks across worker processes", () => {
       }
       expect(await listPlans()).toHaveLength(MAX_STAGED_PLANS - 1);
 
+      const svgA = `<svg xmlns="http://www.w3.org/2000/svg" width="${24 + round}mm" height="14mm" viewBox="0 0 ${24 + round} 14"><rect x="1" y="1" width="${22 + round}" height="12"/></svg>`;
+      const svgB = `<svg xmlns="http://www.w3.org/2000/svg" width="${24 + round}mm" height="18mm" viewBox="0 0 ${24 + round} 18"><rect x="1" y="1" width="${22 + round}" height="16"/></svg>`;
       const [resA, resB] = await Promise.all([
-        owner.call("stage_edits", {
-          projectId: "tray-a",
-          revision: base,
-          edits: [{ type: "set_compartments", settings: { columns: round + 2, rows: 1 } }],
-        }),
-        other.call("stage_edits", {
-          projectId: "tray-b",
-          revision: base,
-          edits: [{ type: "set_compartments", settings: { columns: round + 2, rows: 2 } }],
-        }),
+        owner.call("stage_svg_bin", { svg: svgA, options: { objectDepthMm: 8, fingerAccess: { placement: "none" } } }),
+        other.call("stage_svg_bin", { svg: svgB, options: { objectDepthMm: 8, fingerAccess: { placement: "none" } } }),
       ]);
       expect(resA).toMatchObject({ ok: true, result: { planId: expect.stringMatching(/^plan-[0-9a-f]{64}$/) } });
       expect(resB).toMatchObject({ ok: true, result: { planId: expect.stringMatching(/^plan-[0-9a-f]{64}$/) } });

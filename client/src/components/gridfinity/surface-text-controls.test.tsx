@@ -378,3 +378,11 @@ it("keeps pending wording when choosing a symbol and ignores the superseded font
   expect(getBin().spec.surfaceTexts[0]).toMatchObject({ text: "A" });
   expect(getBin().spec.surfaceTexts[0].symbol).toBeUndefined();
 });
+
+it("gives the text delete button a 44 px touch target on coarse pointers", () => {
+  const { host } = mount("properties");
+  const removeButton = host.querySelector<HTMLButtonElement>('[aria-label="Remove text 1"]')!;
+  expect(removeButton).not.toBeNull();
+  expect(removeButton.className).toContain("[@media(pointer:coarse)]:h-11");
+  expect(removeButton.className).toContain("[@media(pointer:coarse)]:w-11");
+});

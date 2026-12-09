@@ -6,8 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 
 /** Mounting controls hosted by the existing Base & mounting construction group. */
-export function RefinedMagnetControls({ spec, onChange }: {
-  spec: BinSpec; onChange: (patch: Partial<BinSpecInput>, transient?: boolean, historyLabel?: string) => void;
+export function RefinedMagnetControls({ spec, disabledReason, onChange }: {
+  spec: BinSpec; disabledReason: string | null; onChange: (patch: Partial<BinSpecInput>, transient?: boolean, historyLabel?: string) => void;
 }): JSX.Element {
   const settings = spec.refinedMagnet ?? DEFAULT_REFINED_MAGNETS;
   const patchSettings = (patch: Partial<typeof settings>, transient = false) =>
@@ -16,13 +16,14 @@ export function RefinedMagnetControls({ spec, onChange }: {
     <div className="flex items-center gap-2">
       <Label htmlFor="bin-magnet-style" className="shrink-0 text-xs">Magnet style</Label>
       <Select value={spec.magnetStyle ?? "standard"} onValueChange={value => onChange({
-        magnetStyle: value as "standard" | "refined", ...(value === "refined" ? { screwHoles: false, magnetCrushRibs: false } : {}),
+        magnetStyle: value as "standard" | "refined",
       }, false, "Change magnet style")}>
-        <SelectTrigger id="bin-magnet-style" aria-label="Magnet style" className="h-8 flex-1"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="standard">Standard bottom entry</SelectItem><SelectItem value="refined">Refined side entry</SelectItem></SelectContent>
+        <SelectTrigger id="bin-magnet-style" aria-label="Magnet style" aria-describedby={disabledReason ? "refined-magnet-reason" : undefined} className="h-8 flex-1"><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="standard">Standard bottom entry</SelectItem><SelectItem value="refined" disabled={!!disabledReason}>Refined side entry</SelectItem></SelectContent>
       </Select>
     </div>
-    {spec.magnetStyle === "refined" && <div className="space-y-2" aria-label="Refined magnet settings">
+    {disabledReason && <p id="refined-magnet-reason" role="status" className="text-xs text-muted-foreground">{disabledReason}</p>}
+    {spec.magnetHoles && spec.magnetStyle === "refined" && <div className="space-y-2" aria-label="Refined magnet settings">
       {([
         ["diameterMm", "Magnet diameter", 4, 8, .05],
         ["thicknessMm", "Magnet thickness", 1, 3.5, .05],

@@ -1,12 +1,13 @@
+import { snapLabelTabKeys } from "./snap-label";
 import type { Bounds, Point, Ring } from "../geometry/types";
 import { clipRingToConvex, pointInRing, ringBounds, signedArea } from "../geometry/rings";
 import { compartmentHeightMm, compartmentLabelTabPlacements } from "./compartments";
 import { edgeForWall, footprintInsetRingMm, footprintInteriorRingMm, footprintOuterRingMm, resolveBoundaryRun } from "./footprint";
-import { boundaryLabelTabProfileMm, labelTabRecessMm, labelTabFrontRimWidthMm, labelTabWidthMm } from "./label-tab";
+import { boundaryLabelTabProfileMm, defaultLabelTabWall, labelTabRecessMm, labelTabFrontRimWidthMm, labelTabRotationDeg, labelTabWidthMm } from "./label-tab";
 import { BASE_HEIGHT, binHeightMm, binWallHeightMm, D_WALL, stackingLipReachMm } from "./standard";
 import type { BinSpec } from "./types";
 import { wallSlantHeightMm, wallSlantOutlineMm } from "./wall-slant";
-import { surfaceTextPositionSchema, surfaceTextSurface } from "./surface-text";
+import { surfaceTextPositionSchema, surfaceTextRaisedHeight, surfaceTextSurface } from "./surface-text";
 
 /** Shelf tops remain horizontal when the walls lean. */
 export function labelTabTopZ(spec: BinSpec): number {
@@ -19,7 +20,10 @@ export interface LabelTabSurface {
   /** Rounded/custom boundary that clips the rectangular shelf in Layout. */
   clip: Ring;
   z: number;
+  /** Unsigned rotation for the symmetric socket geometry. */
   rotationDeg: 0 | 90;
+  /** Text baseline rotation that puts the compartment opening below the letters. */
+  textRotationDeg: ReturnType<typeof labelTabRotationDeg>;
   /** Stable identity across edits: "outer" for the boundary tab, "r{row}c{column}" for sub-bin tabs. */
   key: string;
 }
@@ -32,7 +36,7 @@ export function labelTabSurfaces(spec: BinSpec): LabelTabSurface[] {
   const z = labelTabTopZ(spec);
   if (z > wallSlantHeightMm(spec) + 1e-8 || z <= BASE_HEIGHT) return [];
   const compartments = tab.scope === "compartments" && spec.fill === "none";
-  let placements: { x: number; y: number; start: number; length: number; depth: number; rotation: number; key: string }[];
+  let placements: { x: number; y: number; start: number; length: number; depth: number; rotation: LabelTabSurface["textRotationDeg"]; key: string }[];
   if (compartments) {
     placements = compartmentLabelTabPlacements(spec).map(tab => ({ ...tab, key: `r${tab.row}c${tab.column}` }));
   } else {
@@ -48,7 +52,7 @@ export function labelTabSurfaces(spec: BinSpec): LabelTabSurface[] {
       y: (run.start.y + run.end.y) / 2 + (edge.side === "south" ? D_WALL : edge.side === "north" ? -D_WALL : 0),
       start: tab.width === "left" ? -chord / 2 : tab.width === "right" ? chord / 2 - length : -length / 2,
       length, depth: profile.depthMm,
-      rotation: edge.side === "north" ? 0 : edge.side === "east" ? -90 : edge.side === "south" ? 180 : 90,
+      rotation: labelTabRotationDeg(edge.side),
       key: "outer",
     }];
   }
@@ -61,7 +65,7 @@ export function labelTabSurfaces(spec: BinSpec): LabelTabSurface[] {
       { x: start + length, y: -depth }, { x: start, y: -depth },
     ].map(p => ({ x: x + p.x * Math.cos(angle) - p.y * Math.sin(angle),
       y: y + p.x * Math.sin(angle) + p.y * Math.cos(angle) })), z);
-    return Math.abs(signedArea(ring)) < 1e-8 ? [] : [{ ring, clip, z, rotationDeg: Math.abs(rotation) === 90 ? 90 : 0, key }];
+    return Math.abs(signedArea(ring)) < 1e-8 ? [] : [{ ring, clip, z, rotationDeg: Math.abs(rotation) === 90 ? 90 : 0, textRotationDeg: rotation, key }];
   });
 }
 
@@ -131,7 +135,7 @@ export function moveTextsWithLabelTabs(previous: BinSpec, next: BinSpec): BinSpe
     if (label.orphanedTab) {
       const anchor = label.orphanedTab, to = after.get(anchor.key);
       if (!to || to.rotationDeg !== anchor.rotationDeg) return label;
-      const bounds = writingBounds(next, to, label.heightMm);
+      const bounds = writingBounds(next, to, surfaceTextRaisedHeight(label));
       if (!bounds) return label;
       const position = surfaceTextPositionSchema.safeParse({
         x: (bounds.minX + bounds.maxX) / 2 + anchor.offset.x,
@@ -146,14 +150,14 @@ export function moveTextsWithLabelTabs(previous: BinSpec, next: BinSpec): BinSpe
     const from = before.find(surface => pointOnLabelTab(label.position, surface));
     const to = from && after.get(from.key);
     if (!from) return label;
-    const a = writingBounds(previous, from, label.heightMm);
+    const a = writingBounds(previous, from, surfaceTextRaisedHeight(label));
     if (!a) return label;
     if (!to || to.rotationDeg !== from.rotationDeg) {
       moved = true;
       return { ...label, orphanedTab: { key: from.key, rotationDeg: from.rotationDeg,
         offset: { x: label.position.x - (a.minX + a.maxX) / 2, y: label.position.y - (a.minY + a.maxY) / 2 } } };
     }
-    const b = writingBounds(next, to, label.heightMm);
+    const b = writingBounds(next, to, surfaceTextRaisedHeight(label));
     if (!b) return label;
     const dx = (b.minX + b.maxX - a.minX - a.maxX) / 2, dy = (b.minY + b.maxY - a.minY - a.maxY) / 2;
     if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return label;
@@ -202,4 +206,38 @@ export function textsAfterLabelTabEdit(committed: BinSpec, current: BinSpec, nex
     return { ...rest, position: placement.position, ...(placement.orphanedTab ? { orphanedTab: placement.orphanedTab } : {}) };
   });
   return changed ? texts : next.surfaceTexts;
+}
+
+/** Resolve an existing fixed label's row/column, including a temporarily removed tab. */
+export function surfaceTextTabKey(spec: BinSpec, label: BinSpec["surfaceTexts"][number], surfaces = labelTabSurfaces(spec)): string | undefined {
+  if (surfaceTextSurface(spec, label) !== "label-tab") return undefined;
+  return label.orphanedTab?.key ?? surfaces.find(surface => pointOnLabelTab(label.position, surface))?.key;
+}
+
+/** Restore temporarily disabled shelves and stabilize legacy assignments before the layout changes. */
+export function preserveSnapLabelLocations(previous: BinSpec, next: BinSpec): void {
+  const before = previous.labelTab?.snap;
+  const tab = next.labelTab;
+  if (before && previous.labelTab && !tab) {
+    const oldShelves = labelTabSurfaces(previous);
+    next.disabledSnapLabelTab = { ...previous.labelTab, snap: {
+      ...before, tabKeys: oldShelves.length ? snapLabelTabKeys(before, oldShelves) : before.tabKeys,
+    } };
+    return;
+  }
+  const disabled = previous.disabledSnapLabelTab;
+  if (tab && !tab.snap && !previous.labelTab && disabled?.snap) {
+    next.labelTab = { ...disabled, wall: disabled.autoWall && !disabled.edge ? defaultLabelTabWall(next) : disabled.wall };
+    delete next.disabledSnapLabelTab;
+    return;
+  }
+  const snap = tab?.snap;
+  if (!before || !tab || !snap?.labels.length || snap.tabKeys?.length === snap.labels.length ||
+      before.labels.length !== snap.labels.length) return;
+  const oldShelves = labelTabSurfaces(previous);
+  if (!oldShelves.length) return;
+  const keys = snapLabelTabKeys(before, oldShelves);
+  const current = snapLabelTabKeys(snap, labelTabSurfaces(next));
+  const tabKeys = keys.map((key, index) => snap.tabKeys?.[index] ?? key);
+  if (tabKeys.some((key, index) => key !== current[index])) next.labelTab = { ...tab, snap: { ...snap, tabKeys } };
 }

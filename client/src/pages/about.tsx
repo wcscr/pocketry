@@ -42,8 +42,8 @@ const OPEN_SOURCE_PROJECTS: readonly RelatedProject[] = [
   {
     name: "Gridfinity Extended",
     description:
-      "A broad OpenSCAD toolkit for customizable bins, baseplates, drawers, lids, and specialized holders.",
-    badge: "GPL-3.0",
+      "OpenSCAD toolkit by ostat. Arucious adapted its notched stacking rim and side-entry magnet geometry for Pocketry. The rim uses pad geometry by Jamie (vector76).",
+    badge: "GPL-3.0-only",
     url: "https://github.com/ostat/gridfinity_extended_openscad",
   },
   {

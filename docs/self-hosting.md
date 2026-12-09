@@ -141,7 +141,7 @@ by the browser, not uploaded to the container.
    backup location. STL, 3MF, SVG, and DXF exports are useful outputs but do not
    replace the editable Pocketry backup.
 4. To restore or move to another browser/address, open Pocketry there and use
-   **Import Project** for a project file, or **Library → Import library** for a
+   **Import project** for a project file, or **Library → Import library** for a
    library backup. Confirm the restored design before deleting the original.
 
 The Trace workspace's automatic recovery copy is browser-local too. In Trace's export dialog, select

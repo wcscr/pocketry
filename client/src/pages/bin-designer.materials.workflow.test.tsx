@@ -228,7 +228,7 @@ describe("BinDesignerPage", () => {
     React.act(() => trigger.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
     const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((node) => node.textContent?.includes("Keep floor thickness"))!;
     React.act(() => option.click());
-    const floor = container.querySelector<HTMLInputElement>('input[aria-label="Remaining floor thickness in millimetres"]')!;
+    const floor = container.querySelector<HTMLInputElement>('input[aria-label="Remaining floor thickness in millimeters"]')!;
     expect(floor.value).toBe(flatBottom ? "2" : "7");
     unmount();
   });
@@ -369,7 +369,7 @@ describe("BinDesignerPage", () => {
     });
     openSettingsSection(container, "tool-cutouts");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-pocket"]')!.click());
-    const depthInput = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimetres"]')!;
+    const depthInput = container.querySelector<HTMLInputElement>('[aria-label="Pocket cut depth in millimeters"]')!;
     setNumber(depthInput, "38.8");
     expect(container.querySelector(issueSelector)).toBeNull();
     setNumber(depthInput, "39");
@@ -662,7 +662,7 @@ describe("BinDesignerPage", () => {
       openSettingsSection(container, "materials");
       React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Color top border"]')!.click());
       const color = container.querySelector<HTMLInputElement>('[aria-label="Bin floor color"]')!;
-      const depth = container.querySelector<HTMLInputElement>('[aria-label="Bin floor color thickness in millimetres"]')!;
+      const depth = container.querySelector<HTMLInputElement>('[aria-label="Bin floor color thickness in millimeters"]')!;
       const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Color bin floor"]')!;
       const setValue = (input: HTMLInputElement, value: string) => React.act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
@@ -693,7 +693,7 @@ describe("BinDesignerPage", () => {
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.click());
       expect(vi.mocked(useBinGeometry).mock.lastCall![0].fill).toBe("none");
       expect(container.querySelector<HTMLInputElement>('[aria-label="Bin floor color"]')!.value).toBe("#2255aa");
-      expect(container.querySelector<HTMLInputElement>('[aria-label="Bin floor color thickness in millimetres"]')!.value).toBe("1.2");
+      expect(container.querySelector<HTMLInputElement>('[aria-label="Bin floor color thickness in millimeters"]')!.value).toBe("1.2");
 
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());

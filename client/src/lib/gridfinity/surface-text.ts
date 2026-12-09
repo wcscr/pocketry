@@ -1,11 +1,11 @@
-import type { Manifold } from "manifold-3d";
+import type { CrossSection, Manifold } from "manifold-3d";
 import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
 import sans from "three/examples/fonts/droid/droid_sans_regular.typeface.json";
 import sansBold from "three/examples/fonts/droid/droid_sans_bold.typeface.json";
 import mono from "three/examples/fonts/droid/droid_sans_mono_regular.typeface.json";
 import helvetiker from "three/examples/fonts/helvetiker_regular.typeface.json";
 import helvetikerBold from "three/examples/fonts/helvetiker_bold.typeface.json";
-import { surfaceTextName, surfaceTextSurface, surfaceTextSymbolGap, type SurfaceText } from "@shared/gridfinity/surface-text";
+import { normalizeSurfaceTextRotation, surfaceTextName, surfaceTextRaisedHeight, surfaceTextSurface, surfaceTextSymbolGap, type SurfaceText } from "@shared/gridfinity/surface-text";
 import { hardwareSymbolOutline } from "@shared/gridfinity/hardware-symbols";
 import type { Outline, Ring } from "@shared/geometry/types";
 import type { BinSpec } from "@shared/gridfinity/types";
@@ -30,21 +30,38 @@ export function surfaceTextZ(spec: BinSpec, label?: SurfaceText): number {
 
 /** Start on the first free shelf that fits the wording, with a small edge margin,
  * centred on the part of the shelf clear of the stacking lip's overhang.
- * Only newly created/explicitly retargeted labels move; saved positions stay intact. */
-export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText): SurfaceText {
+ * Returns null when no free shelf can fit the label. */
+export function tryPlaceSurfaceTextOnTab(
+  spec: BinSpec,
+  label: SurfaceText,
+  options?: { targetKey?: string; preserveRotation?: boolean },
+): SurfaceText | null {
+  const targetKey = options?.targetKey;
+  const preserveRotation = options?.preserveRotation === true;
+  const previousTab = surfaceTextSurface(spec, label) === "label-tab"
+    ? labelTabSurfaces(spec).find(surface => label.orphanedTab ? surface.key === label.orphanedTab.key : pointOnLabelTab(label.position, surface))
+    : undefined;
+  const previousDirection = previousTab?.textRotationDeg ?? label.orphanedTab?.rotationDeg ?? 0;
   if (label.orphanedTab) {
     const { orphanedTab: _anchor, ...placed } = label;
     label = placed;
   }
   const surfaces = labelTabSurfaces(spec);
   for (const surface of surfaces) {
-    if (spec.surfaceTexts.some(other => other.id !== label.id && !other.orphanedTab && surfaceTextSurface(spec, other) === "label-tab" && pointOnLabelTab(other.position, surface))) continue;
-    const area = labelTabWritingArea(spec, surface, label.heightMm);
+    if (targetKey && surface.key !== targetKey) continue;
+    if (!targetKey && spec.surfaceTexts.some(other => other.id !== label.id && !other.orphanedTab && surfaceTextSurface(spec, other) === "label-tab" && pointOnLabelTab(other.position, surface))) continue;
+    const area = labelTabWritingArea(spec, surface, surfaceTextRaisedHeight(label));
     if (!area) continue;
     const { bounds } = area;
     const position = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
     if (!pointInLabelTabWritingArea(position, surface, area)) continue;
-    const placed = { ...label, surface: "label-tab" as const, position, rotationDeg: surface.rotationDeg };
+    const rotationDeg = preserveRotation
+      ? label.rotationDeg
+      : targetKey
+        ? normalizeSurfaceTextRotation(label.rotationDeg + surface.textRotationDeg - previousDirection)
+        : surface.textRotationDeg;
+    const placed = { ...label, surface: "label-tab" as const, position, rotationDeg };
+    if (targetKey) return placed;
     const textBounds = outlineBounds(surfaceTextOutline(placed))!;
     const scale = Math.min(1, (bounds.maxX - bounds.minX - 2) / (textBounds.maxX - textBounds.minX),
       (bounds.maxY - bounds.minY - 2) / (textBounds.maxY - textBounds.minY));
@@ -55,7 +72,15 @@ export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText): Surfac
     if (fitted.symbolSizeMm !== undefined && fitted.symbolSizeMm < 2) continue;
     if (surfaceTextOutline(fitted).every(shape => shape.outer.every(point => pointInLabelTabWritingArea(point, surface, area)))) return fitted;
   }
-  return spec.fill === "none" ? { ...label, surface: "label-tab" } : label;
+  return null;
+}
+
+/** Start on the first free shelf that fits the wording, with a small edge margin,
+ * centred on the part of the shelf clear of the stacking lip's overhang.
+ * Only newly created/explicitly retargeted labels move; saved positions stay intact. */
+export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetKey?: string): SurfaceText {
+  return tryPlaceSurfaceTextOnTab(spec, label, { targetKey })
+    ?? (targetKey ? label : spec.fill === "none" ? { ...label, surface: "label-tab" } : label);
 }
 
 /** Same outlines serve the layout and Manifold extrusion; never silently replace glyphs. */
@@ -135,7 +160,7 @@ export const SURFACE_TEXT_NEEDS_TAB_CODE = "surface-text-needs-tab";
 export const SURFACE_TEXT_ISSUE_CODES: ReadonlySet<string> = new Set([SURFACE_TEXT_ISSUE_CODE, SURFACE_TEXT_NEEDS_TAB_CODE]);
 
 /**
- * Text sits exactly on the surface. Keep each label separate for 3MF part editing.
+ * Build raised text or the material that replaces a shallow volume at the surface.
  *
  * A label that cannot be placed is skipped and reported as an error issue
  * instead of failing the whole build: the preview keeps showing the bin, and
@@ -144,15 +169,16 @@ export const SURFACE_TEXT_ISSUE_CODES: ReadonlySet<string> = new Set([SURFACE_TE
 export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold): { parts: SurfaceTextPart[]; issues: ValidationIssue[] } {
   const { arena, CrossSection } = kernel;
   const supports = new Map<number, ReturnType<typeof body.slice>>();
-  const tabsAvailable = !spec.surfaceTexts.some(label => surfaceTextSurface(spec, label) === "label-tab") || labelTabSurfaces(spec).length > 0;
-  const occupied: Manifold[] = [];
+  const labels = spec.surfaceTexts;
+  const tabsAvailable = !labels.some(label => surfaceTextSurface(spec, label) === "label-tab") || labelTabSurfaces(spec).length > 0;
+  const occupied: { label: SurfaceText; solid: Manifold; section: CrossSection; z: number }[] = [];
   const parts: SurfaceTextPart[] = [];
   const issues: ValidationIssue[] = [];
   const report = (label: SurfaceText, message: string) => {
     issues.push({ code: SURFACE_TEXT_ISSUE_CODE, severity: "error", message, surfaceTextIds: [label.id] });
   };
   const needsTab: SurfaceText[] = [];
-  for (const label of spec.surfaceTexts) {
+  for (const label of labels) {
     const z = surfaceTextZ(spec, label);
     const onTab = surfaceTextSurface(spec, label) === "label-tab";
     if (onTab && !tabsAvailable) {
@@ -178,25 +204,31 @@ export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold)
           : `Text “${surfaceTextName(label)}” must fit on the flat surface, clear of pockets and openings. Move it or reduce its size.`);
         continue;
       }
-      const raised = arena.track(arena.track(section.extrude(label.heightMm)).translate([0, 0, z]));
-      if (arena.track(raised.intersect(body)).volume() > 0.001 ||
-          occupied.some(other => arena.track(raised.intersect(other)).volume() > 0.001)) {
+      const inset = label.style === "inset";
+      const prism = arena.track(arena.track(section.extrude(label.heightMm)).translate([0, 0, inset ? z - label.heightMm : z]));
+      const bodyOverlap = arena.track(prism.intersect(body));
+      if (inset && prism.volume() - bodyOverlap.volume() > 0.001) {
+        report(label, `Inset text “${surfaceTextName(label)}” exceeds the material below it. Reduce the inset depth or move it.`);
+        continue;
+      }
+      if ((!inset && bodyOverlap.volume() > 0.001) ||
+          occupied.some(other => arena.track(prism.intersect(other.solid)).volume() > 0.001 ||
+            ((inset || other.label.style === "inset") && Math.abs(z - other.z) < 1e-5 &&
+              arena.track(section.intersect(other.section)).area() > 0.001))) {
         report(label, `Text “${surfaceTextName(label)}” overlaps another label or the bin walls. Move it or reduce its size.`);
         continue;
       }
-      // Rotating/warping a shelf can leave its cap a few floating-point units
-      // below nominal Z. Seat the label against that actual cap, then subtract
-      // the body so 3MF materials do not overlap and fused STL letters attach.
-      const solid = onTab
+      // Match the actual cap of a rotated/slanted tab to avoid a seam.
+      const solid = inset ? bodyOverlap : onTab
         ? arena.track(arena.track(arena.track(section.extrude(label.heightMm + 0.001)).translate([0, 0, z - 0.001])).subtract(body))
-        : raised;
+        : prism;
       if (solid.status() !== "NoError" || solid.isEmpty()) {
         report(label, `Could not build text “${surfaceTextName(label)}”.`);
         continue;
       }
       const printabilityIssue = surfaceTextPrintabilityIssue(label, section);
       if (printabilityIssue) issues.push(printabilityIssue);
-      occupied.push(solid);
+      occupied.push({ label, solid, section, z });
       parts.push({ label, solid, z });
     } catch (cause) {
       // Unsupported glyphs and empty wording throw from the outline builder.

@@ -20,9 +20,11 @@ import { describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { parseProjectDoc } from "@shared/gridfinity/project";
 import { fingerHoleSchema, parseCutoutPlacement } from "@shared/gridfinity/cutout";
+import { surfaceTextTabKey } from "@shared/gridfinity/label-tab-surfaces";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { downloadBlob } from "@/lib/download";
 import { useBinGeometry } from "@/lib/gridfinity/use-bin-geometry";
+import { placeSurfaceTextOnTab } from "@/lib/gridfinity/surface-text";
 import { createBasicPocket } from "@/lib/gridfinity/basic-shape";
 import * as ProjectPersistence from "@/lib/project/persist";
 
@@ -74,6 +76,56 @@ it.each([
     expect(current()).toEqual({ ...edited, heightMm: 0.8 });
     clickBinHistory(container, "undo"); expect(current()).toEqual(edited);
   } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
+});
+
+it("offers a flush inset in the surface text editor and preserves its orientation", async () => {
+  const label = surfaceTextSchema.parse({ id: "inset-label", text: "M3", position: { x: 0, y: 0 }, rotationDeg: 90 });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT,
+    spec: parseBinSpec({ ...EMPTY_PROJECT.spec, surfaceTexts: [label] }) });
+  const { container, unmount } = renderPage({ experimental: false });
+  try {
+    await flushHydration();
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-text-3d-inset-label"]')!.click());
+    const lettering = document.querySelector<HTMLButtonElement>('[aria-label="Surface text lettering"]')!;
+    expect(lettering.textContent).toBe("Raised");
+    React.act(() => {
+      lettering.focus();
+      lettering.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent === "Inset")!.click());
+    expect(document.querySelector<HTMLInputElement>('[aria-label="Inset depth (mm)"]')?.value).toBe("0.5");
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts[0]).toEqual({ ...label, style: "inset" });
+    clickBinHistory(container, "undo");
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts[0]).toEqual(label);
+  } finally { unmount(); }
+});
+
+it("reassigns fixed lettering by row and column from the compact label list", async () => {
+  const bin = parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "none", gridX: 2, gridY: 2,
+    compartments: { enabled: true, rows: 2, columns: 3 }, labelTab: { scope: "compartments", wall: "south" },
+  });
+  const label = placeSurfaceTextOnTab(bin, surfaceTextSchema.parse({
+    id: "fixed-label", text: "M3", symbol: "hex-nut", sizeMm: 3, position: { x: 0, y: 0 },
+  }));
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: { ...bin, surfaceTexts: [label] } });
+  const { container, unmount } = renderPage({ experimental: false });
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
+  try {
+    await flushHydration(); openSettingsSection(container, "text");
+    expect(surfaceTextTabKey(current(), current().surfaceTexts[0])).toBe("r0c0");
+    const location = container.querySelector<HTMLButtonElement>('[aria-label="Location for M3"]')!;
+    React.act(() => {
+      location.focus();
+      location.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    React.act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(option => option.textContent === "Row 2, column 3")!.click());
+    expect(surfaceTextTabKey(current(), current().surfaceTexts[0])).toBe("r1c2");
+    expect(current().surfaceTexts[0].symbol).toBe("hex-nut");
+    expect(current().surfaceTexts[0].sizeMm).toBe(label.sizeMm);
+    clickBinHistory(container, "undo");
+    expect(surfaceTextTabKey(current(), current().surfaceTexts[0])).toBe("r0c0");
+  } finally { unmount(); }
 });
 
 describe("BinDesignerPage", () => {
@@ -326,7 +378,7 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
   });
 
-  it.each([false, true])("adds surface text from the toolbar by default and enforces the instance limit (mobile=%s)", async mobile => {
+  it.each([false, true])("adds surface text from the toolbar by default and allows another addition (mobile=%s)", async mobile => {
     const originalUrl = window.location.href;
     window.history.replaceState(null, "", "/bin?layout=workflow");
     const { container, unmount } = renderPage({ mobile, experimental: false });
@@ -335,30 +387,75 @@ describe("BinDesignerPage", () => {
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
       const menu = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Surface text");
       const openAdd = () => React.act(() => container.querySelector('[data-testid="toolbar-add-object"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-      const closeAdd = () => React.act(() => document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      const current = () => vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts;
+      expect(current()).toHaveLength(0);
       openAdd();
       expect(menu()).toBeDefined();
-      closeAdd();
-      for (let i = 0; i < 32; i++) {
-        openAdd();
-        React.act(() => menu()!.click());
-      }
-      const current = () => vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts;
-      expect(current()).toHaveLength(32);
+      React.act(() => menu()!.click());
+      expect(current()).toHaveLength(1);
+      expect(current()[0].text).toBe("Text");
+      const first = current()[0];
+      openAdd();
+      React.act(() => menu()!.click());
+      expect(current()).toHaveLength(2);
+      expect(current()[0]).toEqual(first);
+      expect(current()[1].id).not.toBe(first.id);
+      expect(current()[1].text).toBe("Text");
       if (mobile) openMobileProperties();
       expect(container.querySelector('[data-testid="layout-canvas"]')).not.toBeNull();
       expect(container.querySelector('[data-testid="surface-text-editor"]')!.closest("[hidden]")).toBeNull();
-      expect(container.querySelector('[data-testid="button-select-surface-text-' + current()[31].id + '"]')!.getAttribute("aria-pressed")).toBe("true");
+      expect(container.querySelector(`[data-testid="button-select-surface-text-${current()[1].id}"]`)!.getAttribute("aria-pressed")).toBe("true");
+    } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
+  });
+
+  it.each([false, true])("enforces the surface text instance limit from the toolbar (mobile=%s)", async mobile => {
+    const originalUrl = window.location.href;
+    window.history.replaceState(null, "", "/bin?layout=workflow");
+    // Load a valid near-capacity project. Repeatedly rebuilding a growing
+    // page and opening its Radix menu 32 times does not exercise a new
+    // boundary beyond the ordinary additions above and the final transition.
+    const labels = Array.from({ length: 31 }, (_, i) => surfaceTextSchema.parse({
+      id: `limit-label-${i}`, text: `Label ${i + 1}`, sizeMm: 4,
+      position: { x: (i % 6) * 22 - 55, y: Math.floor(i / 6) * 20 - 50 },
+    }));
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT,
+      spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4, gridY: 4, surfaceTexts: labels }),
+    });
+    const { container, unmount } = renderPage({ mobile, experimental: false });
+    try {
+      await flushHydration();
+      React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
+      const menu = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Surface text");
+      const openAdd = () => React.act(() => container.querySelector('[data-testid="toolbar-add-object"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      const closeAdd = () => React.act(() => document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      const current = () => vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts;
+      expect(current()).toEqual(labels);
+      expect(container.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.disabled).toBe(false);
+      openAdd();
+      expect(menu()!.getAttribute("aria-disabled")).not.toBe("true");
+      closeAdd();
+      openAdd();
+      React.act(() => menu()!.click());
+      expect(current()).toHaveLength(32);
+      expect(current().slice(0, 31)).toEqual(labels);
+      expect(current()[31].text).toBe("Text");
+      if (mobile) openMobileProperties();
+      expect(container.querySelector('[data-testid="layout-canvas"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="surface-text-editor"]')!.closest("[hidden]")).toBeNull();
+      expect(container.querySelector(`[data-testid="button-select-surface-text-${current()[31].id}"]`)!.getAttribute("aria-pressed")).toBe("true");
       expect(container.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.disabled).toBe(true);
       openAdd();
       expect(menu()!.getAttribute("aria-disabled")).toBe("true");
       closeAdd();
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.click());
       expect(current()).toHaveLength(31);
+      expect(current()).toEqual(labels);
       expect(container.querySelector('[data-testid="surface-text-editor"]')).toBeNull();
+      expect(container.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.disabled).toBe(false);
       React.act(() => experimentalSettings.setEnabled(false));
       openAdd();
       expect(menu()).toBeDefined();
+      expect(menu()!.getAttribute("aria-disabled")).not.toBe("true");
       closeAdd();
     } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
   });

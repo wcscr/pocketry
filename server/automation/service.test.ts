@@ -256,7 +256,7 @@ describe("local automation commands", () => {
 
   it("returns a compact vertex-free layout view with accurate split depths and bounded OBB cost", async () => {
     const ryobi = readFolderProject(JSON.parse(await readFile("samples/ryobi-cutter/ryobi-cutter.pocketry.json", "utf8")));
-    const wiha = readFolderProject(JSON.parse(await readFile("samples/wiha-60mm-drivers/wiha-60mm-drivers.pocketry.json", "utf8")));
+    const wiha = readFolderProject(JSON.parse(await readFile("samples/wiha-60mm-drivers/rev-1/wiha-60mm-drivers.pocketry.json", "utf8")));
     // Also build a 2,500-vertex circle outline (exceeds MAX_LAYOUT_OBB_SHAPE_POINTS) to verify OBB work stays bounded.
     const ring = Array.from({ length: 2_500 }, (_, i) => {
       const theta = (2 * Math.PI * i) / 2_500;
@@ -444,7 +444,7 @@ describe("local automation commands", () => {
     const otherProjectId = second.outcome.publications[0].projectIds[0];
     const otherRevision = second.outcome.publications[0].revision;
 
-    // apply_edits is strictly read-only: writes no staged plan files and returns no planId.
+    // apply_edits is strictly read-only: writes no staged plan files, returns no planId, and returns a read-only previewToken.
     const readOnlyPreview = await service.commands.apply_edits.execute({
       projectId,
       revision: baseRevision,
@@ -452,6 +452,7 @@ describe("local automation commands", () => {
     }, new AbortController().signal);
     expect(readOnlyPreview.validation.ok).toBe(true);
     expect("planId" in readOnlyPreview).toBe(false);
+    expect(readOnlyPreview.previewToken).toMatch(/^preview-[0-9a-f]{64}$/);
     expect((await readdir(root)).filter(name => name.startsWith("pocketry-plan-"))).toEqual([]);
 
     // stage_edits previews and stages a content-addressed planId bound to (projectId, baseRevision).
@@ -485,7 +486,7 @@ describe("local automation commands", () => {
     // Cross-kind and cross-project replays are rejected clearly.
     await expect(service.execute("import_project", {
       name: "Wrong Kind", requestId: "wrong-kind-import", expectedBase: null, planId: staged.planId,
-    })).rejects.toMatchObject({ code: "validation" });
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/CLI/i) });
     await expect(service.execute("commit_project", {
       requestId: "svg-plan-in-commit", projectId, expectedBase: baseRevision, planId: tightPlan.planId,
     })).rejects.toMatchObject({ code: "validation" });
@@ -1431,5 +1432,1543 @@ describe("local automation commands", () => {
       projectId: roundedProjectId, revision: curvedRev,
       edits: [{ type: "update_finger_access", fingerId: roundedHoleId, settings: { kind: "straight", depthMm: 2, topFilletMm: 1 } }],
     })).rejects.toThrow(/bottomFilletMm.*cannot exceed 1 mm/);
+  });
+
+  it("guards pocket edge fillets on depth/fill-height edits, exposes them in layout, and returns created/adjusted metadata", async () => {
+    const caliperDoc = readFolderProject(JSON.parse(await readFile("samples/caliper-storage/caliper-storage.pocketry.json", "utf8")));
+    const wihaDoc = readFolderProject(JSON.parse(await readFile("samples/wiha-drivers/rev-1/wiha-drivers.pocketry.json", "utf8")));
+    const seeded = await library.commit({
+      requestId: "p5a-pocket-fillet-seed",
+      changes: [
+        { projectId: "caliper", parents: [], name: caliperDoc.name!, doc: caliperDoc },
+        { projectId: "wiha-drv", parents: [], name: wihaDoc.name!, doc: wihaDoc },
+      ],
+    });
+    if (!("publications" in seeded)) throw new Error("Missing pocket fillet seed");
+    const seedRev = seeded.publications[0].revision;
+
+    // 1. read_project(detail: "layout") exposes pocket cornerRoundMm, topFilletMm, bottomFilletMm, and envelope hardware/dormant compartments.
+    const caliperLayout = await service.commands.read_project.execute({
+      projectId: "caliper", revision: seedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: {
+        envelope: {
+          magnetHoles: boolean;
+          screwHoles: boolean;
+          magnetCrushRibs: boolean;
+          adjustFixedPocketDepths: boolean;
+          compartments: { dormant?: boolean };
+        };
+        pockets: Array<{
+          id: string;
+          cornerRoundMm?: number;
+          topFilletMm?: number;
+          bottomFilletMm?: number;
+          requestedBottomFilletMm?: number;
+        }>;
+      };
+    };
+    expect(caliperLayout.layout.envelope).toMatchObject({
+      magnetHoles: caliperDoc.spec.magnetHoles,
+      screwHoles: caliperDoc.spec.screwHoles,
+      magnetCrushRibs: caliperDoc.spec.magnetCrushRibs,
+      adjustFixedPocketDepths: caliperDoc.spec.adjustFixedPocketDepths,
+      compartments: expect.objectContaining({ dormant: true }),
+    });
+    const caliperPocket = caliperDoc.cutouts[0];
+    expect(caliperLayout.layout.pockets[0]).toMatchObject({
+      id: caliperPocket.id,
+      cornerRoundMm: caliperPocket.cornerRoundMm,
+      topFilletMm: caliperPocket.topFilletMm,
+      bottomFilletMm: caliperPocket.bottomFilletMm,
+    });
+
+    // 2. Depth-only reduction on caliper pocket rejects silent bottomFilletMm clamping (2.8 mm > 2 / 2 = 1 mm).
+    await expect(service.execute("stage_edits", {
+      projectId: "caliper", revision: seedRev,
+      edits: [{ type: "update_pocket", pocketId: caliperPocket.id, settings: { depth: { mode: "mm", value: 2 } } }],
+    })).rejects.toThrow(/bottomFilletMm.*cannot exceed 1 mm/);
+
+    // Lowering bottomFilletMm together succeeds and clears clamping.
+    const caliperShallow = await service.commands.commit_project.execute({
+      requestId: "p5a-caliper-shallow",
+      projectId: "caliper",
+      expectedBase: seedRev,
+      edits: [{
+        type: "update_pocket",
+        pocketId: caliperPocket.id,
+        settings: { depth: { mode: "mm", value: 2 }, bottomFilletMm: 1, cornerRoundMm: 0.5 },
+      }],
+    }, new AbortController().signal);
+    if (!("publications" in caliperShallow.outcome)) throw new Error("Missing caliper shallow commit");
+    const shallowRev = caliperShallow.outcome.publications[0].revision;
+    const shallowLayout = await service.commands.read_project.execute({
+      projectId: "caliper", revision: shallowRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ cornerRoundMm?: number; topFilletMm?: number; bottomFilletMm?: number; requestedBottomFilletMm?: number }> };
+    };
+    expect(shallowLayout.layout.pockets[0]).toMatchObject({ cornerRoundMm: 0.5, topFilletMm: 1, bottomFilletMm: 1 });
+    expect(shallowLayout.layout.pockets[0].requestedBottomFilletMm).toBeUndefined();
+
+    // Switching to depth: "through" retains bottomFilletMm as dormant and exposes it in layout; explicit bottomFilletMm on through rejects.
+    await expect(service.execute("apply_edits", {
+      projectId: "caliper", revision: shallowRev,
+      edits: [{ type: "update_pocket", pocketId: caliperPocket.id, settings: { depth: { mode: "through" }, bottomFilletMm: 1 } }],
+    })).rejects.toThrow(/through cuts/);
+    const throughCommit = await service.commands.commit_project.execute({
+      requestId: "p5a-caliper-through",
+      projectId: "caliper",
+      expectedBase: shallowRev,
+      edits: [{ type: "update_pocket", pocketId: caliperPocket.id, settings: { depth: { mode: "through" } } }],
+    }, new AbortController().signal);
+    if (!("publications" in throughCommit.outcome)) throw new Error("Missing caliper through commit");
+    const throughLayout = await service.commands.read_project.execute({
+      projectId: "caliper", revision: throughCommit.outcome.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ bottomFilletMm?: number; requestedBottomFilletMm?: number }> };
+    };
+    expect(throughLayout.layout.pockets[0]).toMatchObject({ bottomFilletMm: 0, requestedBottomFilletMm: 1 });
+
+    // 3. set_bin_spec({ fillHeightPercent: 75 }) on wiha-drivers rejects silent clamping of split pocket bottomFilletMm,
+    //    while unrelated gridX resize succeeds; lowering bottomFilletMm first succeeds and returns clean adjustedPockets.
+    const wihaSplitPocket = wihaDoc.cutouts.find(cutout => cutout.split)!;
+    const wihaLayout = await service.commands.read_project.execute({
+      projectId: "wiha-drv", revision: seedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ id: string; bottomFilletMm?: number; requestedBottomFilletMm?: number; splitSections?: Array<{ bottomFilletMm?: number; requestedBottomFilletMm?: number }> }> };
+    };
+    const wihaSplitLayout = wihaLayout.layout.pockets.find(pocket => pocket.id === wihaSplitPocket.id)!;
+    expect(wihaSplitLayout).toMatchObject({ bottomFilletMm: 2.75, requestedBottomFilletMm: 2.8 });
+    expect(wihaSplitLayout.splitSections![0]).toMatchObject({ bottomFilletMm: 2.75, requestedBottomFilletMm: 2.8 });
+    expect(wihaSplitLayout.splitSections![1]).toMatchObject({ bottomFilletMm: 2.8 });
+    expect(wihaSplitLayout.splitSections![1].requestedBottomFilletMm).toBeUndefined();
+
+    // Unrelated footprint resize does not falsely reject pre-existing clamped browser fillets.
+    const wihaWider = await service.commands.apply_edits.execute({
+      projectId: "wiha-drv", revision: seedRev,
+      edits: [{ type: "set_bin_spec", settings: { gridX: wihaDoc.spec.gridX + 1 } }],
+    }, new AbortController().signal);
+    expect(wihaWider.validation.ok).toBe(true);
+    expect("adjustedPockets" in wihaWider).toBe(false);
+
+    // Lowering fillHeightPercent shrinks section 0 below 2 * 2.75 mm -> must reject.
+    await expect(service.execute("stage_edits", {
+      projectId: "wiha-drv", revision: seedRev,
+      edits: [{ type: "set_bin_spec", settings: { fillHeightPercent: 75 } }],
+    })).rejects.toThrow(new RegExp(`clamp edge fillets.*${wihaSplitPocket.id}`));
+
+    // Lowering bottomFilletMm on all pockets first allows fillHeightPercent: 75 and reports clean rounded adjustedPockets.
+    const wihaAdjusted = await service.commands.stage_edits.execute({
+      projectId: "wiha-drv", revision: seedRev,
+      edits: [
+        ...wihaDoc.cutouts.map(pocket => ({
+          type: "update_pocket" as const,
+          pocketId: pocket.id,
+          settings: { bottomFilletMm: 2 },
+        })),
+        { type: "set_bin_spec", settings: { fillHeightPercent: 75 } },
+      ],
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      planId: string | null;
+      adjustedPockets?: Array<{ id: string; splitDepths?: Array<{ mode: string; value?: number }> }>;
+    };
+    expect(wihaAdjusted.validation.ok).toBe(true);
+    expect(wihaAdjusted.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    const adjustedSplit = wihaAdjusted.adjustedPockets?.find(entry => entry.id === wihaSplitPocket.id);
+    expect(adjustedSplit?.splitDepths?.[0]).toEqual({ mode: "mm", value: 4.685 });
+
+    // 4. add_svg_pocket validates edge radii, and stage_edits/apply_edits return surviving created IDs.
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24mm" height="14mm" viewBox="0 0 24 14"><rect x="1" y="1" width="22" height="12"/></svg>';
+    await writeFile(join(root, "bit.svg"), svg);
+    const fresh = await service.commands.create_project.execute({
+      name: "Created IDs", requestId: "p5a-created-ids", expectedBase: null, gridX: 2, gridY: 1, heightUnits: 4, fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in fresh.outcome)) throw new Error("Missing fresh create");
+    const freshId = fresh.outcome.publications[0].projectIds[0];
+    const freshRev = fresh.outcome.publications[0].revision;
+
+    await expect(service.execute("apply_edits", {
+      projectId: freshId, revision: freshRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "bit.svg", depth: { mode: "mm", value: 4 }, bottomFilletMm: 3 }],
+    })).rejects.toThrow(/bottomFilletMm.*cannot exceed 2 mm/);
+    await expect(service.execute("apply_edits", {
+      projectId: freshId, revision: freshRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "bit.svg", depth: { mode: "through" }, bottomFilletMm: 1 }],
+    })).rejects.toThrow(/through cuts/);
+
+    const stagedCreated = await service.commands.stage_edits.execute({
+      projectId: freshId, revision: freshRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "bit.svg", name: "Bit", positionMm: { x: -12, y: 0 }, depth: { mode: "mm", value: 8 }, cornerRoundMm: 0.5, topFilletMm: 1, bottomFilletMm: 2 },
+        { type: "add_finger_access", name: "Notch", centerMm: { x: 16, y: 0 }, kind: "straight", diameterMm: 14, depthMm: 8 },
+      ],
+    }, new AbortController().signal);
+    expect(stagedCreated.validation.ok).toBe(true);
+    expect(stagedCreated.created.pocketIds).toHaveLength(1);
+    expect(stagedCreated.created.pocketIds[0]).toMatch(/^pocket-/);
+    expect(stagedCreated.created.fingerIds).toEqual(["finger-1"]);
+    expect(stagedCreated.created.labelIds).toEqual([]);
+
+    // Adding and removing a pocket in the same batch omits it from created.pocketIds.
+    const transientAdd = await service.commands.apply_edits.execute({
+      projectId: freshId, revision: freshRev,
+      edits: [
+        { type: "add_svg_pocket", svgRef: "bit.svg", positionMm: { x: 0, y: 0 }, depth: { mode: "mm", value: 8 } },
+        { type: "remove_pocket", pocketId: stagedCreated.created.pocketIds[0] },
+      ],
+    }, new AbortController().signal);
+    expect(transientAdd.created).toEqual({ pocketIds: [], fingerIds: [], labelIds: [] });
+
+    // 5. Hollow bin with enabled compartments does NOT mark compartments dormant; switching to solid DOES.
+    const hollow = await service.commands.create_project.execute({
+      name: "Dormant Check", requestId: "p5a-dormant-check", expectedBase: null, gridX: 2, gridY: 1, heightUnits: 3, fill: "none",
+    }, new AbortController().signal);
+    if (!("publications" in hollow.outcome)) throw new Error("Missing hollow create");
+    const hollowId = hollow.outcome.publications[0].projectIds[0];
+    const hollowDivided = await service.commands.commit_project.execute({
+      requestId: "p5a-hollow-divided", projectId: hollowId, expectedBase: hollow.outcome.publications[0].revision,
+      edits: [{ type: "set_compartments", settings: { enabled: true, rows: 2, columns: 2 } }],
+    }, new AbortController().signal);
+    if (!("publications" in hollowDivided.outcome)) throw new Error("Missing hollow divided");
+    const hollowLayout = await service.commands.read_project.execute({
+      projectId: hollowId, revision: hollowDivided.outcome.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { envelope: { compartments: { enabled?: boolean; dormant?: boolean } } };
+    };
+    expect(hollowLayout.layout.envelope.compartments.enabled).toBe(true);
+    expect(hollowLayout.layout.envelope.compartments.dormant).toBeUndefined();
+
+    const switchedSolid = await service.commands.commit_project.execute({
+      requestId: "p5a-hollow-to-solid", projectId: hollowId, expectedBase: hollowDivided.outcome.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { fill: "solid" } }],
+    }, new AbortController().signal);
+    if (!("publications" in switchedSolid.outcome)) throw new Error("Missing solid switch");
+    const solidLayout = await service.commands.read_project.execute({
+      projectId: hollowId, revision: switchedSolid.outcome.publications[0].revision, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { envelope: { compartments: { enabled?: boolean; dormant?: boolean } } };
+    };
+    expect(solidLayout.layout.envelope.compartments).toMatchObject({ enabled: true, dormant: true });
+  });
+
+  it("decodes UTF-16 and UTF-8 BOM SVGs and fails fast on 3D export layout errors before launching geometry export", async () => {
+    // 1. UTF-16LE BOM, UTF-16BE BOM, and UTF-8 BOM + declared ISO-8859-1 SVG imports decode cleanly.
+    const svgText = '<?xml version="1.0" encoding="UTF-16"?><svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
+    const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(svgText, "utf16le")]);
+    const utf16beBody = Buffer.from(svgText, "utf16le").swap16();
+    const utf16be = Buffer.concat([Buffer.from([0xfe, 0xff]), utf16beBody]);
+    const utf8BomLatin1 = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from('<?xml version="1.0" encoding="iso-8859-1"?><svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><!-- caf\xe9 --><rect x="2" y="2" width="26" height="12"/></svg>', "latin1"),
+    ]);
+    await writeFile(join(root, "utf16le.svg"), utf16le);
+    await writeFile(join(root, "utf16be.svg"), utf16be);
+    await writeFile(join(root, "utf8bom-latin1.svg"), utf8BomLatin1);
+
+    for (const svgRef of ["utf16le.svg", "utf16be.svg", "utf8bom-latin1.svg"]) {
+      const planned = await service.commands.preview_svg_bin.execute({
+        svgRef, options: { objectDepthMm: 8, fingerAccess: { placement: "none" } }, includeProject: false,
+      }, new AbortController().signal);
+      expect(planned.summary).toMatchObject({ gridX: 1, gridY: 1 });
+    }
+
+    // 2. export_revision fails fast on layout errors for stl/3mf without invoking artifacts.model,
+    //    while layout-svg and backup still succeed and fit-check-stl still ignores label-only errors.
+    const modelCalls: string[] = [];
+    const exportService = new AutomationService(library, {
+      write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+      model: async (_project, format) => {
+        modelCalls.push(format);
+        return new Uint8Array([1, 2, 3, 4]);
+      },
+    }, nodeProjectEditLocks(folder), folder);
+
+    const simpleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="2" y="2" width="36" height="16"/></svg>';
+    const plannedSimple = await exportService.commands.stage_svg_bin.execute({
+      svg: simpleSvg, options: { objectDepthMm: 8, fingerAccess: { placement: "none" } },
+    }, new AbortController().signal);
+    const importedSimple = await exportService.commands.import_project.execute({
+      name: "Valid Base", requestId: "p5a-export-valid-base", expectedBase: null, planId: plannedSimple.planId,
+    }, new AbortController().signal);
+    if (!("publications" in importedSimple.outcome)) throw new Error("Missing valid base import");
+    const validDoc = (await library.read(importedSimple.outcome.publications[0].projectIds[0])).doc;
+    const badPocketDoc = {
+      ...validDoc,
+      history: undefined,
+      cutouts: [{ ...validDoc.cutouts[0], position: { x: 250, y: 0 } }],
+    };
+    const pendingDepthDoc = {
+      ...validDoc,
+      history: undefined,
+      cutouts: [{ ...validDoc.cutouts[0], depthPending: true as const }],
+    };
+    const seeded = await library.commit({
+      requestId: "p5a-export-preflight-seed",
+      changes: [
+        { projectId: "bad-pocket", parents: [], name: "Bad Pocket", doc: badPocketDoc },
+        { projectId: "pending-depth", parents: [], name: "Pending Depth", doc: pendingDepthDoc },
+      ],
+    });
+    if (!("publications" in seeded)) throw new Error("Missing export preflight seed");
+    const rev = seeded.publications[0].revision;
+
+    for (const format of ["stl", "3mf", "3mf-multicolor", "3mf-bambu", "3mf-prusa"] as const) {
+      await expect(exportService.execute("export_revision", {
+        projectId: "bad-pocket", revision: rev, format,
+      })).rejects.toMatchObject({ code: "validation" });
+      await expect(exportService.execute("export_revision", {
+        projectId: "pending-depth", revision: rev, format,
+      })).rejects.toMatchObject({ code: "validation" });
+    }
+    expect(modelCalls).toEqual([]);
+
+    // Diagnostic formats (layout-svg, backup) still succeed on invalid designs.
+    const diagSvg = await exportService.commands.export_revision.execute({
+      projectId: "bad-pocket", revision: rev, format: "layout-svg",
+    }, new AbortController().signal);
+    expect(diagSvg.artifact.format).toBe("layout-svg");
+    const diagBackup = await exportService.commands.export_revision.execute({
+      projectId: "bad-pocket", revision: rev, format: "backup",
+    }, new AbortController().signal);
+    expect(diagBackup.artifact.format).toBe("backup");
+    expect(modelCalls).toEqual([]);
+  });
+
+  it("rejects collapsing cornerRoundMm/clearanceMm, uses split regions for tilted pocket fillets, and tracks mid-batch fill-height adjustments", async () => {
+    // 1. P1: 4 x 20 mm SVG pocket with clearanceMm=0.3 (available radius 2.3 mm) rejects cornerRoundMm >= 2.3 mm and collapsing clearance.
+    const narrowSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="4mm" height="20mm" viewBox="0 0 4 20"><rect x="0" y="0" width="4" height="20"/></svg>';
+    await writeFile(join(root, "narrow.svg"), narrowSvg);
+    const created = await service.commands.create_project.execute({
+      name: "Narrow Pocket", requestId: "p5a-narrow-create", expectedBase: null, gridX: 2, gridY: 2, heightUnits: 4, fill: "solid",
+    }, new AbortController().signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing narrow create");
+    const narrowId = created.outcome.publications[0].projectIds[0];
+    const narrowRev = created.outcome.publications[0].revision;
+
+    await expect(service.execute("stage_edits", {
+      projectId: narrowId, revision: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, cornerRoundMm: 3 }],
+    })).rejects.toThrow(/cornerRoundMm \(3 mm\) collapses the opening.*2\.3 mm/);
+
+    await expect(service.execute("apply_edits", {
+      projectId: narrowId, revision: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, cornerRoundMm: 2.3 }],
+    })).rejects.toThrow(/collapses the opening/);
+
+    await expect(service.execute("apply_edits", {
+      projectId: narrowId, revision: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, clearanceMm: -2.5 }],
+    })).rejects.toThrow(/clearanceMm \(-2\.5 mm\) collapses the opening/);
+
+    // Valid cornerRoundMm=2 succeeds, then update_pocket/set_pocket_clearance rejecting collapse keeps the pocket intact.
+    const narrowCommitted = await service.commands.commit_project.execute({
+      requestId: "p5a-narrow-valid", projectId: narrowId, expectedBase: narrowRev,
+      edits: [{ type: "add_svg_pocket", svgRef: "narrow.svg", depth: { mode: "mm", value: 10 }, cornerRoundMm: 2 }],
+    }, new AbortController().signal);
+    if (!("publications" in narrowCommitted.outcome)) throw new Error("Missing narrow commit");
+    const narrowRev2 = narrowCommitted.outcome.publications[0].revision;
+    const narrowPocketId = (await library.read(narrowId)).doc.cutouts[0].id;
+
+    await expect(service.execute("stage_edits", {
+      projectId: narrowId, revision: narrowRev2,
+      edits: [{ type: "update_pocket", pocketId: narrowPocketId, settings: { cornerRoundMm: 3 } }],
+    })).rejects.toThrow(/collapses the opening/);
+
+    await expect(service.execute("apply_edits", {
+      projectId: narrowId, revision: narrowRev2,
+      edits: [{ type: "set_pocket_clearance", pocketId: narrowPocketId, clearanceMm: -0.5 }],
+    })).rejects.toThrow(/collapses the opening/);
+
+    // 2. P2: 30 deg tilted split pocket with 18 mm and 10 mm seats honors its 3 mm topFilletMm using split regions (not whole outline).
+    const baseDoc = (await library.read(narrowId, narrowRev)).doc;
+    const splitRectShape = {
+      id: "tilted-rect",
+      name: "Tilted Rect",
+      outlineMm: [{ outer: [{ x: -8, y: -15 }, { x: 8, y: -15 }, { x: 8, y: 15 }, { x: -8, y: 15 }], holes: [] }],
+      bboxMm: { minX: -8, minY: -15, maxX: 8, maxY: 15 },
+      pointCount: 4,
+      sourceMmPerPx: null,
+      source: "basic-shape" as const,
+    };
+    const tiltedSplitDoc = {
+      ...baseDoc,
+      history: undefined,
+      spec: { ...baseDoc.spec, gridX: 3, gridY: 3, heightUnits: 6, fill: "solid" as const },
+      shapes: [splitRectShape],
+      cutouts: [{
+        id: "tilted-split-1",
+        shapeId: splitRectShape.id,
+        position: { x: 0, y: 0 },
+        rotationDeg: 0,
+        tilt: { xDeg: 30, yDeg: 0 },
+        mirrored: false,
+        scaleX: 1,
+        scaleY: 1,
+        aspectRatioLocked: true,
+        depth: { mode: "mm" as const, value: 18 },
+        // Directed boundary (-8,0)->(8,0): section 0 is y>0 (rotated upward by +30 deg around X, needs 18 mm),
+        // section 1 is y<0 (rotated downward by +30 deg around X, 10 mm seat).
+        split: {
+          boundary: [{ x: -8, y: 0 }, { x: 8, y: 0 }],
+          depths: [{ mode: "mm" as const, value: 18 }, { mode: "mm" as const, value: 10 }] as const,
+        },
+        clearanceMm: 0,
+        cornerRoundMm: 0,
+        topFilletMm: 3,
+        bottomFilletMm: 0,
+        fingerHoles: [],
+      }],
+      fingerHoles: [],
+    };
+    const tiltedSeed = await library.commit({
+      requestId: "p5a-tilted-split-seed",
+      changes: [{ projectId: "tilted-split", parents: [], name: "Tilted Split", doc: tiltedSplitDoc }],
+    });
+    if (!("publications" in tiltedSeed)) throw new Error("Missing tilted split seed");
+    const tiltedRev = tiltedSeed.publications[0].revision;
+
+    const tiltedLayout = await service.commands.read_project.execute({
+      projectId: "tilted-split", revision: tiltedRev, detail: "layout",
+    }, new AbortController().signal) as unknown as {
+      layout: { pockets: Array<{ id: string; topFilletMm?: number; requestedTopFilletMm?: number }> };
+    };
+    expect(tiltedLayout.layout.pockets[0]).toMatchObject({ id: "tilted-split-1", topFilletMm: 3 });
+    expect(tiltedLayout.layout.pockets[0].requestedTopFilletMm).toBeUndefined();
+
+    // Reapplying the existing 3 mm topFilletMm must succeed cleanly.
+    const reapplied = await service.commands.apply_edits.execute({
+      projectId: "tilted-split", revision: tiltedRev,
+      edits: [{ type: "update_pocket", pocketId: "tilted-split-1", settings: { topFilletMm: 3 } }],
+    }, new AbortController().signal);
+    expect(reapplied.validation.ok).toBe(true);
+
+    // 3. P2: Batch with explicit update_pocket(depth) followed by set_bin_spec(fillHeightPercent) reports adjustedPockets in apply_edits and stage_edits.
+    const caliperDoc = readFolderProject(JSON.parse(await readFile("samples/caliper-storage/caliper-storage.pocketry.json", "utf8")));
+    const caliperAdjustableDoc = {
+      ...caliperDoc,
+      history: undefined,
+      spec: { ...caliperDoc.spec, adjustFixedPocketDepths: true },
+    };
+    const caliperSeed = await library.commit({
+      requestId: "p5a-caliper-batch-adjust-seed",
+      changes: [{ projectId: "caliper-batch", parents: [], name: caliperDoc.name!, doc: caliperAdjustableDoc }],
+    });
+    if (!("publications" in caliperSeed)) throw new Error("Missing caliper batch seed");
+    const caliperRev = caliperSeed.publications[0].revision;
+    const caliperPocketId = caliperDoc.cutouts[0].id;
+    const depthThenFillEdits = [
+      { type: "update_pocket" as const, pocketId: caliperPocketId, settings: { depth: { mode: "mm" as const, value: 16 } } },
+      { type: "set_bin_spec" as const, settings: { fillHeightPercent: 80 } },
+    ];
+
+    const previewBatch = await service.commands.apply_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev, edits: depthThenFillEdits,
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      adjustedPockets?: Array<{ id: string; depth?: { mode: string; value?: number } }>;
+    };
+    expect(previewBatch.validation.ok).toBe(true);
+    expect(previewBatch.adjustedPockets).toContainEqual({ id: caliperPocketId, depth: { mode: "mm", value: 12.74 } });
+
+    const stagedBatch = await service.commands.stage_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev, edits: depthThenFillEdits,
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      planId: string | null;
+      adjustedPockets?: Array<{ id: string; depth?: { mode: string; value?: number } }>;
+    };
+    expect(stagedBatch.validation.ok).toBe(true);
+    expect(stagedBatch.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    expect(stagedBatch.adjustedPockets).toContainEqual({ id: caliperPocketId, depth: { mode: "mm", value: 12.74 } });
+
+    // Explicit depth AFTER fillHeightPercent supersedes the side-effect adjustment for that pocket.
+    const fillThenDepth = await service.commands.apply_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev,
+      edits: [
+        { type: "set_bin_spec", settings: { fillHeightPercent: 80 } },
+        { type: "update_pocket", pocketId: caliperPocketId, settings: { depth: { mode: "mm", value: 12 } } },
+      ],
+    }, new AbortController().signal) as unknown as {
+      validation: { ok: boolean };
+      adjustedPockets?: Array<{ id: string }>;
+    };
+    expect(fillThenDepth.validation.ok).toBe(true);
+    expect(fillThenDepth.adjustedPockets?.some(entry => entry.id === caliperPocketId)).toBe(false);
+
+    // Reverting fillHeightPercent back to 100% in the same batch leaves no net adjustment -> adjustedPockets omitted.
+    const fillReverted = await service.commands.apply_edits.execute({
+      projectId: "caliper-batch", revision: caliperRev,
+      edits: [
+        { type: "set_bin_spec", settings: { fillHeightPercent: 80 } },
+        { type: "set_bin_spec", settings: { fillHeightPercent: 100 } },
+      ],
+    }, new AbortController().signal);
+    expect(fillReverted.validation.ok).toBe(true);
+    expect("adjustedPockets" in fillReverted).toBe(false);
+  });
+
+  it("supports Phase 6A base, grid pitch, arbitrary-mm, hardware hole, and fixed-depth controls with Bin UI guards", async () => {
+    const signal = new AbortController().signal;
+
+    // 1. create_project with hardware holes on full pitch succeeds.
+    const created = await service.commands.create_project.execute({
+      name: "Magnet Bin",
+      requestId: "p6a-create-mag",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 2,
+      heightUnits: 4,
+      lip: "standard",
+      magnetHoles: true,
+      magnetCrushRibs: true,
+      screwHoles: true,
+      adjustFixedPocketDepths: true,
+    }, signal);
+    if (created.outcome.status !== "published") throw new Error("Expected published magnet bin");
+    const projectId = created.outcome.publications[0].projectIds[0];
+    let revision = created.outcome.publications[0].revision;
+
+    const initialLayout = await service.commands.read_project.execute({
+      projectId, revision, detail: "layout",
+    }, signal) as unknown as {
+      layout: {
+        envelope: {
+          bottom: string;
+          magnetHoles: boolean;
+          magnetCrushRibs: boolean;
+          screwHoles: boolean;
+          adjustFixedPocketDepths: boolean;
+          grid: { x: number; y: number; pitch: string; arbitrarySizeMm?: { width: number; length: number } };
+        };
+      };
+    };
+    expect(initialLayout.layout.envelope).toMatchObject({
+      bottom: "gridfinity",
+      magnetHoles: true,
+      magnetCrushRibs: true,
+      screwHoles: true,
+      adjustFixedPocketDepths: true,
+      grid: { x: 2, y: 2, pitch: "full" },
+    });
+
+    // 2. create_project rejects invalid hardware/base/arbitrary combinations.
+    await expect(service.commands.create_project.execute({
+      name: "Bad Rib", requestId: "p6a-bad-rib", expectedBase: null, magnetCrushRibs: true,
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/magnetCrushRibs requires magnetHoles/i) });
+
+    await expect(service.commands.create_project.execute({
+      name: "Bad Pitch Mag", requestId: "p6a-bad-pitch-mag", expectedBase: null, gridPitch: "half", magnetHoles: true,
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/full 42 mm grid pitch/i) });
+
+    await expect(service.commands.create_project.execute({
+      name: "Bad Flat Mag", requestId: "p6a-bad-flat-mag", expectedBase: null, flatBottom: true, screwHoles: true,
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Gridfinity feet/i) });
+
+    await expect(service.commands.create_project.execute({
+      name: "Bad Arb Mix", requestId: "p6a-bad-arb-mix", expectedBase: null,
+      arbitrarySizeMm: { width: 100, length: 60 }, gridX: 2,
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Do not mix/i) });
+
+    await expect(service.commands.create_project.execute({
+      name: "Bad Arb Flat", requestId: "p6a-bad-arb-flat", expectedBase: null,
+      arbitrarySizeMm: { width: 100, length: 60 }, flatBottom: false,
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/flatBottom: true/i) });
+
+    // 3. create_project supports arbitrary exact-mm bins (auto-enabling flatBottom).
+    const arbCreated = await service.commands.create_project.execute({
+      name: "Exact Tray",
+      requestId: "p6a-create-arb",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 83.5, length: 41.5 },
+      heightUnits: 3,
+    }, signal);
+    if (arbCreated.outcome.status !== "published") throw new Error("Expected published arbitrary bin");
+    const arbId = arbCreated.outcome.publications[0].projectIds[0];
+    const arbRev = arbCreated.outcome.publications[0].revision;
+    const arbLayout = await service.commands.read_project.execute({
+      projectId: arbId, revision: arbRev, detail: "layout",
+    }, signal) as unknown as { layout: { envelope: { bottom: string; grid: { arbitrarySizeMm?: { width: number; length: number } } } } };
+    expect(arbLayout.layout.envelope).toMatchObject({
+      bottom: "flat",
+      grid: { arbitrarySizeMm: { width: 83.5, length: 41.5 } },
+    });
+
+    // Returning exact-grid-compatible arbitrary bin to grid restores Gridfinity feet when flatBottom was automatic.
+    const arbToGrid = await service.commands.commit_project.execute({
+      requestId: "p6a-arb-to-grid",
+      projectId: arbId,
+      expectedBase: arbRev,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null } }],
+    }, signal);
+    if (arbToGrid.outcome.status !== "published") throw new Error("Expected arb->grid commit");
+    const restoredGridLayout = await service.commands.read_project.execute({
+      projectId: arbId, revision: arbToGrid.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { envelope: { bottom: string; grid: { x: number; y: number; pitch: string; arbitrarySizeMm?: unknown } } } };
+    expect(restoredGridLayout.layout.envelope).toMatchObject({
+      bottom: "gridfinity",
+      grid: { x: 2, y: 1, pitch: "full" },
+    });
+    expect(restoredGridLayout.layout.envelope.grid.arbitrarySizeMm).toBeUndefined();
+
+    // 4. Switching full -> half pitch preserves physical size (2x2 full -> 4x4 half) and clears hardware holes.
+    const toHalf = await service.commands.commit_project.execute({
+      requestId: "p6a-to-half",
+      projectId,
+      expectedBase: revision,
+      edits: [{ type: "set_bin_spec", settings: { gridPitch: "half" } }],
+    }, signal);
+    if (toHalf.outcome.status !== "published") throw new Error("Expected half-pitch commit");
+    revision = toHalf.outcome.publications[0].revision;
+    const halfLayout = await service.commands.read_project.execute({
+      projectId, revision, detail: "layout",
+    }, signal) as unknown as {
+      layout: { envelope: { magnetHoles: boolean; screwHoles: boolean; magnetCrushRibs: boolean; grid: { x: number; y: number; pitch: string } } };
+    };
+    expect(halfLayout.layout.envelope).toMatchObject({
+      magnetHoles: false,
+      screwHoles: false,
+      magnetCrushRibs: false,
+      grid: { x: 4, y: 4, pitch: "half" },
+    });
+
+    // Rejects explicit magnetHoles on half pitch and rejects non-divisible half -> full without explicit gridX/gridY.
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "set_bin_spec", settings: { magnetHoles: true } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/full 42 mm grid pitch/i) });
+
+    const oddHalf = await service.commands.commit_project.execute({
+      requestId: "p6a-odd-half",
+      projectId,
+      expectedBase: revision,
+      edits: [{ type: "set_bin_spec", settings: { gridX: 3 } }],
+    }, signal);
+    if (oddHalf.outcome.status !== "published") throw new Error("Expected 3x4 half-pitch commit");
+    revision = oddHalf.outcome.publications[0].revision;
+
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "set_bin_spec", settings: { gridPitch: "full" } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/preserving current bin size/i) });
+
+    // Transitioning grid -> arbitrary exact mm and resizing, while rejecting flatBottom: false in arbitrary mode.
+    const toArb = await service.commands.commit_project.execute({
+      requestId: "p6a-to-arb",
+      projectId,
+      expectedBase: revision,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: { width: 95, length: 55 } } }],
+    }, signal);
+    if (toArb.outcome.status !== "published") throw new Error("Expected grid->arb commit");
+    revision = toArb.outcome.publications[0].revision;
+
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "set_bin_spec", settings: { flatBottom: false } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/flatBottom: true/i) });
+
+    // Non-grid-aligned arbitrary bin cannot return to grid without explicit gridX/gridY.
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/do not match an exact .*Gridfinity grid/i) });
+
+    // Returning to grid with one explicit axis derives the omitted axis from its current mm size (never reusing stale gridY/gridX) or rejects if non-representable.
+    const rectTray = await service.commands.create_project.execute({
+      name: "Exact Arbitrary Tray",
+      requestId: "p6a-exact-tray",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 83.5, length: 125.5 },
+      heightUnits: 4,
+      flatBottom: true,
+    }, signal);
+    if (rectTray.outcome.status !== "published") throw new Error("Expected exact arbitrary tray");
+    const rectTrayId = rectTray.outcome.publications[0].projectIds[0];
+    const rectTrayRev = rectTray.outcome.publications[0].revision;
+
+    const partialReturn = await service.commands.commit_project.execute({
+      requestId: "p6a-partial-return",
+      projectId: rectTrayId,
+      expectedBase: rectTrayRev,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null, gridX: 2 } }],
+    }, signal);
+    if (partialReturn.outcome.status !== "published") throw new Error("Expected partial-axis grid return");
+    const partialReturnLayout = await service.commands.read_project.execute({
+      projectId: rectTrayId, revision: partialReturn.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { envelope: { grid: { x: number; y: number }; outerMm: { widthMm: number; lengthMm: number } } } };
+    expect(partialReturnLayout.layout.envelope).toMatchObject({
+      grid: { x: 2, y: 3 },
+      outerMm: { widthMm: 83.5, lengthMm: 125.5 },
+    });
+
+    const mixedTray = await service.commands.create_project.execute({
+      name: "Non-Grid Length Tray",
+      requestId: "p6a-mixed-tray",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 83.5, length: 100 },
+      heightUnits: 4,
+      flatBottom: true,
+    }, signal);
+    if (mixedTray.outcome.status !== "published") throw new Error("Expected mixed arbitrary tray");
+    await expect(service.commands.apply_edits.execute({
+      projectId: mixedTray.outcome.publications[0].projectIds[0],
+      revision: mixedTray.outcome.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null, gridX: 2 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Current length \(100 mm\).*provide gridY/i) });
+
+    const mixedWidthTray = await service.commands.create_project.execute({
+      name: "Non-Grid Width Tray",
+      requestId: "p6a-mixed-width-tray",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 100, length: 125.5 },
+      heightUnits: 4,
+      flatBottom: true,
+    }, signal);
+    if (mixedWidthTray.outcome.status !== "published") throw new Error("Expected mixed width tray");
+    await expect(service.commands.apply_edits.execute({
+      projectId: mixedWidthTray.outcome.publications[0].projectIds[0],
+      revision: mixedWidthTray.outcome.publications[0].revision,
+      edits: [{ type: "set_bin_spec", settings: { arbitrarySizeMm: null, gridY: 3 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Current width \(100 mm\).*provide gridX/i) });
+
+    // Returning with explicit gridX/gridY + enabling flatBottom: false + magnetHoles succeeds.
+    const backToGrid = await service.commands.commit_project.execute({
+      requestId: "p6a-back-to-grid",
+      projectId,
+      expectedBase: revision,
+      edits: [{
+        type: "set_bin_spec",
+        settings: { arbitrarySizeMm: null, gridPitch: "full", gridX: 2, gridY: 2, flatBottom: false, magnetHoles: true },
+      }],
+    }, signal);
+    if (backToGrid.outcome.status !== "published") throw new Error("Expected arb->grid explicit commit");
+    revision = backToGrid.outcome.publications[0].revision;
+
+    // 5. adjustFixedPocketDepths toggles via SET_ADJUST_FIXED_POCKET_DEPTHS and adjusts fixed pocket depths when fillHeightPercent changes.
+    const pocketAdded = await service.commands.commit_project.execute({
+      requestId: "p6a-add-pocket",
+      projectId,
+      expectedBase: revision,
+      edits: [
+        { type: "set_bin_spec", settings: { adjustFixedPocketDepths: false, heightUnits: 6 } },
+        { type: "add_basic_pocket", shape: "rectangle", widthMm: 30, lengthMm: 20, depth: { mode: "mm", value: 18 } },
+      ],
+    }, signal);
+    if (pocketAdded.outcome.status !== "published") throw new Error("Expected pocket commit");
+    revision = pocketAdded.outcome.publications[0].revision;
+
+    const adjustAndShrink = await service.commands.apply_edits.execute({
+      projectId,
+      revision,
+      edits: [{ type: "set_bin_spec", settings: { adjustFixedPocketDepths: true, fillHeightPercent: 80 } }],
+    }, signal) as unknown as { validation: { ok: boolean }; adjustedPockets?: Array<{ id: string; depth?: { mode: string; value?: number } }> };
+    expect(adjustAndShrink.validation.ok).toBe(true);
+    expect(adjustAndShrink.adjustedPockets).toHaveLength(1);
+    expect(adjustAndShrink.adjustedPockets![0].depth?.value).toBeLessThan(18);
+
+    // 6. Clearing magnetHoles clears magnetCrushRibs, and switching to flatBottom clears hardware holes.
+    const clearedRibs = await service.commands.commit_project.execute({
+      requestId: "p6a-clear-ribs",
+      projectId,
+      expectedBase: revision,
+      edits: [
+        { type: "set_bin_spec", settings: { magnetHoles: true, magnetCrushRibs: true, screwHoles: true } },
+        { type: "set_bin_spec", settings: { magnetHoles: false } },
+      ],
+    }, signal);
+    if (clearedRibs.outcome.status !== "published") throw new Error("Expected clear-ribs commit");
+    revision = clearedRibs.outcome.publications[0].revision;
+    const clearedRibsLayout = await service.commands.read_project.execute({
+      projectId, revision, detail: "layout",
+    }, signal) as unknown as { layout: { envelope: { flatBottom: boolean; magnetHoles: boolean; magnetCrushRibs: boolean; screwHoles: boolean } } };
+    expect(clearedRibsLayout.layout.envelope).toMatchObject({ magnetHoles: false, magnetCrushRibs: false, screwHoles: true });
+
+    const clearedFlat = await service.commands.commit_project.execute({
+      requestId: "p6a-clear-flat",
+      projectId,
+      expectedBase: revision,
+      edits: [
+        { type: "set_bin_spec", settings: { magnetHoles: true, magnetCrushRibs: true, screwHoles: true } },
+        { type: "set_bin_spec", settings: { flatBottom: true } },
+      ],
+    }, signal);
+    if (clearedFlat.outcome.status !== "published") throw new Error("Expected clear-flat commit");
+    const clearedFlatLayout = await service.commands.read_project.execute({
+      projectId, revision: clearedFlat.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { envelope: { bottom: string; magnetHoles: boolean; magnetCrushRibs: boolean; screwHoles: boolean } } };
+    expect(clearedFlatLayout.layout.envelope).toMatchObject({ bottom: "flat", magnetHoles: false, magnetCrushRibs: false, screwHoles: false });
+  });
+
+  it("supports Phase 6B parametric basic pockets (rectangle, rounded-rectangle, circle) and arrange_layout", async () => {
+    const signal = new AbortController().signal;
+
+    const created = await service.commands.create_project.execute({
+      name: "Basic Multi-Pocket",
+      requestId: "p6b-create",
+      expectedBase: null,
+      gridX: 1,
+      gridY: 1,
+      heightUnits: 4,
+    }, signal);
+    if (created.outcome.status !== "published") throw new Error("Expected published bin");
+    const projectId = created.outcome.publications[0].projectIds[0];
+    let revision = created.outcome.publications[0].revision;
+
+    // Add 3 parametric pockets + auto-arrange in a single atomic batch, auto-growing the 1x1 bin to fit without overlap.
+    const staged = await service.commands.stage_edits.execute({
+      projectId,
+      revision,
+      edits: [
+        {
+          type: "add_basic_pocket",
+          shape: "rectangle",
+          name: "Hex Bit Tray",
+          widthMm: 50,
+          lengthMm: 22,
+          depth: { mode: "mm", value: 12 },
+          topFilletMm: 1,
+        },
+        {
+          type: "add_basic_pocket",
+          shape: "rounded-rectangle",
+          name: "Battery Slot",
+          widthMm: 45,
+          lengthMm: 18,
+          cornerRadiusMm: 4,
+          clearanceMm: 0.4,
+          depth: { mode: "mm", value: 12 },
+          bottomFilletMm: 1.5,
+        },
+        {
+          type: "add_basic_pocket",
+          shape: "circle",
+          name: "Socket Well",
+          diameterMm: 24,
+          depth: { mode: "remaining", floorThicknessMm: 7 },
+        },
+        { type: "arrange_layout" },
+      ],
+    }, signal) as unknown as {
+      planId: string | null;
+      validation: { ok: boolean; issues: unknown[] };
+      created: { pocketIds: string[] };
+      summary: { dimensionsMm: { widthMm: number; lengthMm: number } };
+    };
+    expect(staged.validation.ok).toBe(true);
+    expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    expect(staged.created.pocketIds).toHaveLength(3);
+    expect(staged.summary.dimensionsMm.widthMm).toBeGreaterThan(42);
+
+    const committed = await service.commands.commit_project.execute({
+      requestId: "p6b-commit",
+      projectId,
+      expectedBase: revision,
+      planId: staged.planId!,
+    }, signal);
+    if (committed.outcome.status !== "published") throw new Error("Expected basic-pocket commit");
+    revision = committed.outcome.publications[0].revision;
+
+    const layout = await service.commands.read_project.execute({
+      projectId, revision, detail: "layout",
+    }, signal) as unknown as {
+      layout: {
+        shapes: Array<{ id: string; name: string; sizeMm: { width: number; length: number } }>;
+        pockets: Array<{ id: string; name?: string; clearanceMm: number; topFilletMm?: number; bottomFilletMm?: number }>;
+      };
+    };
+    expect(layout.layout.shapes).toHaveLength(3);
+    expect(layout.layout.shapes.find(s => s.name === "Hex Bit Tray")?.sizeMm).toEqual({ width: 50, length: 22 });
+    expect(layout.layout.shapes.find(s => s.name === "Battery Slot")?.sizeMm).toEqual({ width: 45, length: 18 });
+    expect(layout.layout.shapes.find(s => s.name === "Socket Well")?.sizeMm).toEqual({ width: 24, length: 24 });
+    expect(layout.layout.pockets.find(p => p.name === "Hex Bit Tray")).toMatchObject({ clearanceMm: 0, topFilletMm: 1 });
+    expect(layout.layout.pockets.find(p => p.name === "Battery Slot")).toMatchObject({ clearanceMm: 0.4, bottomFilletMm: 1.5 });
+
+    // Guard checks for add_basic_pocket and arrange_layout.
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "add_basic_pocket", shape: "circle", widthMm: 20, lengthMm: 20, depth: { mode: "mm", value: 8 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/diameterMm/i) });
+
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "add_basic_pocket", shape: "rectangle", widthMm: 20, lengthMm: 10, cornerRadiusMm: 2, depth: { mode: "mm", value: 8 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/not diameterMm or cornerRadiusMm/i) });
+
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "add_basic_pocket", shape: "rounded-rectangle", widthMm: 20, lengthMm: 10, cornerRadiusMm: 6, depth: { mode: "mm", value: 8 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/cornerRadiusMm/i) });
+
+    await expect(service.commands.apply_edits.execute({
+      projectId, revision,
+      edits: [{ type: "add_basic_pocket", shape: "circle", diameterMm: 10, cornerRoundMm: 5, depth: { mode: "mm", value: 8 } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/collapses the opening/i) });
+
+    // arrange_layout with keepBinSize: true rejects when pockets overflow a 1x1 bin.
+    const tiny = await service.commands.create_project.execute({
+      name: "Tiny Bin", requestId: "p6b-tiny", expectedBase: null, gridX: 1, gridY: 1, heightUnits: 4,
+    }, signal);
+    if (tiny.outcome.status !== "published") throw new Error("Expected tiny bin");
+    await expect(service.commands.apply_edits.execute({
+      projectId: tiny.outcome.publications[0].projectIds[0],
+      revision: tiny.outcome.publications[0].revision,
+      edits: [
+        { type: "add_basic_pocket", shape: "rectangle", widthMm: 50, lengthMm: 20, depth: { mode: "mm", value: 8 } },
+        { type: "arrange_layout", keepBinSize: true },
+      ],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/do not fit inside the current bin size/i) });
+  });
+
+  it("supports Phase 6C label tabs, label CRUD with hardware symbols, auto-placement, and text color", async () => {
+    const signal = new AbortController().signal;
+
+    // 1. Hollow bin with compartments, sub-bin label tabs, and auto-placed symbol + wording labels.
+    const hollow = await service.commands.create_project.execute({
+      name: "Fastener Bin",
+      requestId: "p6c-hollow",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 2,
+      heightUnits: 4,
+      fill: "none",
+    }, signal);
+    if (hollow.outcome.status !== "published") throw new Error("Expected hollow bin");
+    const hollowId = hollow.outcome.publications[0].projectIds[0];
+    let hollowRev = hollow.outcome.publications[0].revision;
+
+    // Adding a label to a hollow bin before enabling a label tab is rejected.
+    await expect(service.commands.apply_edits.execute({
+      projectId: hollowId,
+      revision: hollowRev,
+      edits: [{ type: "add_label", text: "M4" }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Enable a usable label tab/i) });
+
+    // Hollow bin rejects surface: "bin".
+    await expect(service.commands.apply_edits.execute({
+      projectId: hollowId,
+      revision: hollowRev,
+      edits: [{ type: "add_label", text: "M4", surface: "bin" }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Hollow bins place labels on label tabs/i) });
+
+    // Enable compartments + sub-bin label tabs + 2 labels with hardware symbols + textColor in one batch.
+    const hollowStaged = await service.commands.stage_edits.execute({
+      projectId: hollowId,
+      revision: hollowRev,
+      edits: [
+        { type: "set_compartments", settings: { enabled: true, rows: 1, columns: 2 } },
+        { type: "set_label_tab", settings: { enabled: true, wall: "north", width: "full", recessMm: 0.5, frontRim: true, scope: "compartments" } },
+        { type: "add_label", text: "M4x12", symbol: "socket-bolt", font: "helvetiker-bold", sizeMm: 5 },
+        { type: "add_label", text: "M4", symbol: "hex-nut", font: "helvetiker", sizeMm: 5 },
+        { type: "set_materials", settings: { textColor: "#111827" } },
+      ],
+    }, signal) as unknown as { planId: string | null; validation: { ok: boolean }; created: { labelIds: string[] } };
+    expect(hollowStaged.validation.ok).toBe(true);
+    expect(hollowStaged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+    expect(hollowStaged.created.labelIds).toEqual(["label-1", "label-2"]);
+
+    const hollowCommitted = await service.commands.commit_project.execute({
+      requestId: "p6c-hollow-commit",
+      projectId: hollowId,
+      expectedBase: hollowRev,
+      planId: hollowStaged.planId!,
+    }, signal);
+    if (hollowCommitted.outcome.status !== "published") throw new Error("Expected hollow label commit");
+    hollowRev = hollowCommitted.outcome.publications[0].revision;
+
+    const hollowLayout = await service.commands.read_project.execute({
+      projectId: hollowId, revision: hollowRev, detail: "layout",
+    }, signal) as unknown as {
+      layout: {
+        envelope: { textColor?: string; labelTab?: { wall: string; scope?: string; frontRim?: boolean } };
+        labels: Array<{ id: string; text: string; surface: string; symbol?: string; font: string; positionMm: { x: number; y: number } }>;
+      };
+    };
+    expect(hollowLayout.layout.envelope.textColor).toBe("#111827");
+    expect(hollowLayout.layout.envelope.labelTab).toMatchObject({ wall: "north", scope: "compartments", frontRim: true });
+    expect(hollowLayout.layout.labels).toHaveLength(2);
+    expect(hollowLayout.layout.labels[0]).toMatchObject({ id: "label-1", text: "M4x12", surface: "label-tab", symbol: "socket-bolt", font: "helvetiker-bold" });
+    expect(hollowLayout.layout.labels[1]).toMatchObject({ id: "label-2", text: "M4", surface: "label-tab", symbol: "hex-nut" });
+    // Auto-placed onto two distinct compartment shelves (different X positions).
+    expect(hollowLayout.layout.labels[0].positionMm.x).not.toBeCloseTo(hollowLayout.layout.labels[1].positionMm.x, 1);
+
+    // 2. Solid bin with basic pocket + auto-placed solid-surface label + update_label + remove_label + set_label_tab guards.
+    const solid = await service.commands.create_project.execute({
+      name: "Labeled Tool Bin",
+      requestId: "p6c-solid",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 2,
+      heightUnits: 4,
+      fill: "solid",
+    }, signal);
+    if (solid.outcome.status !== "published") throw new Error("Expected solid bin");
+    const solidId = solid.outcome.publications[0].projectIds[0];
+    let solidRev = solid.outcome.publications[0].revision;
+
+    // Solid bin rejects scope: "compartments" on set_label_tab.
+    await expect(service.commands.apply_edits.execute({
+      projectId: solidId,
+      revision: solidRev,
+      edits: [{ type: "set_label_tab", settings: { scope: "compartments" } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/hollow bin/i) });
+
+    // Solid bin rejects disabling label tab with extra settings.
+    await expect(service.commands.apply_edits.execute({
+      projectId: solidId,
+      revision: solidRev,
+      edits: [{ type: "set_label_tab", settings: { enabled: false, wall: "south" } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/disabling the label tab/i) });
+
+    // Add a centered basic pocket and auto-place a label on the solid bin surface clear of the pocket.
+    const solidCommit = await service.commands.commit_project.execute({
+      requestId: "p6c-solid-add",
+      projectId: solidId,
+      expectedBase: solidRev,
+      edits: [
+        { type: "add_basic_pocket", shape: "rectangle", widthMm: 30, lengthMm: 20, positionMm: { x: 0, y: 10 }, depth: { mode: "mm", value: 10 } },
+        { type: "add_label", text: "10MM", symbol: "washer", surface: "bin", sizeMm: 5 },
+      ],
+    }, signal);
+    if (solidCommit.outcome.status !== "published") throw new Error("Expected solid label commit");
+    solidRev = solidCommit.outcome.publications[0].revision;
+
+    const solidLayout1 = await service.commands.read_project.execute({
+      projectId: solidId, revision: solidRev, detail: "layout",
+    }, signal) as unknown as { layout: { labels: Array<{ id: string; text: string; symbol?: string; surface: string; positionMm: { x: number; y: number } }> } };
+    expect(solidLayout1.layout.labels).toHaveLength(1);
+    expect(solidLayout1.layout.labels[0]).toMatchObject({ id: "label-1", text: "10MM", symbol: "washer", surface: "bin" });
+    // Placed clear of the pocket centered at y=+10 (spanning y=[0..20]), so y < 0.
+    expect(solidLayout1.layout.labels[0].positionMm.y).toBeLessThan(0);
+
+    // Update label (change wording, clear symbol, switch to inset style, adjust size) and verify, then remove_label.
+    const updated = await service.commands.commit_project.execute({
+      requestId: "p6c-solid-update",
+      projectId: solidId,
+      expectedBase: solidRev,
+      edits: [
+        { type: "update_label", labelId: "label-1", settings: { text: "12MM", symbol: null, style: "inset", sizeMm: 6, heightMm: 0.8 } },
+      ],
+    }, signal);
+    if (updated.outcome.status !== "published") throw new Error("Expected update_label commit");
+    solidRev = updated.outcome.publications[0].revision;
+
+    const solidLayout2 = await service.commands.read_project.execute({
+      projectId: solidId, revision: solidRev, detail: "layout",
+    }, signal) as unknown as { layout: { labels: Array<{ id: string; text: string; symbol?: string; style: string; sizeMm: number; heightMm: number }> } };
+    expect(solidLayout2.layout.labels[0]).toMatchObject({ id: "label-1", text: "12MM", style: "inset", sizeMm: 6, heightMm: 0.8 });
+    expect(solidLayout2.layout.labels[0].symbol).toBeUndefined();
+
+    const removed = await service.commands.commit_project.execute({
+      requestId: "p6c-solid-remove",
+      projectId: solidId,
+      expectedBase: solidRev,
+      edits: [{ type: "remove_label", labelId: "label-1" }],
+    }, signal);
+    if (removed.outcome.status !== "published") throw new Error("Expected remove_label commit");
+    const solidLayout3 = await service.commands.read_project.execute({
+      projectId: solidId, revision: removed.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { labels: unknown[] } };
+    expect(solidLayout3.layout.labels).toEqual([]);
+
+    // Unsupported font characters and empty text+symbol are rejected.
+    await expect(service.commands.apply_edits.execute({
+      projectId: solidId,
+      revision: removed.outcome.publications[0].revision,
+      edits: [{ type: "add_label", text: "   ", surface: "bin" }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/text or choose a symbol/i) });
+
+    await expect(service.commands.apply_edits.execute({
+      projectId: solidId,
+      revision: removed.outcome.publications[0].revision,
+      edits: [{ type: "add_label", text: "🔧", surface: "bin" }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/unsupported character/i) });
+
+    // 3. Active snap-in label sockets block fixed label-tab surface labels and route omitted surface on solid bins to "bin".
+    const snapBaseDoc = (await library.read(solidId)).doc;
+    const snapDoc = {
+      ...snapBaseDoc,
+      history: undefined,
+      spec: {
+        ...snapBaseDoc.spec,
+        labelTab: {
+          wall: "north" as const,
+          width: "full" as const,
+          edge: null,
+          recessMm: 0.5,
+          frontRim: true,
+          snap: { enabled: true, widthMm: 22, clearanceMm: 0.25, labels: ["M4"] },
+        },
+      },
+    };
+    const snapSeeded = await library.commit({
+      requestId: "p6c-snap-seed",
+      changes: [{ projectId: "snap-bin", parents: [], name: "Snap Bin", doc: snapDoc }],
+    });
+    if (!("publications" in snapSeeded)) throw new Error("Expected snap seed");
+    const snapRev = snapSeeded.publications[0].revision;
+
+    await expect(service.commands.apply_edits.execute({
+      projectId: "snap-bin",
+      revision: snapRev,
+      edits: [{ type: "add_label", text: "M4", surface: "label-tab" }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/snap-in label sockets/i) });
+
+    const snapFallback = await service.commands.commit_project.execute({
+      requestId: "p6c-snap-fallback",
+      projectId: "snap-bin",
+      expectedBase: snapRev,
+      edits: [{ type: "add_label", text: "BODY" }],
+    }, signal);
+    if (snapFallback.outcome.status !== "published") throw new Error("Expected snap fallback commit");
+    const snapLayout = await service.commands.read_project.execute({
+      projectId: "snap-bin", revision: snapFallback.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { labels: Array<{ id: string; text: string; surface: string }> } };
+    expect(snapLayout.layout.labels).toMatchObject([{ id: "label-1", text: "BODY", surface: "bin" }]);
+
+    await expect(service.commands.apply_edits.execute({
+      projectId: "snap-bin",
+      revision: snapFallback.outcome.publications[0].revision,
+      edits: [{ type: "update_label", labelId: "label-1", settings: { surface: "label-tab" } }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/snap-in label sockets/i) });
+
+    // Re-enabling a previously snap-disabled tab honors explicit set_label_tab settings instead of clobbering them.
+    const snapToggled = await service.commands.commit_project.execute({
+      requestId: "p6c-snap-toggle",
+      projectId: "snap-bin",
+      expectedBase: snapFallback.outcome.publications[0].revision,
+      edits: [
+        { type: "set_label_tab", settings: { enabled: false } },
+        { type: "set_label_tab", settings: { enabled: true, wall: "south", depthMm: 12 } },
+      ],
+    }, signal);
+    if (snapToggled.outcome.status !== "published") throw new Error("Expected snap toggle commit");
+    const snapToggledLayout = await service.commands.read_project.execute({
+      projectId: "snap-bin", revision: snapToggled.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { envelope: { labelTab?: { wall: string; depthMm?: number } } } };
+    expect(snapToggledLayout.layout.envelope.labelTab).toMatchObject({ wall: "south", depthMm: 12 });
+
+    // 4. Auto-placement fails cleanly before staging a planId when no free shelf or clear surface exists,
+    //    and tab auto-placement preserves explicit rotationDeg while defaulting to the shelf's reading direction when omitted.
+    const singleShelf = await service.commands.create_project.execute({
+      name: "Single Shelf Hollow",
+      requestId: "p6c-single-shelf",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "none",
+    }, signal);
+    if (singleShelf.outcome.status !== "published") throw new Error("Expected single-shelf hollow bin");
+    const singleShelfId = singleShelf.outcome.publications[0].projectIds[0];
+    const singleShelfRev = singleShelf.outcome.publications[0].revision;
+
+    const firstLabelCommit = await service.commands.commit_project.execute({
+      requestId: "p6c-single-shelf-m4",
+      projectId: singleShelfId,
+      expectedBase: singleShelfRev,
+      edits: [
+        { type: "set_label_tab", settings: { enabled: true, wall: "north", width: "full", scope: "outer", recessMm: 0.5, frontRim: true } },
+        { type: "add_label", text: "M4", rotationDeg: 180 },
+      ],
+    }, signal);
+    if (firstLabelCommit.outcome.status !== "published") throw new Error("Expected M4 label commit");
+    const singleShelfRev2 = firstLabelCommit.outcome.publications[0].revision;
+
+    const singleShelfLayout = await service.commands.read_project.execute({
+      projectId: singleShelfId, revision: singleShelfRev2, detail: "layout",
+    }, signal) as unknown as { layout: { labels: Array<{ id: string; text: string; surface: string; rotationDeg?: number }> } };
+    expect(singleShelfLayout.layout.labels).toMatchObject([
+      { id: "label-1", text: "M4", surface: "label-tab", rotationDeg: 180 },
+    ]);
+
+    // Adding a second auto-placed label when the sole shelf is already occupied must fail before issuing a planId.
+    await expect(service.commands.stage_edits.execute({
+      projectId: singleShelfId,
+      revision: singleShelfRev2,
+      edits: [{ type: "add_label", text: "M5" }],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Could not auto-place label on a free label tab/i) });
+
+    // Omitting rotationDeg on a south shelf uses the shelf's default reading orientation (180°), while explicit 0° is preserved.
+    const southShelf = await service.commands.create_project.execute({
+      name: "South Shelf Rotation",
+      requestId: "p6c-south-shelf",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "none",
+    }, signal);
+    if (southShelf.outcome.status !== "published") throw new Error("Expected south-shelf hollow bin");
+    const southId = southShelf.outcome.publications[0].projectIds[0];
+    const southCommitted = await service.commands.commit_project.execute({
+      requestId: "p6c-south-commit",
+      projectId: southId,
+      expectedBase: southShelf.outcome.publications[0].revision,
+      edits: [
+        { type: "set_compartments", settings: { enabled: true, rows: 1, columns: 2 } },
+        { type: "set_label_tab", settings: { enabled: true, wall: "south", width: "full", scope: "compartments", recessMm: 0.5, frontRim: true } },
+        { type: "add_label", text: "A" },
+        { type: "add_label", text: "B", rotationDeg: 0 },
+      ],
+    }, signal);
+    if (southCommitted.outcome.status !== "published") throw new Error("Expected south-shelf labels commit");
+    const southLayout = await service.commands.read_project.execute({
+      projectId: southId, revision: southCommitted.outcome.publications[0].revision, detail: "layout",
+    }, signal) as unknown as { layout: { labels: Array<{ id: string; text: string; rotationDeg?: number }> } };
+    expect(southLayout.layout.labels[0]).toMatchObject({ id: "label-1", text: "A", rotationDeg: 180 });
+    expect(southLayout.layout.labels[1].rotationDeg).toBeUndefined();
+
+    // Auto-placement on a completely covered solid bin surface also rejects cleanly before staging a planId.
+    const crowdedSolid = await service.commands.create_project.execute({
+      name: "Crowded Solid",
+      requestId: "p6c-crowded-solid",
+      expectedBase: null,
+      gridX: 1,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "solid",
+    }, signal);
+    if (crowdedSolid.outcome.status !== "published") throw new Error("Expected crowded solid bin");
+    await expect(service.commands.stage_edits.execute({
+      projectId: crowdedSolid.outcome.publications[0].projectIds[0],
+      revision: crowdedSolid.outcome.publications[0].revision,
+      edits: [
+        { type: "add_basic_pocket", shape: "rectangle", widthMm: 30, lengthMm: 30, depth: { mode: "mm", value: 10 } },
+        { type: "add_label", text: "NO ROOM", surface: "bin", sizeMm: 8 },
+      ],
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/Could not auto-place label on a clear area/i) });
+  });
+
+  it("binds apply_edits previewToken to revision, edits, and SVG digests and rejects drifted commits with conflict", async () => {
+    const signal = new AbortController().signal;
+    const svg20 = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><rect x="0" y="0" width="20" height="10"/></svg>';
+    const svg32 = '<svg xmlns="http://www.w3.org/2000/svg" width="32mm" height="10mm" viewBox="0 0 32 10"><rect x="0" y="0" width="32" height="10"/></svg>';
+    const svgPath = join(root, "tool.svg");
+    await writeFile(svgPath, svg20, "utf8");
+
+    const created = await service.commands.create_project.execute({
+      name: "Preview Token Bin",
+      requestId: "pt-create",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "solid",
+    }, signal);
+    if (!("publications" in created.outcome)) throw new Error("Missing publication");
+    const projectId = created.outcome.publications[0].projectIds[0];
+    const baseRevision = created.outcome.publications[0].revision;
+
+    const edits = [
+      { type: "add_svg_pocket" as const, svgRef: "tool.svg", depth: { mode: "mm" as const, value: 10 } },
+    ];
+
+    // Read-only preview binds (projectId, baseRevision, edits, svgDigests) without writing staged files.
+    const preview20 = await service.commands.apply_edits.execute({ projectId, revision: baseRevision, edits }, signal);
+    expect(preview20.validation.ok).toBe(true);
+    expect(preview20.previewToken).toMatch(/^preview-[0-9a-f]{64}$/);
+    expect((await readdir(root)).filter(name => name.startsWith("pocketry-plan-"))).toEqual([]);
+
+    // Invalid preview returns previewToken: null.
+    const invalidPreview = await service.commands.apply_edits.execute({
+      projectId,
+      revision: baseRevision,
+      edits: [{ type: "add_basic_pocket", shape: "rectangle", widthMm: 200, lengthMm: 20, depth: { mode: "mm", value: 10 } }],
+    }, signal);
+    expect(invalidPreview.validation.ok).toBe(false);
+    expect(invalidPreview.previewToken).toBeNull();
+
+    // Replacing the SVG file on disk (20 mm -> 32 mm) causes commit_project with the old previewToken to fail with conflict.
+    await writeFile(svgPath, svg32, "utf8");
+    await expect(service.commands.commit_project.execute({
+      requestId: "pt-drifted-svg",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+
+    // Removing the SVG file on disk after preview also fails with conflict when previewToken is supplied.
+    await rm(svgPath);
+    await expect(service.commands.commit_project.execute({
+      requestId: "pt-removed-svg",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+
+    // Restoring 20 mm SVG but mutating edits also fails with conflict.
+    await writeFile(svgPath, svg20, "utf8");
+    await expect(service.commands.commit_project.execute({
+      requestId: "pt-mutated-edits",
+      projectId,
+      expectedBase: baseRevision,
+      edits: [{ type: "add_svg_pocket", svgRef: "tool.svg", depth: { mode: "mm", value: 12 } }],
+      previewToken: preview20.previewToken!,
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+
+    // Combining planId with previewToken is rejected by validation.
+    await expect(service.execute("commit_project", {
+      requestId: "pt-plan-conflict",
+      projectId,
+      expectedBase: baseRevision,
+      planId: `plan-${"a".repeat(64)}`,
+      previewToken: preview20.previewToken!,
+    })).rejects.toMatchObject({ code: "validation" });
+
+    // Nothing was published during the rejected attempts.
+    expect((await library.read(projectId)).revision).toBe(baseRevision);
+
+    // Committing with matching 20 mm SVG + previewToken succeeds and saves the 20 mm pocket.
+    const committed = await service.commands.commit_project.execute({
+      requestId: "pt-commit-20",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal);
+    if (!("publications" in committed.outcome)) throw new Error("Missing commit publication");
+    const saved = await library.read(projectId);
+    const layout = await service.commands.read_project.execute({
+      projectId, revision: saved.revision, detail: "layout",
+    }, signal) as unknown as { layout: { shapes: Array<{ sizeMm: { width: number; length: number } }> } };
+    expect(layout.layout.shapes[0].sizeMm.width).toBeCloseTo(20, 0);
+
+    // Idempotent retry of the same requestId + previewToken still returns the durable publication even if the SVG later changes.
+    await writeFile(svgPath, svg32, "utf8");
+    const replayed = await service.commands.commit_project.execute({
+      requestId: "pt-commit-20",
+      projectId,
+      expectedBase: baseRevision,
+      edits,
+      previewToken: preview20.previewToken!,
+    }, signal);
+    expect(replayed.outcome).toEqual(committed.outcome);
+  });
+
+  it("returns post-edit layout from apply_edits(includeLayout), reports accurate flat-bottom floor/pocket bounds/tab surfaces/snapLabels, and supports pocket rename/mirror", async () => {
+    const signal = new AbortController().signal;
+
+    // 1. Flat-bottom exact-mm bin preserves physical baseHeightMm (7) and exposes defaultPocketFloorMm (2).
+    const flatCreated = await service.commands.create_project.execute({
+      name: "Exact Drawer",
+      requestId: "g2-flat-create",
+      expectedBase: null,
+      arbitrarySizeMm: { width: 120, length: 80 },
+      heightUnits: 4,
+      lip: "none",
+      fill: "solid",
+    }, signal);
+    if (flatCreated.outcome.status !== "published") throw new Error("Expected published flat bin");
+    const flatId = flatCreated.outcome.publications[0].projectIds[0];
+    const flatRev = flatCreated.outcome.publications[0].revision;
+
+    const batchEdits = [
+      {
+        type: "add_basic_pocket" as const,
+        shape: "rectangle" as const,
+        name: "Battery",
+        widthMm: 20,
+        lengthMm: 40,
+        clearanceMm: 0.5,
+        depth: { mode: "mm" as const, value: 14 },
+      },
+      { type: "arrange_layout" as const, keepBinSize: true },
+    ];
+    const plainPreview = await service.commands.apply_edits.execute({
+      projectId: flatId,
+      revision: flatRev,
+      edits: batchEdits,
+    }, signal);
+    const layoutPreview = await service.commands.apply_edits.execute({
+      projectId: flatId,
+      revision: flatRev,
+      edits: batchEdits,
+      includeLayout: true,
+    }, signal);
+    expect(plainPreview.layout).toBeUndefined();
+    expect(layoutPreview.previewToken).toBe(plainPreview.previewToken);
+    expect(layoutPreview.layout?.envelope.bottom).toBe("flat");
+    expect(layoutPreview.layout?.envelope.baseHeightMm).toBe(7);
+    expect(layoutPreview.layout?.envelope.defaultPocketFloorMm).toBe(2);
+    const previewPocket = layoutPreview.layout?.pockets[0];
+    expect(previewPocket?.boundsMm).toBeDefined();
+    // 20x40 mm rotated to horizontal OBB + 0.5 mm clearance per side -> 41x21 mm AABB.
+    expect(previewPocket!.boundsMm!.maxX - previewPocket!.boundsMm!.minX).toBeCloseTo(41, 1);
+    expect(previewPocket!.boundsMm!.maxY - previewPocket!.boundsMm!.minY).toBeCloseTo(21, 1);
+
+    // Conservative boundsMm includes topFilletMm rounding alongside clearance.
+    const filletedPreview = await service.commands.apply_edits.execute({
+      projectId: flatId,
+      revision: flatRev,
+      includeLayout: true,
+      edits: [
+        {
+          type: "add_basic_pocket" as const,
+          shape: "rectangle" as const,
+          name: "Filleted Slot",
+          widthMm: 20,
+          lengthMm: 30,
+          clearanceMm: 0,
+          topFilletMm: 2,
+          positionMm: { x: 0, y: 0 },
+          depth: { mode: "mm" as const, value: 10 },
+        },
+      ],
+    }, signal);
+    expect(filletedPreview.layout?.pockets[0]?.boundsMm).toEqual({
+      minX: -12,
+      maxX: 12,
+      minY: -17,
+      maxY: 17,
+    });
+
+    // Commit with the previewToken, then rename and mirror the pocket via update_pocket.
+    const committed = await service.commands.commit_project.execute({
+      requestId: "g2-flat-commit",
+      projectId: flatId,
+      expectedBase: flatRev,
+      edits: batchEdits,
+      previewToken: layoutPreview.previewToken!,
+    }, signal);
+    if (committed.outcome.status !== "published") throw new Error("Expected committed flat bin");
+    const pocketId = previewPocket!.id;
+    const renamedMirrored = await service.commands.commit_project.execute({
+      requestId: "g2-rename-mirror",
+      projectId: flatId,
+      expectedBase: committed.outcome.publications[0].revision,
+      edits: [{ type: "update_pocket", pocketId, settings: { name: "9V Battery", mirrored: true } }],
+    }, signal);
+    if (renamedMirrored.outcome.status !== "published") throw new Error("Expected rename/mirror commit");
+    const flatRead = await service.commands.read_project.execute({
+      projectId: flatId,
+      revision: renamedMirrored.outcome.publications[0].revision,
+      detail: "layout",
+    }, signal) as unknown as {
+      layout: { pockets: Array<{ id: string; name?: string; mirrored?: boolean; boundsMm?: { minX: number; maxX: number; minY: number; maxY: number } }> };
+    };
+    expect(flatRead.layout.pockets[0]).toMatchObject({
+      id: pocketId,
+      name: "9V Battery",
+      mirrored: true,
+    });
+    expect(flatRead.layout.pockets[0].boundsMm).toBeDefined();
+
+    // 2. Hollow flat-bottom bin preserves 7 mm physical baseHeightMm with 2 mm defaultPocketFloorMm,
+    //    and a 1 mm outer tab fully covered by the stacking lip reports writableBoundsMm: null.
+    const hollowFlatCreated = await service.commands.create_project.execute({
+      name: "Hollow Flat Lip Tab",
+      requestId: "g2-hollow-flat-create",
+      expectedBase: null,
+      gridX: 2,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "none",
+      flatBottom: true,
+      lip: "standard",
+    }, signal);
+    if (hollowFlatCreated.outcome.status !== "published") throw new Error("Expected hollow flat bin");
+    const hollowFlatId = hollowFlatCreated.outcome.publications[0].projectIds[0];
+    const hollowFlatRev = hollowFlatCreated.outcome.publications[0].revision;
+    const coveredTabPreview = await service.commands.apply_edits.execute({
+      projectId: hollowFlatId,
+      revision: hollowFlatRev,
+      includeLayout: true,
+      edits: [
+        { type: "set_label_tab", settings: { enabled: true, scope: "outer", wall: "north", depthMm: 1, recessMm: 0 } },
+      ],
+    }, signal);
+    expect(coveredTabPreview.layout?.envelope.bottom).toBe("flat");
+    expect(coveredTabPreview.layout?.envelope.baseHeightMm).toBe(7);
+    expect(coveredTabPreview.layout?.envelope.defaultPocketFloorMm).toBe(2);
+    expect(coveredTabPreview.layout?.envelope.labelTabSurfaces).toEqual([
+      expect.objectContaining({ key: "outer", writableBoundsMm: null }),
+    ]);
+
+    // 3. Hollow Gridfinity compartment bin exposes computed labelTabSurfaces writable bounds and topZMm.
+    const hollowCreated = await service.commands.create_project.execute({
+      name: "Compartment Tabs",
+      requestId: "g2-hollow-create",
+      expectedBase: null,
+      gridX: 3,
+      gridY: 1,
+      heightUnits: 4,
+      fill: "none",
+      lip: "standard",
+    }, signal);
+    if (hollowCreated.outcome.status !== "published") throw new Error("Expected hollow bin");
+    const hollowId = hollowCreated.outcome.publications[0].projectIds[0];
+    const hollowRev = hollowCreated.outcome.publications[0].revision;
+    const tabsPreview = await service.commands.apply_edits.execute({
+      projectId: hollowId,
+      revision: hollowRev,
+      includeLayout: true,
+      edits: [
+        { type: "set_compartments", settings: { enabled: true, rows: 1, columns: 3, scoop: true } },
+        { type: "set_label_tab", settings: { enabled: true, scope: "compartments", wall: "north", depthMm: 12, recessMm: 0.8 } },
+      ],
+    }, signal);
+    expect(tabsPreview.layout?.envelope.baseHeightMm).toBe(7);
+    expect(tabsPreview.layout?.envelope.defaultPocketFloorMm).toBe(7);
+    expect(tabsPreview.layout?.envelope.labelTabSurfaces).toHaveLength(3);
+    for (const surface of tabsPreview.layout!.envelope.labelTabSurfaces!) {
+      expect(surface.topZMm).toBeCloseTo(26.0, 2);
+      expect(surface.writableBoundsMm).not.toBeNull();
+      expect(surface.writableBoundsMm!.maxX).toBeGreaterThan(surface.writableBoundsMm!.minX);
+      expect(surface.writableBoundsMm!.maxY).toBeGreaterThan(surface.writableBoundsMm!.minY);
+    }
+
+    // 4. Imported bin with active snap-in labels exposes envelope.snapLabels in detail: "layout".
+    const baseSnap = folderFixture("Snap Tab Bin", 2);
+    const snapDoc = serializeProjectDoc({
+      ...baseSnap,
+      spec: {
+        ...baseSnap.spec,
+        gridX: 2,
+        gridY: 1,
+        heightUnits: 4,
+        fill: "none",
+        compartments: { enabled: true, rows: 1, columns: 2, dividerThicknessMm: 1.2, scoop: false },
+        labelTab: {
+          wall: "north",
+          edge: null,
+          autoWall: false,
+          width: "full",
+          widthMm: 28,
+          depthMm: 12,
+          recessMm: 0.5,
+          frontRim: true,
+          scope: "compartments",
+          snap: {
+            enabled: true,
+            labels: ["M3", "M4"],
+            tabKeys: ["r0c0", "r0c1"],
+            clearanceMm: 0.25,
+            widthMm: 8,
+          },
+        },
+      },
+    });
+    const snapImported = await service.commands.import_project.execute({
+      requestId: "g2-snap-import",
+      expectedBase: null,
+      name: "Snap Tab Bin",
+      document: snapDoc,
+    }, signal);
+    if (snapImported.outcome.status !== "published") throw new Error("Expected snap-label import");
+    const snapRead = await service.commands.read_project.execute({
+      projectId: snapImported.outcome.publications[0].projectIds[0],
+      revision: snapImported.outcome.publications[0].revision,
+      detail: "layout",
+    }, signal) as unknown as {
+      layout: { envelope: { snapLabels?: { enabled: boolean; face: string; labelCount: number; tabKeys: string[] } } };
+    };
+    expect(snapRead.layout.envelope.snapLabels).toEqual({
+      enabled: true,
+      face: "flush",
+      labelCount: 2,
+      tabKeys: ["r0c0", "r0c1"],
+    });
   });
 });

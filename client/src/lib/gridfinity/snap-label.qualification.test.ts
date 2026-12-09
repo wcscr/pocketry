@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
+import { strFromU8, unzipSync } from "fflate";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION, serializeProjectDoc } from "@shared/gridfinity/project";
+import { surfaceTextSchema } from "@shared/gridfinity/surface-text";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
 import { wallSlantOffsetMm } from "@shared/gridfinity/wall-slant";
 import { ringBounds } from "@shared/geometry/rings";
@@ -8,8 +10,8 @@ import { withKernel } from "@/lib/manifold/runtime";
 import { buildBinWithCutouts, EXPORT_QUALITY } from "./bin";
 import { SNAP_LABEL_DEPTH_MM, SNAP_LABEL_HEIGHT_MM } from "./snap-label";
 import { buildWallSection } from "./wall";
-import { getHandler, context, nonManifoldEdgeCount } from "./bin-worker-handlers.test-support";
-import { writeThreeMf } from "@/lib/mesh/threemf";
+import { getHandler, context, nonManifoldEdgeCount, previewMeshVolume } from "./bin-worker-handlers.test-support";
+import { prepareModelExport, writeSnapLabelModel } from "@/lib/project/model-export";
 
 const spec = parseBinSpec({ gridX: 4, gridY: 4, gridPitch: "half", heightUnits: 3,
   fill: "none", lip: "none", bottomFilletRadiusMm: 8,
@@ -31,6 +33,176 @@ it("persists snap settings through project migration and export", () => {
   expect(parseProjectDoc(serializeProjectDoc(migrated))?.spec.labelTab?.snap).toEqual(spec.labelTab?.snap);
   const previous = parseProjectDoc({ ...input, schemaVersion: 62 })!;
   expect(previous.spec.labelTab?.snap?.face).toBeUndefined();
+  const published = parseProjectDoc({ ...input, schemaVersion: 63 })!;
+  expect(published.spec.labelTab?.snap?.textStyle).toBeUndefined();
+  published.spec.labelTab!.snap!.textStyle = "inset";
+  expect(parseProjectDoc(serializeProjectDoc(published))?.spec.labelTab?.snap?.textStyle).toBe("inset");
+});
+
+it.each([0, 0.2, 0.4, 0.8])("exports a flush inlay face down at %s mm expanded thickness", async thicknessMm => {
+  const previous = spec.labelTab!;
+  const face = thicknessMm ? { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm, textSizeMm: 3.2 } : undefined;
+  const build = (label: string, textStyle: "inset" | "raised") => getHandler()({
+    spec: parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...previous,
+      snap: { ...previous.snap!, labels: [label], face, textStyle },
+    } }),
+    quality: EXPORT_QUALITY,
+    exportTopology: true,
+  }, context());
+  const { value: blank } = await build("", "inset");
+  const { value: inset } = await build("M2", "inset");
+  const { value: raised } = await build("M2", "raised");
+  expect(inset.validationIssues).toEqual([]);
+  expect(blank.validationIssues).toEqual([]);
+  expect(raised.validationIssues).toEqual([]);
+  const blankMesh = blank.snapLabelMeshes![0].mesh;
+  const [insetPart] = inset.snapLabelMeshes!;
+  const insetMesh = insetPart.mesh;
+  const insetText = insetPart.textMesh!;
+  const [raisedPart] = raised.snapLabelMeshes!;
+  const raisedText = raisedPart.textMesh!;
+  const heights = (mesh: typeof insetMesh) => mesh.positions.filter((_, index) => index % 3 === 2);
+  const top = SNAP_LABEL_DEPTH_MM + thicknessMm;
+  const depth = thicknessMm ? Math.min(0.3, thicknessMm / 2) : 0.3;
+  expect(Math.max(...heights(blankMesh))).toBeCloseTo(top, 5);
+  expect(Math.min(...heights(insetMesh))).toBeCloseTo(0, 5);
+  expect(Math.max(...heights(insetMesh))).toBeCloseTo(top, 5);
+  expect(Math.min(...heights(insetText))).toBeCloseTo(0, 5);
+  expect(Math.max(...heights(insetText))).toBeCloseTo(depth, 5);
+  expect(Math.min(...heights(raisedText))).toBeCloseTo(top, 5);
+  expect(Math.max(...heights(raisedText))).toBeCloseTo(top + 0.4, 5);
+  expect(raisedPart.mesh.positions).toEqual(blankMesh.positions);
+  expect(previewMeshVolume(insetMesh) + previewMeshVolume(insetText)).toBeCloseTo(previewMeshVolume(blankMesh), 3);
+  expect(nonManifoldEdgeCount(insetMesh)).toBe(0);
+  expect(nonManifoldEdgeCount(insetText)).toBe(0);
+  expect(inset.mesh.positions).toEqual(blank.mesh.positions);
+
+  const xml = strFromU8(unzipSync(writeSnapLabelModel([insetPart, blank.snapLabelMeshes![0]], "#F25A25"))["3D/3dmodel.model"]);
+  expect(xml).toContain('<m:color color="#F25A25FF"/>');
+  expect(xml).toContain('pid="1" p1="1"');
+  expect(xml.match(/<item objectid=/g)).toHaveLength(2);
+  const labelObject = xml.match(/<object\b[^>]*>.*?<\/object>/s)![0];
+  const z = [...labelObject.matchAll(/<vertex[^>]*\bz="([^"]+)"/g)].map(match => Number(match[1]));
+  const textTriangles = [...labelObject.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="1"/g)];
+  expect(textTriangles.some(([, a, b, c]) =>
+    [a, b, c].every(vertex => Math.abs(z[Number(vertex)]) < 1e-5))).toBe(true);
+});
+
+it("rotates snap-in lettering relative to its socket and previews both color volumes", async () => {
+  const labelTab = spec.labelTab!;
+  const build = async (angle: number | null, exportTopology: boolean) => (await getHandler()({
+    spec: parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...labelTab, snap: {
+      ...labelTab.snap!, labels: ["M2"], textStyle: "inset", textRotationsDeg: [angle],
+    } } }),
+    quality: EXPORT_QUALITY, exportTopology, previewInstalledSnapLabels: !exportTopology,
+  }, context())).value;
+  const [straight, rotated, installed, automatic, facingOpening] = await Promise.all([
+    build(0, true), build(90, true), build(90, false), build(null, true), build(180, true),
+  ]);
+  const width = (mesh: NonNullable<NonNullable<typeof rotated.snapLabelMeshes>[number]["textMesh"]>, axis: number) => {
+    const coordinates = mesh.positions.filter((_, index) => index % 3 === axis);
+    return Math.max(...coordinates) - Math.min(...coordinates);
+  };
+  const a = straight.snapLabelMeshes![0].textMesh!, b = rotated.snapLabelMeshes![0].textMesh!;
+  expect(automatic.snapLabelMeshes![0].textMesh!.positions).toEqual(facingOpening.snapLabelMeshes![0].textMesh!.positions);
+  expect(automatic.snapLabelMeshes![0].textMesh!.positions).not.toEqual(a.positions);
+  expect(width(b, 0)).toBeCloseTo(width(a, 1), 5);
+  expect(width(b, 1)).toBeCloseTo(width(a, 0), 5);
+  expect(installed.installedSnapLabelMesh).toBeDefined();
+  expect(previewMeshVolume(installed.installedSnapLabelTextMesh!)).toBeCloseTo(previewMeshVolume(b), 3);
+});
+
+it("exports a moved symbol-only label and recovers its original shelf after a layout reduction", async () => {
+  const tab = spec.labelTab!;
+  const snap = { ...tab.snap!, labels: [""], tabKeys: ["r1c2"], textStyle: "inset" as const,
+    lettering: [{ symbol: "hex-nut" as const, offset: { x: 3, y: 1 } }] };
+  const original = parseBinSpec({ ...spec, labelTab: { ...tab, snap } });
+  const exported = (bin: typeof original) => getHandler()({ spec: bin, quality: EXPORT_QUALITY, exportTopology: true }, context());
+  const { value: restored } = await exported(original);
+  const part = restored.snapLabelMeshes![0];
+  expect(part.text).toBe("Hex nut");
+  expect(part.tabKey).toBe("r1c2");
+  expect(nonManifoldEdgeCount(part.textMesh!)).toBe(0);
+  const midpoint = (axis: number) => {
+    const values = part.textMesh!.positions.filter((_, index) => index % 3 === axis);
+    return (Math.max(...values) + Math.min(...values)) / 2;
+  };
+  expect(midpoint(0)).toBeCloseTo(3, 4);
+  expect(midpoint(1)).toBeCloseTo(-1, 4);
+  const { value: missing } = await exported(parseBinSpec({ ...original, compartments: { ...original.compartments, columns: 2 } }));
+  expect(missing.snapLabelMeshes).toBeUndefined();
+  expect(missing.validationIssues).toContainEqual(expect.objectContaining({
+    code: "snap-label-text", snapLabel: { index: 0, control: "socket" },
+  }));
+});
+
+it("exports fixed lettering from a previously saved bin with snap-in sockets enabled", async () => {
+  const bin = parseBinSpec({
+    gridX: 3, gridY: 2, heightUnits: 4.5, fill: "none", lip: "none",
+    labelTab: { wall: "north", width: "full", scope: "outer",
+      snap: { widthMm: 22, clearanceMm: 0.25, labels: [""] } },
+  });
+  const bounds = ringBounds(labelTabSurfaces(bin)[0].ring)!;
+  // The v63 project has a blank snap-in centered on the shelf and fixed text beside it.
+  const fixed = surfaceTextSchema.parse({
+    id: "fixed-id", name: "Fixed\u0001 ID & <outer>", text: "ID", font: "helvetiker-bold", sizeMm: 4, heightMm: 0.5,
+    surface: "label-tab", position: { x: bounds.minX + 12, y: (bounds.minY + bounds.maxY) / 2 },
+  });
+  const saved = parseProjectDoc({
+    schemaVersion: 63, spec: { ...bin, surfaceTexts: [fixed] }, shapes: [], cutouts: [], fingerHoles: [],
+  })!;
+  const model = prepareModelExport(saved, "3mf");
+  const build = getHandler();
+  const { value } = await build(model.buildRequest, context());
+  expect(value.validationIssues).toEqual([]);
+  expect(value.textMeshes?.map(part => part.label)).toEqual([fixed]);
+  expect(value.snapLabelMeshes).toHaveLength(1);
+  const files = unzipSync(model.serialize(value));
+  const xml = strFromU8(files["3D/3dmodel.model"]);
+  const config = strFromU8(files["Metadata/model_settings.config"]);
+  const safeName = "Fixed ID &amp; &lt;outer&gt;";
+  expect([...xml.matchAll(/<object[^>]* name="([^"]*)"/g)].map(([, name]) => name)).toContain(safeName);
+  expect([...config.matchAll(/key="name" value="([^"]*)"/g)].map(([, name]) => name)).toContain(safeName);
+  expect(xml.includes("\u0001") || config.includes("\u0001")).toBe(false);
+
+  // An automatic expanded face covers the fixed lettering. The lettered bin
+  // stays printable, and the conflicting separate label reports a fit error.
+  const tab = saved.spec.labelTab!;
+  const expanded = parseBinSpec({ ...saved.spec, labelTab: { ...tab, snap: {
+    ...tab.snap!, face: { mode: "auto", marginMm: 0.6, widthMm: 24, heightMm: 13, thicknessMm: 0.4, textSizeMm: 3.2 },
+  } } });
+  const { value: withOverhang } = await build({ ...model.buildRequest, spec: expanded }, context());
+  expect(withOverhang.textMeshes?.map(part => part.label)).toEqual([fixed]);
+  expect(withOverhang.snapLabelMeshes).toBeUndefined();
+  expect(withOverhang.validationIssues).toEqual([
+    expect.objectContaining({ code: "snap-label-text", snapLabel: { index: 0, control: "face" } }),
+  ]);
+});
+
+it("lays one label per socket into the sectioned preview while keeping both exports separate", async () => {
+  const labelTab = spec.labelTab!;
+  const bin = parseBinSpec({ ...spec, heightUnits: 4.5, labelTab: { ...labelTab,
+    snap: { ...labelTab.snap!, labels: ["", "M2", ""], tabKeys: ["r0c0", "r0c0", "r1c2"] },
+  } });
+  const request = { spec: bin, quality: EXPORT_QUALITY };
+  const { value: plain } = await getHandler()(request, context());
+  const { value: preview, transfer } = await getHandler()({ ...request, previewInstalledSnapLabels: true }, context());
+  const { value: sectioned } = await getHandler()({
+    ...request, previewInstalledSnapLabels: true, section: { axis: "x", offsetMm: 0 },
+  }, context());
+  const { value: exported } = await getHandler()({ ...request, previewInstalledSnapLabels: true, exportTopology: true }, context());
+  expect(plain.installedSnapLabelMesh).toBeUndefined();
+  expect(preview.mesh.positions).toEqual(plain.mesh.positions);
+  expect(preview.stats.volumeMm3).toBe(plain.stats.volumeMm3);
+  expect(preview.snapLabelMeshes).toBeUndefined();
+  expect(exported.installedSnapLabelMesh).toBeUndefined();
+  expect(exported.snapLabelMeshes?.map(part => part.tabKey)).toEqual(["r0c0", "r0c0", "r1c2"]);
+  const [first, , last] = exported.snapLabelMeshes!;
+  const installed = preview.installedSnapLabelMesh!;
+  expect(transfer).toContain(installed.positions.buffer);
+  expect(previewMeshVolume(installed)).toBeCloseTo(previewMeshVolume(first.mesh) + previewMeshVolume(last.mesh), 2);
+  expect(previewMeshVolume(sectioned.installedSnapLabelMesh!)).toBeCloseTo(previewMeshVolume(first.mesh), 2);
+  expect(installed.positions.filter((_, index) => index % 3 === 2).every(z => z > 20)).toBe(true);
 });
 
 it("ignores disabled socket settings in preview and export even when the saved fit is invalid", async () => {
@@ -88,7 +260,8 @@ it("cuts six fit-test sockets and builds two separate printable labels", async (
       const face = kernel.arena.track(part.solid.slice(SNAP_LABEL_DEPTH_MM - 0.001)).bounds();
       expect(face.max[0] - face.min[0]).toBeCloseTo(spec.labelTab!.snap!.widthMm, 5);
       expect(face.max[1] - face.min[1]).toBeCloseTo(SNAP_LABEL_HEIGHT_MM, 5);
-      expect(part.solid.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.4, 5);
+      expect(part.solid.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM, 5);
+      expect(part.textSolid!.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.4, 5);
     }
     for (const surface of labelTabSurfaces(spec)) {
       const bounds = ringBounds(surface.ring)!;
@@ -122,8 +295,8 @@ it("fills each assigned tab above the unchanged latch on a flush shelf", async (
     for (const part of built.snapLabelParts) {
       expect(part.widthMm).toBeGreaterThan(24);
       expect(part.solid.decompose().filter(solid => solid.volume() > 1e-5)).toHaveLength(1);
-      const box = part.solid.boundingBox();
-      expect(box.max[2]).toBeCloseTo(2, 5);
+      expect(part.solid.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.4, 5);
+      expect(part.textSolid!.boundingBox().max[2]).toBeCloseTo(SNAP_LABEL_DEPTH_MM + 0.8, 5);
     }
     expect(built.snapLabelParts.map(part => part.tabKey)).toEqual(["r0c0", "r0c1"]);
     const widerTabs = parseBinSpec({ ...expanded, gridX: 5 });
@@ -182,7 +355,7 @@ it("exports the socketed bin and flat label meshes through the worker", async ()
     expect(transfer).toContain(part.mesh.positions.buffer);
     expect(Math.min(...part.mesh.positions.filter((_, index) => index % 3 === 2))).toBeCloseTo(0, 5);
   }
-  const file = writeThreeMf(value.snapLabelMeshes!.map(part => ({ name: part.text, mesh: part.mesh })));
+  const file = writeSnapLabelModel(value.snapLabelMeshes!, "#000000");
   expect(file.byteLength).toBeGreaterThan(1000);
 });
 

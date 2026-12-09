@@ -101,3 +101,10 @@ it("restores and reapplies tilted split depths exactly across repeated toggles",
     expect(cutouts[0]).toEqual(adjusted);
   }
 });
+
+it("avoids floating-point noise in decimal fill-height depth adjustments", () => {
+  const shortSpec = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 2, lip: "standard", fillHeightPercent: 100 });
+  const shallow = parseCutoutPlacement({ id: "shallow", shapeId: "s", position: { x: 0, y: 0 }, depth: { mode: "mm", value: 5.5 } });
+  const updated = adjustPocketsForFillHeight([shallow], shortSpec, { ...shortSpec, fillHeightPercent: 75 }).cutouts![0];
+  expect(updated.depth).toEqual({ mode: "mm", value: 4.05 });
+});

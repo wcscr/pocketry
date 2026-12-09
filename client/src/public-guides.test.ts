@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import sampleLibrary from "../../samples/pocketry-sample-library.json";
+import sampleCatalog from "../../samples/catalog.json";
 import sampleManifest from "../../samples/source-files.json";
 import { buildPublicSampleFiles } from "../../server/sample-catalog";
 
@@ -81,6 +82,33 @@ describe("public Pocketry guides", () => {
     }
   });
 
+  it("shows each recorded Amazon product with its disclosure on the matching sample page", () => {
+    for (const [slug, entry] of Object.entries(sampleCatalog)) {
+      const page = parseHtml(built.get(`samples/${slug}/index.html`)!);
+      const links = [...page.querySelectorAll("a[rel~='sponsored']")];
+      if (!("amazonProduct" in entry)) {
+        expect(links).toHaveLength(0);
+        continue;
+      }
+      expect(links).toHaveLength(1);
+      const [link] = links;
+      expect(link.getAttribute("href")).toBe(`https://link.amazon/${entry.amazonProduct.shortLinkId}`);
+      expect(link.textContent).toContain(entry.amazonProduct.name);
+      expect(link.parentElement?.textContent).toContain("As an Amazon Associate I earn from qualifying purchases.");
+      expect(link.parentElement?.textContent).toContain("support maintenance and development of Pocketry.xyz");
+    }
+  });
+
+  it("links the photographed Wiha revision alongside the current sample downloads", () => {
+    for (const sample of sampleManifest.samples.filter(sample => sample.directory.startsWith("wiha-"))) {
+      const page = parseHtml(built.get(`samples/${sample.directory}/index.html`)!);
+      const original = [...page.querySelectorAll("p")].find(p => p.textContent?.includes("Rev 1 (shown in the photos)"));
+      const expected = [".pocketry.json", ".3mf"].map(extension =>
+        `${rawSamples}${sample.directory}/rev-1/${sample.directory}${extension}`);
+      expect([...(original?.querySelectorAll("a") ?? [])].map(link => link.getAttribute("href"))).toEqual(expected);
+    }
+  });
+
   it("preserves angle brackets and entity spellings as text in photo captions", () => {
     const root = mkdtempSync(resolve(tmpdir(), "pocketry-catalog-"));
     try {
@@ -123,6 +151,8 @@ describe("public Pocketry guides", () => {
       return visible();
     }
     expect(search("wiha PH1 60mm")).toEqual(["wiha-60mm-drivers"]);
+    expect(search("Wiha 26199")).toEqual(["wiha-40mm-drivers", "wiha-50mm-drivers", "wiha-60mm-drivers"]);
+    expect(search("Wiha 26192")).toEqual(["wiha-drivers"]);
     expect(search("bessey d-bkwh")).toEqual(["bessey-utility-knife", "bessey-gerber"]);
     expect(search("mold line remover")).toEqual(["mouldline-remover"]);
     expect(search("multi-level pocket")).toEqual(["ryobi-cutter", "stapler"]);

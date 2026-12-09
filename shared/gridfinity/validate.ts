@@ -1,5 +1,6 @@
 import { compartmentLabelTabPlacements, compartmentLayoutError } from "./compartments";
 import { binWidthMm, binLengthMm } from "./bin-size";
+import { refinedMagnetPocketConflict, refinedMagnetsActive } from "./refined-magnet-compatibility";
 import { DEFAULT_REFINED_MAGNETS, MIN_REFINED_MAGNET_ROOF_MM, REFINED_MAGNET_HEIGHT_ALLOWANCE_MM } from "./construction";
 import { hasSmoothBase, ultim8PegCenters } from "./peg-bottom";
 import { hasPocketTilt, pocketAxis } from "./pocket-orientation";
@@ -151,7 +152,7 @@ export function validateBinSpec(spec: BinSpec): ValidationResult {
   const compartmentError = compartmentLayoutError(spec);
   if (compartmentError) issues.push({ code: "invalid-compartments", severity: "error", message: compartmentError });
   const wallHeight = binWallHeightMm(spec.heightUnits);
-  if (!hasSmoothBase(spec) && spec.magnetHoles && spec.magnetStyle === "refined") {
+  if (refinedMagnetsActive(spec)) {
     const settings = spec.refinedMagnet ?? DEFAULT_REFINED_MAGNETS;
     if (spec.gridPitch !== "full") issues.push({ code: "refined-magnet-pitch", severity: "error",
       message: "Refined side-entry magnets require full 42 mm sockets." });
@@ -409,6 +410,11 @@ export function validateLayout(
       });
     }
 
+    if (refinedMagnetsActive(spec)) {
+      const conflict = refinedMagnetPocketConflict(spec, cutout, shape);
+      if (conflict) issues.push({ code: "refined-magnet-pocket", severity: "error", cutoutIds: [cutout.id],
+        message: `“${pocketName(cutout, shape)}”: ${conflict}` });
+    }
     const insertionError = pocketInsertionError(cutout);
     if (insertionError) {
       issues.push({ code: "invalid-pocket-insertion", severity: "error", cutoutIds: [cutout.id],
@@ -637,10 +643,10 @@ function validateAgainstBin(spec: BinSpec, p: PlacedCutout): ValidationIssue[] {
             message: `“${label}” leaves a ${pocket.floorZ.toFixed(1)} mm floor — likely to flex or delaminate.`,
           });
         }
-        if (!hasSmoothBase(spec) && spec.magnetHoles && pocket.floorZ < BASE_HEIGHT) {
+        if (!hasSmoothBase(spec) && spec.magnetHoles && spec.magnetStyle !== "refined" && pocket.floorZ < BASE_HEIGHT) {
           issues.push({
             code: "floor-in-base",
-            severity: spec.magnetStyle === "refined" ? "error" : "warning",
+            severity: "warning",
             cutoutIds: [cutout.id],
             message: `“${label}” reaches into the base, where the magnet holes live.`,
           });

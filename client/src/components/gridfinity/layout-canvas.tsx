@@ -7,6 +7,7 @@ import { binWidthMm, binLengthMm } from "@shared/gridfinity/bin-size";
 import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
 import { SelectionToolButtons } from "./selection-tool-buttons";
 import { SurfaceTextLayer } from "./surface-text-layer";
+import { SnapLabelLayoutLayer, type SnapLabelLayoutSelection } from "./snap-label-layout-layer";
 import { SurfaceTextTransformControls } from "./surface-text-controls";
 import { useObjectToolbar } from "./object-toolbar-context";
 import { useSelectionInspector } from "./selection-inspector-context";
@@ -254,7 +255,7 @@ function nearestContourEdge(
   return best;
 }
 
-export function LayoutCanvas({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest = 0, invalidSurfaceTextIds }: {
+export function LayoutCanvas({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest = 0, invalidSurfaceTextIds, snapLabelSelection }: {
   /** Called on a pocket tap or the explicit edit action, after any drag ends. */
   onEditPocket?: () => void;
   onSelectSurfaceText?: (id: string, inline?: boolean) => void;
@@ -263,16 +264,17 @@ export function LayoutCanvas({ onEditPocket, onSelectSurfaceText, edgeBandColor,
   textPositionRequest?: number;
   /** Labels the last build could not place; outlined until moved. */
   invalidSurfaceTextIds?: ReadonlySet<string>;
+  snapLabelSelection?: SnapLabelLayoutSelection;
 } = {}): JSX.Element {
   return (
     <CanvasViewport>
       <LayoutStage onEditPocket={onEditPocket} onSelectSurfaceText={onSelectSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
-        invalidSurfaceTextIds={invalidSurfaceTextIds} />
+        invalidSurfaceTextIds={invalidSurfaceTextIds} snapLabelSelection={snapLabelSelection} />
     </CanvasViewport>
   );
 }
 
-function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest, invalidSurfaceTextIds }: { onEditPocket?: () => void; onSelectSurfaceText?: (id: string, inline?: boolean) => void; edgeBandColor?: string; textPositionRequest: number; invalidSurfaceTextIds?: ReadonlySet<string> }): JSX.Element {
+function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest, invalidSurfaceTextIds, snapLabelSelection }: { onEditPocket?: () => void; onSelectSurfaceText?: (id: string, inline?: boolean) => void; edgeBandColor?: string; textPositionRequest: number; invalidSurfaceTextIds?: ReadonlySet<string>; snapLabelSelection?: SnapLabelLayoutSelection }): JSX.Element {
   const openObjectMenu = useBinObjectContextMenu();
   const toolbar = useObjectToolbar();
   const inspector = useSelectionInspector();
@@ -2121,6 +2123,9 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
               pockets/openings they may overlap while being positioned. */}
           <SurfaceTextLayer inverseScale={inv} onSelect={onSelectSurfaceText} edgeBandColor={edgeBandColor} invalidIds={invalidSurfaceTextIds} interactive={editorMode === "placement" && !rulerActive && !panActive && !viewport.isSpaceHeld} />
 
+          {snapLabelSelection && <SnapLabelLayoutLayer selection={snapLabelSelection} inverseScale={inv} edgeBandColor={edgeBandColor}
+            invalidIds={invalidSurfaceTextIds} interactive={editorMode === "placement" && !rulerActive && !panActive && !viewport.isSpaceHeld} />}
+
           {curveEditor.overlay}
           {!curveEditor.active && editorMode === "contour" &&
             selected &&
@@ -2336,7 +2341,7 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
         <p className="flex-1" role="status">{basicPocket.draft
           ? basicPocket.kind === "circle" ? `Diameter ${basicPocket.draft.width.toFixed(2)} mm`
             : `${basicPocket.draft.width.toFixed(2)} × ${basicPocket.draft.length.toFixed(2)} mm`
-          : basicPocket.kind === "circle" ? "Drag from the centre to the edge of the circle. Release to add."
+          : basicPocket.kind === "circle" ? "Drag from the center to the edge of the circle. Release to add."
             : `Drag between opposite corners of the ${basicPocket.kind}. Release to add.`}</p>
         <Button type="button" variant="ghost" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-11" onClick={() => {
           basicPocket.cancel();
@@ -2414,7 +2419,8 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
             : selectedCutoutId
               ? selected && (hasProfileRotation(selected.cutout) || hasPocketTilt(selected.cutout)) ? "Object · drag to move · round handle rotates · edit dimensions in Depth and Size & scale"
                 : isMobile ? "Drag the object to move. Drag corners to resize or the round handle to rotate." : "Drag to move · Option skips position snap · corners resize (Option from center) · round handle rotates"
-              : spec.surfaceTexts.length > 0 ? "Drag text to move · Drag the round handle to rotate · Double-click to edit text"
+              : spec.surfaceTexts.length > 0
+                ? isMobile ? "Drag text to move. Drag the round handle to rotate. Tap text to edit it." : "Drag text to move · Drag the round handle to rotate · Double-click to edit text"
               : isMobile ? "Tap an object to select it. Use the hand to pan and pinch to zoom." : "Click an object to select · Shift-drag pans · Ctrl-scroll zooms"}
       </WorkflowHint>
       )}

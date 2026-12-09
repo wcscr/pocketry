@@ -26,7 +26,7 @@ describe("BinDesignerPage", () => {
     const properties = container.querySelector('#finger-access-properties')!;
     expect(properties.textContent).toContain("Shape");
     expect(properties.querySelector('[aria-label="Finger access depth"] h4')).toBeNull();
-    const input = properties.querySelector<HTMLInputElement>('[aria-label="Depth in millimetres"]')!;
+    const input = properties.querySelector<HTMLInputElement>('[aria-label="Depth in millimeters"]')!;
     expect(input.min).toBe("1");
     React.act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "1");
@@ -51,7 +51,7 @@ describe("BinDesignerPage", () => {
     expect(select().getAttribute("aria-pressed")).toBe("true");
     const properties = container.querySelector("#finger-access-properties")!;
     expect(properties.firstElementChild?.textContent).toContain("Finger access properties");
-    expect(properties.querySelector('[aria-label="Depth in millimetres"]')!.closest('details')).toBeNull();
+    expect(properties.querySelector('[aria-label="Depth in millimeters"]')!.closest('details')).toBeNull();
     for (const id of ["finger-size-settings", "finger-edge-settings", "finger-position-settings"]) {
       expect(properties.querySelector<HTMLDetailsElement>(`[data-testid="${id}"]`)!.open).toBe(false);
     }
@@ -92,10 +92,10 @@ describe("BinDesignerPage", () => {
     await flushHydration();
     openSettingsSection(container, "finger-holes");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-corners"]')!.click());
-    const input = () => container.querySelector<HTMLInputElement>('[aria-label="Corner round in millimetres"]');
+    const input = () => container.querySelector<HTMLInputElement>('[aria-label="Corner round in millimeters"]');
     const current = () => vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0];
     const edit = (label: string, value: string) => {
-      const field = container.querySelector<HTMLInputElement>(`#finger-access-properties [aria-label="${label} in millimetres"]`)!;
+      const field = container.querySelector<HTMLInputElement>(`#finger-access-properties [aria-label="${label} in millimeters"]`)!;
       React.act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
         field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -162,7 +162,7 @@ describe("BinDesignerPage", () => {
     openSettingsSection(container, "finger-holes");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-wide"]')!.click());
     expect(vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0]).toEqual(original);
-    const input = container.querySelector<HTMLInputElement>(`#finger-access-properties [aria-label="${kind === "scoop" ? "Diameter" : "Width"} in millimetres"]`)!;
+    const input = container.querySelector<HTMLInputElement>(`#finger-access-properties [aria-label="${kind === "scoop" ? "Diameter" : "Width"} in millimeters"]`)!;
     expect(input.max).toBe(kind === "scoop" ? "83.5" : "80");
     React.act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "80");
@@ -183,7 +183,7 @@ describe("BinDesignerPage", () => {
     await flushHydration();
     openSettingsSection(container, "finger-holes");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-large-round"]')!.click());
-    const field = () => container.querySelector<HTMLInputElement>('[aria-label="Diameter in millimetres"]')!;
+    const field = () => container.querySelector<HTMLInputElement>('[aria-label="Diameter in millimeters"]')!;
     const current = () => vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0];
     const edit = (value: string) => {
       React.act(() => {
@@ -216,7 +216,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "finger-holes");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-long-slot"]')!.click());
-      const field = () => container.querySelector<HTMLInputElement>('[aria-label="Length in millimetres"]')!;
+      const field = () => container.querySelector<HTMLInputElement>('[aria-label="Length in millimeters"]')!;
       const current = () => vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0];
       const edit = (value: string) => {
         React.act(() => {
@@ -258,27 +258,27 @@ describe("BinDesignerPage", () => {
       });
       React.act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
     };
-    expect(input("Depth in millimetres").max).toBe("12.8");
+    expect(input("Depth in millimeters").max).toBe("12.8");
     const slider = container.querySelector<HTMLElement>('[role="slider"][aria-label="Depth"]')!;
-    expect(input("Length in millimetres").max).toBe("43.57");
-    expect(input("Width in millimetres").max).toBe("80");
-    setNumber("Depth in millimetres", "20");
-    expect(input("Depth in millimetres").value).toBe("12");
-    setNumber("Length in millimetres", "100");
-    expect(input("Length in millimetres").value).toBe("30");
+    expect(input("Length in millimeters").max).toBe("43.57");
+    expect(input("Width in millimeters").max).toBe("80");
+    setNumber("Depth in millimeters", "20");
+    expect(input("Depth in millimeters").value).toBe("12");
+    setNumber("Length in millimeters", "100");
+    expect(input("Length in millimeters").value).toBe("30");
     setNumber("Elongated finger access rotation", "90");
-    expect(input("Length in millimetres").max).toBe("87.67");
-    expect(input("Width in millimetres").max).toBe("43.57");
+    expect(input("Length in millimeters").max).toBe("87.67");
+    expect(input("Width in millimeters").max).toBe("43.57");
     React.act(() => container.querySelector<HTMLButtonElement>('#bin-settings-size [data-panel-section-trigger]')!.click());
     setNumber("Bin height in units", "1");
-    expect(input("Depth in millimetres").max).toBe("5.8");
-    expect(input("Depth in millimetres").value).toBe("5.8");
+    expect(input("Depth in millimeters").max).toBe("5.8");
+    expect(input("Depth in millimeters").value).toBe("5.8");
     expect(vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0].depthMm).toBe(5.8);
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.click());
     expect(input("Bin height in units").value).toBe("2");
-    expect(input("Depth in millimetres").value).toBe("12");
+    expect(input("Depth in millimeters").value).toBe("12");
     React.act(() => slider.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
-    expect(input("Depth in millimetres").value).toBe("12.8");
+    expect(input("Depth in millimeters").value).toBe("12.8");
     expect(vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0].depthMm).toBe(12.8);
     unmount();
   });
@@ -296,7 +296,7 @@ describe("BinDesignerPage", () => {
     await flushHydration();
     openSettingsSection(container, "finger-holes");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-floor"]')!.click());
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Depth in millimetres"]')?.max).toBe(String(depth));
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Depth in millimeters"]')?.max).toBe(String(depth));
     expect(container.querySelector('[data-slider-marker]')).toBeNull();
     expect(container.querySelector('[aria-label="Finger access depth"]')?.textContent).not.toContain("Base floor");
     unmount();
@@ -313,7 +313,7 @@ describe("BinDesignerPage", () => {
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-old-large"]')!.click());
     expect(container.querySelector('#finger-access-properties')?.textContent).toContain("Opening exceeds this bin's size limits.");
     expect(vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0]).toEqual(hole);
-    const length = container.querySelector<HTMLInputElement>('[aria-label="Length in millimetres"]')!;
+    const length = container.querySelector<HTMLInputElement>('[aria-label="Length in millimeters"]')!;
     expect(Number(length.min)).toBeLessThanOrEqual(Number(length.max));
     unmount();
   });
@@ -327,19 +327,19 @@ describe("BinDesignerPage", () => {
     openSettingsSection(container, "finger-holes");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-rounding"]')!.click());
     for (const label of ["Top edge round", "Bottom edge round"]) {
-      const input = container.querySelector<HTMLInputElement>(`[aria-label="${label} in millimetres"]`)!;
+      const input = container.querySelector<HTMLInputElement>(`[aria-label="${label} in millimeters"]`)!;
       expect(input.value).toBe("0.5");
       expect(input.max).toBe("0.5");
     }
     expect(container.textContent).toContain("Requested 1 mm; limited by depth.");
-    const depth = container.querySelector<HTMLInputElement>('[aria-label="Depth in millimetres"]')!;
+    const depth = container.querySelector<HTMLInputElement>('[aria-label="Depth in millimeters"]')!;
     React.act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(depth, "12");
       depth.dispatchEvent(new Event("input", { bubbles: true }));
     });
     React.act(() => depth.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Top edge round in millimetres"]')!.value).toBe("1");
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Bottom edge round in millimetres"]')!.value).toBe("2");
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Top edge round in millimeters"]')!.value).toBe("1");
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Bottom edge round in millimeters"]')!.value).toBe("2");
     expect(vi.mocked(useBinGeometry).mock.lastCall?.[2]?.fingerHoles?.[0]).toMatchObject({ depthMm: 12, topFilletMm: 1, bottomFilletMm: 2 });
     unmount();
   });
@@ -464,7 +464,7 @@ describe("BinDesignerPage", () => {
         '[aria-label="Rotate elongated finger access 90 degrees counterclockwise"]',
       ),
     ).not.toBeNull();
-    const depthInput = container.querySelector<HTMLInputElement>('[aria-label="Depth in millimetres"]')!;
+    const depthInput = container.querySelector<HTMLInputElement>('[aria-label="Depth in millimeters"]')!;
     expect(depthInput.value).toBe(String(depthMm));
     expect(depthInput.min).toBe("1");
 

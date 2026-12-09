@@ -227,12 +227,6 @@ export async function processImage(
       ? await detectOutline(imageData, { ...detectionOptions, engine: "js", refine: "none" })
       : await detectInWorker(imageData, detectionOptions);
   } catch (error) {
-    if (detect.signal?.aborted || (error instanceof Error &&
-      (error.name === "AbortError" || error.name === "WorkerCancelledError"))) throw error;
-    if (!detect.highDetail) onNotice?.(
-      "Detection failed",
-      error instanceof Error ? error.message : String(error),
-    );
     throw error;
   }
 

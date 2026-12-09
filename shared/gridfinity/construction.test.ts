@@ -1,7 +1,8 @@
+import { parseCutoutPlacement, tracedShapeSchema } from "./cutout";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_REFINED_MAGNETS, refinedMagnetSchema } from "./construction";
 import { parseBinSpec } from "./types";
-import { validateBinSpec } from "./validate";
+import { validateBinSpec, validateLayout } from "./validate";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION } from "./project";
 const refinedConstructionPreset = () => ({ magnetHoles: true, magnetStyle: "refined" as const, refinedMagnet: { ...DEFAULT_REFINED_MAGNETS } });
 describe("refined construction settings", () => {
@@ -23,8 +24,8 @@ describe("refined construction settings", () => {
       sideAccess: "right", easyRelease: "auto", cornerOnly: true, crushDepthMm: .15 });
   });
   it("migrates the preceding project without enabling new geometry, and saves explicit preferences", () => {
-    const spec = parseBinSpec({ gridX: 2, gridY: 1, heightUnits: 3 });
-    const legacy = parseProjectDoc({ schemaVersion: 63, shapes: [], cutouts: [], fingerHoles: [], spec });
+    const spec = parseBinSpec({ gridX: 2, gridY: 1, heightUnits: 3, lipNotches: true });
+    const legacy = parseProjectDoc({ schemaVersion: 68, shapes: [], cutouts: [], fingerHoles: [], spec });
     expect(legacy?.spec).toEqual(spec);
     expect(legacy?.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(legacy?.spec.magnetStyle).toBeUndefined();
@@ -42,4 +43,30 @@ it("retains inactive socket settings on flat and peg bottoms", () => {
       magnetHoles: true, magnetStyle: "refined", screwHoles: true, magnetCrushRibs: true });
     expect(validateBinSpec(spec).issues.filter(issue => issue.code.startsWith("refined-"))).toEqual([]);
   }
+});
+
+it("validates actual cut floors for refined magnets, including split and raised pockets", () => {
+  const shape = tracedShapeSchema.parse({ id: "tool", name: "Gauge", sourceMmPerPx: 1, pointCount: 4,
+    outlineMm: [{ outer: [{ x: -5, y: -5 }, { x: 5, y: -5 }, { x: 5, y: 5 }, { x: -5, y: 5 }], holes: [] }],
+    bboxMm: { minX: -5, maxX: 5, minY: -5, maxY: 5 } });
+  const shapes = new Map([[shape.id, shape]]);
+  const spec = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 4, ...refinedConstructionPreset() });
+  const through = { mode: "through" } as const;
+  const blind = { mode: "remaining", floorThicknessMm: 7 } as const;
+  const cut = parseCutoutPlacement({ id: "gauge", shapeId: shape.id, position: { x: 0, y: 0 }, depth: through });
+  const split = { boundary: [{ x: -5, y: 0 }, { x: 5, y: 0 }], depths: [blind, through] };
+  function conflict(patch: Record<string, unknown>, settings = spec) {
+    const issues = validateLayout(settings, [parseCutoutPlacement({ ...cut, ...patch })], shapes);
+    return issues.find(issue => issue.code === "refined-magnet-pocket");
+  }
+  expect(conflict({})).toMatchObject({ severity: "error", cutoutIds: [cut.id] });
+  expect(conflict({ depth: blind, split })).toBeDefined();
+  expect(conflict({ split: { ...split, depths: [blind, blind] } })).toBeUndefined();
+  expect(conflict({ role: "hole" })).toBeUndefined();
+  expect(conflict({ elevationMm: 7 })).toBeUndefined();
+  expect(conflict({ elevationMm: 0 })).toBeDefined();
+  expect(conflict({ depth: { mode: "remaining", floorThicknessMm: 6.9 } })).toBeDefined();
+  expect(conflict({ depth: blind })).toBeUndefined();
+  expect(conflict({}, parseBinSpec({ ...spec, magnetStyle: "standard" }))).toBeUndefined();
+  expect(conflict({}, parseBinSpec({ ...spec, flatBottom: true }))).toBeUndefined();
 });

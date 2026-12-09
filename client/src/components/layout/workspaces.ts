@@ -5,6 +5,7 @@ import type { ComponentType } from "react";
 
 import BinDesigner from "@/pages/bin-designer";
 import Trace from "@/pages/trace";
+import { BIN_PATH, TRACE_PATH } from "./app-routes";
 
 /**
  * The app's workspaces, as data.
@@ -24,13 +25,13 @@ export interface Workspace {
 
 export const WORKSPACES: Workspace[] = [
   {
-    path: "/",
+    path: TRACE_PATH,
     label: "Trace",
     icon: Scan,
     component: Trace,
   },
   {
-    path: "/bin",
+    path: BIN_PATH,
     label: "Bin",
     icon: Box,
     component: BinDesigner,

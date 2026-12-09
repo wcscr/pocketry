@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { compartmentsEnabled } from "@shared/gridfinity/compartments";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { loadSampleLibrary, type SampleLibrary, type SampleProject } from "@/lib/project/samples";
@@ -36,7 +37,7 @@ export function SampleLibraryDialog({ open, busy, sampleId = null, onBrowseAll, 
     <DialogContent className="flex max-w-xl flex-col overflow-hidden p-4 sm:p-6">
       <DialogHeader>
         <DialogTitle>{linked ? "Open a sample design" : "Sample Library"}</DialogTitle>
-        <DialogDescription>{linked ? "Open an editable copy of the linked design in Pocketry." : "Open an editable copy of a sample, or add the whole collection to your browser library."}</DialogDescription>
+        <DialogDescription>{linked ? "Open an editable copy of the linked design in Pocketry." : "Open an editable copy of a sample, or add the whole collection to your library."}</DialogDescription>
       </DialogHeader>
       {error ? <div role="alert" className="space-y-2 text-sm">
         <p>{error}</p>
@@ -44,14 +45,20 @@ export function SampleLibraryDialog({ open, busy, sampleId = null, onBrowseAll, 
       </div> : !projects ? <p role="status" className="text-sm text-muted-foreground">Loading sample projects…</p> : projects.length === 0
         ? <p role="status" className="text-sm">This sample is unavailable. Browse the library to choose another design.</p> : <>
         <ul aria-label="Sample projects" className="min-h-0 flex-1 divide-y overflow-y-auto rounded-md border">
-          {projects.map(project => <li key={project.id} className="flex items-center gap-3 p-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{project.name}</p>
-              <p className="text-xs text-muted-foreground">{project.doc.cutouts.length} pocket{project.doc.cutouts.length === 1 ? "" : "s"}</p>
-            </div>
-            <Button variant="outline" size="sm" className="min-h-11 shrink-0" disabled={busy}
-              aria-label={`Open sample ${project.name}`} onClick={() => onOpenSample(project)}>Open</Button>
-          </li>)}
+          {projects.map(project => {
+            const { spec, cutouts } = project.doc;
+            const compartmentBin = spec.fill === "none" && compartmentsEnabled(spec);
+            const count = compartmentBin ? spec.compartments.rows * spec.compartments.columns : cutouts.length;
+            const feature = compartmentBin ? "compartment" : "pocket";
+            return <li key={project.id} className="flex items-center gap-3 p-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{project.name}</p>
+                <p className="text-xs text-muted-foreground">{count} {feature}{count === 1 ? "" : "s"}</p>
+              </div>
+              <Button variant="outline" size="sm" className="min-h-11 shrink-0" disabled={busy}
+                aria-label={`Open sample ${project.name}`} onClick={() => onOpenSample(project)}>Open</Button>
+            </li>;
+          })}
         </ul>
         <p className="text-xs text-muted-foreground">Examples are starting points. Check dimensions and fit for your tools before printing.</p>
       </>}

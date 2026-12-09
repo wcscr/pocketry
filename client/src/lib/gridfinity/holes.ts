@@ -15,6 +15,8 @@ import {
 } from "@shared/gridfinity/standard";
 import { cellCenterMm, occupiedCells } from "@shared/gridfinity/footprint";
 import { DEFAULT_REFINED_MAGNETS, type RefinedMagnetSettings } from "@shared/gridfinity/construction";
+import { ribbedCirclePolygon } from "./profiles";
+export { ribbedCirclePolygon } from "./profiles";
 import { refinedMagnetCutter, refinedMagnetCutters } from "./refined-base";
 
 import type { Kernel } from "@/lib/manifold/runtime";
@@ -145,31 +147,6 @@ function bridgedCeiling(
     pieces.push(arena.track(slab.intersect(cylinder)));
   }
   return pieces;
-}
-
-/**
- * The crush-rib bore cross-section, upstream `ribbed_circle()`:
- * r(θ) = waist + range·(1 + sin(ribs·θ)) with range = (bore − waist)/2, so
- * the radius oscillates between the rib waist and the nominal bore with
- * `ribs` inward lobes. Sampled at a multiple of the rib count so every lobe
- * gets the same vertices and the seam closes cleanly.
- */
-export function ribbedCirclePolygon(
-  outerRadius: number,
-  innerRadius: number,
-  ribs: number,
-  circularSegments: number,
-): [number, number][] {
-  const range = (outerRadius - innerRadius) / 2;
-  const offset = innerRadius + range;
-  const samples = ribs * Math.max(8, Math.ceil(circularSegments / ribs));
-  const points: [number, number][] = [];
-  for (let i = 0; i < samples; i++) {
-    const theta = (2 * Math.PI * i) / samples;
-    const radius = offset + range * Math.sin(ribs * theta);
-    points.push([radius * Math.cos(theta), radius * Math.sin(theta)]);
-  }
-  return points;
 }
 
 /** 45° entry cone at z = 0, capped at the given height. */

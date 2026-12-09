@@ -2420,3 +2420,115 @@ it.each(["mouse", "touch"])("keeps Correct behind the experimental detection con
     expect(launch()!.disabled).toBe(true);
   } finally { React.act(() => root.unmount()); restore(); }
 });
+
+it("selects a visible contour on mobile Trace without selecting during pans or canceled gestures", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const restoreSvgCoordinates = installIdentitySvgCoordinates();
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  let trace!: ReturnType<typeof useTrace>;
+  function Probe() { trace = useTrace(); return null; }
+  try {
+    React.act(() => {
+      root.render(
+        <TooltipProvider>
+          <TraceProvider>
+            <Probe />
+            <TraceCanvas onReprocess={vi.fn()} />
+          </TraceProvider>
+        </TooltipProvider>,
+      );
+    });
+    React.act(() => {
+      trace.dispatch({ type: "SOURCE_LOADED", imageUrl: "data:image/png;base64,AA==", fileName: "tool.png" });
+      trace.dispatch({ type: "SOURCE_READY", imageSize: { width: 200, height: 100 } });
+      trace.dispatch({ type: "DETECTED", imageUrl: "data:image/png;base64,AA==", outline: detected,
+        rawOutline: detected, svg: "<svg/>", region: null });
+      trace.dispatch({ type: "SELECT_RING", selection: null });
+      trace.dispatch({ type: "SET_MODE", mode: "navigate" });
+    });
+    expect(trace.mode).toBe("navigate");
+    const selectButton = host.querySelector<HTMLButtonElement>('[aria-label="Select"]')!;
+    expect(selectButton).not.toBeNull();
+    expect(selectButton.className).toContain("h-11 w-11");
+    expect(selectButton.getAttribute("aria-pressed")).toBe("false");
+    React.act(() => selectButton.click());
+    expect(trace.mode).toBe("pan");
+    expect(selectButton.getAttribute("aria-pressed")).toBe("true");
+    const contour = host.querySelector('[data-testid="detected-contour-stroke"]')!;
+    const svg = contour.closest("svg")!;
+    const pointer = (type: string, x: number, y: number, id = 1, target: Element = svg) => React.act(() => {
+      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
+      Object.defineProperties(event, { pointerType: { value: "touch" }, pointerId: { value: id }, isPrimary: { value: id === 1 } });
+      target.dispatchEvent(event);
+    });
+    const history = trace.history;
+    const ring = { shapeIndex: 0, ringIndex: -1 };
+    expect(trace.selection).toBeNull();
+    pointer("pointerdown", 50, 10, 1, contour);
+    pointer("pointerup", 50, 10);
+    expect(trace.selection).toEqual(ring);
+
+    pointer("pointerdown", 150, 50); pointer("pointermove", 180, 50); pointer("pointerup", 180, 50);
+    expect(trace.selection).toEqual(ring);
+    pointer("pointerdown", 150, 50); pointer("pointerup", 180, 50); // no intervening move event
+    expect(trace.selection).toEqual(ring);
+    pointer("pointerdown", 150, 50); pointer("pointercancel", 150, 50);
+    expect(trace.selection).toEqual(ring);
+    pointer("pointerdown", 150, 50); pointer("lostpointercapture", 150, 50); pointer("pointerup", 150, 50);
+    expect(trace.selection).toEqual(ring);
+    // Even a stationary two-finger gesture is not a tap, regardless of lift order.
+    for (const secondFirst of [true, false]) {
+      pointer("pointerdown", 150, 50); pointer("pointerdown", 50, 10, 2);
+      if (secondFirst) { pointer("pointerup", 50, 10, 2); pointer("pointerup", 150, 50); }
+      else { pointer("pointerup", 150, 50); pointer("pointerup", 50, 10, 2); }
+      expect(trace.selection).toEqual(ring);
+    }
+    pointer("pointerdown", 150, 50); pointer("pointerup", 150, 50);
+    expect(trace.selection).toBeNull();
+    expect(trace.outline).toEqual(detected);
+    expect(trace.history).toBe(history);
+  } finally {
+    React.act(() => root.unmount());
+    host.remove();
+    restoreSvgCoordinates();
+    vi.unstubAllGlobals();
+  }
+});
+
+
+it("keeps roomy ruler targets on a full-size touch tablet without changing layout", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(any-pointer: coarse)", media: query,
+    addEventListener() {}, removeEventListener() {},
+  }));
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    React.act(() => root.render(<TooltipProvider><TraceProvider>
+      <SeedMeasurementScale /><TraceCanvas onReprocess={vi.fn()} />
+    </TraceProvider></TooltipProvider>));
+    expect(host.querySelector('[aria-label="More trace tools"]')).toBeNull();
+    const hitArea = host.querySelector<SVGRectElement>('[data-testid="ruler-length-hit-area"]')!;
+    expect(hitArea).not.toBeNull();
+    const label = host.querySelector<SVGGElement>('[data-testid="ruler-length-label"]')!;
+    const pointer = (type: string) => React.act(() => {
+      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: 50, clientY: 25 });
+      Object.defineProperties(event, { pointerType: { value: "touch" }, pointerId: { value: 1 }, isPrimary: { value: true } });
+      label.dispatchEvent(event);
+    });
+    pointer("pointerdown"); pointer("pointerup");
+    expect(document.querySelector<HTMLElement>('[data-testid="ruler-length-inline-editor"]')?.style.height).toBe("44px");
+  } finally { React.act(() => root.unmount()); host.remove(); }
+});

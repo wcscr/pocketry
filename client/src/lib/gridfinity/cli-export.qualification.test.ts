@@ -505,4 +505,102 @@ describe("current project export compatibility", () => {
       service.close();
     }
   }, 30_000);
+
+  it("proves an end-to-end Phase 6A-6C multi-pocket bin (magnets, basic pockets, auto-arrange, label tab + symbol label) through 2D layout-svg and full 3D STL export", async () => {
+    const directory = await temporaryDirectory();
+    const folder = await NodeLibraryFolder.connect(directory);
+    const library = new ConnectedLibrary(folder);
+    const service = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        model: async (project, format) => {
+          if (format !== "stl") throw new Error(`Unexpected format: ${format}`);
+          return await withKernel(kernel => {
+            const built = buildBinWithCutouts(
+              kernel,
+              project.spec,
+              {
+                shapesById: new Map(project.shapes.map(shape => [shape.id, shape])),
+                cutouts: project.cutouts,
+                fingerHoles: project.fingerHoles,
+              },
+              EXPORT_QUALITY,
+            );
+            expect(built.validationIssues.filter(issue => issue.severity === "error")).toEqual([]);
+            expect(built.textParts).toHaveLength(2);
+            expect(built.cutoutReports).toHaveLength(3);
+            expect(built.cutoutReports.every(report => !report.emptied)).toBe(true);
+            return new Uint8Array(writeBinarySTL(extractPrintableMeshData(kernel, built.solid), "Phase 6 bin"));
+          });
+        },
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+    );
+    try {
+      const signal = new AbortController().signal;
+      const created = await service.commands.create_project.execute({
+        name: "Phase 6 Hardware Tray",
+        requestId: "p6-qual-create",
+        expectedBase: null,
+        gridX: 1,
+        gridY: 1,
+        heightUnits: 4,
+        magnetHoles: true,
+        magnetCrushRibs: true,
+      }, signal);
+      if (created.outcome.status !== "published") throw new Error("Expected published bin");
+      const projectId = created.outcome.publications[0].projectIds[0];
+      const baseRevision = created.outcome.publications[0].revision;
+
+      const staged = await service.commands.stage_edits.execute({
+        projectId,
+        revision: baseRevision,
+        edits: [
+          { type: "add_basic_pocket", shape: "rectangle", name: "Driver", widthMm: 52, lengthMm: 16, depth: { mode: "mm", value: 12 } },
+          { type: "add_basic_pocket", shape: "rounded-rectangle", name: "Bit Box", widthMm: 36, lengthMm: 20, cornerRadiusMm: 3, depth: { mode: "mm", value: 12 } },
+          { type: "add_basic_pocket", shape: "circle", name: "Socket", diameterMm: 22, depth: { mode: "mm", value: 12 } },
+          { type: "arrange_layout" },
+          // Give the bin a second row so the north label tab sits clear of the centered pockets.
+          { type: "set_bin_spec", settings: { gridY: 2 } },
+          { type: "set_label_tab", settings: { enabled: true, wall: "north", width: "center", widthMm: 36, recessMm: 0.5, frontRim: true } },
+          { type: "add_label", text: "M4", symbol: "socket-bolt", surface: "label-tab", sizeMm: 4.5, rotationDeg: 180 },
+          { type: "add_label", text: "BITS", surface: "bin", sizeMm: 5 },
+        ],
+      }, signal);
+      expect(staged.validation.ok).toBe(true);
+      expect(staged.planId).toMatch(/^plan-[0-9a-f]{64}$/);
+
+      const committed = await service.commands.commit_project.execute({
+        requestId: "p6-qual-commit",
+        projectId,
+        expectedBase: baseRevision,
+        planId: staged.planId!,
+      }, signal);
+      if (committed.outcome.status !== "published") throw new Error("Expected committed Phase 6 bin");
+      const revision = committed.outcome.publications[0].revision;
+      const saved = await library.read(projectId, revision);
+      expect(saved.doc.spec.surfaceTexts[0]).toMatchObject({ text: "M4", rotationDeg: 180 });
+
+      const svgExport = await service.commands.export_revision.execute({
+        projectId, revision, format: "layout-svg",
+      }, signal);
+      const svgText = await readFile(svgExport.artifact.path, "utf8");
+      expect(svgText).toContain("<svg");
+      expect(svgText).toContain("Driver");
+      expect(svgText).toContain("Bit Box");
+      expect(svgText).toContain("Socket");
+
+      const stlExport = await service.commands.export_revision.execute({
+        projectId, revision, format: "stl",
+      }, signal);
+      const stl = await readFile(stlExport.artifact.path);
+      const triangles = stl.readUInt32LE(80);
+      expect(triangles).toBeGreaterThan(500);
+      expect(stl.byteLength).toBe(84 + triangles * 50);
+    } finally {
+      service.close();
+    }
+  }, 45_000);
 });

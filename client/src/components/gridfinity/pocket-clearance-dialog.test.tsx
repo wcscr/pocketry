@@ -66,7 +66,7 @@ it("waits for a numeric rotation commit and applies the chosen local axis withou
   expect(dialog()).toBeNull();
   React.act(() => input.blur());
   expect(dialog()).not.toBeNull();
-  expect(document.querySelector<HTMLSelectElement>('[aria-label="Clearance style for First tool"]')!.value).toBe("axis");
+  expect(document.querySelector<HTMLSelectElement>('[aria-label="Insertion path style for First tool"]')!.value).toBe("axis");
   const before = store.cutouts[0], history = store.history;
   choose("Insertion axis for First tool", "x");
   expect(dialog()!.textContent).toContain("10.0° from vertical");
@@ -94,12 +94,12 @@ it("rejects a horizontal selected axis and preserves it while switching styles",
   choose("Insertion axis for First tool", "x");
   expect(dialog()!.querySelector('[role="alert"]')!.textContent).toContain("First tool: The selected X axis");
   expect(button("Apply settings").disabled).toBe(true);
-  choose("Clearance style for First tool", "vertical");
+  choose("Insertion path style for First tool", "vertical");
   expect(document.querySelector('[aria-label="Insertion axis for First tool"]')).toBeNull();
   expect(button("Apply settings").disabled).toBe(false);
-  choose("Clearance style for First tool", "axis");
+  choose("Insertion path style for First tool", "axis");
   expect(document.querySelector<HTMLSelectElement>('[aria-label="Insertion axis for First tool"]')!.value).toBe("x");
-  choose("Clearance style for First tool", "none");
+  choose("Insertion path style for First tool", "none");
   React.act(() => button("Apply settings").click());
   expect(store.cutouts[0]).toMatchObject({ insertionAxis: "x", tilt: { xDeg: 30, yDeg: 0 } });
   expect(store.cutouts[0].insertionMode).toBeUndefined();
@@ -110,7 +110,7 @@ it("shows separate choices for a pocket and a kept-material hole and applies the
   rotate(["Tool pocket", "Kept island"]);
   expect(document.querySelectorAll('[data-testid="clearance-design-choice"]')).toHaveLength(2);
   expect(dialog()!.textContent).toContain("Kept-volume extension");
-  choose("Clearance style for Tool pocket", "vertical");
+  choose("Insertion path style for Tool pocket", "vertical");
   choose("Extension style for Kept island", "none");
   const history = store.history;
   React.act(() => button("Apply settings").click());
@@ -125,14 +125,14 @@ it("groups linked copies, validates unselected poses, and freezes a legacy copy 
   const tilted = { ...rigidPocket(store.cutouts[0], shape, spec), tilt: { xDeg: 30, yDeg: 0 } };
   React.act(() => store.dispatch({ type: "UPDATE_OBJECTS", edits: { cutouts: [tilted], fingerHoles: [] }, historyLabel: "Rotate objects" }));
   expect(store.cutouts[1].elevationMm).toBeUndefined();
-  choose("Clearance style for Tilted tool", "axis");
+  choose("Insertion path style for Tilted tool", "axis");
   expect(document.querySelectorAll('[data-testid="clearance-design-choice"]')).toHaveLength(1);
   expect(dialog()!.textContent).toContain("Applies to 2 linked copies.");
   choose("Insertion axis for Tilted tool", "y");
   const errors = [...dialog()!.querySelectorAll('[role="alert"]')].map(item => item.textContent);
   expect(errors).toHaveLength(1); expect(errors[0]).toContain("Upright copy: The selected Y axis");
   expect(button("Apply settings").disabled).toBe(true);
-  choose("Clearance style for Tilted tool", "vertical");
+  choose("Insertion path style for Tilted tool", "vertical");
   const before = store.cutouts;
   React.act(() => button("Apply settings").click());
   expect(store.cutouts.every(cutout => cutout.insertionMode === "vertical" && cutout.insertionAxis === "y" && cutout.elevationMm !== undefined)).toBe(true);
@@ -175,16 +175,16 @@ it("explains locked linked choices and enables them without blocking independent
   hydrate([pocket("Linked tool", linked), pocket("Linked copy", linked), pocket("Independent tool")]);
   React.act(() => experimental.setEnabled(false));
   rotate(["Linked tool", "Independent tool"]);
-  const linkedStyle = document.querySelector<HTMLSelectElement>('[aria-label="Clearance style for Linked tool"]')!;
+  const linkedStyle = document.querySelector<HTMLSelectElement>('[aria-label="Insertion path style for Linked tool"]')!;
   expect(linkedStyle.disabled).toBe(true);
   expect(document.querySelector<HTMLSelectElement>('[aria-label="Insertion axis for Linked tool"]')!.disabled).toBe(true);
-  expect(dialog()!.textContent).toContain("Shared depth, height and clearance settings require experimental tools");
-  expect(document.querySelector<HTMLSelectElement>('[aria-label="Clearance style for Independent tool"]')!.disabled).toBe(false);
-  choose("Clearance style for Independent tool", "none");
-  React.act(() => button("Enable experimental tools").click());
+  expect(dialog()!.textContent).toContain("Shared depth, height, and insertion path settings require experimental features");
+  expect(document.querySelector<HTMLSelectElement>('[aria-label="Insertion path style for Independent tool"]')!.disabled).toBe(false);
+  choose("Insertion path style for Independent tool", "none");
+  React.act(() => button("Enable experimental features").click());
   expect(linkedStyle.disabled).toBe(false);
-  expect(document.querySelector<HTMLSelectElement>('[aria-label="Clearance style for Independent tool"]')!.value).toBe("none");
-  choose("Clearance style for Linked tool", "vertical");
+  expect(document.querySelector<HTMLSelectElement>('[aria-label="Insertion path style for Independent tool"]')!.value).toBe("none");
+  choose("Insertion path style for Linked tool", "vertical");
   React.act(() => button("Apply settings").click());
   expect(dialog()).toBeNull();
   expect(store.cutouts.slice(0, 2).every(cutout => cutout.insertionMode === "vertical")).toBe(true);
@@ -218,7 +218,7 @@ it("preserves No extra clearance through reset and later numeric tilt", () => {
     });
   };
   enterTilt("80");
-  choose("Clearance style for First tool", "none");
+  choose("Insertion path style for First tool", "none");
   React.act(() => button("Apply settings").click());
   expect(store.cutouts[0].insertionMode).toBeUndefined();
   React.act(() => button("Reset to X–Y plane").click());
@@ -293,7 +293,7 @@ it("keeps split-section depth choices separate and propagates them to linked cop
   enter("Section A Floor thickness for First tool", "8");
   choose("Insertion axis for First tool", "x");
   expect(button("Apply settings").disabled).toBe(true); // The unrotated linked copy cannot insert along X.
-  choose("Clearance style for First tool", "vertical");
+  choose("Insertion path style for First tool", "vertical");
   const before = store.cutouts;
   React.act(() => button("Apply settings").click());
   expect(dialog()).toBeNull();
@@ -301,4 +301,13 @@ it("keeps split-section depth choices separate and propagates them to linked cop
     { mode: "remaining", floorThicknessMm: 8, sourceDepthMm: 12 }, split.depths[1],
   ] });
   expect(store.cutouts.map(c => [c.position, c.tilt, c.elevationMm])).toEqual(before.map(c => [c.position, c.tilt, c.elevationMm]));
+});
+
+it("keeps the floor over active refined magnets when adjusting a rotated pocket", () => {
+  hydrate([pocket("First tool", { elevationMm: 3, depth: { mode: "remaining", floorThicknessMm: 7 } })]);
+  React.act(() => store.dispatch({ type: "PATCH_SPEC", patch: { magnetHoles: true, magnetStyle: "refined" } }));
+  rotate(undefined, { xDeg: 12, yDeg: 0 });
+  const through = dialog()!.querySelector<HTMLOptionElement>('option[value="through"]')!;
+  expect(through.disabled).toBe(true);
+  expect(dialog()!.textContent).toContain("Refined magnets need a 7 mm floor");
 });

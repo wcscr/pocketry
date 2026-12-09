@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from "fflate";
+import { escapeXml } from "@shared/xml-text";
 import { prusaColorProject } from "./prusa-color-project";
 
 /**
@@ -30,6 +31,8 @@ export interface ThreeMfMesh {
 export interface ThreeMfObject {
   name: string;
   mesh: ThreeMfMesh;
+  /** Shared build item name for inputs combined into one per-face-colored mesh. */
+  buildItem?: string;
   /** Optional printable material assignment and its display color. */
   material?: {
     name: string;
@@ -106,6 +109,9 @@ export function writeThreeMf(
   }
   if (options.prusaColorPreview && (!options.prusaPaint || !options.combineObjects)) {
     throw new Error("writeThreeMf: Prusa color preview requires combined objects and painting");
+  }
+  if (objects.some(object => object.buildItem !== undefined) && (!options.combineObjects || options.prusaPaint)) {
+    throw new Error("writeThreeMf: named build items require combined objects without Prusa painting");
   }
   for (const object of objects) validateMesh(object);
 
@@ -310,28 +316,40 @@ function buildModelXml(
     parts.push("  </m:colorgroup>\n");
   }
 
+  const combinedIds: number[] = [];
   if (options.combineObjects) {
-    parts.push(`  <object id="${firstObjectId}" type="model" name="${escapeXml(options.title ?? "Pocketry multi-color model")}">\n   <mesh>\n    <vertices>\n`);
-    for (const object of objects) {
-      for (const [x, y, z] of object.mesh.vertices) {
-        parts.push(`     <vertex x="${x}" y="${y}" z="${z}"/>\n`);
-      }
-    }
-    parts.push("    </vertices>\n    <triangles>\n");
-    let vertexOffset = 0;
+    const groups = new Map<string, number[]>();
     objects.forEach((object, index) => {
-      const materialIndex = objectMaterialIndices[index];
-      // No object-level default: an uncolored input must remain uncolored.
-      const materialAttributes = materialIndex === null ? "" : ` pid="${materialResourceId}" p1="${materialIndex}"`;
-      const paintCode = painting?.objectCodes[index];
-      const paintAttribute = paintCode == null ? "" : ` slic3rpe:mmu_segmentation="${paintCode}"`;
-      const { indices, vertices } = object.mesh;
-      for (let i = 0; i < indices.length; i += 3) {
-        parts.push(`     <triangle v1="${indices[i] + vertexOffset}" v2="${indices[i + 1] + vertexOffset}" v3="${indices[i + 2] + vertexOffset}"${materialAttributes}${paintAttribute}/>\n`);
-      }
-      vertexOffset += vertices.length;
+      const name = object.buildItem ?? options.title ?? "Pocketry multi-color model";
+      const members = groups.get(name) ?? [];
+      members.push(index);
+      groups.set(name, members);
     });
-    parts.push("    </triangles>\n   </mesh>\n  </object>\n");
+    for (const [name, members] of groups) {
+      const id = firstObjectId + combinedIds.length;
+      combinedIds.push(id);
+      parts.push(`  <object id="${id}" type="model" name="${escapeXml(name)}">\n   <mesh>\n    <vertices>\n`);
+      for (const index of members) {
+        for (const [x, y, z] of objects[index].mesh.vertices) {
+          parts.push(`     <vertex x="${x}" y="${y}" z="${z}"/>\n`);
+        }
+      }
+      parts.push("    </vertices>\n    <triangles>\n");
+      let vertexOffset = 0;
+      for (const index of members) {
+        const materialIndex = objectMaterialIndices[index];
+        // No object-level default: an uncolored input keeps the slicer default.
+        const materialAttributes = materialIndex === null ? "" : ` pid="${materialResourceId}" p1="${materialIndex}"`;
+        const paintCode = painting?.objectCodes[index];
+        const paintAttribute = paintCode == null ? "" : ` slic3rpe:mmu_segmentation="${paintCode}"`;
+        const { indices, vertices } = objects[index].mesh;
+        for (let i = 0; i < indices.length; i += 3) {
+          parts.push(`     <triangle v1="${indices[i] + vertexOffset}" v2="${indices[i + 1] + vertexOffset}" v3="${indices[i + 2] + vertexOffset}"${materialAttributes}${paintAttribute}/>\n`);
+        }
+        vertexOffset += vertices.length;
+      }
+      parts.push("    </triangles>\n   </mesh>\n  </object>\n");
+    }
   } else objects.forEach((object, index) => {
     const id = firstObjectId + index;
     const materialIndex = objectMaterialIndices[index];
@@ -371,7 +389,7 @@ function buildModelXml(
 
   parts.push(" </resources>\n <build>\n");
   if (options.combineObjects) {
-    parts.push(`  <item objectid="${firstObjectId}"/>\n`);
+    for (const id of combinedIds) parts.push(`  <item objectid="${id}"/>\n`);
   } else if (shouldAssemble) {
     parts.push(`  <item objectid="${assemblyId}"/>\n`);
   } else {
@@ -443,13 +461,4 @@ function coord(value: number): string {
   }
   const text = value.toString();
   return text === "-0" ? "0" : text;
-}
-
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }

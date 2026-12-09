@@ -75,8 +75,7 @@ import {
 } from "@/lib/project/export";
 import { generateLayoutDXF, generateLayoutSVG, generateUltim8JigSVG } from "@/lib/export/layout";
 import { writeBinarySTL } from "@/lib/export/stl-writer";
-import { prepareModelExport, type ModelFormat } from "@/lib/project/model-export";
-import { writeThreeMf } from "@/lib/mesh/threemf";
+import { writeSnapLabelModel, prepareModelExport, type ModelFormat } from "@/lib/project/model-export";
 import {
   createDebouncedProjectSaver,
   deleteProjectFromLibrary,
@@ -134,7 +133,8 @@ function BinDesignerWorkspace(): JSX.Element {
   const projectActivity = useProjectActivityActions();
   const [activityVisit, setActivityVisit] = useState(() => Symbol("Bin visit"));
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
-  const { panelOpen, setPanelOpen, libraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
+  const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(true);
+  const { panelOpen, setPanelOpen, libraryRequested, setLibraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
   const [depthRequest, setDepthRequest] = useState(0);
   const [pocketEditorRequest, setPocketEditorRequest] = useState(0);
@@ -159,8 +159,8 @@ function BinDesignerWorkspace(): JSX.Element {
   const { toast } = useToast();
   const bin = useBin();
   useEffect(() => {
-    if (bin.editError?.startsWith("Enable experimental tools")) toast({ title: "Change not applied", description: bin.editError,
-      action: <ToastAction altText="Enable experimental tools" onClick={() => setExperimentalEnabled(true)}>Enable tools</ToastAction> });
+    if (bin.editError?.startsWith("Enable experimental features")) toast({ title: "Change not applied", description: bin.editError,
+      action: <ToastAction altText="Enable experimental features" onClick={() => setExperimentalEnabled(true)}>Enable features</ToastAction> });
     else if (bin.editError?.startsWith("No clear space was found.")) toast({ title: "Linked copy placed on its source", description: bin.editError });
   }, [bin.editError, setExperimentalEnabled, toast]);
   const { spec, cutouts, fingerHoles, viewMode, dispatch } = bin;
@@ -171,6 +171,24 @@ function BinDesignerWorkspace(): JSX.Element {
   };
   const isMobile = useIsMobile();
   const [textPositionRequest, setTextPositionRequest] = useState(0);
+  const [selectedSnapLabelIndex, setSelectedSnapLabelIndex] = useState<number | null>(null);
+  const selectSnapLabel = (index: number | null, edit = false) => {
+    setSelectedSnapLabelIndex(index);
+    if (index !== null && bin.selectedSurfaceTextId) dispatch({ type: "SELECT_SURFACE_TEXT", id: null });
+    if (edit && index !== null) {
+      setSettingsSectionRequest({ id: "bin-settings-text", focusId: `snap-label-wording-${index}` });
+      setPanelOpen(true);
+    }
+  };
+  const positionSnapLabel = (index: number) => {
+    setSelectedSnapLabelIndex(index);
+    dispatch({ type: "SELECT_SURFACE_TEXT", id: null });
+    dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
+    dispatch({ type: "SET_VIEW_MODE", viewMode: "2d" });
+    setTextPositionRequest(request => request + 1);
+    setPanelOpen(!isMobile);
+  };
+  useEffect(() => { if (bin.selectedSurfaceTextId) setSelectedSnapLabelIndex(null); }, [bin.selectedSurfaceTextId]);
   const editSurfaceText = (id: string, inline = false) => {
     dispatch({ type: "SELECT_SURFACE_TEXT", id });
     if (!isMobile && inspectorPrototype) setPocketEditorRequest(request => request + 1);
@@ -224,6 +242,54 @@ function BinDesignerWorkspace(): JSX.Element {
   const [preferredLibraryStorage, setLibraryStorage] = useLibraryStorage();
   const libraryStorage = experimentalEnabled ? preferredLibraryStorage : "browser";
   const folderLibrary = useFolderLibrary(libraryStorage === "folder");
+  const activeFolderDraft = libraryStorage === "folder" && folderProject?.connectionId === folderLibrary.folder?.id
+    ? folderProject : null;
+  const folderUpdateScope = activeFolderDraft
+    ? JSON.stringify([activeFolderDraft.connectionId, activeFolderDraft.projectId, activeFolderDraft.revision]) : null;
+  const [newerFolderUpdate, setNewerFolderUpdate] = useState<{
+    scope: string; headSignature: string; kind: "newer" | "removed" | "conflicted";
+  } | null>(null);
+  const dismissedFolderUpdate = useRef<string | null>(null);
+  const lastPassiveFolderCheckAt = useRef(0);
+  useEffect(() => {
+    setNewerFolderUpdate(null);
+    dismissedFolderUpdate.current = null;
+    lastPassiveFolderCheckAt.current = 0;
+  }, [folderUpdateScope]);
+  useEffect(() => {
+    if (!folderLibrary.canWrite || folderLibrary.legacyFolder || !activeFolderDraft || !folderUpdateScope) return;
+    let cancelled = false;
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      // Full folder scans take ~0.7–1.1 s on 680-revision libraries; throttle focus checks.
+      if (now - lastPassiveFolderCheckAt.current < 15_000) return;
+      lastPassiveFolderCheckAt.current = now;
+      void folderLibrary.checkProjectHeads(activeFolderDraft.projectId).then(latest => {
+        if (cancelled || !latest) return;
+        const heads = latest.heads;
+        if (heads.length === 1 && !heads[0].deleted && heads[0].revision === activeFolderDraft.revision) {
+          setNewerFolderUpdate(null);
+          return;
+        }
+        if (!heads.length) return;
+        const headSignature = JSON.stringify(heads.map(head => head.revision).sort());
+        if (dismissedFolderUpdate.current === headSignature) return;
+        setNewerFolderUpdate({
+          scope: folderUpdateScope,
+          headSignature,
+          kind: latest.conflicted ? "conflicted" : heads.every(head => head.deleted) ? "removed" : "newer",
+        });
+      });
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [folderLibrary.canWrite, folderLibrary.legacyFolder, folderLibrary.checkProjectHeads, activeFolderDraft, folderUpdateScope]);
   const [projectLibrary, setProjectLibrary] = useState(EMPTY_PROJECT_LIBRARY);
   const [projectLibraryReady, setProjectLibraryReady] = useState(false);
   const [projectRestoreFailed, setProjectRestoreFailed] = useState(false);
@@ -268,7 +334,7 @@ function BinDesignerWorkspace(): JSX.Element {
       setPanelOpen(true);
       const needsSnapEditing = issue.code === SNAP_LABEL_PART_ISSUE_CODE || issue.code === SNAP_LABEL_SOCKET_ISSUE_CODE;
       setSettingsSectionRequest(!experimentalEnabled && needsSnapEditing
-        ? { ...settings, focusId: "enable-snap-label-editing" } : settings);
+        ? { id: "bin-settings-construction", focusId: "enable-snap-label-editing" } : settings);
       return;
     }
     if (issue.surfaceTextIds?.length) {
@@ -541,12 +607,26 @@ function BinDesignerWorkspace(): JSX.Element {
     [layout],
   );
 
+  const activeSnap = activeSnapLabelSettings(spec);
+  const snapPreviewAvailable = experimentalEnabled && !!activeSnap && !isJig;
+  useEffect(() => {
+    if (snapPreviewAvailable) setShowInstalledSnapLabels(true);
+    else setSelectedSnapLabelIndex(null);
+  }, [snapPreviewAvailable, destinationKey]);
+  useEffect(() => {
+    if (bin.selectedSurfaceTextId && !spec.surfaceTexts.some(label => label.id === bin.selectedSurfaceTextId)) {
+      dispatch({ type: "SELECT_SURFACE_TEXT", id: null });
+    }
+  }, [bin.selectedSurfaceTextId, spec.surfaceTexts, dispatch]);
+  const canPreviewInstalledSnapLabels = experimentalEnabled && !isJig && !!activeSnap?.labels.length;
   const {
     geometry,
     textGeometries,
     pocketFloorGeometry,
     stackingRimGeometry,
     labelBackgroundGeometry,
+    installedSnapLabelGeometry,
+    installedSnapLabelTextGeometry,
     hasPocketFloor,
     hasStackingRim,
     builtSpec,
@@ -569,12 +649,12 @@ function BinDesignerWorkspace(): JSX.Element {
     section,
     { pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, colorDividerTops, colorSubBinLabelFrontEdges,
       labelBackgroundThicknessMm: labelBackgroundColor !== null ? labelBackgroundThicknessMm : undefined },
-    { spec, layout, gesture: spec !== committedSpec || cutouts !== committedCutouts || fingerHoles !== committedFingerHoles ? committedDoc : undefined },
+    { spec, layout, includeInstalledSnapLabels: canPreviewInstalledSnapLabels,
+      gesture: spec !== committedSpec || cutouts !== committedCutouts || fingerHoles !== committedFingerHoles ? committedDoc : undefined },
   );
 
   // Deleted labels and disabled sockets no longer need stale issues. Exact wall errors replace
   // duplicate layout warnings without weakening the worker's export checks.
-  const activeSnap = activeSnapLabelSettings(spec);
   const issues = mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
     (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
     && (activeSnap !== undefined || (issue.code !== SNAP_LABEL_SOCKET_ISSUE_CODE && issue.code !== SNAP_LABEL_PART_ISSUE_CODE))
@@ -1219,12 +1299,9 @@ function BinDesignerWorkspace(): JSX.Element {
         && issue.code === SNAP_LABEL_PART_ISSUE_CODE) ?? [];
       if (labelErrors.length) throw new Error(labelErrors.map(issue => issue.message).join("\n"));
       const labels = result.snapLabelMeshes ?? [];
-      if (!labels.length) throw new Error("Add printable snap labels in Construction first.");
+      if (!labels.length) throw new Error("Add printable snap-in labels in Surface text first.");
       const project = prepareProjectExport(exportProjectDoc, currentProjectName, "snap-labels");
-      const bytes = writeThreeMf(labels.map((part, index) => ({
-        name: `Snap label ${index + 1}${part.tabKey ? ` (${part.tabKey})` : ""}: ${part.text || "Blank"}`, mesh: part.mesh,
-        material: { name: "Snap label", displayColor: binColor as `#${string}` },
-      })), { title: "Pocketry snap-in labels" });
+      const bytes = writeSnapLabelModel(labels, (exportProjectDoc.spec.textColor ?? edgeBandColor) as `#${string}`);
       downloadModelWithProject(new Blob([bytes], { type: "model/3mf" }), "3mf", project, false);
       toast({ title: "Saved", description: `Exported ${labels.length} separate snap-in label${labels.length === 1 ? "" : "s"} as 3MF.` });
     } catch (cause) {
@@ -1233,7 +1310,7 @@ function BinDesignerWorkspace(): JSX.Element {
     } finally {
       setExporting(false);
     }
-  }, [buildOnce, exportProjectDoc, currentProjectName, binColor, toast]);
+  }, [buildOnce, exportProjectDoc, currentProjectName, edgeBandColor, toast]);
 
   const handleExportFitCheck = useCallback(
     async (cutoutId: string, depthMm: number, includeProject: boolean) => {
@@ -1353,6 +1430,11 @@ function BinDesignerWorkspace(): JSX.Element {
         <BinControlsPanel
           constructionGroups={constructionGroups}
           onConstructionGroupChange={(group, open) => setConstructionGroups(current => ({ ...current, [group]: open }))}
+          showInstalledSnapLabels={showInstalledSnapLabels && canPreviewInstalledSnapLabels}
+          onShowInstalledSnapLabelsChange={show => {
+            setShowInstalledSnapLabels(show);
+            if (show) dispatch({ type: "SET_VIEW_MODE", viewMode: "3d" });
+          }}
           ultim8Entry={ultim8Entry}
           onUltim8EntryComplete={() => navigate("/bin", { replace: true })}
           exportOnly={isMobile && settingsSectionRequest?.id === "bin-settings-export"}
@@ -1369,6 +1451,9 @@ function BinDesignerWorkspace(): JSX.Element {
           stats={stats}
           geometryError={error}
           onPositionText={positionText}
+          onPositionSnapLabel={positionSnapLabel}
+          onSelectSnapLabel={selectSnapLabel}
+          selectedSnapLabelIndex={selectedSnapLabelIndex}
           statsAreStale={statsAreStale}
           building={building}
           previewIsDraft={previewIsDraft}
@@ -1404,6 +1489,12 @@ function BinDesignerWorkspace(): JSX.Element {
             legacyFolder: folderLibrary.legacyFolder,
             canSave: folderLibrary.canWrite && !folderLibrary.legacyFolder && folderLibrary.pending.length === 0,
             busy: folderLibrary.busy, error: folderLibrary.error,
+            staleFolderBase: !!folderProject && !!folderLibrary.staleDraftSave &&
+              folderLibrary.staleDraftSave.connectionId === folderLibrary.folder?.id &&
+              folderLibrary.staleDraftSave.base.connectionId === folderProject.connectionId &&
+              folderLibrary.staleDraftSave.base.projectId === folderProject.projectId &&
+              folderLibrary.staleDraftSave.base.revision === folderProject.revision,
+            clearFeedback: folderLibrary.clearFeedback,
           } : undefined}
           renderFolderLibrary={({ onOpened, onSave, hasDraft }) => <FolderLibraryContent
             library={folderLibrary} active={folderProject} busy={!bin.hydrated || projectBusy}
@@ -1466,6 +1557,26 @@ function BinDesignerWorkspace(): JSX.Element {
             <p className="min-w-0 flex-1">{saveError}</p>
             {bin.hydrated && <Button variant="outline" className="min-h-11 shrink-0" onClick={handleExportProject}>Download backup</Button>}
           </div>}
+          {newerFolderUpdate && newerFolderUpdate.scope === folderUpdateScope && folderLibrary.canWrite && !folderLibrary.legacyFolder && (
+            <div role="status" data-testid="folder-newer-version-banner" className="z-40 flex shrink-0 flex-wrap items-center gap-2 border-b bg-amber-500/10 px-3 py-2 text-sm">
+              <p className="min-w-0 flex-1">
+                {newerFolderUpdate.kind === "conflicted"
+                  ? "Competing revisions were saved for this project in your local folder. Your open draft is unchanged."
+                  : newerFolderUpdate.kind === "removed"
+                    ? "This project was removed from your local folder. Your open draft is unchanged. Save your edits as a new project to keep them."
+                    : "Newer version available in your local folder. Your open draft is unchanged."}
+              </p>
+              <Button variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => setLibraryRequested(true)}>
+                {newerFolderUpdate.kind === "removed" ? "Open Library" : "Review latest in Library"}
+              </Button>
+              <Button variant="ghost" size="sm" className="min-h-11 shrink-0" onClick={() => {
+                dismissedFolderUpdate.current = newerFolderUpdate.headSignature;
+                setNewerFolderUpdate(null);
+              }}>
+                Keep editing
+              </Button>
+            </div>
+          )}
           <div className="relative min-h-0 flex-1">
           <CanvasWarnings
             holeIds={new Set(bin.cutouts.filter(cutout => cutout.role === "hole").map(cutout => cutout.id))}
@@ -1492,6 +1603,8 @@ function BinDesignerWorkspace(): JSX.Element {
               stackingRimGeometry={stackingRimGeometry}
               labelBackgroundGeometry={labelBackgroundGeometry}
               labelBackgroundColor={labelBackgroundColor ?? binColor}
+              installedSnapLabelGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelGeometry : null}
+              installedSnapLabelTextGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelTextGeometry : null}
               textGeometries={textGeometries}
               selectedSurfaceTextId={bin.selectedSurfaceTextId}
               onSelectSurfaceText={editSurfaceText}
@@ -1526,6 +1639,7 @@ function BinDesignerWorkspace(): JSX.Element {
             />
           ) : (
             <LayoutCanvas onEditPocket={editSelectedPocket} onSelectSurfaceText={editSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
+              snapLabelSelection={snapPreviewAvailable ? { index: selectedSnapLabelIndex, select: selectSnapLabel } : undefined}
               invalidSurfaceTextIds={invalidSurfaceTextIds} />
           )}
           <ViewToggle
@@ -1618,7 +1732,7 @@ function ViewToggle({
   onChange: (mode: BinViewMode) => void;
 }): JSX.Element {
   return (
-    <div className="absolute left-3 top-3 z-30 flex md:left-1/2 md:-translate-x-1/2 overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur">
+    <div role="group" aria-label="View mode" className="absolute left-3 top-3 z-30 flex md:left-1/2 md:-translate-x-1/2 overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur">
       {(
         [
           { mode: "3d", label: "3D" },
@@ -1629,6 +1743,7 @@ function ViewToggle({
           key={mode}
           variant="ghost"
           size="sm"
+          aria-pressed={viewMode === mode}
           className={cn(
             "h-11 rounded-none px-3 text-xs md:h-7 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
             viewMode === mode && "bg-accent text-accent-foreground",

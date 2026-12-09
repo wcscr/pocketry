@@ -1,6 +1,7 @@
 import { convexHull } from "../geometry/obb";
 import { dedupeRing, ringBounds, signedArea } from "../geometry/rings";
 import type { Outline, Point, Ring } from "../geometry/types";
+import { escapeXml, sanitizeXmlText } from "../xml-text";
 import { binLengthMm, binWidthMm } from "./bin-size";
 import { dividerStripRings } from "./compartments";
 import {
@@ -40,39 +41,6 @@ const FOOTER_MM = 9;
 const HEADER_PAD_X_MM = 3;
 const HEADER_CHAR_WIDTH_RATIO = 0.62;
 const IDENTITY_PLACEMENT = { position: { x: 0, y: 0 }, rotationDeg: 0, mirrored: false } as const;
-
-// XML 1.0 forbids control characters outside #x9, #xA, #xD and noncharacters #xFFFE/#xFFFF.
-// eslint-disable-next-line no-control-regex
-const XML_FORBIDDEN_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\uFFFE\uFFFF]/g;
-
-function sanitizeXmlText(value: string): string {
-  // Strip forbidden XML 1.0 characters and unpaired UTF-16 surrogates.
-  const clean = value.replace(XML_FORBIDDEN_CHARS, "");
-  let result = "";
-  for (let i = 0; i < clean.length; i++) {
-    const code = clean.charCodeAt(i);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = clean.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        result += clean[i] + clean[i + 1];
-        i++;
-      }
-      continue;
-    }
-    if (code >= 0xdc00 && code <= 0xdfff) continue;
-    result += clean[i];
-  }
-  return result;
-}
-
-function escapeXml(value: string): string {
-  return sanitizeXmlText(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
 
 function fmt(value: number): string {
   const rounded = Math.round(value * 100) / 100;

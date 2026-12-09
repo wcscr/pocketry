@@ -2,6 +2,8 @@
 
 A fitted 17.5 mm-deep tool pocket with a rounded finger-access scoop beside the handle.
 
+[Citadel Mouldline Remover on Amazon](https://link.amazon/B0hvkzdfG) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
+
 - **Size:** 1 × 4; 3.5u. Grid cells are 42 mm; one height unit is 7 mm, before the stacking lip.
 - **Base:** Gridfinity.
 - **Print model:** [mouldline-remover.3mf](mouldline-remover.3mf).

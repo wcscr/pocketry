@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from Gridfinity Extended by ostat, revision 94d5a3e2d39e0b90894c042a255fc487cfcc9197.
-// Pocketry adaptation modified 2026-11-02.
+// Arucious ported the Extended geometry to Pocketry's Manifold kernel in December 2026.
+// The crush profile uses Pocketry’s existing Gridfinity Rebuilt (MIT) ribbed circle.
 // See NOTICE and client/public/licenses/GridfinityExtended-GPL-3.0.txt. Native Manifold port:
 // side-entry magnets with a retaining skin and optional removal relief. Pocketry's
 // existing foot profile is retained; this is not an Extended mesh.
@@ -8,17 +9,8 @@ import type { Manifold } from "manifold-3d";
 import { DEFAULT_REFINED_MAGNETS, REFINED_MAGNET_HEIGHT_ALLOWANCE_MM, type RefinedMagnetSettings } from "@shared/gridfinity/construction";
 import { cellCenterMm, occupiedCells } from "@shared/gridfinity/footprint";
 import type { Kernel } from "../manifold/runtime";
+import { ribbedCirclePolygon } from "./profiles";
 import type { GridSize } from "./base";
-
-/** Eight smooth friction contacts, retaining the requested outer diameter. */
-function boreRing(radius: number, crush: number, segments: number): [number, number][] {
-  const count = 8 * Math.max(8, Math.ceil(segments / 8));
-  return Array.from({ length: count }, (_, i) => {
-    const theta = i * 2 * Math.PI / count;
-    const r = radius - crush / 2 + crush / 2 * Math.sin(8 * theta);
-    return [r * Math.cos(theta), r * Math.sin(theta)];
-  });
-}
 
 /** Local +X side entry and -X extraction access. The skin remains under the
  * magnet; easy release opens only a small tool-access strip beside it. */
@@ -28,7 +20,7 @@ export function refinedMagnetCutter(kernel: Kernel, settings: RefinedMagnetSetti
   const radius = settings.diameterMm / 2;
   const cavityHeight = settings.thicknessMm + REFINED_MAGNET_HEIGHT_ALLOWANCE_MM;
   const top = settings.captiveHeightMm + cavityHeight;
-  const section = arena.track(new CrossSection([boreRing(radius, settings.crushDepthMm, segments)]));
+  const section = arena.track(new CrossSection([ribbedCirclePolygon(radius, radius - settings.crushDepthMm, 8, segments)]));
   const bore = arena.track(arena.track(section.extrude(cavityHeight)).translate([0, 0, settings.captiveHeightMm]));
   const entry = arena.track(arena.track(Manifold.cube([8, settings.diameterMm, cavityHeight]))
     .translate([0, -radius, settings.captiveHeightMm]));

@@ -1,7 +1,7 @@
-# Upstream provenance — gridfinity-rebuilt-openscad
+# Upstream provenance for Gridfinity geometry
 
-The Gridfinity geometry in this directory (and the constants in
-`shared/gridfinity/`) is a TypeScript port of
+The base, walls and standard lip listed below (and their constants in
+`shared/gridfinity/`) are a TypeScript port of
 [`gridfinity-rebuilt-openscad`](https://github.com/kennetek/gridfinity-rebuilt-openscad)
 (MIT © 2023 Kenneth Hodson; full licence text in `/NOTICE`).
 
@@ -10,7 +10,14 @@ The Gridfinity geometry in this directory (and the constants in
 against this SHA and updating both sides of the table. No `.scad` files are
 vendored into this repository — porting stays explicit.
 
-## File map
+The optional perimeter notches in `notched-lip.ts` adapt Gridfinity Extended’s
+receiving cavities. See [notched lip provenance](../../../../docs/notched-lips.md#provenance-and-licensing) for the GPL and MIT sources.
+
+The optional side-entry magnets in `refined-base.ts` use Gridfinity Extended’s
+side entry and removal relief. Both magnet styles share Rebuilt’s MIT-licensed
+`ribbed_circle` port in `profiles.ts`. See [refined magnet sources](../../../../docs/refined-magnets.md#provenance-and-compatibility-review).
+
+## Rebuilt file map
 
 | This repository | Upstream @ 910e22d8 | What was ported |
 |---|---|---|
@@ -40,7 +47,7 @@ permissive).
   construction with radius capped to half the clear span along the scoop axis. The shared body
   deformation slants dividers and scoops with the outer walls. These adaptations
   remain under the upstream MIT notice, compatible with Pocketry's AGPL-3.0
-  distribution. No Extended source code is incorporated.
+  distribution.
 
 The **0.6 mm top-lip fillet itself is inherited from Rebuilt**; only its
 calculation differs as described below. It gives a total bin height of

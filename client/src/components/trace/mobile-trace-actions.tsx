@@ -2,7 +2,7 @@ import { useExperimentalFeatures } from "@/state/experimental-features";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, SlidersHorizontal } from "lucide-react";
 
-import { hasCalibrationEndpoints, type Calibration } from "@shared/geometry/scale";
+import { hasCalibrationEndpoints, mmPerPixel, type Calibration } from "@shared/geometry/scale";
 import { WorkflowHint } from "@/components/canvas/workflow-hint";
 import { MobileCanvasOverlay } from "@/components/layout/mobile-canvas-overlay";
 import { MobileAdjustmentTray } from "@/components/layout/mobile-adjustment-tray";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { TraceRestartDialog } from "./trace-restart-dialog";
 import type { PerspectiveProposal } from "@/lib/calibrate/perspective";
 import type { TemplateVariant } from "@/lib/calibrate/template";
-import { hasPendingManualCalibration, useTrace } from "@/state/trace-store";
+import { hasPendingManualCalibration, processingTaskLabel, useTrace } from "@/state/trace-store";
 import { AutoCalibrationOptions } from "./auto-calibration-options";
 import { TraceDetectionControls, type DetectionSettings } from "./trace-detection-controls";
 import { RulerLengthInput, useRulerConfirmation } from "./ruler-length-input";
@@ -21,6 +21,8 @@ export interface MobileTraceActionsProps {
   onChoosePhoto: () => void;
   onAddToBin: () => void;
   onExport: () => void;
+  onSaveSvgToFolder?: () => void;
+  saveSvgToFolderBusy?: boolean;
   addToBinReady?: boolean;
   addToBinHint?: ReactNode;
   onStartOver: () => void;
@@ -35,7 +37,7 @@ type TraceStep = "photo" | "scale" | "region" | "outline";
 const STEPS: TraceStep[] = ["photo", "scale", "region", "outline"];
 
 /** Keep step navigation, guidance, and common adjustments beside the mobile canvas. */
-export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToBinReady = true, addToBinHint, onStartOver, onOpenSettings, onApplyPerspective, onDetectMarkers, onCorrectOutline, onReprocess }: MobileTraceActionsProps): JSX.Element {
+export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, onSaveSvgToFolder, saveSvgToFolderBusy = false, addToBinReady = true, addToBinHint, onStartOver, onOpenSettings, onApplyPerspective, onDetectMarkers, onCorrectOutline, onReprocess }: MobileTraceActionsProps): JSX.Element {
   const { enabled: advancedEditing } = useExperimentalFeatures();
   const trace = useTrace();
   const manualScale = useRulerConfirmation();
@@ -77,7 +79,7 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
 
   let guidance = "Set the photo's real size to continue.";
   if (step === "photo") guidance = "Keep this photo or choose a different one.";
-  else if (processing) guidance = "Analyzing photo…";
+  else if (processing) guidance = processingTaskLabel(trace.processingTask);
   else if (reviewingCorners) guidance = hasPageCorners
     ? "Drag any corner to adjust it. Confirm the paper size below." : `Tap the page corners clockwise from the top-left (${trace.manualPerspectivePoints.length}/4).`;
   else if (step === "scale" && calibration && !replacingRuler) guidance = "Scale is set. Keep it or redraw the ruler.";
@@ -112,6 +114,14 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
           <Button variant="ghost" className="h-11 whitespace-normal leading-tight" disabled={!trace.outline.length || processing || !!pendingAutoCalibration || replacingRuler}
             onClick={() => { setAdjustOpen(false); onExport(); }}>Export Tool Outline</Button>
         </div>
+        {onSaveSvgToFolder && (
+          <Button variant="outline" className="min-h-11 w-full whitespace-normal leading-tight"
+            data-testid="mobile-button-save-svg-folder"
+            disabled={!trace.outline.length || processing || !!pendingAutoCalibration || replacingRuler || mmPerPixel(calibration) === null || saveSvgToFolderBusy}
+            onClick={() => { setAdjustOpen(false); onSaveSvgToFolder(); }}>
+            {saveSvgToFolderBusy ? "Saving SVG…" : "Save SVG to local folder"}
+          </Button>
+        )}
       </div>
     </MobileAdjustmentTray>}
     {step === "scale" && replacingRuler && <Button variant="outline" className="mb-2 min-h-11 w-full"
@@ -156,7 +166,11 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, addToB
             : step === "region" ? "trace-settings-crop" : "trace-settings-detect");
         }}><SlidersHorizontal className="h-4 w-4" aria-hidden />Adjust</Button>
         {!processing && !pendingAutoCalibration && (!calibration || replacingRuler) && !manualPending
-          ? <Button className={actionClass} onClick={redrawScale}>Set scale</Button>
+          ? trace.mode === "calibrate"
+            ? <span role="status" className="flex min-w-0 flex-1 items-center justify-end text-xs text-muted-foreground">
+                {trace.draftCalibration === null ? "Tap the first ruler point" : "Tap the second ruler point"}
+              </span>
+            : <Button className={actionClass} onClick={redrawScale}>Set scale</Button>
         : !processing && !pendingAutoCalibration && step === "region" && hasRegion ? <Button className={actionClass} onClick={() => dispatch({ type: "SET_MODE", mode: trace.outline.length ? "edit" : "pan" })}>Keep this region</Button>
         : !processing && !pendingAutoCalibration && step === "outline" && trace.outline.length > 0 ? <Button className={actionClass} onClick={onAddToBin} disabled={!addToBinReady}>Add to bin</Button>
         : !processing && !pendingAutoCalibration && calibration && !replacingRuler && trace.mode !== "region" ? <Button className={actionClass} onClick={continueToRegion}>Draw tool region</Button>

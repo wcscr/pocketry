@@ -1,6 +1,7 @@
 import type { ProjectDoc } from "@shared/gridfinity/project";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
+import { SNAP_LABEL_BODY_COLOR } from "@shared/gridfinity/snap-label";
 import { surfaceTextName } from "@shared/gridfinity/surface-text";
 import { withoutFontSources } from "@shared/gridfinity/project-font-sources";
 import { writeBinarySTL } from "@/lib/export/stl-writer";
@@ -148,4 +149,17 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
     }
   };
   return { label, variant, displayFormat, extension, buildRequest, options, serialize };
+}
+
+/** Keep each colored label as one build item while preserving its two printable volumes. */
+export function writeSnapLabelModel(labels: NonNullable<BuildBinResult["snapLabelMeshes"]>, textColor: `#${string}`): Uint8Array {
+  const combineObjects = labels.some(label => label.textMesh !== undefined);
+  const objects: ThreeMfObject[] = [];
+  labels.forEach((part, index) => {
+    const name = `Snap label ${index + 1}${part.tabKey ? ` (${part.tabKey})` : ""}: ${part.text || "Blank"}`;
+    const buildItem = combineObjects ? name : undefined;
+    objects.push({ name, mesh: part.mesh, buildItem, material: { name: "Snap label", displayColor: SNAP_LABEL_BODY_COLOR } });
+    if (part.textMesh) objects.push({ name: "Text", buildItem, mesh: part.textMesh, material: { name: "Text", displayColor: textColor } });
+  });
+  return writeThreeMf(objects, { title: "Pocketry snap-in labels", combineObjects });
 }

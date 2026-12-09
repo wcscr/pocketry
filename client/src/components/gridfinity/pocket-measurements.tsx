@@ -25,7 +25,7 @@ export function PositionInputs({ position, onChange }: {
     <div className="flex items-center gap-1"><p className="text-xs font-medium">Position from bin center (mm)</p><HelpHint label="pocket position">Positive X is right; positive Y is up.</HelpHint></div>
     <div className="grid grid-cols-2 gap-2">{(["x", "y"] as const).map((axis) => <Label key={axis} className="flex min-w-0 items-center gap-2 text-xs">
       {axis.toUpperCase()}
-      <DraftNumberInput aria-label={`${axis.toUpperCase()} position in millimetres`} className="h-8 min-w-0" value={position[axis]} displayPrecision={2} step={0.5}
+      <DraftNumberInput aria-label={`${axis.toUpperCase()} position in millimeters`} className="h-8 min-w-0" value={position[axis]} displayPrecision={2} step={0.5}
         onValueChange={(value) => onChange({ ...position, [axis]: value }, true)}
         onValueCommit={(value) => onChange({ ...position, [axis]: value }, false)} />
     </Label>)}</div>
@@ -158,7 +158,7 @@ function PocketMeasurementFields({ cutout, shape, children }: {
             Reset to X–Y plane
           </Button>
           <Label className="flex items-center gap-2 text-xs">Elevation
-            <DraftNumberInput className="h-8 min-w-0" aria-label={cutout.role === "hole" ? "Hole elevation in millimetres" : "Pocket elevation in millimetres"} min={0} max={300} step={0.5} displayPrecision={2}
+            <DraftNumberInput className="h-8 min-w-0" aria-label={cutout.role === "hole" ? "Hole elevation in millimeters" : "Pocket elevation in millimeters"} min={0} max={300} step={0.5} displayPrecision={2}
               value={rigidPocket(cutout, shape, spec).elevationMm ?? 0}
               onValueChange={elevationMm => updateRigid({ ...rigidPocket(cutout, shape, spec), elevationMm }, true, "Raise or lower pocket", true)}
               onValueCommit={elevationMm => updateRigid({ ...rigidPocket(cutout, shape, spec), elevationMm }, false, "Raise or lower pocket", true)} />
@@ -182,7 +182,7 @@ function PocketMeasurementFields({ cutout, shape, children }: {
             <select aria-label="Side of reference pocket" className="rounded border bg-background" value={side} onChange={(event) => setSide(event.target.value as typeof side)}>
               <option value="right">Right</option><option value="left">Left</option><option value="above">Above</option><option value="below">Below</option>
             </select>
-            <DraftNumberInput aria-label="Gap between pocket openings in millimetres" className="h-8" min={0} max={100} step={0.5} value={gap} onValueChange={setGap} />
+            <DraftNumberInput aria-label="Gap between pocket openings in millimeters" className="h-8" min={0} max={100} step={0.5} value={gap} onValueChange={setGap} />
             <span>mm</span>
           </div>
           <Button size="sm" variant="outline" disabled={!neighbor} onClick={spaceFromNeighbor}>Apply gap</Button>
@@ -308,7 +308,7 @@ export function PocketSizeInputs({ cutout, shape, setScale }: {
               {cutout.profileBottom ? (dimension(axis) === "Profile length" ? "L" : "H") : axis === "x" ? "W" : "L"}
               <DraftNumberInput
                 className="h-8 min-w-0"
-                aria-label={`${dimension(axis)} in millimetres`}
+                aria-label={`${dimension(axis)} in millimeters`}
                 value={Math.max(0, extent * scale + 2 * clearance)}
                 displayPrecision={2}
                 min={Math.max(0, extent * 0.05 + 2 * clearance)}
