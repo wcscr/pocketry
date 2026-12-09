@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -383,5 +383,68 @@ describe("NodeLibraryFolder staged-plan retention", () => {
     await new Promise(resolve => setTimeout(resolve, 30));
     const remaining = (await listStagedPlans(root)).map(entry => entry.name);
     expect(remaining).toEqual(seededNames.sort());
+  });
+
+  it("enforces root confinement, pre-decode bomb/animation guards, overlay filtering, and non-overwriting SVG saves", async () => {
+    const folder = await NodeLibraryFolder.connect(root);
+    const validPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    await writeFile(join(root, "tool.png"), validPng);
+
+    // Publish PNG & JPG overlay artifacts and confirm they are excluded from listPhotos and blocked from readPhoto.
+    const pngArtifactPath = await folder.publishArtifact("png", validPng);
+    const jpgArtifactPath = await folder.publishArtifact("jpg", Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    const pngArtifactName = pngArtifactPath.split("/").pop()!;
+    const jpgArtifactName = jpgArtifactPath.split("/").pop()!;
+    expect(pngArtifactName).toMatch(/^pocketry-export-[0-9a-f-]+\.png$/);
+    expect(jpgArtifactName).toMatch(/^pocketry-export-[0-9a-f-]+\.jpg$/);
+
+    // Symlinked and hardlinked photos must be skipped by listPhotos and rejected by readPhoto.
+    const outsideDir = await mkdtemp(join(tmpdir(), "pocketry-outside-photo-"));
+    try {
+      const outsidePhoto = join(outsideDir, "secret.png");
+      await writeFile(outsidePhoto, validPng);
+      await symlink(outsidePhoto, join(root, "linked.png"));
+      const hardlinkTarget = join(root, "hard-target.png");
+      await writeFile(hardlinkTarget, validPng);
+      await link(hardlinkTarget, join(root, "hard-copy.png"));
+
+      const listed = await folder.listPhotos();
+      expect(listed.photos.map(p => p.filename)).toEqual(["tool.png"]);
+
+      await expect(folder.readPhoto("linked.png")).rejects.toMatchObject({ code: "corrupt" });
+      await expect(folder.readPhoto("hard-copy.png")).rejects.toMatchObject({ code: "corrupt" });
+      await expect(folder.readPhoto("../secret.png")).rejects.toMatchObject({ code: "validation" });
+      await expect(folder.readPhoto(pngArtifactName)).rejects.toMatchObject({ code: "validation" });
+
+      const read = await folder.readPhoto("tool.png");
+      expect(read.header).toEqual({ format: "png", mimeType: "image/png", width: 1, height: 1 });
+      expect(read.bytes.byteLength).toBe(validPng.byteLength);
+
+      // Decompression bomb (> 50 MP) is rejected before decoding.
+      const bombPng = Buffer.from(validPng);
+      bombPng.writeUInt32BE(8000, 16);
+      bombPng.writeUInt32BE(8000, 20);
+      await writeFile(join(root, "bomb.png"), bombPng);
+      await expect(folder.readPhoto("bomb.png")).rejects.toMatchObject({ code: "resource-limit" });
+
+      // Non-overwriting writeSvgImport refuses reserved prefixes, Windows device names, and existing files.
+      const svgBytes = encode(SAMPLE_SVG);
+      await expect(folder.writeSvgImport("pocketry-bad.svg", svgBytes)).rejects.toMatchObject({ code: "validation" });
+      await expect(folder.writeSvgImport("CON.svg", svgBytes)).rejects.toMatchObject({ code: "validation" });
+      await expect(folder.readPhoto("NUL.png")).rejects.toMatchObject({ code: "validation" });
+      await expect(folder.readPhoto("COM1.jpg")).rejects.toMatchObject({ code: "validation" });
+      expect(await folder.svgImportExists("traced-wrench.svg")).toBe(false);
+      const writtenPath = await folder.writeSvgImport("traced-wrench.svg", svgBytes);
+      expect(await folder.svgImportExists("traced-wrench.svg")).toBe(true);
+      expect(await readFile(writtenPath, "utf8")).toBe(SAMPLE_SVG);
+      await expect(folder.writeSvgImport("traced-wrench.svg", svgBytes)).rejects.toMatchObject({ code: "conflict" });
+      const remainingEntries = await readdir(root);
+      expect(remainingEntries.some(name => name.startsWith(".pocketry-svg-incomplete-"))).toBe(false);
+    } finally {
+      await rm(outsideDir, { recursive: true, force: true });
+    }
   });
 });

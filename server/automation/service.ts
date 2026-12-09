@@ -55,11 +55,12 @@ export const MAX_SVG_BYTES = 2 * 1024 * 1024;
 export const ARTIFACT_MAX_BYTES = 192 * 1024 * 1024;
 export const EXPORT_TIMEOUT_MS = 120_000;
 export const PREVIEW_TIMEOUT_MS = 30_000;
+export const TRACE_TIMEOUT_MS = 60_000;
 const MAX_LAYOUT_OBJECTS = 256;
 const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 
-type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json";
+type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json" | "png" | "jpg";
 export interface AutomationArtifacts {
   write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
