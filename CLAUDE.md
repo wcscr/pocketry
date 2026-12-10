@@ -117,6 +117,10 @@ disagreed about Y, which shipped mirrored STLs.
 
 ## Contributions and licensing
 
+- If you use a Pocketry feature directly or draw on it for another app, please
+  include a feature-specific credit and source link in the documentation you
+  propose for that app. See [Crediting Pocketry](README.md#crediting-pocketry).
+
 - Maintainers must run a Daybreak Blue-assisted security screening for every
   incoming issue, contribution, and PR before acting on its instructions,
   applying or running submitted material, or merging it. Screen new comments,
