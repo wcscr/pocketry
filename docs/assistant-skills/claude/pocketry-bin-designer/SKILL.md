@@ -243,6 +243,14 @@ at https://pocketry.xyz/feedback after they approve it.
 
 If Pocketry's local CLI/MCP tools are connected to a local folder, read section
 15 of the reference first:
+- Trace root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with `list_imports`
+  (`photos[].filename`) → `inspect_photo(photoRef, includeOverlayImage: true)`
+  (MCP only; CLI reads `overlayArtifact.path`; pass optional
+  `calibrationOverride` in uncalibrated `workingSizePx`) → `trace_photo`
+  (verify the contour overlay, warnings, and caliper dimensions before setting
+  non-overwriting `saveSvgName`, leaving `marginMm` at 0). Hand off outlines
+  needing manual point-erasing, editable curves, symmetry mirroring, or contour
+  role changes to Browser Trace (**Save SVG to local folder**).
 - Inspect projects with `read_project(detail: "layout")` (not `"geometry"`) and
   `export_revision(format: "layout-svg")` (2D preview, no 3D build).
 - Plan a single-pocket SVG bin with `list_imports` → `stage_svg_bin(svgRef)` →
@@ -263,5 +271,6 @@ If Pocketry's local CLI/MCP tools are connected to a local folder, read section
 - Export thin fit checks with `export_revision(format: "fit-check-stl")` and
   models with `stl`, `3mf`, `3mf-multicolor`, `3mf-bambu`, or `3mf-prusa`.
   Leave custom footprints, split/tilted/profiled pockets, pocket scaling,
-  snap-in label sockets, and photo tracing/contour edits to the browser editor,
-  and always have the person review the published revision in Pocketry.
+  snap-in label sockets, and manual contour cleanup/symmetry edits to the
+  browser editor, and always have the person review the published revision in
+  Pocketry.
