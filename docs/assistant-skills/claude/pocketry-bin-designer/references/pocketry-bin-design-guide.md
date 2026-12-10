@@ -269,7 +269,12 @@ the physical tool with calipers (at clearance 0), set fit room with **Extra
 pocket clearance** in Bin, and tune from a printed fit check. Do not assume a
 photo trace includes built-in fit clearance.
 
-*Rec. for outline cleanup:*
+*Rec. for outline cleanup:* A drop-in outline must contain the entire
+resting footprint before adding clearance. Smooth from the outside and use
+the larger credible half-width for symmetric parts. Bridge narrow seams or
+vial recesses. Preserve broad locating shoulders. Between snips handles,
+leave a short, rounded divider only in the reliably open part of the gap.
+Shorten or omit it if either grip could catch during insertion or removal.
 
 - **Review the outline zoomed in, every time, before Add to Bin.** Use
   **Zoom in (+)** and pan along the whole outline, edge by edge. A glitch a
@@ -429,12 +434,17 @@ sections, each with its own depth. It is unavailable while a pocket is tilted.
 Positive enlarges the opening. Any Trace **Margin** is already in the outline
 and is shown in the pocket's properties; the two add up.
 
-**Clearance (Rec.)**, per side, for a traced outline whose size you checked:
+For printed drop-in pockets, set positive fit clearance explicitly after the
+zero-clearance dimension check. Apply it once in Bin. A 0.5 mm allowance per
+side adds 1 mm to the opening across the tool. Fix any local intrusion in the
+source outline first.
+
+**Recommended total fit allowance per side for a checked trace**
 
 | Fit | Per side (Margin + clearance) | Use for |
 | --- | --- | --- |
-| Close | 0–0.25 mm | Rigid tools, carefully traced and verified with calipers |
-| Standard | 0.5 mm | Most hand tools; rough traces |
+| Standard drop-in | 0.5 mm | Start here after verifying the outline encloses the tool |
+| Close | 0.25 mm | Rigid tool, measured dimensions and a successful fit check |
 | Easy | 1.0–1.5 mm | Gloved hands, rubber grips, one outline reused for several similar round handles |
 
 Most sample projects use 0–0.5 mm per side; only the Wiha driver bins, which
@@ -704,10 +714,9 @@ pocket wall. A wall should follow the tool's real shape; lumps, steps or
 spikes it doesn't have go back to the outline (section 5), not to
 clearance.
 
-**Reading the fit check (Rec.):** too tight anywhere → raise **Extra pocket
-clearance** 0.25–0.5 mm or fix the outline there; loose all round → check
-the scale (section 7), then lower clearance; one spot off → edit the outline,
-not the clearance. Reprint until it fits.
+**Reading the fit check:** For a local bind, check the photo and measured tool
+and correct that span. For a uniformly tight or loose fit, verify scale and
+adjust the per-side allowance. Reprint the fit check after each adjustment.
 
 **Export** (app facts): review warnings, then **Export → Save 3MF** or **Save
 STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),

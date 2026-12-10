@@ -73,10 +73,20 @@ portable copy of a bin design. Keep the source photo separately.
    estimate the footprint viewed straight down in the tool's resting position.
    Inspect the grip, shaft, head and their junctions on their own axes. Correct
    supported straight faces, symmetric tapers and grip profiles with local edits.
-   Keep real clips and offsets. Reopen the outline on the photo, check opposing
-   half-widths and shoulder positions, and flag fit-relevant ambiguities.
-5. Add the outline to Bin, then follow the bin-design steps above with the
-   person before exporting a printable model.
+   Never encroach on the tool before adding clearance. For symmetry, use the
+   larger credible half-width and keep real clips, offsets and shoulders.
+   Bridge narrow seams outward. In a broad handle gap, keep a short, rounded
+   divider only where both grips clear it during insertion and removal.
+   Reopen the outline on the photo and inspect the solid opening. Flag uncertain
+   widths for measurement.
+5. Keep Trace Margin at zero for the dimension check. For a printed drop-in
+   pocket, start at 0.5 mm per side in Bin. Apply the allowance once, taking
+   any existing margin into account.
+
+For GPT-assisted tracing, we recommend GPT-6.2 Sol or GPT-6.2 Astra when
+available. Both contained all sampled tool material on a 16-tool photo trial.
+On the snips, Astra also preserved support between the handles. Review each
+outline and confirm the fit with the physical tool.
 
 Use the controls offered by the app. Do not fabricate a successful calibration,
 silently substitute a different photo, or claim a download or email was delivered

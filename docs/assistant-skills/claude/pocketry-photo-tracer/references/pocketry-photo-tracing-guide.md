@@ -8,6 +8,10 @@ outlines (laser cutting, CNC, CAD, or batch photo tracing), or pair it with
 `pocketry-bin-design-guide.md` (`pocketry-bin-designer`) for end-to-end
 photo-to-bin design.
 
+For GPT-assisted tracing, use GPT-6.2 Sol or GPT-6.2 Astra when available.
+Both contained all sampled material on a 16-tool photo comparison. The checks
+below apply to every tracing assistant.
+
 ## 1. Ground rules
 
 - **Photo-derived dimensions are estimates** until checked with calipers or a
@@ -18,7 +22,9 @@ photo-to-bin design.
   inline, ask the user once for consent for the intended session or batch
   before passing `includeOverlayImage: true` (which sends a photo-derived JPEG
   `<= 512 KiB` to the configured MCP client). Never upload, email, or commit
-  user photos without explicit approval.
+  user photos without explicit approval. Hosted clients also receive structured
+  results such as calibration, filenames and any requested vertices. Confirm
+  that the user approves sharing those results with the selected client.
 - **Keep `marginMm` at `0` while tracing.** Verify real dimensions first; tune
   fit clearance later in Bin (or CAD) and confirm with a thin fit-check print.
 - **Report tracing problem** in Browser Trace emails the original photo (with
@@ -48,6 +54,12 @@ Use the tool's intended resting orientation. For a storage pocket, estimate the
 space it occupies viewed straight down. For a literal silhouette request,
 preserve the photographic outline. Keep the tracing margin at zero in both cases.
 
+**Never encroach on the tool.** Before adding clearance, the measured outline
+must enclose every credible part of the tool in its resting top view. Inspect
+the entire length of each edited segment. A straight line between two points
+on a curved handle can cut through the grip. Where the edge is uncertain,
+choose the outer credible edge and identify the measurement needed to confirm it.
+
 - Look at the original beside the overlay. Identify the grip, shaft, head, tips
   and their junctions as applicable. Check every part that determines fit, even
   when both detectors agree. An elbow or offset can give each part a different axis.
@@ -62,11 +74,19 @@ preserve the photographic outline. Keep the tracing margin at zero in both cases
   symmetric taper, give both shoulders the same axial run and lateral offset.
   For a grip, sample both sides perpendicular to its own centerline at the
   collar, waist, widest section and heel. Use matching half-widths at each
-  station while preserving the changes in width and the part's reach.
+  station, taking the larger credible half-width to contain both sides. Keep the
+  broad waist, shoulders and full reach. For an amber driver, use the outside
+  diameter of the brass collar and bridge the individual knurls.
 - Use local span edits on compound tools. Preserve good detector spans when
-  they already fit the evidence. Bridge a tiny gap if it would leave a fragile
-  finger of bin material, retaining space for both physical tips. Preserve real
-  protrusions that need room. Add fit clearance later in Bin.
+  they already fit the evidence. Bridge small recesses outward where plastic
+  would form a fragile tooth. Run the level pocket's lower wall straight past
+  the vial. Bridge seams between a mallet's nylon caps and metal head while
+  keeping the full striking faces and the broad head-to-handle shoulder.
+- Preserve broad gaps that locate the tool. On snips or pliers, leave a short,
+  rounded divider in the widest reliably open part of the handle gap. Stop
+  before the spring, latch or pivot. Shorten the divider until both grips can
+  clear it as the tool is lowered and lifted. Omit it if that clearance is
+  uncertain. Inspect the solid opening to see what plastic remains.
 - Reopen the saved SVG on the source photo with vertex labels hidden. For each
   fit-critical part, record **corrected**, **already consistent**, or **unresolved**.
   Check straight faces at both ends and the midpoint. For symmetric parts,
@@ -159,8 +179,11 @@ this loop per photo:
    - **Standalone tracing:** Return the saved calibrated `.svg` path(s),
      measured `widthMm × heightMm` estimates, calibration method/warnings, and
      final verification overlays.
-   - **Into Bin Design:** Pass `svgRef` directly to `stage_svg_bin` or
-     `add_svg_pocket` (see `pocketry-bin-design-guide.md`).
+   - **Into Bin Design:** Hand off the nominal SVG and specify fit in Bin.
+     Start a printed drop-in pocket at **0.5 mm per side** (1 mm total across
+     the tool). Apply the allowance once and account for any existing margin.
+     Use zero only to check dimensions. Correct any intrusion in the outline
+     itself before applying clearance. Confirm with a fit-check print.
 
 ## 4. Browser Trace workflow (when MCP is unavailable or for interactive editing)
 

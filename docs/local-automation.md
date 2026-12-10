@@ -10,7 +10,9 @@ starting the tool.
 Work with the person to confirm tool dimensions, pocket depths, finger access,
 and clearance before publishing a design. Outline tools from calibrated photos
 or measured SVGs, and show the proposed footprint, layout, depths, and grip
-access for review. Treat photo-derived dimensions as estimates.
+access for review. Treat photo-derived dimensions as estimates. For drop-in
+pockets, follow the [storage-footprint guidance](assistant-skills/core/pocketry-photo-tracing-guide.md#estimate-the-footprint-of-a-tool-in-a-storage-pocket)
+and specify 0.5 mm per side in Bin as a starting point after checking the nominal outline.
 
 `stage_svg_bin` plans a single-pocket Gridfinity bin from a closed SVG outline
 (either an `svgRef` `.svg` filename directly inside the connected library folder

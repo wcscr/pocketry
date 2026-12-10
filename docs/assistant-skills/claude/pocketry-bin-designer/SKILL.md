@@ -125,7 +125,10 @@ colors) and get a yes.
    **Erase points**, **Editable curves**). Estimate the resting top view.
    Check each grip, shaft and head on its own axis. Use local spans for
    supported symmetry, retaining real clips and offsets. Use whole-outline
-   symmetry only when the entire tool shares one axis.
+   symmetry only when the entire tool shares one axis. Always enclose the
+   full footprint before clearance. Bridge small recesses outward. Keep a
+   short, rounded divider between open handles where both grips clear it
+   throughout insertion and removal.
 5. Before **Add to Bin**, review zoomed in: **Zoom in (+)** and pan along
    the whole outline. Glitches are invisible at full view. Errors, never
    features: the line crossing or folding back on itself (a Z or loop), a
@@ -169,9 +172,10 @@ colors) and get a yes.
    - Round tools: **Split pocket** at the ferrule; handle ≈ 75–80% of its
      diameter, shaft ≈ handle depth − (handle ⌀ − shaft ⌀) ÷ 2.
    - Floor ≥ 2 mm.
-4. **Extra pocket clearance** per side (Margin + clearance, default 0): 0–0.25
-   mm close, 0.5 mm standard, 1–1.5 mm for gloves, rubber grips or one outline
-   reused for several handles. Most sample projects use 0–0.5 mm.
+4. Set positive **Extra pocket clearance** for a printed drop-in pocket.
+   Start at 0.5 mm total allowance per side (1 mm across), accounting for
+   any margin already in the outline. A close, verified fit can use 0.25 mm
+   per side. Allow 1–1.5 mm for gloves, rubber grips or shared outlines.
 5. Edges on traced pockets: **Outline corner rounding** 1 mm, **Top edge
    rounding** 1 mm, **Bottom edge fillet** 2.8 mm (reduce for square-bottomed
    tools). Basic shapes start at 0.
@@ -237,8 +241,8 @@ upright bits, coin cells and strips on edge, families of tools).
    spikes the tool doesn't have go back to the outline, not to clearance.
 2. **Check fit → Export fit check**: **Full surface** or **Tool outlines**,
    0.6–0.8 mm thick, print at 100%. It tests openings only.
-3. Tight → +0.25–0.5 mm clearance or fix the outline locally; loose → check
-   scale first, then reduce.
+3. If one spot binds, correct the local outline. For a uniformly tight or
+   loose fit, verify scale and adjust the positive per-side allowance.
 4. Review warnings, then **Export → Save 3MF** (Single-color, Multi-color,
    Bambu, Prusa color preview) or **Save STL**. Slicer at 100% scale.
 5. General print advice: PLA/PETG, 0.2 mm layers, 2–3 walls, 10–15% infill,

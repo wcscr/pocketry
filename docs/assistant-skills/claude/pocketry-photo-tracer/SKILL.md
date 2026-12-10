@@ -48,6 +48,9 @@ The complete tracing and contour-editing reference is
      each component, including the grip, on its own axis. Use the reference
      section “Estimate the footprint of a tool in a storage pocket” to resolve
      shadow, glare and visible side faces while preserving real asymmetry.
+     Never encroach on material before adding clearance. Bridge small recesses
+     outward. In a broad handle gap, retain a short, rounded divider only
+     where both grips clear it during insertion and removal.
    - Look along the entire contour for shadow loops, glare nubs, clipped thin
      shafts/tips, crossings, missed recesses, or stray specks.
    - If `detector.refinement.boundaryCleanup.topologyRejected` is `true` or a
@@ -77,6 +80,7 @@ The complete tracing and contour-editing reference is
 6. **Output / handoff:** Report saved `.svg` filename(s), estimated `widthMm × heightMm`,
    calibration method/warnings, and verification overlay paths. If the user
    also wants a printable bin, hand off `svgRef` to `pocketry-bin-designer`.
+   Inspect the solid opening and start at 0.5 mm per side in Bin, applied once.
 
 ## Browser Trace fallback (no MCP connected)
 

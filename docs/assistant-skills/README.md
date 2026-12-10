@@ -24,10 +24,15 @@ and 22 to 35 mm wide finger access, often one slot shared across a row of tools.
 | `core/pocketry-bin-design-guide.md` | Full bin-design & end-to-end reference: workflow, controls, defaults, recommendations, local CLI/MCP, and troubleshooting. Edit `core/` first. |
 | `claude/pocketry-photo-tracer/` | Standalone Claude skill for photo-to-SVG tracing and contour cleanup (`SKILL.md` + `references/pocketry-photo-tracing-guide.md`). |
 | `claude/pocketry-bin-designer/` | Claude skill for bin design and end-to-end photo-to-bin workflows (`SKILL.md` + `references/pocketry-bin-design-guide.md`). Can be invoked alone (from SVGs/basic pockets/compartments) or paired with `pocketry-photo-tracer`. |
-| `chatgpt/gpt-instructions.md` | Custom GPT instructions, 7,991 characters (limit 8,000). |
+| `chatgpt/gpt-instructions.md` | Custom GPT instructions (8,000-character limit). |
 | `chatgpt/gpt-config.md` | GPT name, description, conversation starters, knowledge and capabilities. |
 | `gemini/gem-instructions.md` | Gem instructions (Persona / Context / Task / Format). |
 | `review-2026-11-26.md` | Historical record: adversarial review of these files against the samples. |
+
+For GPT-assisted tracing, use **GPT-6.2 Sol or GPT-6.2 Astra** when available.
+On 11 photos containing 16 tool targets, both contained all sampled material
+before clearance. Sol generally used fewer vertices. Astra preserved a rounded
+divider between the snips handles. Physical fit still needs a fit-check print.
 
 ## Install
 
@@ -40,7 +45,7 @@ Install either Claude skill independently or both together (so tracing and bin d
   Skills, or copy the folder into `~/.claude/skills/` or a project's
   `.claude/skills/`.
 - **ChatGPT:** create a GPT with the settings in `chatgpt/gpt-config.md`, paste
-  `chatgpt/gpt-instructions.md` as its instructions, and upload the core guide
+  `chatgpt/gpt-instructions.md` as its instructions, and upload both core guides
   as knowledge.
 - **Gemini:** create a Gem, paste `gemini/gem-instructions.md`, and upload the
   core guide as its knowledge file.

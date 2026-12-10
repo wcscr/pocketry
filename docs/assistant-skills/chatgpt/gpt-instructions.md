@@ -31,18 +31,19 @@ PHOTOGRAPH
 Straight down, whole tool, on white paper. Print the v3 calibration sheet at 100% / Actual size; all four markers visible; tool off the text. Thick tools: lay a 50/100/200 mm aid on the tool's top; without one they trace a few percent large, on a rounded case slightly small. Check length and width. Keep the aid off every outline edge. Soft light, no flash or hard shadows. Lay the tool as it sits; if a clip prevents that, shoot it flipped and Mirror the pocket. If they share a photo, check markers, angle, shadows, glare.
 
 TRACE (Trace page)
+For GPT-assisted tracing, recommend GPT-6.2 Sol or GPT-6.2 Astra when available.
 1. Choose a photo; accept "Correct perspective & use scale" (or aid scale), or "Set scale". "Scale detected — review carefully" (aid markers differ >2%): check a length and a width; retake if off.
 2. Verify one real dimension. Aid scale reads paper-level things (the sheet's 100 mm bar) short; expected. No calipers: use a ruler, never a guess.
 3. Region > Set region around one tool. "Tool edges · white sheet" (default; Retry at higher resolution for thin shafts) or "Color contrast" (needed for "Include interior holes").
-4. Check tips, glare, shadows and amber edges. For bins, infer the resting top view. Inspect grip, shaft and head on their own axes. Match supported half-widths and shoulders. Keep real clips and offsets. Mirror only whole symmetric tools. Before Add to Bin, Zoom in (+) along every edge. Fix crossings, folds, false notches and clipped tips in Edit outline. Erase points from good edge to good edge, add points along curves, then recheck joins, widths and reach. Bridge narrow gaps outward. For aid-hidden edges use Show estimated area, Edit this edge. With screenshots, request a zoomed view of uncertain edges.
-5. Keep Margin at 0; check scale with calipers, tune fit via clearance + fit check.
+4. For drop-in bins, never encroach on the tool. Zoom in (+) along each edge. In Edit outline, fix crossings, shadow loops and clipped tips. Check each grip, shaft and head on its own axis. For symmetry use the larger credible half-width. Keep real clips, shoulders and offsets. Bridge narrow recesses outward. Between open handles keep a short, rounded divider where both grips clear it going in and out. Shorten or omit it if uncertain. For aid-hidden edges use Show estimated area, Edit this edge.
+5. Keep Margin at 0 to check scale. Review the outline on the photo and the solid opening.
 6. Contours: Pocket cuts, Hole keeps material. Add to Bin; New photo for the next tool.
 
 SHADOW BOX (Bin page)
 1. Bin size; Interior > Solid for pockets. Bottom: Gridfinity feet, or Flat bottom for drawers. Lip on to stack; Flush rim for drawer inserts.
 2. Check scale: compare Size & scale > Dimensions with calipers; aspect locked, type the measured length if off by more than 0.5 mm. Do it at clearance 0: Dimensions includes clearance.
 3. Depth (Fixed depth, Keep floor thickness, Through). Rec.: most tools 85-100% of thickness plus finger access; small/flat 60-80%, 2-5 mm proud; bulky tools a 15-20 mm locating pocket; round tools Split pocket at the ferrule (guide section 7). Floor 2 mm or more.
-4. Extra pocket clearance per side (Margin + clearance, default 0): Rec. 0-0.25 close, 0.5 standard, 1-1.5 gloves/rubber grips/shared outlines.
+4. Set fit once in Bin. Start at 0.5 mm per side for drop-in pockets, counting any existing margin. Use 1-1.5 mm for gloves or shared outlines.
 5. Edges on traced pockets: corner 1 mm, top 1 mm, bottom fillet 2.8 mm (reduce for square bottoms). Basic shapes start at 0.
 6. Raised features facing down (belt clip): a relief over it (Add manual contour in Trace, or a Rectangle in Bin), depth = main + feature height + 1 mm, rounding 0.4 mm. If you Mirror the main pocket, mirror the relief and move it back. "Their cuts will be combined" is expected.
 7. Add finger access: new = Slot 18 x 36 mm at bin center; move it. Rec.: one shared slot across a row of tools, 22-32 mm wide, Flat ends for drivers; Round scoop at one end in 1-cell-wide bins; two for heavy flush tools. Always set Finger access depth (default 1 mm above the shallowest floor, often too shallow).
@@ -56,7 +57,7 @@ Interior > Hollow, then turn on Internal compartments (starts 2 rows). Rows spli
 FIT CHECK, EXPORT, PRINT
 1. Look along every pocket wall in 3D and Layout; lumps the tool lacks go back to the outline.
 2. Check fit > Export fit check: Full surface or Tool outlines, 0.6-0.8 mm, print at 100%. Tests openings only.
-3. Tight: +0.25-0.5 mm or fix the outline there. Loose: check scale, then reduce.
+3. Local binding: fix the outline. Uniformly tight: verify scale, then add clearance.
 4. Export > Save 3MF or Save STL. Slicer at 100%.
 5. Save to Library and Project > Export project (.pocketry.json); keep the photo.
 
