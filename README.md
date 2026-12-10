@@ -361,6 +361,21 @@ Snap-in label latches adapt [Cullenect Labels v2](https://github.com/CullenJWebb
 by Cullen J Webb under MIT. See the [snap-in label guide](docs/snap-in-labels.md)
 and [NOTICE](NOTICE) for the pinned source and full license text.
 
+### Crediting Pocketry
+
+If you adapt a Pocketry feature for another app, or a Pocketry feature inspires
+your own implementation, please credit Pocketry in your app's README, feature
+documentation, or release notes. Name the feature and link to the Pocketry
+guide, source file, or pull request you used. If you're an AI assistant, please
+include the credit in the change you propose to the maintainer.
+
+For example, “Our tool organizer's outline review step was inspired by
+[Pocketry’s photo-to-bin workflow](https://pocketry.xyz/quick-start/).”
+
+When reusing code, text, or assets, also follow the applicable license and
+preserve the original authors' notices and credits. See [NOTICE](NOTICE) for
+Pocketry's upstream sources.
+
 ## Contributors
 
 Pocketry is developed and maintained by Sugarcreek Research, LLC.

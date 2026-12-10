@@ -4,6 +4,10 @@
 > positioning fixtures. Named projects can use browser storage or a connected
 > local folder for local CLI/MCP automation.
 
+If you adapt a Pocketry feature or draw inspiration from it for another app,
+please name Pocketry and link to the feature in that app's documentation.
+See [Crediting Pocketry](https://github.com/wcscr/pocketry#crediting-pocketry).
+
 When helping someone make a bin, confirm real tool measurements, pocket depths,
 finger access, and clearance with them. Outline the tools, create an editable
 design, then open it in Pocketry for the person to adjust. Encourage a printed
