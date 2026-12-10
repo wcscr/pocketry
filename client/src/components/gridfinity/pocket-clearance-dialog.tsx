@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { defaultPocketFloorThicknessMm, pocketName, resolvePlacedPocketDepth, type CutoutPlacement, type DepthSpec } from "@shared/gridfinity/cutout";
+import { refinedMagnetsActive, refinedMagnetPocketConflict, throughChoiceConflict, THROUGH_MAGNET_HINT } from "@shared/gridfinity/refined-magnet-compatibility";
 import { pocketDepthChangePatch } from "@shared/gridfinity/pocket-depth-change";
 import { resolvePocketSplit } from "@shared/gridfinity/pocket-split";
 import { pocketInsertionAxis, pocketInsertionError } from "@shared/gridfinity/pocket-insertion";
-import { rigidPocket } from "@shared/gridfinity/rigid-pocket";
+import { hasRigidPocket, rigidPocket } from "@shared/gridfinity/rigid-pocket";
 import { expandLinkedObjectEdits, type EditableObject } from "@/lib/gridfinity/object-arrangement";
 import { useBin, type BinStore } from "@/state/bin-store";
 import { useShapeLibrary } from "@/state/shape-library";
@@ -110,7 +111,8 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
   const proposed = new Map(edits?.cutouts.map(cutout => [cutout.id, cutout]));
   const invalid = groups.flatMap(group => group.members).flatMap(member => {
     const cutout = proposed.get(member.id);
-    const error = cutout && pocketInsertionError(cutout);
+    const error = cutout && (pocketInsertionError(cutout) || (refinedMagnetsActive(bin.spec)
+      && refinedMagnetPocketConflict(bin.spec, cutout, shapeMap.get(cutout.shapeId))));
     return error ? [{ id: member.id, message: `${name(member)}: ${error}` }] : [];
   });
   const invalidDepth = Object.values(choices).some(choice => choice.depths.some(depth => !chosenDepth(depth)));
@@ -147,6 +149,12 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
               const update = (patch: Partial<DepthChoice>) => change(group.key, {
                 depths: choice.depths.map((previous, i) => i === index ? { ...previous, ...patch } : previous),
               });
+              const throughDisabledReason = refinedMagnetsActive(bin.spec) && group.members.map(member => {
+                const shape = shapeMap.get(member.shapeId);
+                if (!shape) return null;
+                const base = choice.mode === "none" ? member : rigidPocket(member, shape, bin.spec);
+                return throughChoiceConflict(bin.spec, base, shape, index as 0 | 1);
+              }).find(Boolean);
               const valid = !!chosenDepth(depth);
               return <div key={index} className="space-y-2 border-b pb-3">
                 <Label className="block space-y-1 text-xs">
@@ -156,9 +164,14 @@ function ClearanceChoices({ bin, prompt, shapes, returnFocus }: {
                     value={depth.mode} onChange={event => update({ mode: event.target.value as DepthSpec["mode"] })}>
                     <option value="mm">{hole ? "Fixed kept depth" : "Fixed depth"}</option>
                     <option value="remaining">{hole ? "Set bottom height" : "Keep floor thickness"}</option>
-                    <option value="through">{hole ? "Keep original depth" : "Through — no floor limit"}</option>
+                    <option value="through" disabled={!!throughDisabledReason}>{hole ? "Keep original depth" : "Through — no floor limit"}</option>
                   </select>
                 </Label>
+                {!throughDisabledReason && depth.mode === "through" && !hole
+                  && !hasRigidPocket(proposed.get(group.representative.id) ?? group.representative)
+                  && !group.representative.profileBottom &&
+                  <p className="text-xs text-muted-foreground">{THROUGH_MAGNET_HINT}</p>}
+                {throughDisabledReason && <p className="text-xs text-muted-foreground">{throughDisabledReason}</p>}
                 {depth.mode !== "through" && <Label className="flex items-center justify-between gap-2 text-xs">
                   <span>{depth.mode === "mm" ? "Fixed depth (mm)" : hole ? "Bottom height (mm)" : "Remaining floor thickness (mm)"}</span>
                   <Input className="h-9 w-24" inputMode="decimal" disabled={locked} aria-invalid={!valid}

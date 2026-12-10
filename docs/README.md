@@ -46,7 +46,7 @@ and internal refactors usually need no changelog entry.
   is retained for existing links; it is not a roadmap.
 - [Grid pitch](grid-pitch.md), [compartments and label tabs](bin-compartments.md),
   [snap-in labels](snap-in-labels.md), [notched stacking lips](notched-lips.md),
-  [bottom edge fillets](bottom-edge-fillet.md),
+  [refined side-entry magnets](refined-magnets.md), [bottom edge fillets](bottom-edge-fillet.md),
   and [slanted walls](slanted-walls-prototype.md).
 - [Pocket selection and transforms](pocket-tilt.md), [rotation and elevation](pocket-rotation.md),
   [insertion clearance](pocket-insertion-paths.md), and [split pockets](split-pockets.md).

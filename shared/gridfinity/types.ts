@@ -1,5 +1,6 @@
 import { SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH } from "./snap-label";
 import { z } from "zod";
+import { refinedMagnetSchema } from "./construction";
 import { MAX_COMPARTMENTS_PER_AXIS } from "./compartments";
 import { surfaceTextSurface, surfaceTextWithLegacyColorSchema, textColorSchema, surfaceTextPositionSchema, surfaceTextSymbolFields } from "./surface-text";
 import { withFontSourceValidationCache } from "./local-font";
@@ -175,6 +176,9 @@ export const binSpecSchema = z
     }).strict().nullable().default(null),
     /** ⌀6.5 × 2.4 mm magnet pockets, four per cell, opening downward. */
     magnetHoles: z.boolean().default(false),
+    /** Absent preserves the legacy bottom-entry bores. */
+    magnetStyle: z.enum(["standard", "refined"]).optional(),
+    refinedMagnet: refinedMagnetSchema.optional(),
     /**
      * Crush ribs in the magnet bore: eight sinusoidal lobes (waist ⌀5.9)
      * the magnet crushes on insertion — press fit, no glue. Only meaningful

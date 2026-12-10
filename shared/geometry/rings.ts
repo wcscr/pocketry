@@ -264,3 +264,28 @@ export function clipRingToConvex(subject: Ring, convex: Ring): Ring {
   }
   return result;
 }
+
+function cross(o: Point, a: Point, b: Point): number {
+  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+  const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+}
+
+/** Rectangle/polygon overlap: a vertex inside, containment, or crossing edges. */
+export function rectOverlapsRing(rect: Bounds, ring: Ring, ringRect: Bounds): boolean {
+  if (rect.maxX < ringRect.minX || rect.minX > ringRect.maxX || rect.maxY < ringRect.minY || rect.minY > ringRect.maxY) return false;
+  const corners = [
+    { x: rect.minX, y: rect.minY }, { x: rect.maxX, y: rect.minY },
+    { x: rect.maxX, y: rect.maxY }, { x: rect.minX, y: rect.maxY },
+  ];
+  if (ring.some(p => p.x >= rect.minX && p.x <= rect.maxX && p.y >= rect.minY && p.y <= rect.maxY)) return true;
+  if (corners.some(corner => pointInRing(ring, corner))) return true;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    for (let j = 0; j < 4; j++) if (segmentsIntersect(a, b, corners[j], corners[(j + 1) % 4])) return true;
+  }
+  return false;
+}

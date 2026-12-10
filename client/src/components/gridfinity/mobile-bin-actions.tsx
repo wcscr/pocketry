@@ -1,5 +1,6 @@
 import { Fragment, useEffect } from "react";
 import { arbitrarySizePatch } from "@shared/gridfinity/bin-size";
+import { fingerMagnetDepthHint, refinedFingerDepthLimit, refinedMagnetsActive } from "@shared/gridfinity/refined-magnet-compatibility";
 import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
 import { surfaceTextName } from "@shared/gridfinity/surface-text";
 import { MAX_HEIGHT_UNITS } from "@shared/gridfinity/types";
@@ -33,6 +34,7 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
   const cutout = bin.cutouts.find(item => item.id === bin.selectedCutoutId);
   const finger = bin.fingerHoles.find(item => item.id === bin.selectedFingerHoleId);
   const fingerSizeLimits = finger ? fingerHoleSizeLimits(finger, bin.spec) : null;
+  const magnetDepthLimit = finger && refinedMagnetsActive(bin.spec) ? refinedFingerDepthLimit(bin.spec, finger) : null;
   const shape = shapes.find(item => item.id === cutout?.shapeId);
   const selectionTitle = bin.selection.length > 1 ? `${bin.selection.length} objects selected` : text ? surfaceTextName(text) : cutout ? pocketName(cutout, shape) : finger ? finger.name ?? "Finger access" : isJig ? "Fixture" : "Bin";
   const activeTool = mobileTools && mobileTools.tool !== "properties" && bin.editorMode === "placement" && (bin.selection.length > 0 || text) ? mobileTools.tool : null;
@@ -80,7 +82,10 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
     </MobileAdjustmentTray>}
     {open && !activeTool && <MobileAdjustmentTray title={selectionTitle === "Bin" ? "Adjust bin" : selectionTitle === "Fixture" ? "Adjust fixture" : selectionTitle}
       onClose={() => onOpenChange(false)} onMore={openProperties}>
-      {text ? <SurfaceTextQuickControls /> : bin.selection.length > 1 ? <p className="text-xs">Use All properties to edit geometry and manage groups.</p> : finger && fingerSizeLimits ? <LabelledSlider id="quick-finger-depth" label="Finger access depth" value={effectiveFingerHoleDepthMm(finger)} min={1} max={fingerSizeLimits.depthMm} step={0.5} format={mm} touchTarget onChange={depthMm => updateFingerDepth(depthMm, true)} onCommit={depthMm => updateFingerDepth(depthMm, false)} /> : cutout?.depthPending ? <p className="text-xs">Depth needed. Choose Set depth beside the bin.</p> : cutout && depth ? <Fragment key={`${cutout.id}-${bin.selectedPocketSection}-${depth.mode}`}>
+      {text ? <SurfaceTextQuickControls /> : bin.selection.length > 1 ? <p className="text-xs">Use All properties to edit geometry and manage groups.</p> : finger && fingerSizeLimits ? <>
+        {magnetDepthLimit !== null && <p role="status" className="text-xs">{fingerMagnetDepthHint(magnetDepthLimit)}</p>}
+        {(magnetDepthLimit === null || magnetDepthLimit >= 1) && <LabelledSlider id="quick-finger-depth" label="Finger access depth" value={effectiveFingerHoleDepthMm(finger)} min={1} max={Math.min(fingerSizeLimits.depthMm, magnetDepthLimit ?? Infinity)} step={0.5} format={mm} touchTarget onChange={depthMm => updateFingerDepth(depthMm, true)} onCommit={depthMm => updateFingerDepth(depthMm, false)} />}
+      </> : cutout?.depthPending ? <p className="text-xs">Depth needed. Choose Set depth beside the bin.</p> : cutout && depth ? <Fragment key={`${cutout.id}-${bin.selectedPocketSection}-${depth.mode}`}>
         {cutout.split && <div className="mb-2 flex gap-2" role="group" aria-label="Section to edit">
           {([0, 1] as const).map(section => <Button key={section} className="min-h-11 flex-1" variant={bin.selectedPocketSection === section ? "secondary" : "outline"}
             aria-pressed={bin.selectedPocketSection === section} onClick={() => bin.dispatch({ type: "SELECT_CUTOUT", id: cutout.id, section })}>Section {section === 0 ? "A" : "B"}</Button>)}

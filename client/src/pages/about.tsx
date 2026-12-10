@@ -42,7 +42,7 @@ const OPEN_SOURCE_PROJECTS: readonly RelatedProject[] = [
   {
     name: "Gridfinity Extended",
     description:
-      "OpenSCAD toolkit by ostat. Arucious adapted its notched stacking rim for Pocketry, including pad geometry by Jamie (vector76).",
+      "OpenSCAD toolkit by ostat. Arucious adapted its notched stacking rim and side-entry magnet geometry for Pocketry. The rim uses pad geometry by Jamie (vector76).",
     badge: "GPL-3.0-only",
     url: "https://github.com/ostat/gridfinity_extended_openscad",
   },
@@ -260,7 +260,9 @@ export default function About(): JSX.Element {
               >
                 Arucious
               </a>
-              {" "}— SVG pocket import, command-line SVG-to-bin planning and export, and recommendations and early design work toward CLI and MCP access.
+              {" "}ported the notched stacking lip and refined side-entry magnets from Gridfinity Extended to Pocketry.
+              Earlier contributions include SVG pocket import, command-line SVG-to-bin planning and export,
+              and recommendations and early design work for CLI and MCP access.
             </li>
           </ul>
         </section>

@@ -302,3 +302,12 @@ it("keeps split-section depth choices separate and propagates them to linked cop
   ] });
   expect(store.cutouts.map(c => [c.position, c.tilt, c.elevationMm])).toEqual(before.map(c => [c.position, c.tilt, c.elevationMm]));
 });
+
+it("keeps the floor over active refined magnets when adjusting a rotated pocket", () => {
+  hydrate([pocket("First tool", { elevationMm: 3, depth: { mode: "remaining", floorThicknessMm: 7 } })]);
+  React.act(() => store.dispatch({ type: "PATCH_SPEC", patch: { magnetHoles: true, magnetStyle: "refined" } }));
+  rotate(undefined, { xDeg: 12, yDeg: 0 });
+  const through = dialog()!.querySelector<HTMLOptionElement>('option[value="through"]')!;
+  expect(through.disabled).toBe(true);
+  expect(dialog()!.textContent).toContain("Refined magnets need a 7 mm floor");
+});

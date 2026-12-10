@@ -430,6 +430,7 @@ function summarizeLayout(doc: ProjectDoc) {
       },
       bottom: spec.pegBottom ? "peg" : spec.flatBottom ? "flat" : "gridfinity",
       magnetHoles: spec.magnetHoles,
+      ...(spec.magnetStyle ? { magnetStyle: spec.magnetStyle } : {}),
       screwHoles: spec.screwHoles,
       magnetCrushRibs: spec.magnetCrushRibs,
       lip: spec.lip,

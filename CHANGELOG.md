@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.36.0 — 2026-12-09
+
+- Add refined side-entry magnets for full-pitch feet. Pocket, finger-access and base controls explain which settings protect the magnet retainers.
+
 ## 1.35.0 — 2026-12-09
 
 - Add optional top notches where full 42 mm grid cells meet the perimeter of a stacking rim.

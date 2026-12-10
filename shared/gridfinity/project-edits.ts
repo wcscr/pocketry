@@ -95,6 +95,7 @@ export const projectEditSchema = z.discriminatedUnion("type", [
       wallThicknessMm: specShape.wallThicknessMm.removeDefault().optional(),
       flatBottom: z.boolean().optional(),
       magnetHoles: z.boolean().optional(),
+      magnetStyle: specShape.magnetStyle,
       screwHoles: z.boolean().optional(),
       magnetCrushRibs: z.boolean().optional(),
     }).refine(nonempty, "Provide at least one bin specification setting.").meta({ minProperties: 1 }),

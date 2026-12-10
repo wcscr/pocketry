@@ -29,6 +29,11 @@ import { MaterialColorSwatch } from "./material-color-swatch";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { createPortal } from "react-dom";
 import { ZodError } from "zod";
+import {
+  fingerMagnetDepthHint, refinedFingerDepthLimit, refinedMagnetFingerConflict, refinedMagnetPocketConflict,
+  refinedMagnetsActive, throughChoiceConflict, THROUGH_MAGNET_HINT,
+} from "@shared/gridfinity/refined-magnet-compatibility";
+import { RefinedMagnetControls } from "./refined-magnet-controls";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { issueSettingsTarget } from "@/lib/gridfinity/issue-settings";
@@ -477,6 +482,23 @@ export function BinControlsPanel({
     [shapes],
   );
 
+  const refinedActive = refinedMagnetsActive(spec);
+  const refinedDisabledReason = useMemo(() => {
+    if (!spec.magnetHoles && spec.magnetStyle !== "refined") return null;
+    if (spec.screwHoles) return "Turn off Screw holes to use refined magnets. Both use the same space in the feet.";
+    if (spec.magnetCrushRibs) return "Turn off Crush ribs to use refined magnets. Refined magnets have their own grip adjustment.";
+    for (const pocket of cutouts) {
+      const reason = refinedMagnetPocketConflict(spec, pocket, shapesById.get(pocket.shapeId));
+      if (reason) return reason;
+    }
+    for (const hole of fingerHoles) {
+      const reason = refinedMagnetFingerConflict(spec, hole);
+      if (reason) return reason;
+    }
+    return null;
+  }, [spec, cutouts, shapesById, fingerHoles]);
+
+  const pauseMagnetsOnFeet = hasSmoothBase(spec) && spec.magnetHoles && spec.magnetStyle === "refined" && !!refinedDisabledReason;
   const dims = useMemo(() => binDimensionsMm(spec), [spec]);
   const exportDimensions = `Outer size: ${dims.widthMm.toFixed(1)} × ${dims.lengthMm.toFixed(1)} × ${dims.totalHeightMm.toFixed(1)} mm (width × length × height).`;
   const widthCellSpan = standardCellSpan(spec.gridX, spec.gridPitch);
@@ -666,6 +688,7 @@ export function BinControlsPanel({
   const selectedFingerHole =
     fingerHoles.find((hole) => hole.id === selectedFingerHoleId) ?? null;
   const fingerSizeLimits = selectedFingerHole ? fingerHoleSizeLimits(selectedFingerHole, spec) : null;
+  const magnetDepthLimit = selectedFingerHole && refinedActive ? refinedFingerDepthLimit(spec, selectedFingerHole) : null;
   const depthCutout = selectedCutout && selectedCutout.split && !selectedCutout.profileBottom
     ? { ...selectedCutout, depth: selectedCutout.split.depths[selectedPocketSection] }
     : selectedCutout;
@@ -683,6 +706,13 @@ export function BinControlsPanel({
     const split = resolvePocketSplit(selectedShape.outlineMm, selectedCutout.split.boundary);
     return split.regions ? { ...selectedShape, outlineMm: split.regions[selectedPocketSection] } : selectedShape;
   }, [selectedShape, selectedCutout?.split, selectedCutout?.profileBottom, selectedPocketSection]);
+
+  const throughDisabledReason = selectedCutout && selectedShape
+    ? throughChoiceConflict(spec, selectedCutout, selectedShape, selectedPocketSection) : null;
+  const cutMaterialConflict = refinedActive && selectedCutout?.role === "hole" && selectedShape
+    ? refinedMagnetPocketConflict(spec, { ...selectedCutout, role: undefined }, selectedShape) : null;
+  const removeSplitConflict = refinedActive && selectedCutout?.split && selectedShape
+    ? refinedMagnetPocketConflict(spec, { ...selectedCutout, split: undefined }, selectedShape) : null;
 
   const setPocketScale = (axis: "x" | "y", percent: number) => {
     if (!selectedCutout) return;
@@ -1123,10 +1153,11 @@ export function BinControlsPanel({
                 <select aria-label="Outline type" className="h-9 min-w-0 flex-1 rounded border border-input bg-background px-2"
                   value={selectedCutout.role ?? "pocket"} onChange={event => dispatch({ type: "UPDATE_CUTOUT", id: selectedCutout.id,
                     patch: { role: event.target.value === "hole" ? "hole" : undefined }, historyLabel: "Change outline type" })}>
-                  <option value="pocket">Pocket — cut material</option>
+                  <option value="pocket" disabled={!!cutMaterialConflict}>Pocket — cut material</option>
                   <option value="hole">Hole — keep material</option>
                 </select>
               </label>
+              {cutMaterialConflict && <p className="text-xs text-muted-foreground">Switching to a pocket would cut material. {cutMaterialConflict}</p>}
               {selectedCutout.designLink && <p className="pb-2 text-xs text-muted-foreground">Changing type updates every linked copy.</p>}
               {selectedCutout.role === "hole" && <p className="pb-2 text-xs text-muted-foreground">Keeps material wherever this object overlaps a pocket. Move, resize, edit its contour, or remove it independently. Depth sets how far down material is kept.</p>}
               <PocketInsertionControls cutout={selectedCutout} shape={selectedShape} />
@@ -1162,7 +1193,7 @@ export function BinControlsPanel({
                       <SelectContent>
                         <SelectItem value="remaining">{selectedCutout.role === "hole" ? "Set bottom height" : "Keep floor thickness"}</SelectItem>
                         <SelectItem value="mm">{selectedCutout.role === "hole" ? "Fixed kept depth" : "Fixed depth"}</SelectItem>
-                        <SelectItem value="through">{selectedCutout.role === "hole" ? hasRigidPocket(selectedCutout) ? "Keep original depth" : "Keep full depth" : "Through"}</SelectItem>
+                        <SelectItem value="through" disabled={!!throughDisabledReason}>{selectedCutout.role === "hole" ? hasRigidPocket(selectedCutout) ? "Keep original depth" : "Keep full depth" : "Through"}</SelectItem>
                       </SelectContent>
                     </Select>
                     {selectedCutout.role !== "hole" && hasSmoothBase(spec) && depthCutout!.depth.mode === "remaining" && <HelpHint label="remaining floor thickness">Measured from the flat slab underside above any peg roots. A 2 mm floor lets pockets extend into the former base area.</HelpHint>}
@@ -1184,6 +1215,10 @@ export function BinControlsPanel({
                     )}
                   </div>
 
+                  {!refinedActive && selectedCutout.role !== "hole" && depthCutout!.depth.mode === "through"
+                    && !hasRigidPocket(selectedCutout) && !selectedCutout.profileBottom &&
+                    <p role="status" className="text-xs text-muted-foreground">{THROUGH_MAGNET_HINT}</p>}
+                  {throughDisabledReason && <p role="status" className="text-xs text-muted-foreground">{throughDisabledReason}</p>}
                   {depthCutout!.depth.mode === "remaining" && <MmSlider label={selectedCutout.role === "hole" ? "Bottom height above underside" : "Remaining floor thickness"} value={depthCutout!.depth.floorThicknessMm} min={0} max={Math.max(7, spec.heightUnits * 7)} step={0.5}
                     onChange={(floorThicknessMm, transient) => updatePocketDepth({ mode: "remaining", floorThicknessMm }, transient)} />}
                   {hasRigidPocket(selectedCutout) && depthCutout!.depth.mode === "remaining" && <p className="text-[11px] text-muted-foreground">{selectedCutout.role === "hole" ? "The bottom height limits the kept volume without changing its original profile." : "The floor limit clips only the cut. Raising the pocket restores its original profile."}</p>}
@@ -1191,7 +1226,7 @@ export function BinControlsPanel({
                   {selectedCutout.split && <p className="text-[11px] text-muted-foreground">Depth applies to the selected section. Size and edges apply to the whole object.</p>}
                 </section>
               </PocketDepthSummary>}
-              {!selectedCutout.depthPending && !selectedCutout.profileBottom && <PocketSplitControls cutout={selectedCutout} />}
+              {!selectedCutout.depthPending && !selectedCutout.profileBottom && <PocketSplitControls cutout={selectedCutout} removeDisabledReason={removeSplitConflict} />}
               <details className="group/size border-t pt-1 text-xs" aria-label={selectedCutout.role === "hole" ? "Hole size and scale" : "Pocket size and scale"} data-testid="pocket-size-settings">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2 font-medium [&::-webkit-details-marker]:hidden">
                   Size &amp; scale
@@ -1325,12 +1360,15 @@ export function BinControlsPanel({
                 )}
 
                 <section className="space-y-2" aria-label="Finger access depth">
-                  <MmSlider
+                  {magnetDepthLimit !== null && <p role="status" className="text-xs text-muted-foreground">
+                    {fingerMagnetDepthHint(magnetDepthLimit)}
+                  </p>}
+                  {(magnetDepthLimit === null || magnetDepthLimit >= 1) && <MmSlider
                     label="Depth"
                     hint="New access starts 1 mm above the highest pocket floor, including split sections. Without a pocket floor, it starts at 12 mm. Depth is limited to 1 mm minimum and the bin height."
                     value={effectiveFingerHoleDepthMm(selectedFingerHole)}
                     min={1}
-                    max={fingerSizeLimits.depthMm}
+                    max={Math.min(fingerSizeLimits.depthMm, magnetDepthLimit ?? Infinity)}
                     step={0.5}
                     onChange={(depthMm, transient) =>
                       dispatch({
@@ -1341,7 +1379,7 @@ export function BinControlsPanel({
                         transient,
                       })
                     }
-                  />
+                  />}
 
                 </section>
                 <details open={!!inspector || undefined} className="group/size border-t pt-1 text-xs" data-testid="finger-size-settings">
@@ -2039,7 +2077,8 @@ export function BinControlsPanel({
                     }
                     return;
                   }
-                  patchSpec({ flatBottom: bottom === "flat", pegBottom: null });
+                  patchSpec({ flatBottom: bottom === "flat", pegBottom: null,
+                    ...(bottom === "gridfinity" && pauseMagnetsOnFeet ? { magnetHoles: false } : {}) });
                 }}>
                 <SelectTrigger id="select-bin-bottom" className="h-auto min-h-8 min-w-0 flex-1 text-left [&>span]:line-clamp-none" aria-label="Bottom" data-testid="select-bin-bottom"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -2090,17 +2129,21 @@ export function BinControlsPanel({
                 label="Magnet holes"
                 description={
                   spec.gridPitch === "full"
-                    ? "⌀6.5 × 2.4 mm, four per cell"
+                    ? spec.magnetStyle === "refined" ? "Side entry with retaining skin" : "⌀6.5 × 2.4 mm, four per cell"
                     : "Available on the full 42 mm pitch"
                 }
                 checked={spec.magnetHoles}
-                disabled={spec.gridPitch !== "full"}
+                disabled={spec.gridPitch !== "full" || (!spec.magnetHoles && spec.magnetStyle === "refined" && !!refinedDisabledReason)}
                 onChange={(magnetHoles) => patchSpec({ magnetHoles })}
               />
+              {(spec.magnetHoles || spec.magnetStyle === "refined") &&
+                <RefinedMagnetControls spec={spec} disabledReason={refinedDisabledReason} onChange={patchSpec} />}
+              {refinedActive && <p role="status" className="text-xs text-muted-foreground">Refined magnets need a solid floor. Through pockets and screw holes are unavailable. Use Refined crush depth to adjust grip.</p>}
               {spec.magnetHoles && (
                 <FeatureSwitch
                   label="Crush ribs"
-                  description="Press-fit magnets, no glue"
+                  description={refinedActive ? "Use Refined crush depth to adjust grip" : "Press-fit magnets, no glue"}
+                  disabled={refinedActive && !spec.magnetCrushRibs}
                   checked={spec.magnetCrushRibs}
                   onChange={(magnetCrushRibs) => patchSpec({ magnetCrushRibs })}
                 />
@@ -2113,12 +2156,13 @@ export function BinControlsPanel({
                     : "Available on the full 42 mm pitch"
                 }
                 checked={spec.screwHoles}
-                disabled={spec.gridPitch !== "full"}
+                disabled={spec.gridPitch !== "full" || (refinedActive && !spec.screwHoles)}
                 onChange={(screwHoles) => patchSpec({ screwHoles })}
               />
             </>
           )}
 
+            {pauseMagnetsOnFeet && <p role="status" className="text-xs text-muted-foreground">Switching to Gridfinity feet will leave magnets off. {refinedDisabledReason}</p>}
             {hasSmoothBase(spec) && <p className="text-xs text-muted-foreground">Magnet and screw holes apply to Gridfinity feet. Your hole settings are retained.</p>}
             {!hasSmoothBase(spec) && spec.gridPitch !== "full" && <p className="text-xs text-muted-foreground">Magnet and screw holes require the full 42 mm grid pitch.</p>}
             {isJig && spec.labelTab && <p className="text-xs text-muted-foreground">Saved label tab settings are unavailable with locating pegs. Choose a flat bottom or Gridfinity feet above to edit them.</p>}

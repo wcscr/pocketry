@@ -13,6 +13,10 @@ vendored into this repository — porting stays explicit.
 The optional perimeter notches in `notched-lip.ts` adapt Gridfinity Extended’s
 receiving cavities. See [notched lip provenance](../../../../docs/notched-lips.md#provenance-and-licensing) for the GPL and MIT sources.
 
+The optional side-entry magnets in `refined-base.ts` use Gridfinity Extended’s
+side entry and removal relief. Both magnet styles share Rebuilt’s MIT-licensed
+`ribbed_circle` port in `profiles.ts`. See [refined magnet sources](../../../../docs/refined-magnets.md#provenance-and-compatibility-review).
+
 ## Rebuilt file map
 
 | This repository | Upstream @ 910e22d8 | What was ported |

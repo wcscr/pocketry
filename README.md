@@ -353,6 +353,10 @@ Arucious ported the optional notched stacking lip from ostat's Gridfinity Extend
 (GPL-3.0-only). Its receiving profile draws on Jamie's (vector76) MIT-licensed
 pad geometry. [Notched lip sources and licenses](docs/notched-lips.md#provenance-and-licensing)
 
+The refined magnet option combines Arucious’s port of Gridfinity Extended’s
+side entry with Pocketry’s existing Gridfinity Rebuilt crush ribs.
+[Refined magnet sources](docs/refined-magnets.md#provenance-and-compatibility-review)
+
 Snap-in label latches adapt [Cullenect Labels v2](https://github.com/CullenJWebb/Cullenect-Labels)
 by Cullen J Webb under MIT. See the [snap-in label guide](docs/snap-in-labels.md)
 and [NOTICE](NOTICE) for the pinned source and full license text.
