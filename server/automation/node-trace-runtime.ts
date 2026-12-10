@@ -40,7 +40,14 @@ import { generateOutlineSVG } from "../../client/src/lib/export/svg";
 import { traceMaterialOutline } from "../../client/src/lib/geometry/contour-role";
 import { fitImageWithin, type ImageRasterLimit } from "../../client/src/lib/geometry/image-rotation";
 import { outlineBounds } from "../../client/src/lib/geometry/outline";
+import { importSvgCanvasOutline, readSvgCanvas } from "../../client/src/lib/geometry/svg-import";
 import { processImage } from "../../client/src/lib/image-processor";
+import {
+  applyContourEdits,
+  serializeOutlineVertices,
+  type IndexedContour,
+  type TraceContourEdit,
+} from "./contour-edits";
 import { withKernel } from "../../client/src/lib/manifold/runtime";
 import { CURVE_TOLERANCE_MM, sampleCurves } from "../../shared/geometry/curves";
 import { projectPoint, type Homography } from "../../shared/geometry/projective";
@@ -120,6 +127,8 @@ export interface TracePhotoInput {
   sensitivity?: number;
   includeInteriorHoles?: boolean;
   marginMm?: number;
+  annotateVertices?: boolean;
+  includeVertices?: boolean;
   includeInlineJpeg?: boolean;
   signal?: AbortSignal;
 }
@@ -149,9 +158,39 @@ export interface TracePhotoRuntimeResult {
     refinement?: DetectResult["refinement"];
   };
   outlineSummary: TraceOutlineSummary;
+  contours?: IndexedContour[];
   svgText: string;
   inferredOccludedEdge: boolean;
   estimatedEdgeRegionCount: number;
+  warnings: string[];
+  overlayPng: Uint8Array;
+  inlineOverlayJpegBase64?: string;
+}
+
+export interface EditTraceOutlineInput {
+  svgText?: string;
+  contours?: { outer: Point[]; holes?: Point[][] }[];
+  workingSizePx?: { width: number; height: number };
+  mmPerPx?: number;
+  photoBytes?: Uint8Array;
+  roi?: Rect;
+  calibrationOverride?: CalibrationOverride;
+  edits: TraceContourEdit[];
+  annotateVertices?: boolean;
+  includeVertices?: boolean;
+  includeInlineJpeg?: boolean;
+}
+
+export interface EditTraceOutlineRuntimeResult {
+  sourcePhotoSha256?: string;
+  workingSizePx: { width: number; height: number };
+  roi: Rect;
+  overlayCropPx: Rect;
+  mmPerPx: number;
+  outlineSummary: TraceOutlineSummary;
+  contours?: IndexedContour[];
+  crossesItself: boolean;
+  svgText: string;
   warnings: string[];
   overlayPng: Uint8Array;
   inlineOverlayJpegBase64?: string;
@@ -931,34 +970,170 @@ export function computeTraceOverlayCrop(
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
+function chooseZoomGridStep(spanPx: number): number {
+  const candidates = [10, 20, 25, 50, 100, 200, 250, 500];
+  for (const step of candidates) {
+    if (spanPx / step <= 8) return step;
+  }
+  return 500;
+}
+
+function drawZoomGridOnMat(
+  cv: OpenCV,
+  mat: unknown,
+  base: { width: number; height: number },
+  crop: Rect,
+  scaleX: number,
+  scaleY: number,
+): void {
+  const cvDraw = cv as unknown as {
+    LINE_AA: number;
+    Point: new (x: number, y: number) => unknown;
+    line(img: unknown, pt1: unknown, pt2: unknown, color: unknown, thickness: number, lineType: number): void;
+  };
+
+  // Subtle working-pixel coordinate grid across the zoomed crop.
+  const step = chooseZoomGridStep(Math.max(crop.width, crop.height));
+  const gridColor = new cv.Scalar(95, 135, 195, 255);
+  const firstX = Math.ceil(crop.x / step) * step;
+  for (let x = firstX; x < crop.x + crop.width; x += step) {
+    const gx = Math.round((x - crop.x) * scaleX);
+    if (gx <= 0 || gx >= base.width - 1) continue;
+    cvDraw.line(mat, new cvDraw.Point(gx, 0), new cvDraw.Point(gx, base.height - 1), gridColor, 1, cvDraw.LINE_AA);
+    // Keep top ticks clear of the top-left dimension badge (x < 165).
+    if (gx >= 165 && gx < base.width - 36) {
+      drawLabelOnMat(cv, mat, String(x), gx + 2, 2, [235, 245, 255, 255], [28, 36, 52, 255]);
+    }
+  }
+  const firstY = Math.ceil(crop.y / step) * step;
+  for (let y = firstY; y < crop.y + crop.height; y += step) {
+    const gy = Math.round((y - crop.y) * scaleY);
+    if (gy <= 0 || gy >= base.height - 1) continue;
+    cvDraw.line(mat, new cvDraw.Point(0, gy), new cvDraw.Point(base.width - 1, gy), gridColor, 1, cvDraw.LINE_AA);
+    if (gy >= 24 && gy < base.height - 20) {
+      drawLabelOnMat(cv, mat, String(y), 2, gy + 2, [235, 245, 255, 255], [28, 36, 52, 255]);
+    }
+  }
+}
+
+function drawVertexDotsAndLabelsOnly(
+  cv: OpenCV,
+  mat: unknown,
+  base: { width: number; height: number },
+  crop: Rect,
+  scaleX: number,
+  scaleY: number,
+  outline: Outline,
+): void {
+  const cvDraw = cv as unknown as {
+    LINE_AA: number;
+    FONT_HERSHEY_SIMPLEX: number;
+    Point: new (x: number, y: number) => unknown;
+    circle(img: unknown, center: unknown, radius: number, color: unknown, thickness: number, lineType: number): void;
+    rectangle(img: unknown, pt1: unknown, pt2: unknown, color: unknown, thickness: number): void;
+    putText(img: unknown, text: string, org: unknown, fontFace: number, fontScale: number, color: unknown, thickness: number, lineType: number): void;
+  };
+
+  // Reserve the top-left dimension badge and grid-tick bands against label overlaps.
+  const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [
+    { x1: 0, y1: 0, x2: 170, y2: 24 },
+  ];
+  const overlaps = (x1: number, y1: number, x2: number, y2: number): boolean =>
+    placed.some(b => x1 < b.x2 && x2 > b.x1 && y1 < b.y2 && y2 > b.y1);
+
+  const multiContour = outline.length > 1;
+  const annotateRing = (ring: Ring, prefix: string, dotFill: [number, number, number, number]) => {
+    for (let i = 0; i < ring.length; i++) {
+      const vx = Math.round((ring[i].x - crop.x) * scaleX);
+      const vy = Math.round((ring[i].y - crop.y) * scaleY);
+      if (vx < 0 || vx >= base.width || vy < 0 || vy >= base.height) continue;
+      cvDraw.circle(mat, new cvDraw.Point(vx, vy), 3, new cv.Scalar(...dotFill), -1, cvDraw.LINE_AA);
+      cvDraw.circle(mat, new cvDraw.Point(vx, vy), 3, new cv.Scalar(15, 20, 28, 255), 1, cvDraw.LINE_AA);
+
+      const text = prefix ? `${prefix}:${i}` : String(i);
+      const boxW = Math.max(16, text.length * 7 + 6);
+      const boxH = 14;
+      // Try 4 compact offsets around the vertex dot so labels stay clear of each other and borders.
+      const candidates: Array<[number, number]> = [
+        [vx + 5, vy - boxH - 2],
+        [vx + 5, vy + 4],
+        [vx - boxW - 5, vy - boxH - 2],
+        [vx - boxW - 5, vy + 4],
+      ];
+      for (const [cx, cy] of candidates) {
+        const x1 = Math.max(2, Math.min(base.width - boxW - 2, cx));
+        const y1 = Math.max(2, Math.min(base.height - boxH - 2, cy));
+        const x2 = x1 + boxW;
+        const y2 = y1 + boxH;
+        if (!overlaps(x1 - 2, y1 - 2, x2 + 2, y2 + 2)) {
+          placed.push({ x1, y1, x2, y2 });
+          cvDraw.rectangle(mat, new cvDraw.Point(x1, y1), new cvDraw.Point(x2, y2), new cv.Scalar(16, 22, 32, 255), -1);
+          cvDraw.putText(
+            mat,
+            text,
+            new cvDraw.Point(x1 + 3, y1 + 11),
+            cvDraw.FONT_HERSHEY_SIMPLEX,
+            0.34,
+            new cv.Scalar(255, 255, 255, 255),
+            1,
+            cvDraw.LINE_AA,
+          );
+          break;
+        }
+      }
+    }
+  };
+
+  for (let c = 0; c < outline.length; c++) {
+    const part = outline[c];
+    annotateRing(part.outer, multiContour ? `c${c}` : "", [255, 255, 255, 255]);
+    for (let h = 0; h < part.holes.length; h++) {
+      annotateRing(part.holes[h], multiContour ? `c${c}h${h}` : `h${h}`, [180, 245, 255, 255]);
+    }
+  }
+}
+
 /** Render a bounded (<= 1024 px) ROI-zoomed contour verification overlay directly via OpenCV.js. */
 export function renderTraceOverlayRgba(
   cv: OpenCV,
-  workingImage: ImageLike,
+  workingImage: ImageLike | null,
   details: {
+    workingSize?: { width: number; height: number };
     roi: Rect;
     outline: Outline;
     estimatedEdgeRegions?: readonly Ring[];
     outlineSizeMm?: { widthMm: number; heightMm: number };
     crop?: Rect;
+    annotateVertices?: boolean;
   },
 ): ImageLike {
+  const workingSize = workingImage
+    ? { width: workingImage.width, height: workingImage.height }
+    : details.workingSize;
+  if (!workingSize || !(workingSize.width > 0) || !(workingSize.height > 0)) {
+    throw new LibraryError("validation", "workingSize is required when rendering an overlay without a photo.");
+  }
   const crop = details.crop ?? computeTraceOverlayCrop(
-    { width: workingImage.width, height: workingImage.height },
+    workingSize,
     details.roi,
     details.outline,
     details.estimatedEdgeRegions,
   );
-  const cropped = cropRgba(workingImage, crop);
-  const longest = Math.max(1, cropped.width, cropped.height);
+  const longest = Math.max(1, crop.width, crop.height);
   const scale = longest > OVERLAY_MAX_SIDE_PX
     ? OVERLAY_MAX_SIDE_PX / longest
     : Math.min(MAX_TRACE_OVERLAY_UPSCALE, OVERLAY_MAX_SIDE_PX / longest);
-  const targetWidth = Math.max(1, Math.min(OVERLAY_MAX_SIDE_PX, Math.round(cropped.width * scale)));
-  const targetHeight = Math.max(1, Math.min(OVERLAY_MAX_SIDE_PX, Math.round(cropped.height * scale)));
-  const base = resizeRgba(cv, cropped, targetWidth, targetHeight);
-  const scaleX = base.width / cropped.width;
-  const scaleY = base.height / cropped.height;
+  const targetWidth = Math.max(1, Math.min(OVERLAY_MAX_SIDE_PX, Math.round(crop.width * scale)));
+  const targetHeight = Math.max(1, Math.min(OVERLAY_MAX_SIDE_PX, Math.round(crop.height * scale)));
+  const base: ImageLike = workingImage
+    ? resizeRgba(cv, cropRgba(workingImage, crop), targetWidth, targetHeight)
+    : {
+        width: targetWidth,
+        height: targetHeight,
+        data: new Uint8ClampedArray(targetWidth * targetHeight * 4).fill(248),
+      };
+  const scaleX = base.width / Math.max(1, crop.width);
+  const scaleY = base.height / Math.max(1, crop.height);
 
   const cvDraw = cv as unknown as {
     LINE_AA: number;
@@ -969,6 +1144,10 @@ export function renderTraceOverlayRgba(
   const scope = new MatScope();
   try {
     const mat = scope.track(cv.matFromImageData(asImageData(base)));
+    if (details.annotateVertices) {
+      // Draw grid underneath contours so contours and dots sit cleanly on top.
+      drawZoomGridOnMat(cv, mat, base, crop, scaleX, scaleY);
+    }
     const r = details.roi;
     const rx1 = Math.max(0, Math.min(base.width - 1, Math.round((r.x - crop.x) * scaleX)));
     const ry1 = Math.max(0, Math.min(base.height - 1, Math.round((r.y - crop.y) * scaleY)));
@@ -990,6 +1169,9 @@ export function renderTraceOverlayRgba(
     }
     for (const est of details.estimatedEdgeRegions ?? []) {
       drawPolygonOnMat(cv, mat, scope, est, scaleX, scaleY, [255, 165, 0, 255], 3, crop.x, crop.y);
+    }
+    if (details.annotateVertices) {
+      drawVertexDotsAndLabelsOnly(cv, mat, base, crop, scaleX, scaleY, details.outline);
     }
     if (details.outlineSizeMm && base.width >= 160 && base.height >= 40) {
       const label = `${details.outlineSizeMm.widthMm.toFixed(1)}x${details.outlineSizeMm.heightMm.toFixed(1)} mm`;
@@ -1244,6 +1426,7 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
       estimatedEdgeRegions: processed.estimatedEdgeRegions,
       outlineSizeMm: { widthMm, heightMm },
       crop: overlayCropPx,
+      annotateVertices: Boolean(input.annotateVertices),
     });
     const overlayPng = await encodePng(overlayRgba);
     const inlineOverlayJpegBase64 = input.includeInlineJpeg
@@ -1273,6 +1456,7 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
         holeCount,
         vertexCount,
       },
+      ...(input.includeVertices ? { contours: serializeOutlineVertices(exportOutline) } : {}),
       svgText,
       inferredOccludedEdge: Boolean(processed.inferredOccludedEdge),
       estimatedEdgeRegionCount: processed.estimatedEdgeRegions?.length ?? 0,
@@ -1283,4 +1467,197 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
   } finally {
     teed.dispose();
   }
+}
+
+function extractProvenanceMeta(svgText: string): {
+  sourceSha256?: string;
+  calibrationStatus?: string;
+  detector?: string;
+} {
+  const match = svgText.match(/<!--\s*Pocketry trace provenance:\s*([^-]+)-->/);
+  if (!match) return {};
+  const fields: Record<string, string> = {};
+  for (const token of match[1].trim().split(/\s+/)) {
+    const eq = token.indexOf("=");
+    if (eq > 0) fields[token.slice(0, eq)] = token.slice(eq + 1);
+  }
+  return {
+    sourceSha256: fields.sourcePhotoSha256,
+    calibrationStatus: fields.calibration,
+    detector: fields.detector,
+  };
+}
+
+/**
+ * Edit a traced or SVG outline directly in working-pixel coordinates, re-normalize,
+ * render an ROI-zoomed verification overlay (on the rectified photo when supplied),
+ * and emit a calibrated SVG ready for bin design.
+ */
+export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Promise<EditTraceOutlineRuntimeResult> {
+  const cv = await loadNodeOpenCV();
+  let ws: PreparedWorkspace | null = null;
+  if (input.photoBytes) {
+    ws = await preparePhotoWorkspace(cv, input.photoBytes, input.calibrationOverride);
+  }
+
+  let initialOutline: Outline;
+  let workingSizePx: { width: number; height: number };
+  let mmPerPx: number;
+  let calibration: Calibration | null = ws?.calibration ?? null;
+  let sourcePhotoSha256: string | undefined = ws?.sourceSha256;
+  let provenanceCalibration: InspectCalibrationStatus = ws?.calibrationStatus ?? "manual-ruler";
+  let provenanceDetector = "edited";
+
+  if (input.svgText !== undefined) {
+    const canvas = readSvgCanvas(input.svgText);
+    if (!canvas || !(canvas.width > 0) || !(canvas.height > 0)) {
+      throw new LibraryError("validation", "Source SVG must define a valid positive viewBox.");
+    }
+    const svgMmPerPx = canvas.mmPerUnit ?? input.mmPerPx ?? ws?.mmPerPx ?? null;
+    if (svgMmPerPx === null || !Number.isFinite(svgMmPerPx) || svgMmPerPx <= 0) {
+      throw new LibraryError(
+        "validation",
+        "Source SVG lacks physical millimeter scale; pass photoRef with calibration or explicit mmPerPx.",
+      );
+    }
+    if (ws) {
+      const dw = Math.abs(canvas.width - ws.workingImage.width);
+      const dh = Math.abs(canvas.height - ws.workingImage.height);
+      if (dw > 1.5 || dh > 1.5) {
+        throw new LibraryError(
+          "validation",
+          `Source SVG viewBox (${roundNum(canvas.width, 1)}x${roundNum(canvas.height, 1)} px) does not match the rectified photo working size (${ws.workingImage.width}x${ws.workingImage.height} px).`,
+        );
+      }
+    }
+    workingSizePx = ws
+      ? { width: ws.workingImage.width, height: ws.workingImage.height }
+      : { width: Math.round(canvas.width), height: Math.round(canvas.height) };
+    mmPerPx = svgMmPerPx;
+    const tolPx = Math.max(0.25, CURVE_TOLERANCE_MM / mmPerPx);
+    try {
+      initialOutline = importSvgCanvasOutline(input.svgText, tolPx, { allowCrossing: true });
+    } catch (cause) {
+      throw new LibraryError(
+        "validation",
+        `Could not parse contours from source SVG: ${cause instanceof Error ? cause.message : "invalid SVG"}`,
+      );
+    }
+    const prevMeta = extractProvenanceMeta(input.svgText);
+    if (!sourcePhotoSha256 && prevMeta.sourceSha256) sourcePhotoSha256 = prevMeta.sourceSha256;
+    if (prevMeta.detector) provenanceDetector = `${prevMeta.detector}+edited`;
+  } else if (input.contours !== undefined) {
+    if (!input.contours.length) {
+      throw new LibraryError("validation", "Provide at least one contour when editing inline contours.");
+    }
+    if (ws) {
+      if (!ws.calibration || ws.mmPerPx === null || !(ws.mmPerPx > 0)) {
+        throw new LibraryError(
+          "validation",
+          `Cannot edit contours against uncalibrated photo (${ws.calibrationStatus}). Supply a calibrationOverride or use a calibrated sheet.`,
+        );
+      }
+      workingSizePx = { width: ws.workingImage.width, height: ws.workingImage.height };
+      mmPerPx = ws.mmPerPx;
+    } else {
+      if (!input.workingSizePx || !(input.workingSizePx.width > 0) || !(input.workingSizePx.height > 0)) {
+        throw new LibraryError("validation", "workingSizePx is required when editing inline contours without photoRef.");
+      }
+      if (!input.mmPerPx || !Number.isFinite(input.mmPerPx) || input.mmPerPx <= 0) {
+        throw new LibraryError("validation", "mmPerPx is required when editing inline contours without photoRef.");
+      }
+      workingSizePx = {
+        width: Math.round(input.workingSizePx.width),
+        height: Math.round(input.workingSizePx.height),
+      };
+      mmPerPx = input.mmPerPx;
+    }
+    initialOutline = input.contours.map(c => ({
+      outer: c.outer.map(p => ({ x: p.x, y: p.y })),
+      holes: (c.holes ?? []).map(h => h.map(p => ({ x: p.x, y: p.y }))),
+    }));
+  } else {
+    throw new LibraryError("validation", "Provide either svgRef or contours to edit_trace_outline.");
+  }
+
+  const edited = await applyContourEdits(initialOutline, input.edits, { mmPerPx });
+  const exportOutline = !edited.crossesItself && edited.outline.some(part => part.holes.length > 0)
+    ? await withKernel(kernel => traceMaterialOutline(kernel, edited.outline))
+    : edited.outline;
+  if (!exportOutline.length) {
+    throw new LibraryError("validation", "Edited outline collapsed after material-hole resolution.");
+  }
+
+  const boundsPx = outlineBounds(exportOutline);
+  if (!boundsPx) {
+    throw new LibraryError("validation", "Edited outline had no finite bounds.");
+  }
+  let holeCount = 0;
+  let vertexCount = 0;
+  for (const part of exportOutline) {
+    vertexCount += part.outer.length;
+    holeCount += part.holes.length;
+    for (const hole of part.holes) vertexCount += hole.length;
+  }
+  const widthMm = roundNum((boundsPx.maxX - boundsPx.minX) * mmPerPx, 2);
+  const heightMm = roundNum((boundsPx.maxY - boundsPx.minY) * mmPerPx, 2);
+
+  const roi: Rect = input.roi ?? {
+    x: Math.max(0, Math.floor(boundsPx.minX)),
+    y: Math.max(0, Math.floor(boundsPx.minY)),
+    width: Math.max(1, Math.min(workingSizePx.width, Math.ceil(boundsPx.maxX)) - Math.max(0, Math.floor(boundsPx.minX))),
+    height: Math.max(1, Math.min(workingSizePx.height, Math.ceil(boundsPx.maxY)) - Math.max(0, Math.floor(boundsPx.minY))),
+  };
+  const overlayCropPx = computeTraceOverlayCrop(workingSizePx, roi, exportOutline);
+
+  const overlayRgba = renderTraceOverlayRgba(cv, ws ? ws.workingImage : null, {
+    workingSize: workingSizePx,
+    roi,
+    outline: exportOutline,
+    outlineSizeMm: { widthMm, heightMm },
+    crop: overlayCropPx,
+    annotateVertices: input.annotateVertices ?? true,
+  });
+  const overlayPng = await encodePng(overlayRgba);
+  const inlineOverlayJpegBase64 = input.includeInlineJpeg
+    ? await encodeBoundedInlineOverlayJpeg(cv, overlayRgba)
+    : undefined;
+
+  const baseSvg = generateOutlineSVG(exportOutline, {
+    width: workingSizePx.width,
+    height: workingSizePx.height,
+    mmPerPx,
+    calibration,
+  });
+  const svgText = injectTraceProvenanceComment(baseSvg, {
+    sourceSha256: sourcePhotoSha256 ?? "none",
+    calibrationStatus: provenanceCalibration,
+    detector: provenanceDetector,
+  });
+
+  const warnings = [...(ws?.warnings ?? []), ...edited.warnings];
+  if (!ws) {
+    warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
+  }
+
+  return {
+    ...(sourcePhotoSha256 ? { sourcePhotoSha256 } : {}),
+    workingSizePx,
+    roi,
+    overlayCropPx,
+    mmPerPx: roundNum(mmPerPx, 6),
+    outlineSummary: {
+      widthMm,
+      heightMm,
+      partCount: exportOutline.length,
+      holeCount,
+      vertexCount,
+    },
+    ...(input.includeVertices ? { contours: serializeOutlineVertices(exportOutline) } : {}),
+    crossesItself: edited.crossesItself,
+    svgText,
+    warnings,
+    overlayPng,
+    ...(inlineOverlayJpegBase64 ? { inlineOverlayJpegBase64 } : {}),
+  };
 }

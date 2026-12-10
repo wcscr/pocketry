@@ -16,6 +16,7 @@ import craftsmanMetadata from "../../client/src/lib/detect/fixtures/craftsman-sh
 import { decodePhoto, encodeJpeg, encodePng } from "./photo-codec";
 import {
   computeTraceOverlayCrop,
+  editTraceOutlineInNode,
   inspectPhotoInNode,
   loadNodeOpenCV,
   loadNodeTeedModelBytes,
@@ -438,5 +439,67 @@ describe("node-trace-runtime and Node-portable processImage", () => {
       if (overlay.data[i] > 200 && overlay.data[i + 1] > 120 && overlay.data[i + 2] < 60) amberPixels++;
     }
     expect(amberPixels).toBeGreaterThan(50);
+  }, 60_000);
+
+  it("annotates vertices on trace_photo and edits traced contours on the rectified photo via editTraceOutlineInNode", async () => {
+    const photoBytes = await buildCalibratedSheetPhoto(50, 24, 4);
+    const traced = await tracePhotoInNode({
+      photoBytes,
+      boundary: "auto",
+      annotateVertices: true,
+      includeVertices: true,
+      includeInlineJpeg: true,
+    });
+    expect(traced.contours).toBeDefined();
+    expect(traced.contours!.length).toBe(1);
+    expect(traced.contours![0].outer.length).toBeGreaterThanOrEqual(4);
+    expect(traced.inlineOverlayJpegBase64).toBeDefined();
+
+    // Edit via saved SVG round-trip + photo backdrop: simplify + add an interior hole contour.
+    const outer = traced.contours![0].outer;
+    const cx = outer.reduce((s, p) => s + p.x, 0) / outer.length;
+    const cy = outer.reduce((s, p) => s + p.y, 0) / outer.length;
+    const editedFromSvg = await editTraceOutlineInNode({
+      svgText: traced.svgText,
+      photoBytes,
+      roi: traced.roi,
+      edits: [
+        { type: "simplify", contourIndex: 0, toleranceMm: 0.4 },
+        {
+          type: "add_contour",
+          role: "hole",
+          points: [
+            { x: cx - 16, y: cy - 10 },
+            { x: cx + 16, y: cy - 10 },
+            { x: cx + 16, y: cy + 10 },
+            { x: cx - 16, y: cy + 10 },
+          ],
+        },
+      ],
+      annotateVertices: true,
+      includeVertices: true,
+      includeInlineJpeg: true,
+    });
+    expect(editedFromSvg.crossesItself).toBe(false);
+    expect(editedFromSvg.outlineSummary.holeCount).toBe(1);
+    expect(editedFromSvg.contours?.[0].holes).toHaveLength(1);
+    expect(editedFromSvg.svgText).toContain(`sourcePhotoSha256=${traced.sourceSha256}`);
+    expect(editedFromSvg.svgText).toContain("_edited");
+    expect(editedFromSvg.inlineOverlayJpegBase64).toBeDefined();
+    expect(Buffer.byteLength(editedFromSvg.inlineOverlayJpegBase64!, "base64")).toBeLessThanOrEqual(MAX_MCP_IMAGE_BYTES);
+
+    // Edit inline contours directly without a photo backdrop (photo-less SVG cleanup).
+    const editedInline = await editTraceOutlineInNode({
+      contours: [{ outer: outer.map(v => ({ x: v.x, y: v.y })) }],
+      workingSizePx: traced.workingSizePx,
+      mmPerPx: traced.mmPerPx,
+      edits: [{ type: "apply_symmetry", contourIndex: 0, side: "left" }],
+      annotateVertices: true,
+      includeVertices: true,
+    });
+    expect(editedInline.crossesItself).toBe(false);
+    expect(editedInline.overlayPng.byteLength).toBeGreaterThan(200);
+    const imported = importSvgShape(editedInline.svgText, { name: "Sym Tool", id: "sym-1" });
+    expect(imported.bboxMm.maxX - imported.bboxMm.minX).toBeCloseTo(editedInline.outlineSummary.widthMm, 0);
   }, 60_000);
 });

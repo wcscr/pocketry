@@ -441,6 +441,98 @@ export class NodeLibraryFolder implements LibraryFolder {
     }
   }
 
+  /**
+   * Atomically replace an existing single-segment `.svg` file directly inside the verified library root
+   * only when its current SHA-256 digest matches `expectedSha256` (compare-and-swap).
+   */
+  async replaceSvgImport(
+    name: string,
+    expectedSha256: string,
+    bytes: Uint8Array,
+    maxBytes = 2 * 1024 * 1024,
+  ): Promise<string> {
+    assertSvgImportName(name);
+    if (RESERVED_PREFIX.test(name)) {
+      throw new LibraryError("validation", "Saved SVG filename must not start with the reserved pocketry- prefix.");
+    }
+    if (!/^[0-9a-f]{64}$/i.test(expectedSha256)) {
+      throw new LibraryError("validation", "expectedSha256 must be a 64-character hex SHA-256 digest.");
+    }
+    if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
+      throw new LibraryError("resource-limit", `Saved SVG exceeds the ${maxBytes} byte limit.`);
+    }
+    const destination = join(this.root, name);
+    const staging = join(this.root, `.pocketry-svg-incomplete-${randomUUID()}`);
+    let staged = false;
+    try {
+      await this.assertRoot();
+      const before = await lstat(destination, { bigint: true }).catch(error => {
+        if (hasCode(error, "ENOENT")) {
+          throw new LibraryError("not-found", `SVG import "${name}" was not found.`, { svgRef: name });
+        }
+        throw error;
+      });
+      if (!before.isFile() || before.nlink !== 1n) {
+        throw new LibraryError("storage", "Only regular non-hardlinked SVG files can be replaced.", { svgRef: name });
+      }
+      const existing = await this.readRootFile(name, maxBytes);
+      if (!existing) {
+        throw new LibraryError("not-found", `SVG import "${name}" was not found.`, { svgRef: name });
+      }
+      const actualSha256 = await digest(new Uint8Array(existing.bytes));
+      if (actualSha256 !== expectedSha256.toLowerCase()) {
+        throw new LibraryError(
+          "conflict",
+          `SVG file "${name}" changed since it was read (digest mismatch). Re-read before replacing.`,
+          { svgRef: name, expectedSha256: expectedSha256.toLowerCase(), actualSha256 },
+        );
+      }
+      const stagingFile = await open(
+        staging,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+        0o600,
+      );
+      staged = true;
+      try {
+        await stagingFile.writeFile(bytes);
+        await stagingFile.sync();
+      } finally {
+        await stagingFile.close();
+      }
+      await this.assertRoot();
+      const check = await lstat(destination, { bigint: true }).catch(() => null);
+      if (
+        !check ||
+        !check.isFile() ||
+        check.nlink !== 1n ||
+        check.ino !== before.ino ||
+        check.dev !== before.dev ||
+        check.mtimeNs !== before.mtimeNs ||
+        check.size !== before.size
+      ) {
+        throw new LibraryError(
+          "conflict",
+          `SVG file "${name}" changed concurrently before replacement. Re-read before retrying.`,
+          { svgRef: name },
+        );
+      }
+      await rename(staging, destination);
+      staged = false;
+      if (process.platform !== "win32") {
+        const directory = await open(this.root, constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0));
+        try { await directory.sync(); }
+        finally { await directory.close(); }
+      }
+      return destination;
+    } catch (error) {
+      throw storageError(error);
+    } finally {
+      if (staged) {
+        await this.assertRoot().then(() => unlink(staging)).catch(() => {});
+      }
+    }
+  }
+
   /** List single-segment still photo files directly inside the verified library root (excluding exported overlays). */
   async listPhotos(): Promise<{ photos: { filename: string; bytes: number; modifiedAt: string }[]; truncated: boolean }> {
     try {

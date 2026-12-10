@@ -779,7 +779,8 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     (compact IDs, dimensions, pockets, finger access, and labels without polygon
     vertices), `validate_project`, and `export_revision` with
     `format: "layout-svg"` (fast 2D top-down preview, no 3D build).
-  - **Photo inspection & tracing (`inspect_photo`, `trace_photo`):** for still
+  - **Photo inspection, tracing & autonomous contour editing (`inspect_photo`,
+    `trace_photo`, `edit_trace_outline`):** for still
     `.jpg`/`.jpeg`/`.png`/`.webp` photos placed in the library root (`<= 10 MiB`,
     `<= 50 MP`, `<= 16,384 px` per side), run `inspect_photo(photoRef)` first
     (pass `includeOverlayImage: true` on MCP to send a `<= 512 KiB`
@@ -792,14 +793,32 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     `manual-ruler`), rectification, and `defaultSafeRoi` / `detectedPaperCorners`.
     Then call `trace_photo` with `roi` (or `defaultSafeRoi` on a recognized
     sheet) and optional `boundary` (`"auto"`, `"teed"`, `"color"`), `highDetail`
-    (768 px TEED, not with `"color"` or `"auto"` + `includeInteriorHoles`),
-    `sensitivity` (0–255, 128 auto), `includeInteriorHoles`, and `marginMm`
-    (leave at 0 and tune clearance in Bin). Inspect the ROI-zoomed contour
-    overlay (`overlayCropPx` reports the cropped working-pixel region),
-    `warnings`, `inferredOccludedEdge`, and `outlineSummary` dimensions against
-    calipers before setting `saveSvgName` (non-overwriting root `.svg`, no
-    `pocketry-` prefix or reserved device names), then hand off `svgRef` to
-    `stage_svg_bin` or `add_svg_pocket`.
+    (768 px TEED — retry with `highDetail: true` if
+    `detector.refinement.boundaryCleanup.topologyRejected` is `true` or thin
+    shafts/recesses drop out; not with `"color"` or `"auto"` +
+    `includeInteriorHoles`), `sensitivity` (0–255, 128 auto),
+    `includeInteriorHoles`, `marginMm` (leave at 0 and tune clearance in Bin),
+    and `annotateVertices: true` + `includeVertices: true` to draw working-pixel
+    grid ticks and numbered vertex dots (`0..N-1`) on the ROI-zoomed contour
+    overlay (`overlayCropPx`). Inspect the overlay, `warnings`,
+    `inferredOccludedEdge`, and `outlineSummary` dimensions against calipers.
+    When visual inspection spots any localized defect (shadow loop, glare nub,
+    clipped tip, stray speck, wrong hole/pocket role, or asymmetry), fix it
+    directly with `edit_trace_outline` (`svgRef` or `contours`, paired with
+    `photoRef` to re-render the zoomed verification overlay on the rectified
+    photo): supported edits are `replace_span` (`fromIndex..toIndex` inclusive,
+    `points: []` to erase/bridge straight), `delete_vertices`, `move_vertex`,
+    `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role`
+    (`"pocket" | "hole"`), `apply_symmetry` (`"left"` / `"right"` for concave
+    grips, `"average"` for monotonic profiles, optional `alignUpright`), and
+    `simplify` (`toleranceMm`). When combining multiple index-shifting edits in
+    one batch, order them from highest index to lowest index so earlier edits do
+    not shift later indices. Preview first and verify `crossesItself: false`
+    on the re-rendered photo overlay before saving with non-overwriting
+    `saveSvgName` (no `pocketry-` prefix or reserved device names) or
+    compare-and-swap `replaceSvg: { svgRef, expectedSha256 }`, then hand off
+    `svgRef` to `stage_svg_bin` or `add_svg_pocket` (or stop here for
+    standalone SVG tracing; see `pocketry-photo-tracing-guide.md`).
   - **Single-pocket SVG bin:** pass `svgRef` (or inline `svg`) to
     `stage_svg_bin`, then pass its `planId` to `import_project` without
     echoing geometry (`preview_svg_bin` is read-only and returns full project
@@ -830,13 +849,14 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   - **Export & editor-only boundaries:** `export_revision` exports
     `fit-check-stl`, `layout-svg`, `stl`, `3mf`, `3mf-multicolor`, `3mf-bambu`,
     `3mf-prusa`, and `backup`. Custom footprints, split pockets, tilted or
-    profiled pockets, pocket scaling, snap-in label sockets, and manual contour
-    editing (vertex/curve editing, **Erase points**, **Symmetry**, manual
-    contours, and per-contour **Pocket**/**Hole** role edits when a photo trace
-    needs cleanup beyond `highDetail`/`sensitivity`/`boundary`) remain in the
-    browser editor. Always open the published project in Pocketry for human
-    review in Layout and 3D and encourage a fit check before printing the full
-    bin.
+    profiled pockets, pocket scaling, snap-in label sockets, and interactive
+    Bezier curve handle editing remain in the browser editor (polygon contour
+    cleanup — erasing/replacing stretches, moving/inserting vertices, adding/
+    removing contours, flipping Pocket/Hole roles, symmetry mirroring, and
+    simplification — is available directly over CLI/MCP via
+    `edit_trace_outline`). Always open the published project in Pocketry for
+    human review in Layout and 3D and encourage a fit check before printing the
+    full bin.
 - Feedback: if a step fails or a control is hard to find, offer to draft
   private feedback (goal, what was tried, expected vs. actual, workaround),
   with no photos or project files. Show it and get approval; they send it at

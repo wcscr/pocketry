@@ -10,7 +10,7 @@ import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../proj
 import { folderFixture, modelBrowserFolder } from "../project-library/folder.test-support";
 import { AutomationService, inlineCompute } from "./service";
 import { encodePng } from "./photo-codec";
-import { inspectPhotoInNode, tracePhotoInNode } from "./node-trace-runtime";
+import { editTraceOutlineInNode, inspectPhotoInNode, tracePhotoInNode } from "./node-trace-runtime";
 import { extractMcpImages, MCP_VERSION, serveMcp } from "./stdio";
 import { nodeProjectEditLocks } from "./project-locks";
 import { Readable, Writable } from "node:stream";
@@ -2991,6 +2991,7 @@ describe("local automation commands", () => {
         ...inlineCompute(),
         inspectPhoto: (input) => inspectPhotoInNode(input),
         tracePhoto: (input, s) => tracePhotoInNode({ ...input, signal: s }),
+        editTraceOutline: (input) => editTraceOutlineInNode(input),
       },
     );
     try {
@@ -3125,6 +3126,7 @@ describe("local automation commands", () => {
         ...inlineCompute(),
         inspectPhoto: (input) => inspectPhotoInNode(input),
         tracePhoto: (input, s) => tracePhotoInNode({ ...input, signal: s }),
+        editTraceOutline: (input) => editTraceOutlineInNode(input),
       },
     );
     try {
@@ -3169,6 +3171,65 @@ describe("local automation commands", () => {
       planId: staged.planId,
     }, signal);
     expect(imported.outcome.status).toBe("published");
+
+    // Phase 8.6: edit_trace_outline previews edits on the photo, rejects saving self-intersections, and CAS-replaces SVGs cleanly.
+    const editedPreview = await traceService.commands.edit_trace_outline.execute({
+      svgRef: "traced-driver.svg",
+      photoRef: "driver-photo.png",
+      calibrationOverride,
+      roi: { x: 50, y: 40, width: 220, height: 160 },
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.5 }],
+      annotateVertices: true,
+      includeVertices: true,
+      includeOverlayImage: true,
+    }, signal);
+    const savedTracedSvg = traced.savedSvg as { svgRef: string; sha256: string };
+    expect(editedPreview.crossesItself).toBe(false);
+    expect(editedPreview.sourceSvgSha256).toBe(savedTracedSvg.sha256);
+    const previewContours = editedPreview.contours as { outer: unknown[] }[];
+    expect(previewContours[0].outer.length).toBeGreaterThanOrEqual(4);
+    expect(extractMcpImages(editedPreview)).toHaveLength(1);
+
+    // Self-intersecting edit is allowed in preview (so agent can inspect it) but refused when saving.
+    const crossingEdits = [
+      { type: "move_vertex" as const, contourIndex: 0, index: 1, point: { x: 230, y: 170 } },
+      { type: "move_vertex" as const, contourIndex: 0, index: 2, point: { x: 220, y: 80 } },
+    ];
+    const crossingPreview = await traceService.commands.edit_trace_outline.execute({
+      contours: [{ outer: [{ x: 100, y: 80 }, { x: 220, y: 80 }, { x: 220, y: 160 }, { x: 100, y: 160 }] }],
+      photoRef: "driver-photo.png",
+      calibrationOverride,
+      edits: crossingEdits,
+    }, signal);
+    expect(crossingPreview.crossesItself).toBe(true);
+    await expect(traceService.commands.edit_trace_outline.execute({
+      contours: [{ outer: [{ x: 100, y: 80 }, { x: 220, y: 80 }, { x: 220, y: 160 }, { x: 100, y: 160 }] }],
+      photoRef: "driver-photo.png",
+      calibrationOverride,
+      edits: crossingEdits,
+      saveSvgName: "bad-crossing.svg",
+    }, signal)).rejects.toMatchObject({ code: "validation" });
+    expect(await folder.svgImportExists("bad-crossing.svg")).toBe(false);
+
+    // CAS replaceSvg succeeds with matching expectedSha256 and refuses stale digest without leaving orphan PNGs.
+    const replaced = await traceService.commands.edit_trace_outline.execute({
+      svgRef: "traced-driver.svg",
+      photoRef: "driver-photo.png",
+      calibrationOverride,
+      roi: { x: 50, y: 40, width: 220, height: 160 },
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.6 }],
+      replaceSvg: { svgRef: "traced-driver.svg", expectedSha256: savedTracedSvg.sha256 },
+    }, signal);
+    expect(replaced.savedSvg).toMatchObject({ svgRef: "traced-driver.svg", replaced: true });
+
+    const pngsBeforeStaleCas = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    await expect(traceService.commands.edit_trace_outline.execute({
+      svgRef: "traced-driver.svg",
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.6 }],
+      replaceSvg: { svgRef: "traced-driver.svg", expectedSha256: "0".repeat(64) },
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+    const pngsAfterStaleCas = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    expect(pngsAfterStaleCas).toEqual(pngsBeforeStaleCas);
     } finally {
       traceService.close();
     }

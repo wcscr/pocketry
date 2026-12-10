@@ -61,6 +61,7 @@ describe("stdio automation", () => {
         expect.objectContaining({ name: "list_imports", annotations: expect.objectContaining({ readOnlyHint: true }) }),
         expect.objectContaining({ name: "inspect_photo", annotations: expect.objectContaining({ readOnlyHint: false }) }),
         expect.objectContaining({ name: "trace_photo", annotations: expect.objectContaining({ readOnlyHint: false }) }),
+        expect.objectContaining({ name: "edit_trace_outline", annotations: expect.objectContaining({ readOnlyHint: false }) }),
         expect.objectContaining({ name: "read_project", inputSchema: expect.objectContaining({ properties: expect.objectContaining({
           detail: expect.objectContaining({ enum: expect.arrayContaining(["summary", "layout", "geometry", "history"]) }),
         }) }) }),
@@ -125,8 +126,8 @@ describe("stdio automation", () => {
     expect(byName.has("stage_edits")).toBe(false);
     // No advertised MCP tool name, description, or schema may steer agents toward CLI-only stage_edits.
     expect(serialized).not.toContain("stage_edits");
-    // Guard against silent MCP catalog bloat (Option 1B + Phase 8C inspect_photo & trace_photo + parity guards <= 50,000 B).
-    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(50_000);
+    // Guard against silent MCP catalog bloat (Option 1B + Phase 8C + Phase 8.6 edit_trace_outline <= 60,000 B).
+    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(60_000);
 
     // Only apply_edits and commit_project advertise the full edit union; copy_project stays a pure copy.
     expect(JSON.stringify(byName.get("copy_project")!.inputSchema)).not.toContain("set_compartments");
@@ -327,7 +328,7 @@ describe("stdio automation", () => {
       ["inspect_photo", { photoRef: "NUL.png" }, false],
       ["inspect_photo", { photoRef: "pocketry-export-11111111-2222-3333-4444-555555555555.png" }, false],
       ["inspect_photo", { photoRef: "tool.gif" }, false],
-      ["trace_photo", { photoRef: "wrench.jpg", roi: { x: 10, y: 20, width: 200, height: 150 }, boundary: "teed", highDetail: true, marginMm: 0.5, saveSvgName: "wrench.svg", includeOverlayImage: true }, true],
+      ["trace_photo", { photoRef: "wrench.jpg", roi: { x: 10, y: 20, width: 200, height: 150 }, boundary: "teed", highDetail: true, marginMm: 0.5, annotateVertices: true, includeVertices: true, saveSvgName: "wrench.svg", includeOverlayImage: true }, true],
       ["trace_photo", { photoRef: "wrench.jpg", boundary: "color", highDetail: true }, false],
       ["trace_photo", { photoRef: "wrench.jpg", includeInteriorHoles: true, highDetail: true }, false],
       ["trace_photo", { photoRef: "wrench.jpg", boundary: "auto", includeInteriorHoles: true, highDetail: true }, false],
@@ -338,6 +339,13 @@ describe("stdio automation", () => {
       ["trace_photo", { photoRef: "wrench.jpg", saveSvgName: "bad..name.svg" }, false],
       ["trace_photo", { photoRef: "wrench.jpg", saveSvgName: "pocketry-reserved.svg" }, false],
       ["trace_photo", { photoRef: "wrench.jpg", saveSvgName: "CON.svg" }, false],
+      ["edit_trace_outline", { svgRef: "wrench.svg", photoRef: "wrench.jpg", edits: [{ type: "replace_span", contourIndex: 0, fromIndex: 2, toIndex: 5, points: [{ x: 100, y: 120 }] }], includeOverlayImage: true }, true],
+      ["edit_trace_outline", { contours: [{ outer: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] }], workingSizePx: { width: 200, height: 200 }, mmPerPx: 0.25, edits: [{ type: "apply_symmetry", contourIndex: 0, side: "average" }], saveSvgName: "sym.svg" }, true],
+      ["edit_trace_outline", { svgRef: "wrench.svg", edits: [], replaceSvg: { svgRef: "wrench.svg", expectedSha256: hex64 } }, true],
+      ["edit_trace_outline", { edits: [] }, false],
+      ["edit_trace_outline", { svgRef: "wrench.svg", contours: [{ outer: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] }], edits: [] }, false],
+      ["edit_trace_outline", { svgRef: "wrench.svg", edits: [], saveSvgName: "a.svg", replaceSvg: { svgRef: "wrench.svg", expectedSha256: hex64 } }, false],
+      ["edit_trace_outline", { svgRef: "wrench.svg", edits: [{ type: "simplify", toleranceMm: 10 }] }, false],
       ["stage_svg_bin", { svgRef: "LPT1.svg", options: { objectDepthMm: 10 } }, false],
     ];
 

@@ -20,14 +20,20 @@ and 22 to 35 mm wide finger access, often one slot shared across a row of tools.
 
 | Path | What it is |
 | --- | --- |
-| `core/pocketry-bin-design-guide.md` | Single source of truth: full workflow, controls, defaults, recommendations and troubleshooting. Edit this first. |
-| `claude/pocketry-bin-designer/` | Claude skill: `SKILL.md` plus `references/`, a copy of the core guide. |
+| `core/pocketry-photo-tracing-guide.md` | Standalone source of truth for photo calibration, tracing (`inspect_photo`, `trace_photo`), and autonomous contour editing (`edit_trace_outline`). |
+| `core/pocketry-bin-design-guide.md` | Full bin-design & end-to-end reference: workflow, controls, defaults, recommendations, local CLI/MCP, and troubleshooting. Edit `core/` first. |
+| `claude/pocketry-photo-tracer/` | Standalone Claude skill for photo-to-SVG tracing and contour cleanup (`SKILL.md` + `references/pocketry-photo-tracing-guide.md`). |
+| `claude/pocketry-bin-designer/` | Claude skill for bin design and end-to-end photo-to-bin workflows (`SKILL.md` + `references/pocketry-bin-design-guide.md`). Can be invoked alone (from SVGs/basic pockets/compartments) or paired with `pocketry-photo-tracer`. |
 | `chatgpt/gpt-instructions.md` | Custom GPT instructions, 7,991 characters (limit 8,000). |
 | `chatgpt/gpt-config.md` | GPT name, description, conversation starters, knowledge and capabilities. |
 | `gemini/gem-instructions.md` | Gem instructions (Persona / Context / Task / Format). |
 | `review-2026-11-26.md` | Historical record: adversarial review of these files against the samples. |
 
 ## Install
+
+Install either Claude skill independently or both together (so tracing and bin design can be invoked separately or chained end-to-end):
+- **Tracing only:** zip `claude/pocketry-photo-tracer/` (or copy it into `.claude/skills/pocketry-photo-tracer/`).
+- **Bin design / full workflow:** zip `claude/pocketry-bin-designer/` (or copy it into `.claude/skills/pocketry-bin-designer/`).
 
 - **Claude:** zip the `claude/pocketry-bin-designer/` folder (the folder itself
   at the top of the archive) and upload it under Settings → Capabilities →

@@ -13,7 +13,14 @@ import {
   type AutomationCompute,
 } from "./service";
 import type { SvgWorkerReply, SvgWorkerTask } from "./svg-worker";
-import type { InspectPhotoInput, InspectPhotoRuntimeResult, TracePhotoInput, TracePhotoRuntimeResult } from "./node-trace-runtime";
+import type {
+  EditTraceOutlineInput,
+  EditTraceOutlineRuntimeResult,
+  InspectPhotoInput,
+  InspectPhotoRuntimeResult,
+  TracePhotoInput,
+  TracePhotoRuntimeResult,
+} from "./node-trace-runtime";
 import type { TraceWorkerReply, TraceWorkerTask } from "./trace-worker";
 import { LibraryError } from "../../shared/project-library/format";
 
@@ -22,6 +29,7 @@ export { TRACE_TIMEOUT_MS };
 export interface AutomationTraceCompute {
   inspectPhoto(input: InspectPhotoInput, signal: AbortSignal): Promise<InspectPhotoRuntimeResult>;
   tracePhoto(input: Omit<TracePhotoInput, "signal">, signal: AbortSignal): Promise<TracePhotoRuntimeResult>;
+  editTraceOutline(input: EditTraceOutlineInput, signal: AbortSignal): Promise<EditTraceOutlineRuntimeResult>;
 }
 
 export interface NodeComputeOptions {
@@ -93,6 +101,7 @@ export function nodeCompute(options?: NodeComputeOptions): AutomationCompute {
       runNodeSvgWorker<string>({ kind: "layout-svg", project }, signal, options),
     inspectPhoto: (input, signal) => trace.inspectPhoto(input, signal),
     tracePhoto: (input, signal) => trace.tracePhoto(input, signal),
+    editTraceOutline: (input, signal) => trace.editTraceOutline(input, signal),
   };
 }
 
@@ -129,7 +138,7 @@ export async function buildNodeModel(
   }
 }
 
-export async function runNodeTraceWorker<T extends InspectPhotoRuntimeResult | TracePhotoRuntimeResult>(
+export async function runNodeTraceWorker<T extends InspectPhotoRuntimeResult | TracePhotoRuntimeResult | EditTraceOutlineRuntimeResult>(
   task: TraceWorkerTask,
   signal: AbortSignal,
   options?: NodeComputeOptions,
@@ -186,6 +195,8 @@ export function nodeTraceCompute(options?: NodeComputeOptions): AutomationTraceC
       runNodeTraceWorker<InspectPhotoRuntimeResult>({ kind: "inspect-photo", ...input }, signal, options),
     tracePhoto: (input, signal) =>
       runNodeTraceWorker<TracePhotoRuntimeResult>({ kind: "trace-photo", ...input }, signal, options),
+    editTraceOutline: (input, signal) =>
+      runNodeTraceWorker<EditTraceOutlineRuntimeResult>({ kind: "edit-trace-outline", ...input }, signal, options),
   };
 }
 

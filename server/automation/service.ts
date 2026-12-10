@@ -47,9 +47,12 @@ import {
 } from "../../shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
 import { MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
+import type { TraceContourEdit } from "./contour-edits";
 import { withMcpImages } from "./mcp-images";
 import type {
   CalibrationOverride,
+  EditTraceOutlineInput,
+  EditTraceOutlineRuntimeResult,
   InspectPhotoInput,
   InspectPhotoRuntimeResult,
   TracePhotoInput,
@@ -71,6 +74,8 @@ export const EXPORT_TIMEOUT_MS = 120_000;
 export const PREVIEW_TIMEOUT_MS = 30_000;
 export const TRACE_TIMEOUT_MS = 60_000;
 const MAX_LAYOUT_OBJECTS = 256;
+const MAX_CONTOUR_EDITS = 32;
+const MAX_CONTOUR_SHAPES = 128;
 const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 
@@ -94,6 +99,7 @@ export interface AutomationCompute {
   renderLayoutSvg(project: ProjectDoc, signal: AbortSignal): Promise<string>;
   inspectPhoto?(input: InspectPhotoInput, signal: AbortSignal): Promise<InspectPhotoRuntimeResult>;
   tracePhoto?(input: Omit<TracePhotoInput, "signal">, signal: AbortSignal): Promise<TracePhotoRuntimeResult>;
+  editTraceOutline?(input: EditTraceOutlineInput, signal: AbortSignal): Promise<EditTraceOutlineRuntimeResult>;
 }
 
 export function inlineCompute(): AutomationCompute {
@@ -123,6 +129,7 @@ export interface AutomationWorkspace {
   readSvgImport(name: string, maxBytes: number): Promise<Uint8Array>;
   svgImportExists?(name: string): Promise<boolean>;
   writeSvgImport?(name: string, bytes: Uint8Array, maxBytes?: number): Promise<string>;
+  replaceSvgImport?(name: string, expectedSha256: string, bytes: Uint8Array, maxBytes?: number): Promise<string>;
   listPhotos?(): Promise<{ photos: { filename: string; bytes: number; modifiedAt: string }[]; truncated: boolean }>;
   readPhoto?(name: string, maxBytes?: number): Promise<{ bytes: Uint8Array; modifiedAt: string; header: PhotoHeaderInfo }>;
   savePlan(planId: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void>;
@@ -401,6 +408,8 @@ const tracePhotoInputSchema = z.strictObject({
   sensitivity: z.number().finite().min(0).max(255).optional().describe("0-255; 128=auto."),
   includeInteriorHoles: z.boolean().optional(),
   marginMm: z.number().finite().min(0).max(5).optional().describe("Outward offset mm."),
+  annotateVertices: z.boolean().optional().describe("Draw grid + vertex indices on zoomed overlay."),
+  includeVertices: z.boolean().optional().describe("Include working-px contour vertex rings."),
   saveSvgName: saveSvgNameSchema.optional(),
   includeOverlayImage: z.boolean().optional().describe("MCP only: inline JPEG (<=512 KiB)."),
 }).refine(
@@ -422,6 +431,107 @@ const tracePhotoInputSchema = z.strictObject({
       },
     ],
   },
+});
+
+const contourIdxSchema = z.number().int().min(0).max(MAX_CONTOUR_SHAPES - 1);
+const holeIdxSchema = z.number().int().min(0).max(63).optional();
+const vertexIdxSchema = z.number().int().min(0).max(19_999);
+
+const contourEditSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("replace_span"),
+    contourIndex: contourIdxSchema,
+    holeIndex: holeIdxSchema,
+    fromIndex: vertexIdxSchema,
+    toIndex: vertexIdxSchema,
+    points: z.array(pointPxSchema).max(256),
+  }),
+  z.strictObject({
+    type: z.literal("delete_vertices"),
+    contourIndex: contourIdxSchema,
+    holeIndex: holeIdxSchema,
+    indices: z.array(vertexIdxSchema).min(1).max(256),
+  }),
+  z.strictObject({
+    type: z.literal("move_vertex"),
+    contourIndex: contourIdxSchema,
+    holeIndex: holeIdxSchema,
+    index: vertexIdxSchema,
+    point: pointPxSchema,
+  }),
+  z.strictObject({
+    type: z.literal("insert_vertex"),
+    contourIndex: contourIdxSchema,
+    holeIndex: holeIdxSchema,
+    afterIndex: vertexIdxSchema,
+    point: pointPxSchema,
+  }),
+  z.strictObject({
+    type: z.literal("add_contour"),
+    points: z.array(pointPxSchema).min(3).max(512),
+    role: z.enum(["pocket", "hole"]).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("remove_contour"),
+    contourIndex: contourIdxSchema,
+    holeIndex: holeIdxSchema,
+  }),
+  z.strictObject({
+    type: z.literal("set_contour_role"),
+    contourIndex: contourIdxSchema,
+    holeIndex: holeIdxSchema,
+    role: z.enum(["pocket", "hole"]),
+  }),
+  z.strictObject({
+    type: z.literal("apply_symmetry"),
+    contourIndex: contourIdxSchema,
+    side: z.enum(["left", "right", "average"]).optional(),
+    axis: z.strictObject({ start: pointPxSchema, end: pointPxSchema }).optional(),
+    alignUpright: z.boolean().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("simplify"),
+    contourIndex: contourIdxSchema.optional(),
+    toleranceMm: z.number().finite().positive().max(5),
+  }),
+]);
+
+const inlineContourSchema = z.strictObject({
+  outer: z.array(pointPxSchema).min(3).max(4096),
+  holes: z.array(z.array(pointPxSchema).min(3).max(4096)).max(64).optional(),
+});
+
+const editTraceOutlineInputSchema = z.strictObject({
+  svgRef: svgRefSchema.optional(),
+  contours: z.array(inlineContourSchema).min(1).max(MAX_CONTOUR_SHAPES).optional(),
+  workingSizePx: z.strictObject({
+    width: z.number().int().min(16).max(TRACE_PHOTO_MAX_SIDE),
+    height: z.number().int().min(16).max(TRACE_PHOTO_MAX_SIDE),
+  }).optional(),
+  mmPerPx: z.number().finite().positive().max(100).optional(),
+  photoRef: photoRefSchema.optional(),
+  roi: roiPxSchema.optional(),
+  calibrationOverride: calibrationOverrideSchema.optional(),
+  edits: z.array(contourEditSchema).max(MAX_CONTOUR_EDITS),
+  annotateVertices: z.boolean().optional(),
+  includeVertices: z.boolean().optional(),
+  saveSvgName: saveSvgNameSchema.optional(),
+  replaceSvg: z.strictObject({
+    svgRef: saveSvgNameSchema,
+    expectedSha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+  }).optional(),
+  includeOverlayImage: z.boolean().optional().describe("MCP only: inline JPEG (<=512 KiB)."),
+}).refine(
+  input => Boolean(input.svgRef) !== Boolean(input.contours),
+  "Provide either svgRef or contours, not both.",
+).refine(
+  input => !(input.saveSvgName && input.replaceSvg),
+  "Provide at most one of saveSvgName or replaceSvg.",
+).meta({
+  allOf: [
+    { oneOf: [{ required: ["svgRef"] }, { required: ["contours"] }] },
+    { not: { required: ["saveSvgName", "replaceSvg"] } },
+  ],
 });
 
 const importProjectInput = z.strictObject({
@@ -844,10 +954,10 @@ export class AutomationService {
         return response;
       }),
     trace_photo: tool(tracePhotoInputSchema,
-      "Trace a calibrated photo ROI, write an ROI-zoomed contour overlay PNG (includeOverlayImage for inline JPEG), and optionally save a new .svg (saveSvgName, non-overwriting).",
+      "Trace a calibrated photo ROI, write an ROI-zoomed contour overlay PNG (annotateVertices/includeVertices for editing; includeOverlayImage for inline JPEG), and optionally save a new .svg.",
       false, async ({
         photoRef, roi, calibrationOverride, boundary, highDetail, sensitivity,
-        includeInteriorHoles, marginMm, saveSvgName, includeOverlayImage,
+        includeInteriorHoles, marginMm, annotateVertices, includeVertices, saveSvgName, includeOverlayImage,
       }, signal) => {
         if (!this.workspace.readPhoto) {
           throw new LibraryError("storage", "Photo tracing requires a connected local library folder.");
@@ -881,6 +991,8 @@ export class AutomationService {
           sensitivity,
           includeInteriorHoles,
           marginMm,
+          annotateVertices,
+          includeVertices,
           includeInlineJpeg: Boolean(includeOverlayImage),
         }, signal);
         checkCancellation(signal);
@@ -920,6 +1032,7 @@ export class AutomationService {
           mmPerPx: traced.mmPerPx,
           detector: traced.detector,
           outlineSummary: traced.outlineSummary,
+          ...(traced.contours ? { contours: traced.contours } : {}),
           inferredOccludedEdge: traced.inferredOccludedEdge,
           estimatedEdgeRegionCount: traced.estimatedEdgeRegionCount,
           warnings: traced.warnings,
@@ -928,6 +1041,146 @@ export class AutomationService {
         };
         if (includeOverlayImage && traced.inlineOverlayJpegBase64) {
           return withMcpImages(response, [{ data: traced.inlineOverlayJpegBase64, mimeType: "image/jpeg" }]);
+        }
+        return response;
+      }),
+    edit_trace_outline: tool(editTraceOutlineInputSchema,
+      "Edit a traced outline (replace_span, delete/move/insert vertices, contours, roles, symmetry, simplify), re-render ROI-zoomed photo overlay, and optionally save or CAS-replace an .svg.",
+      false, async ({
+        svgRef, contours, workingSizePx, mmPerPx, photoRef, roi, calibrationOverride,
+        edits, annotateVertices, includeVertices, saveSvgName, replaceSvg, includeOverlayImage,
+      }, signal) => {
+        if (!this.compute.editTraceOutline) {
+          throw new LibraryError("storage", "Contour editing requires a configured trace compute runner.");
+        }
+        if (saveSvgName) {
+          if (RESERVED_POCKETRY_PREFIX_RE.test(saveSvgName)) {
+            throw new LibraryError("validation", "saveSvgName must not start with the reserved pocketry- prefix.");
+          }
+          if (!this.workspace.writeSvgImport) {
+            throw new LibraryError("storage", "Saving edited SVGs requires a writable local library folder.");
+          }
+          if (this.workspace.svgImportExists && await this.workspace.svgImportExists(saveSvgName)) {
+            throw new LibraryError(
+              "conflict",
+              `An SVG file named "${saveSvgName}" already exists in the library folder. Choose a different saveSvgName or use replaceSvg.`,
+              { svgRef: saveSvgName },
+            );
+          }
+        }
+        if (replaceSvg) {
+          if (RESERVED_POCKETRY_PREFIX_RE.test(replaceSvg.svgRef)) {
+            throw new LibraryError("validation", "replaceSvg.svgRef must not start with the reserved pocketry- prefix.");
+          }
+          if (!this.workspace.replaceSvgImport) {
+            throw new LibraryError("storage", "Replacing SVGs requires a writable local library folder.");
+          }
+        }
+        let svgText: string | undefined;
+        let sourceSvgSha256: string | undefined;
+        if (svgRef) {
+          const svgBytes = await this.workspace.readSvgImport(svgRef, MAX_SVG_BYTES);
+          if (svgBytes.byteLength > MAX_SVG_BYTES) {
+            throw new LibraryError("resource-limit", "The SVG outline exceeds the 2 MiB size limit.");
+          }
+          sourceSvgSha256 = await digest(svgBytes);
+          svgText = decodeSvgBytes(svgBytes);
+          checkCancellation(signal);
+        }
+        let photoBytes: Uint8Array | undefined;
+        if (photoRef) {
+          if (!this.workspace.readPhoto) {
+            throw new LibraryError("storage", "Photo overlay rendering requires a connected local library folder.");
+          }
+          const loaded = await this.workspace.readPhoto(photoRef, TRACE_PHOTO_MAX_BYTES);
+          photoBytes = loaded.bytes;
+          checkCancellation(signal);
+        }
+        const edited = await this.compute.editTraceOutline({
+          svgText,
+          contours,
+          workingSizePx,
+          mmPerPx,
+          photoBytes,
+          roi,
+          calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
+          edits: edits as TraceContourEdit[],
+          annotateVertices: annotateVertices ?? true,
+          includeVertices: includeVertices ?? true,
+          includeInlineJpeg: Boolean(includeOverlayImage),
+        }, signal);
+        checkCancellation(signal);
+        if ((saveSvgName || replaceSvg) && edited.crossesItself) {
+          throw new LibraryError(
+            "validation",
+            "Cannot save a self-intersecting or touching contour. Preview without saveSvgName/replaceSvg and repair the crossing first.",
+          );
+        }
+        const overlayPath = await this.artifacts.write("png", edited.overlayPng);
+        const overlayArtifact = {
+          path: overlayPath,
+          bytes: edited.overlayPng.byteLength,
+          sha256: await digest(edited.overlayPng),
+          mimeType: "image/png" as const,
+        };
+        let savedSvg: { svgRef: string; path: string; bytes: number; sha256: string; replaced?: boolean } | undefined;
+        if (saveSvgName && this.workspace.writeSvgImport) {
+          try {
+            checkCancellation(signal);
+            const svgBytes = encode(edited.svgText);
+            const svgPath = await this.workspace.writeSvgImport(saveSvgName, svgBytes, MAX_SVG_BYTES);
+            savedSvg = {
+              svgRef: saveSvgName,
+              path: svgPath,
+              bytes: svgBytes.byteLength,
+              sha256: await digest(svgBytes),
+            };
+          } catch (error) {
+            await this.artifacts.remove?.(overlayPath).catch(() => {});
+            throw error;
+          }
+        } else if (replaceSvg && this.workspace.replaceSvgImport) {
+          try {
+            checkCancellation(signal);
+            const svgBytes = encode(edited.svgText);
+            const svgPath = await this.workspace.replaceSvgImport(
+              replaceSvg.svgRef,
+              replaceSvg.expectedSha256,
+              svgBytes,
+              MAX_SVG_BYTES,
+            );
+            savedSvg = {
+              svgRef: replaceSvg.svgRef,
+              path: svgPath,
+              bytes: svgBytes.byteLength,
+              sha256: await digest(svgBytes),
+              replaced: true,
+            };
+          } catch (error) {
+            await this.artifacts.remove?.(overlayPath).catch(() => {});
+            throw error;
+          }
+        }
+        const response: Record<string, unknown> = {
+          ...(svgRef ? { svgRef, sourceSvgSha256 } : {}),
+          ...(photoRef ? { photoRef } : {}),
+          ...(edited.sourcePhotoSha256 ? { sourcePhotoSha256: edited.sourcePhotoSha256 } : {}),
+          workingSizePx: edited.workingSizePx,
+          roi: edited.roi,
+          overlayCropPx: edited.overlayCropPx,
+          mmPerPx: edited.mmPerPx,
+          outlineSummary: edited.outlineSummary,
+          ...(edited.contours ? { contours: edited.contours } : {}),
+          crossesItself: edited.crossesItself,
+          warnings: edited.warnings,
+          overlayArtifact,
+          ...(savedSvg ? { savedSvg } : {}),
+        };
+        if (encode(JSON.stringify(response)).byteLength > MAX_DETAIL_BYTES) {
+          throw new LibraryError("resource-limit", "The edited contour reply exceeds the detail size limit. Pass includeVertices:false or simplify the outline.");
+        }
+        if (includeOverlayImage && edited.inlineOverlayJpegBase64) {
+          return withMcpImages(response, [{ data: edited.inlineOverlayJpegBase64, mimeType: "image/jpeg" }]);
         }
         return response;
       }),

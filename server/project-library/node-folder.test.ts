@@ -441,6 +441,20 @@ describe("NodeLibraryFolder staged-plan retention", () => {
       expect(await folder.svgImportExists("traced-wrench.svg")).toBe(true);
       expect(await readFile(writtenPath, "utf8")).toBe(SAMPLE_SVG);
       await expect(folder.writeSvgImport("traced-wrench.svg", svgBytes)).rejects.toMatchObject({ code: "conflict" });
+
+      // Compare-and-swap replaceSvgImport verifies expectedSha256 and rejects stale digests, missing files, and symlinks.
+      const originalDigest = await digest(svgBytes);
+      const updatedSvg = `${SAMPLE_SVG}<!-- revised -->\n`;
+      const updatedBytes = encode(updatedSvg);
+      await expect(folder.replaceSvgImport("traced-wrench.svg", "0".repeat(64), updatedBytes)).rejects.toMatchObject({ code: "conflict" });
+      await expect(folder.replaceSvgImport("missing.svg", originalDigest, updatedBytes)).rejects.toMatchObject({ code: "not-found" });
+      await expect(folder.replaceSvgImport("pocketry-bad.svg", originalDigest, updatedBytes)).rejects.toMatchObject({ code: "validation" });
+      const replacedPath = await folder.replaceSvgImport("traced-wrench.svg", originalDigest, updatedBytes);
+      expect(replacedPath).toBe(writtenPath);
+      expect(await readFile(replacedPath, "utf8")).toBe(updatedSvg);
+      // Re-using the stale original digest now fails with conflict.
+      await expect(folder.replaceSvgImport("traced-wrench.svg", originalDigest, svgBytes)).rejects.toMatchObject({ code: "conflict" });
+
       const remainingEntries = await readdir(root);
       expect(remainingEntries.some(name => name.startsWith(".pocketry-svg-incomplete-"))).toBe(false);
     } finally {

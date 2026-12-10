@@ -10,6 +10,16 @@ or second print and looks deliberate. Pocketry runs entirely in their browser:
 **Trace** (site root) turns a calibrated photo into an outline, **Bin** (/bin)
 turns outlines into pockets in a printable bin.
 
+This skill works in three modular modes (separately or chained together):
+- **Bin design only:** start from existing calibrated `.svg` outlines,
+  parametric basic shapes (`add_basic_pocket`), or hollow compartment bins
+  (skip photo tracing entirely).
+- **Photo tracing only:** trace and clean tool photos into calibrated `.svg`
+  files (or invoke the standalone `pocketry-photo-tracer` skill directly).
+- **End-to-end photo-to-bin:** trace and clean contours first, then carry the
+  saved `.svg` outlines straight into bin layout, finger access, labels, and
+  fit-check export.
+
 The full reference, with every control, default, limit and troubleshooting
 table, is [references/pocketry-bin-design-guide.md](references/pocketry-bin-design-guide.md).
 Read the section you need before giving numbers. Control names in **bold** are
@@ -243,16 +253,22 @@ at https://pocketry.xyz/feedback after they approve it.
 
 If Pocketry's local CLI/MCP tools are connected to a local folder, read section
 15 of the reference first:
-- Trace root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with `list_imports`
-  (`photos[].filename`) → `inspect_photo(photoRef, includeOverlayImage: true)`
-  (MCP only — `includeOverlayImage: true` sends a photo-derived `<= 512 KiB`
-  JPEG overlay to the configured MCP client; CLI reads `overlayArtifact.path`;
-  pass optional `calibrationOverride` in uncalibrated `workingSizePx`) →
-  `trace_photo` (verify the ROI-zoomed contour overlay, warnings, and caliper dimensions
-  before setting non-overwriting `saveSvgName`, leaving `marginMm` at 0). Hand
-  off outlines needing manual point-erasing, editable curves, symmetry
-  mirroring, or contour role changes to Browser Trace (**Save SVG to local
-  folder**).
+- Trace and clean root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with
+  `list_imports` (`photos[].filename`) →
+  `inspect_photo(photoRef, includeOverlayImage: true)` (MCP only —
+  `includeOverlayImage: true` sends a photo-derived `<= 512 KiB` JPEG overlay
+  to the configured MCP client; CLI reads `overlayArtifact.path`; pass optional
+  `calibrationOverride` in uncalibrated `workingSizePx`) → `trace_photo` (pass
+  `annotateVertices: true` and `includeVertices: true` when inspecting for
+  cleanup; retry `highDetail: true` if `topologyRejected: true` or thin shafts
+  drop out; leave `marginMm` at 0) → **`edit_trace_outline`** whenever visual
+  inspection spots a local shadow loop, glare nub, clipped edge, stray contour,
+  or asymmetry (`replace_span`, `delete_vertices`, `move_vertex`,
+  `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role`,
+  `apply_symmetry`, `simplify`), verifying the re-rendered photo overlay and
+  `crossesItself === false` before saving with non-overwriting `saveSvgName` or
+  compare-and-swap `replaceSvg`. (This tracing loop can also run standalone via
+  the `pocketry-photo-tracer` skill.)
 - Inspect projects with `read_project(detail: "layout")` (not `"geometry"`) and
   `export_revision(format: "layout-svg")` (2D preview, no 3D build).
 - Plan a single-pocket SVG bin with `list_imports` → `stage_svg_bin(svgRef)` →
