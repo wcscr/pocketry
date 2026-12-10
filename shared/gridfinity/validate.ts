@@ -1,6 +1,6 @@
 import { compartmentLabelTabPlacements, compartmentLayoutError } from "./compartments";
 import { binWidthMm, binLengthMm } from "./bin-size";
-import { refinedMagnetPocketConflict, refinedMagnetsActive } from "./refined-magnet-compatibility";
+import { refinedMagnetFingerConflict, refinedMagnetPocketConflict, refinedMagnetsActive } from "./refined-magnet-compatibility";
 import { DEFAULT_REFINED_MAGNETS, MIN_REFINED_MAGNET_ROOF_MM, REFINED_MAGNET_HEIGHT_ALLOWANCE_MM } from "./construction";
 import { hasSmoothBase, ultim8PegCenters } from "./peg-bottom";
 import { hasPocketTilt, pocketAxis } from "./pocket-orientation";
@@ -733,6 +733,11 @@ function validateFingerHoleAgainstBin(
       fingerHoleIds: [hole.id],
       message: `${label} leaves less than ${D_DIV} mm of material against the wall.`,
     });
+  }
+
+  if (refinedMagnetsActive(spec)) {
+    const conflict = refinedMagnetFingerConflict(spec, hole);
+    if (conflict) issues.push({ code: "refined-magnet-finger", severity: "error", fingerHoleIds: [hole.id], message: conflict });
   }
 
   const surface = resolvePocketDepth(spec, { mode: "mm", value: hole.depthMm });

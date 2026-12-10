@@ -15,6 +15,11 @@ bottom, switch to standard magnets or turn magnets off. An outline that keeps
 material can still extend to the bottom. For split pockets, each cutting
 section must leave enough floor.
 
+Where a finger opening overlaps a refined bore, entry channel or removal slot,
+the depth control leaves at least 1.2 mm of roof above the cavity. The check
+reserves that roof across the opening’s footprint, including for scoops.
+Move the opening clear of the hardware to cut deeper.
+
 Turn off screw holes and standard crush ribs before selecting refined magnets.
 Use **Refined crush depth** to adjust grip. The editor explains unavailable
 choices beside the control and keeps existing pockets and hardware selections.
@@ -22,8 +27,9 @@ An imported backup can be opened for repair. Browser and CLI 3D exports and
 CLI edit commits report conflicts until they are resolved.
 Flat and peg bottoms retain these settings without using socket holes.
 
-The bottom skin prevents downward escape; sideways retention relies on the
-eight crush contacts. Slide the magnet in and push it fully home so it wedges
+The bottom skin holds the magnet from below. The bore starts with eight lobes.
+The entry and optional removal slot cut away some of them, and the remaining
+ribs grip the magnet. Slide the magnet in and push it fully home so it wedges
 in the bore; resting it in the entry is not enough. With 0 mm crush the magnet
 is loose and falls out. Test prints of the defaults held 6 × 2 mm magnets in
 PLA, PETG and PCTG. One PCTG print fit best with a 6.15 mm diameter, so tune
@@ -39,8 +45,8 @@ entries rotate toward exposed sides.
 
 `client/src/lib/gridfinity/refined-base.ts` adapts Gridfinity Extended by ostat,
 revision `94d5a3e2d39e0b90894c042a255fc487cfcc9197`, under GPL-3.0-only.
-Arucious ported Extended’s captive side entry and extraction relief. The eight
-crush contacts reuse Pocketry’s MIT-licensed Gridfinity Rebuilt profile by
+Arucious ported Extended’s captive side entry and extraction relief. The
+eight-lobe bore reuses Pocketry’s MIT-licensed Gridfinity Rebuilt profile by
 Kenneth Hodson. Its bore diameter is the outer limit of the ribs.
 [Extended recess and release](https://github.com/ostat/gridfinity_extended_openscad/blob/94d5a3e2d39e0b90894c042a255fc487cfcc9197/modules/module_magnet.scad)
 · [Rebuilt rib profile](https://github.com/kennetek/gridfinity-rebuilt-openscad/blob/910e22d8607fd7f5f51ad5e5cbc5287a76810bfd/src/core/gridfinity-rebuilt-holes.scad)

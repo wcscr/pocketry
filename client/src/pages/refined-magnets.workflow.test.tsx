@@ -1,7 +1,7 @@
 import { EMPTY_PROJECT, flushHydration, renderPage, openSettingsSection, openConstructionGroup, clickBinHistory, rectangularShape, selectPocket } from "./bin-designer.test-support";
 import * as React from "react";
 import { expect, it, vi } from "vitest";
-import { parseCutoutPlacement } from "@shared/gridfinity/cutout";
+import { fingerHoleSchema, parseCutoutPlacement } from "@shared/gridfinity/cutout";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { DEFAULT_REFINED_MAGNETS } from "@shared/gridfinity/construction";
 import * as ProjectPersistence from "@/lib/project/persist";
@@ -106,5 +106,34 @@ it("explains the disabled Through button when choosing a new pocket's depth", as
     const through = [...prompt.querySelectorAll("button")].find(b => b.textContent === "Through — no bottom")!;
     expect(through.disabled).toBe(true);
     expect(prompt.textContent).toContain("Keep a 7 mm floor or use standard magnets.");
+  } finally { unmount(); }
+});
+
+it.each(["finger first", "magnets first"] as const)("protects the finger-access roof with %s", async order => {
+  const magnets = order === "magnets first";
+  const finger = fingerHoleSchema.parse({ id: "thumb", kind: "straight", center: { x: 13, y: 13 },
+    diameterMm: 11, depthMm: magnets ? 10 : 12 });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, fingerHoles: [finger],
+    spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 1, gridY: 1, heightUnits: 2, fill: "solid", lip: "none",
+      magnetHoles: true, magnetStyle: magnets ? "refined" : "standard" }) });
+  const { container, unmount } = renderPage();
+  try {
+    await flushHydration();
+    if (magnets) {
+      openSettingsSection(container, "finger-holes");
+      React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-finger-hole-thumb"]')!.click());
+      const properties = container.querySelector('#finger-access-properties')!;
+      const depth = properties.querySelector<HTMLInputElement>('[aria-label="Depth in millimeters"]')!;
+      expect(Number(depth.max)).toBeCloseTo(10.2);
+      expect(properties.textContent).toContain("Move it to cut deeper");
+    } else {
+      openSettingsSection(container, "construction");
+      openConstructionGroup(container, "base");
+      expect(container.textContent).toContain("Move it or reduce its depth");
+      React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Magnet style"]')!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
+      const refined = [...document.querySelectorAll('[role="option"]')].find(item => item.textContent === "Refined side entry");
+      expect(refined?.getAttribute("aria-disabled")).toBe("true");
+    }
   } finally { unmount(); }
 });

@@ -8,7 +8,7 @@ export const refinedMagnetSchema = z.object({
   sideAccess: z.enum(["left", "right"]).default("right"),
   easyRelease: z.enum(["off", "auto"]).default("auto"),
   cornerOnly: z.boolean().default(true),
-  /** Eight smooth friction contacts; 0.15 mm holds a pushed-in 6 × 2 mm magnet. */
+  /** Radial crush depth of the ribs left around the side-entry opening. */
   crushDepthMm: z.number().finite().min(0).max(.3).default(.15),
 }).strict();
 export type RefinedMagnetSettings = z.infer<typeof refinedMagnetSchema>;

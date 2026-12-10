@@ -1,5 +1,5 @@
 import type { Point, Ring } from "@shared/geometry/types";
-import { pointInRing, ringBounds } from "@shared/geometry/rings";
+import { rectOverlapsRing, ringBounds } from "@shared/geometry/rings";
 import {
   fingerHoleFootprintRing, pocketLayoutAllowanceMm, pocketOccupiedOutline, signedDistanceToInterior,
   type CutoutPlacement, type FingerHole, type TracedShape,
@@ -23,33 +23,6 @@ const MAX_CANDIDATES = 2500;
 
 /** Something on the fill surface that text must not overlap, grown by `growMm`. */
 export interface SurfaceTextObstacle { ring: Ring; growMm: number }
-
-type Rect = { minX: number; minY: number; maxX: number; maxY: number };
-
-function cross(o: Point, a: Point, b: Point): number {
-  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-}
-
-function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
-  const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
-  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
-}
-
-/** Rectangle/polygon overlap: a vertex inside, containment, or crossing edges. */
-function rectOverlapsRing(rect: Rect, ring: Ring, ringRect: Rect): boolean {
-  if (rect.maxX < ringRect.minX || rect.minX > ringRect.maxX || rect.maxY < ringRect.minY || rect.minY > ringRect.maxY) return false;
-  const corners = [
-    { x: rect.minX, y: rect.minY }, { x: rect.maxX, y: rect.minY },
-    { x: rect.maxX, y: rect.maxY }, { x: rect.minX, y: rect.maxY },
-  ];
-  if (ring.some(p => p.x >= rect.minX && p.x <= rect.maxX && p.y >= rect.minY && p.y <= rect.maxY)) return true;
-  if (corners.some(corner => pointInRing(ring, corner))) return true;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length];
-    for (let j = 0; j < 4; j++) if (segmentsIntersect(a, b, corners[j], corners[(j + 1) % 4])) return true;
-  }
-  return false;
-}
 
 /**
  * Find the first clear spot on a solid bin surface, scanning from the front

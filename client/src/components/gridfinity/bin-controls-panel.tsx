@@ -29,7 +29,10 @@ import { MaterialColorSwatch } from "./material-color-swatch";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { createPortal } from "react-dom";
 import { ZodError } from "zod";
-import { refinedMagnetPocketConflict, refinedMagnetsActive, throughChoiceConflict, THROUGH_MAGNET_HINT } from "@shared/gridfinity/refined-magnet-compatibility";
+import {
+  fingerMagnetDepthHint, refinedFingerDepthLimit, refinedMagnetFingerConflict, refinedMagnetPocketConflict,
+  refinedMagnetsActive, throughChoiceConflict, THROUGH_MAGNET_HINT,
+} from "@shared/gridfinity/refined-magnet-compatibility";
 import { RefinedMagnetControls } from "./refined-magnet-controls";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
@@ -488,8 +491,12 @@ export function BinControlsPanel({
       const reason = refinedMagnetPocketConflict(spec, pocket, shapesById.get(pocket.shapeId));
       if (reason) return reason;
     }
+    for (const hole of fingerHoles) {
+      const reason = refinedMagnetFingerConflict(spec, hole);
+      if (reason) return reason;
+    }
     return null;
-  }, [spec, cutouts, shapesById]);
+  }, [spec, cutouts, shapesById, fingerHoles]);
 
   const pauseMagnetsOnFeet = hasSmoothBase(spec) && spec.magnetHoles && spec.magnetStyle === "refined" && !!refinedDisabledReason;
   const dims = useMemo(() => binDimensionsMm(spec), [spec]);
@@ -681,6 +688,7 @@ export function BinControlsPanel({
   const selectedFingerHole =
     fingerHoles.find((hole) => hole.id === selectedFingerHoleId) ?? null;
   const fingerSizeLimits = selectedFingerHole ? fingerHoleSizeLimits(selectedFingerHole, spec) : null;
+  const magnetDepthLimit = selectedFingerHole && refinedActive ? refinedFingerDepthLimit(spec, selectedFingerHole) : null;
   const depthCutout = selectedCutout && selectedCutout.split && !selectedCutout.profileBottom
     ? { ...selectedCutout, depth: selectedCutout.split.depths[selectedPocketSection] }
     : selectedCutout;
@@ -1352,12 +1360,15 @@ export function BinControlsPanel({
                 )}
 
                 <section className="space-y-2" aria-label="Finger access depth">
-                  <MmSlider
+                  {magnetDepthLimit !== null && <p role="status" className="text-xs text-muted-foreground">
+                    {fingerMagnetDepthHint(magnetDepthLimit)}
+                  </p>}
+                  {(magnetDepthLimit === null || magnetDepthLimit >= 1) && <MmSlider
                     label="Depth"
                     hint="New access starts 1 mm above the highest pocket floor, including split sections. Without a pocket floor, it starts at 12 mm. Depth is limited to 1 mm minimum and the bin height."
                     value={effectiveFingerHoleDepthMm(selectedFingerHole)}
                     min={1}
-                    max={fingerSizeLimits.depthMm}
+                    max={Math.min(fingerSizeLimits.depthMm, magnetDepthLimit ?? Infinity)}
                     step={0.5}
                     onChange={(depthMm, transient) =>
                       dispatch({
@@ -1368,7 +1379,7 @@ export function BinControlsPanel({
                         transient,
                       })
                     }
-                  />
+                  />}
 
                 </section>
                 <details open={!!inspector || undefined} className="group/size border-t pt-1 text-xs" data-testid="finger-size-settings">

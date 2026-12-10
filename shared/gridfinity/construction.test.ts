@@ -1,4 +1,4 @@
-import { parseCutoutPlacement, tracedShapeSchema } from "./cutout";
+import { fingerHoleSchema, parseCutoutPlacement, tracedShapeSchema } from "./cutout";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_REFINED_MAGNETS, refinedMagnetSchema } from "./construction";
 import { parseBinSpec } from "./types";
@@ -69,4 +69,43 @@ it("validates actual cut floors for refined magnets, including split and raised 
   expect(conflict({ depth: blind })).toBeUndefined();
   expect(conflict({}, parseBinSpec({ ...spec, magnetStyle: "standard" }))).toBeUndefined();
   expect(conflict({}, parseBinSpec({ ...spec, flatBottom: true }))).toBeUndefined();
+});
+
+describe("finger access over refined magnet hardware", () => {
+  const spec = parseBinSpec({ gridX: 1, gridY: 1, heightUnits: 2, fill: "solid", lip: "none", ...refinedConstructionPreset() });
+  const finger = fingerHoleSchema.parse({ id: "finger", kind: "straight", diameterMm: 11, depthMm: 12, center: { x: 13, y: 13 } });
+  function conflict(patch: Partial<typeof finger>, bin = spec) {
+    return validateLayout(bin, [], new Map(), [{ ...finger, ...patch }]).find(issue => issue.code === "refined-magnet-finger");
+  }
+  it("blocks the reported cut, permits a 1.2 mm roof and leaves clear or inactive placements alone", () => {
+    expect(conflict({})).toMatchObject({ severity: "error", fingerHoleIds: [finger.id] });
+    expect(conflict({ depthMm: 10.2 })).toBeUndefined();
+    expect(conflict({ depthMm: 10.21 })).toBeDefined();
+    expect(conflict({ center: { x: 0, y: 0 } })).toBeUndefined();
+    expect(conflict({}, { ...spec, magnetStyle: "standard" })).toBeUndefined();
+    expect(conflict({}, { ...spec, magnetHoles: false })).toBeUndefined();
+    expect(conflict({}, { ...spec, flatBottom: true })).toBeUndefined();
+    expect(conflict({ depthMm: 10.2 }, { ...spec, refinedMagnet: { ...DEFAULT_REFINED_MAGNETS, thicknessMm: 2.5 } })).toBeDefined();
+  });
+  it("checks the entry side and the optional removal slot even when the opening misses the bore", () => {
+    const opening = { diameterMm: 6, center: { x: 18.9, y: 17.9 } };
+    expect(conflict(opening)).toBeDefined();
+    expect(conflict(opening, { ...spec, refinedMagnet: { ...DEFAULT_REFINED_MAGNETS, sideAccess: "left" } })).toBeDefined();
+    const rightOnly = { diameterMm: 6, center: { x: 13, y: 20 } };
+    expect(conflict(rightOnly)).toBeDefined();
+    expect(conflict(rightOnly, { ...spec, refinedMagnet: { ...DEFAULT_REFINED_MAGNETS, sideAccess: "left" } })).toBeUndefined();
+    const relief = { diameterMm: 6, center: { x: 13, y: 5.5 } };
+    expect(conflict(relief)).toBeDefined();
+    expect(conflict(relief, { ...spec, refinedMagnet: { ...DEFAULT_REFINED_MAGNETS, easyRelease: "off" } })).toBeUndefined();
+  });
+  it("checks rotated slots and observes corner-only placement on a custom footprint", () => {
+    const slot = { kind: "flat-ended-straight" as const, diameterMm: 6, lengthMm: 42, center: { x: 0, y: 0 } };
+    expect(conflict(slot)).toBeUndefined();
+    expect(conflict({ ...slot, rotationDeg: 45 })).toBeDefined();
+    const bin = parseBinSpec({ ...spec, gridX: 2, gridY: 2,
+      footprint: { kind: "custom", cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 0 }] } });
+    const inner = { center: { x: -8, y: -8 }, diameterMm: 6 };
+    expect(conflict(inner, bin)).toBeUndefined();
+    expect(conflict(inner, { ...bin, refinedMagnet: { ...DEFAULT_REFINED_MAGNETS, cornerOnly: false } })).toBeDefined();
+  });
 });
