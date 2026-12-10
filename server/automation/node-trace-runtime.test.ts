@@ -27,6 +27,27 @@ import {
 } from "./node-trace-runtime";
 import { MAX_MCP_IMAGE_BYTES, withMcpImages } from "./stdio";
 
+/** Render a synthetic plain white-background photo with one dark rectangular tool (no ArUco markers). */
+async function buildPlainPhoto(
+  width: number,
+  height: number,
+  rect: { x: number; y: number; w: number; h: number },
+): Promise<Uint8Array> {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const inRect = x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+      const v = inRect ? 30 : 246;
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  return encodePng({ width, height, data });
+}
+
 /** Render a synthetic Pocketry calibration sheet (v3/v2 markers) with a dark rectangular tool. */
 async function buildCalibratedSheetPhoto(
   toolWidthMm: number,
@@ -501,5 +522,68 @@ describe("node-trace-runtime and Node-portable processImage", () => {
     expect(editedInline.overlayPng.byteLength).toBeGreaterThan(200);
     const imported = importSvgShape(editedInline.svgText, { name: "Sym Tool", id: "sym-1" });
     expect(imported.bboxMm.maxX - imported.bboxMm.minX).toBeCloseTo(editedInline.outlineSummary.widthMm, 0);
+
+    // Standalone edit preserves both sourcePhotoSha256 and calibration provenance (including hyphenated modes).
+    const standaloneFromCalibrated = await editTraceOutlineInNode({
+      svgText: traced.svgText,
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.4 }],
+    });
+    expect(standaloneFromCalibrated.sourcePhotoSha256).toBe(traced.sourceSha256);
+    expect(standaloneFromCalibrated.svgText).toContain(`sourcePhotoSha256=${traced.sourceSha256}`);
+    expect(standaloneFromCalibrated.svgText).toContain(`calibration=${traced.calibrationStatus}`);
+
+    // Reopening a traced SVG against a different same-sized photo is rejected (no silent source rebinding).
+    const otherPhotoBytes = await buildCalibratedSheetPhoto(38, 18, 4);
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneFromCalibrated.svgText,
+      photoBytes: otherPhotoBytes,
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/sourcePhotoSha256 mismatch/i) });
+
+    // Reopening a manual-ruler SVG with a doubled ruler scale rejects instead of silently keeping the old width,
+    // and standalone editing preserves both manual-ruler provenance and ruler metadata.
+    const plainPhotoA = await buildPlainPhoto(320, 240, { x: 100, y: 70, w: 110, h: 80 });
+    const plainPhotoB = await buildPlainPhoto(320, 240, { x: 80, y: 60, w: 140, h: 90 });
+    const rulerOverride = {
+      kind: "manual-ruler" as const,
+      startPx: { x: 20, y: 20 },
+      endPx: { x: 220, y: 20 },
+      lengthMm: 50,
+    };
+    const rulerTraced = await tracePhotoInNode({
+      photoBytes: plainPhotoA,
+      roi: { x: 60, y: 40, width: 200, height: 150 },
+      calibrationOverride: rulerOverride,
+      boundary: "color",
+      includeVertices: true,
+    });
+    const standaloneRuler = await editTraceOutlineInNode({
+      svgText: rulerTraced.svgText,
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.3 }],
+    });
+    expect(standaloneRuler.sourcePhotoSha256).toBe(rulerTraced.sourceSha256);
+    expect(standaloneRuler.svgText).toContain(`sourcePhotoSha256=${rulerTraced.sourceSha256}`);
+    expect(standaloneRuler.svgText).toContain("calibration=manual-ruler");
+    expect(standaloneRuler.svgText).toContain("<dc:rulerLengthMm>50</dc:rulerLengthMm>");
+
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneRuler.svgText,
+      photoBytes: plainPhotoB,
+      calibrationOverride: rulerOverride,
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/sourcePhotoSha256 mismatch/i) });
+
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneRuler.svgText,
+      photoBytes: plainPhotoA,
+      calibrationOverride: { ...rulerOverride, lengthMm: 100 },
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/calibration scale.*does not match/i) });
+
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneRuler.svgText,
+      photoBytes: plainPhotoA,
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/uncalibrated/i) });
   }, 60_000);
 });

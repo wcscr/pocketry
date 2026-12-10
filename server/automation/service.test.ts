@@ -3172,7 +3172,26 @@ describe("local automation commands", () => {
     }, signal);
     expect(imported.outcome.status).toBe("published");
 
-    // Phase 8.6: edit_trace_outline previews edits on the photo, rejects saving self-intersections, and CAS-replaces SVGs cleanly.
+    // Phase 8.6: direct trace_photo -> edit_trace_outline handoff accepts indexed contours unchanged.
+    const tracedWithVertices = await traceService.commands.trace_photo.execute({
+      photoRef: "driver-photo.png",
+      roi: { x: 50, y: 40, width: 220, height: 160 },
+      calibrationOverride,
+      boundary: "color",
+      includeVertices: true,
+    }, signal);
+    const directHandoff = await traceService.commands.edit_trace_outline.execute({
+      contours: tracedWithVertices.contours as never,
+      photoRef: "driver-photo.png",
+      calibrationOverride,
+      roi: { x: 50, y: 40, width: 220, height: 160 },
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.5 }],
+      includeVertices: true,
+    }, signal);
+    expect(directHandoff.crossesItself).toBe(false);
+    expect((directHandoff.contours as { contourIndex: number; outer: { i: number; x: number; y: number }[] }[])[0].outer.length).toBeGreaterThanOrEqual(4);
+
+    // Phase 8.6: edit_trace_outline previews edits on the photo, rejects saving self-intersections and zero-area pockets, and CAS-replaces SVGs cleanly.
     const editedPreview = await traceService.commands.edit_trace_outline.execute({
       svgRef: "traced-driver.svg",
       photoRef: "driver-photo.png",
@@ -3189,6 +3208,16 @@ describe("local automation commands", () => {
     const previewContours = editedPreview.contours as { outer: unknown[] }[];
     expect(previewContours[0].outer.length).toBeGreaterThanOrEqual(4);
     expect(extractMcpImages(editedPreview)).toHaveLength(1);
+
+    // Zero-area collinear triangle is refused before saving (cannot produce an un-importable pocket).
+    await expect(traceService.commands.edit_trace_outline.execute({
+      contours: [{ outer: [{ x: 100, y: 100 }, { x: 155, y: 100 }, { x: 125, y: 130 }] }],
+      workingSizePx: { width: 320, height: 240 },
+      mmPerPx: 0.25,
+      edits: [{ type: "move_vertex", contourIndex: 0, index: 2, point: { x: 125, y: 100 } }],
+      saveSvgName: "flat-triangle.svg",
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/zero-area/i) });
+    expect(await folder.svgImportExists("flat-triangle.svg")).toBe(false);
 
     // Self-intersecting edit is allowed in preview (so agent can inspect it) but refused when saving.
     const crossingEdits = [

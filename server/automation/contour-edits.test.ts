@@ -163,5 +163,30 @@ describe("applyContourEdits", () => {
       [{ type: "move_vertex", contourIndex: 3, index: 0, point: { x: 110, y: 110 } }],
       { mmPerPx: 0.25 },
     )).rejects.toThrow(/out of range/);
+
+    // Rejects moving a triangle vertex onto the opposing edge (zero-area non-crossing pocket).
+    await expect(applyContourEdits(
+      [{ outer: [{ x: 100, y: 100 }, { x: 155, y: 100 }, { x: 125, y: 130 }], holes: [] }],
+      [{ type: "move_vertex", contourIndex: 0, index: 2, point: { x: 125, y: 100 } }],
+      { mmPerPx: 0.25 },
+    )).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/zero-area/i) });
+
+    // Rejects collapsing a hole ring to zero area.
+    await expect(applyContourEdits(
+      [{
+        outer: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }],
+        holes: [[{ x: 50, y: 50 }, { x: 90, y: 50 }, { x: 70, y: 80 }]],
+      }],
+      [{ type: "move_vertex", contourIndex: 0, holeIndex: 0, index: 2, point: { x: 70, y: 50 } }],
+      { mmPerPx: 0.25 },
+    )).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/zero-area/i) });
+
+    // Symmetric self-intersecting bowtie (zero net signed area) still previews with crossesItself: true so it can be repaired.
+    const symmetricBowtie = await applyContourEdits(
+      [{ outer: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], holes: [] }],
+      [{ type: "move_vertex", contourIndex: 0, index: 1, point: { x: 100, y: 100 } }, { type: "move_vertex", contourIndex: 0, index: 2, point: { x: 100, y: 0 } }],
+      { mmPerPx: 0.25 },
+    );
+    expect(symmetricBowtie.crossesItself).toBe(true);
   });
 });

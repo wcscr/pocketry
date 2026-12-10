@@ -341,6 +341,8 @@ describe("stdio automation", () => {
       ["trace_photo", { photoRef: "wrench.jpg", saveSvgName: "CON.svg" }, false],
       ["edit_trace_outline", { svgRef: "wrench.svg", photoRef: "wrench.jpg", edits: [{ type: "replace_span", contourIndex: 0, fromIndex: 2, toIndex: 5, points: [{ x: 100, y: 120 }] }], includeOverlayImage: true }, true],
       ["edit_trace_outline", { contours: [{ outer: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] }], workingSizePx: { width: 200, height: 200 }, mmPerPx: 0.25, edits: [{ type: "apply_symmetry", contourIndex: 0, side: "average" }], saveSvgName: "sym.svg" }, true],
+      ["edit_trace_outline", { contours: [{ contourIndex: 0, outer: [{ i: 0, x: 0, y: 0 }, { i: 1, x: 50, y: 0 }, { i: 2, x: 50, y: 50 }], holes: [[{ i: 0, x: 10, y: 10 }, { i: 1, x: 20, y: 10 }, { i: 2, x: 20, y: 20 }]] }], workingSizePx: { width: 200, height: 200 }, mmPerPx: 0.25, edits: [] }, true],
+      ["edit_trace_outline", { contours: [{ contourIndex: 0, extra: 1, outer: [{ i: 0, x: 0, y: 0 }, { i: 1, x: 50, y: 0 }, { i: 2, x: 50, y: 50 }] }], workingSizePx: { width: 200, height: 200 }, mmPerPx: 0.25, edits: [] }, false],
       ["edit_trace_outline", { svgRef: "wrench.svg", edits: [], replaceSvg: { svgRef: "wrench.svg", expectedSha256: hex64 } }, true],
       ["edit_trace_outline", { edits: [] }, false],
       ["edit_trace_outline", { svgRef: "wrench.svg", contours: [{ outer: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] }], edits: [] }, false],

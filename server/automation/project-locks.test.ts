@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
+import { digest, encode } from "../../shared/project-library/format";
 import { folderFixture } from "../project-library/folder.test-support";
 import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../project-library/node-folder";
 import { MCP_VERSION } from "./stdio";
@@ -209,6 +210,57 @@ describe("automation project locks across worker processes", () => {
       expect(remaining).toHaveLength(MAX_STAGED_PLANS);
       expect(remaining).toContain(stagedPlanFilename(resA.result.planId));
       expect(remaining).toContain(stagedPlanFilename(resB.result.planId));
+    }
+  }, 30_000);
+
+  it("serializes concurrent replaceSvgImport across two OS processes so one writer receives conflict", async () => {
+    const initial = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10"><rect x="1" y="1" width="18" height="8"/></svg>\n';
+    const targetPath = await folder.writeSvgImport("race-cross-proc.svg", encode(initial));
+    let expectedSha = await digest(encode(initial));
+    const script = [
+      'import { NodeLibraryFolder } from "./server/project-library/node-folder.ts";',
+      'const [root, name, expected, payload] = process.argv.slice(1);',
+      'const folder = await NodeLibraryFolder.connect(root);',
+      'try {',
+      '  await folder.replaceSvgImport(name, expected, new TextEncoder().encode(payload));',
+      '  console.log(JSON.stringify({ ok: true }));',
+      '} catch (err) {',
+      '  console.log(JSON.stringify({ ok: false, code: err?.code ?? "unknown" }));',
+      '}',
+    ].join("\n");
+
+    const runChild = (expected: string, payload: string) => new Promise<{ ok: boolean; code?: string }>((resolve, reject) => {
+      const child = spawn(
+        process.execPath,
+        ["--import", "tsx", "--input-type=module", "-e", script, root, "race-cross-proc.svg", expected, payload],
+        { cwd: repo, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      let out = "";
+      let err = "";
+      child.stdout.setEncoding("utf8").on("data", (c: string) => { out += c; });
+      child.stderr.setEncoding("utf8").on("data", (c: string) => { err += c; });
+      child.once("error", reject);
+      child.once("close", (code) => {
+        if (code !== 0) return reject(new Error(`Child exited ${code}: ${err}`));
+        resolve(JSON.parse(out.trim()));
+      });
+    });
+
+    for (let round = 0; round < 3; round++) {
+      const payloadA = `${initial}<!-- proc A round ${round} -->\n`;
+      const payloadB = `${initial}<!-- proc B round ${round} -->\n`;
+      const [resA, resB] = await Promise.all([
+        runChild(expectedSha, payloadA),
+        runChild(expectedSha, payloadB),
+      ]);
+      const winners = [resA, resB].filter(r => r.ok);
+      const losers = [resA, resB].filter(r => !r.ok);
+      expect(winners).toHaveLength(1);
+      expect(losers).toHaveLength(1);
+      expect(losers[0].code).toBe("conflict");
+      const surviving = await readFile(targetPath, "utf8");
+      expect(surviving).toBe(resA.ok ? payloadA : payloadB);
+      expectedSha = await digest(encode(surviving));
     }
   }, 30_000);
 });

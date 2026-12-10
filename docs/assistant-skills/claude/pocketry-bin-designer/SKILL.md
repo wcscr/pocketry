@@ -256,18 +256,20 @@ at https://pocketry.xyz/feedback after they approve it.
 If Pocketry's local CLI/MCP tools are connected to a local folder, read section
 15 of the reference first:
 - Trace and clean root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with
-  `list_imports` (`photos[].filename`) →
-  `inspect_photo(photoRef, includeOverlayImage: true)` (MCP only —
-  `includeOverlayImage: true` sends a photo-derived `<= 512 KiB` JPEG overlay
-  to the configured MCP client; CLI reads `overlayArtifact.path`; pass optional
-  `calibrationOverride` in uncalibrated `workingSizePx`) → `trace_photo` (pass
-  `annotateVertices: true` and `includeVertices: true` when inspecting for
-  cleanup; retry `highDetail: true` if `topologyRejected: true` or thin shafts
-  drop out; leave `marginMm` at 0) → **`edit_trace_outline`** whenever visual
-  inspection spots a local shadow loop, glare nub, clipped edge, stray contour,
-  or asymmetry (`replace_span`, `delete_vertices`, `move_vertex`,
-  `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role`,
-  `apply_symmetry`, `simplify`), verifying the re-rendered photo overlay and
+  `list_imports` (`photos[].filename`) → `inspect_photo(photoRef)` (default to
+  local `overlayArtifact.path`; on a hosted MCP client, ask once for consent
+  for the intended session or batch before passing `includeOverlayImage: true`,
+  which sends photo-derived `<= 512 KiB` JPEG overlays to the configured MCP
+  client; pass optional `calibrationOverride` in uncalibrated `workingSizePx`)
+  → `trace_photo` (pass `annotateVertices: true` and `includeVertices: true`
+  when inspecting for cleanup; retry `highDetail: true` if
+  `topologyRejected: true` or thin shafts drop out; leave `marginMm` at 0) →
+  **`edit_trace_outline`** whenever visual inspection spots a local shadow loop,
+  glare nub, clipped edge, stray contour, or asymmetry (`replace_span`,
+  `delete_vertices`, `move_vertex`, `insert_vertex`, `add_contour`,
+  `remove_contour`, `set_contour_role`, `apply_symmetry`, `simplify`; apply
+  wrapped `replace_span` edits crossing vertex `0` separately and refresh
+  indices before continuing), verifying the re-rendered photo overlay and
   `crossesItself === false` before saving with non-overwriting `saveSvgName` or
   compare-and-swap `replaceSvg`. (This tracing loop can also run standalone via
   the `pocketry-photo-tracer` skill.)

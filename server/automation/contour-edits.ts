@@ -17,6 +17,8 @@ import { LibraryError } from "../../shared/project-library/format";
 export const MAX_CONTOUR_EDITS = 32;
 export const MAX_CONTOUR_VERTICES = 20_000;
 export const MAX_CONTOUR_SHAPES = 128;
+/** Minimum enclosed ring area in mm^2, strictly above svg-bin's 1e-7 mm^2 guard. */
+export const MIN_CONTOUR_AREA_MM2 = 1e-6;
 
 export interface IndexedVertex {
   i: number;
@@ -452,6 +454,21 @@ export async function applyContourEdits(
     throw new LibraryError("validation", "Contour edits collapsed the outline to zero enclosed area.");
   }
   const crossesItself = ringsCrossOrTouch(outlineRings(normalized));
+  const mm2PerPx2 = options.mmPerPx * options.mmPerPx;
+  const hasZeroArea = normalized.some(shape => {
+    const outerAreaMm2 = ringArea(shape.outer) * mm2PerPx2;
+    if (!(outerAreaMm2 > MIN_CONTOUR_AREA_MM2)) return true;
+    let holesAreaMm2 = 0;
+    for (const hole of shape.holes) {
+      const holeAreaMm2 = ringArea(hole) * mm2PerPx2;
+      if (!(holeAreaMm2 > MIN_CONTOUR_AREA_MM2)) return true;
+      holesAreaMm2 += holeAreaMm2;
+    }
+    return !(outerAreaMm2 - holesAreaMm2 > MIN_CONTOUR_AREA_MM2);
+  });
+  if (hasZeroArea && !crossesItself) {
+    throw new LibraryError("validation", "Contour edits produced a zero-area pocket or hole. Keep each contour enclosing positive area.");
+  }
   const warnings: string[] = [];
   if (crossesItself) {
     warnings.push(

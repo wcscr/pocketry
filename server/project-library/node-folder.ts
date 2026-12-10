@@ -443,13 +443,15 @@ export class NodeLibraryFolder implements LibraryFolder {
 
   /**
    * Atomically replace an existing single-segment `.svg` file directly inside the verified library root
-   * only when its current SHA-256 digest matches `expectedSha256` (compare-and-swap).
+   * only when its current SHA-256 digest matches `expectedSha256` (compare-and-swap), serialized across
+   * Pocketry processes via a folder lock so concurrent replacements cannot overwrite one another.
    */
   async replaceSvgImport(
     name: string,
     expectedSha256: string,
     bytes: Uint8Array,
     maxBytes = 2 * 1024 * 1024,
+    signal?: AbortSignal,
   ): Promise<string> {
     assertSvgImportName(name);
     if (RESERVED_PREFIX.test(name)) {
@@ -465,66 +467,69 @@ export class NodeLibraryFolder implements LibraryFolder {
     const staging = join(this.root, `.pocketry-svg-incomplete-${randomUUID()}`);
     let staged = false;
     try {
-      await this.assertRoot();
-      const before = await lstat(destination, { bigint: true }).catch(error => {
-        if (hasCode(error, "ENOENT")) {
+      return await this.withFolderLock("svg-imports.sqlite", "svg_import_lock", "SVG-import", async () => {
+        await this.assertRoot();
+        const before = await lstat(destination, { bigint: true }).catch(error => {
+          if (hasCode(error, "ENOENT")) {
+            throw new LibraryError("not-found", `SVG import "${name}" was not found.`, { svgRef: name });
+          }
+          throw error;
+        });
+        if (!before.isFile() || before.nlink !== 1n) {
+          throw new LibraryError("storage", "Only regular non-hardlinked SVG files can be replaced.", { svgRef: name });
+        }
+        const existing = await this.readRootFile(name, maxBytes);
+        if (!existing) {
           throw new LibraryError("not-found", `SVG import "${name}" was not found.`, { svgRef: name });
         }
-        throw error;
-      });
-      if (!before.isFile() || before.nlink !== 1n) {
-        throw new LibraryError("storage", "Only regular non-hardlinked SVG files can be replaced.", { svgRef: name });
-      }
-      const existing = await this.readRootFile(name, maxBytes);
-      if (!existing) {
-        throw new LibraryError("not-found", `SVG import "${name}" was not found.`, { svgRef: name });
-      }
-      const actualSha256 = await digest(new Uint8Array(existing.bytes));
-      if (actualSha256 !== expectedSha256.toLowerCase()) {
-        throw new LibraryError(
-          "conflict",
-          `SVG file "${name}" changed since it was read (digest mismatch). Re-read before replacing.`,
-          { svgRef: name, expectedSha256: expectedSha256.toLowerCase(), actualSha256 },
+        const actualSha256 = await digest(new Uint8Array(existing.bytes));
+        if (actualSha256 !== expectedSha256.toLowerCase()) {
+          throw new LibraryError(
+            "conflict",
+            `SVG file "${name}" changed since it was read (digest mismatch). Re-read before replacing.`,
+            { svgRef: name, expectedSha256: expectedSha256.toLowerCase(), actualSha256 },
+          );
+        }
+        const stagingFile = await open(
+          staging,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+          0o600,
         );
-      }
-      const stagingFile = await open(
-        staging,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-        0o600,
-      );
-      staged = true;
-      try {
-        await stagingFile.writeFile(bytes);
-        await stagingFile.sync();
-      } finally {
-        await stagingFile.close();
-      }
-      await this.assertRoot();
-      const check = await lstat(destination, { bigint: true }).catch(() => null);
-      if (
-        !check ||
-        !check.isFile() ||
-        check.nlink !== 1n ||
-        check.ino !== before.ino ||
-        check.dev !== before.dev ||
-        check.mtimeNs !== before.mtimeNs ||
-        check.size !== before.size
-      ) {
-        throw new LibraryError(
-          "conflict",
-          `SVG file "${name}" changed concurrently before replacement. Re-read before retrying.`,
-          { svgRef: name },
-        );
-      }
-      await rename(staging, destination);
-      staged = false;
-      if (process.platform !== "win32") {
-        const directory = await open(this.root, constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0));
-        try { await directory.sync(); }
-        finally { await directory.close(); }
-      }
-      return destination;
+        staged = true;
+        try {
+          await stagingFile.writeFile(bytes);
+          await stagingFile.sync();
+        } finally {
+          await stagingFile.close();
+        }
+        await this.assertRoot();
+        const check = await lstat(destination, { bigint: true }).catch(() => null);
+        if (
+          !check ||
+          !check.isFile() ||
+          check.nlink !== 1n ||
+          check.ino !== before.ino ||
+          check.dev !== before.dev ||
+          check.mtimeNs !== before.mtimeNs ||
+          check.size !== before.size
+        ) {
+          throw new LibraryError(
+            "conflict",
+            `SVG file "${name}" changed concurrently before replacement. Re-read before retrying.`,
+            { svgRef: name },
+          );
+        }
+        await rename(staging, destination);
+        staged = false;
+        if (process.platform !== "win32") {
+          const directory = await open(this.root, constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0));
+          try { await directory.sync(); }
+          finally { await directory.close(); }
+        }
+        return destination;
+      }, signal);
     } catch (error) {
+      if (isAbortError(error)) throw error;
       throw storageError(error);
     } finally {
       if (staged) {
@@ -672,9 +677,9 @@ export class NodeLibraryFolder implements LibraryFolder {
     }
   }
 
-  private async stagedPlanLockPath(): Promise<string> {
+  private async folderLockPath(filename: string, label: string): Promise<string> {
     const directory = join(this.root, ".pocketry-locks");
-    const path = join(directory, "staged-plans.sqlite");
+    const path = join(directory, filename);
     await this.assertRoot();
     await mkdir(directory, { mode: 0o700 }).catch(error => {
       if (!hasCode(error, "EEXIST")) throw error;
@@ -687,24 +692,30 @@ export class NodeLibraryFolder implements LibraryFolder {
       return null;
     });
     if (entry && (!entry.isFile() || entry.nlink !== 1 || entry.size !== 0)) {
-      throw new LibraryError("corrupt", "The staged-plan lock file was replaced. It must be an empty regular file.");
+      throw new LibraryError("corrupt", `The ${label} lock file was replaced. It must be an empty regular file.`);
     }
     for (const suffix of ["-journal", "-wal", "-shm"]) {
       const extra = await lstat(path + suffix).catch(error => {
         if (!hasCode(error, "ENOENT")) throw error;
         return null;
       });
-      if (extra) throw new LibraryError("corrupt", "Unexpected staged-plan lock database files.");
+      if (extra) throw new LibraryError("corrupt", `Unexpected ${label} lock database files.`);
     }
     return path;
   }
 
-  private async withStagedPlanLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  private async withFolderLock<T>(
+    filename: string,
+    tableName: string,
+    label: string,
+    operation: () => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const deadline = Date.now() + STAGED_PLAN_LOCK_WAIT_MS;
     let delayMs = 5;
     while (true) {
       throwIfAborted(signal);
-      const path = await this.stagedPlanLockPath();
+      const path = await this.folderLockPath(filename, label);
       throwIfAborted(signal);
       let database: LockDatabase | undefined;
       let release: (() => void) | undefined;
@@ -712,7 +723,7 @@ export class NodeLibraryFolder implements LibraryFolder {
         const connection = new LockDatabaseCtor(path, { timeout: 0 });
         database = connection;
         connection.exec("PRAGMA journal_mode=MEMORY; PRAGMA cache_spill=OFF; BEGIN IMMEDIATE");
-        connection.exec("CREATE TABLE staged_plan_lock (held INTEGER)");
+        connection.exec(`CREATE TABLE ${tableName} (held INTEGER)`);
         release = () => connection.close();
       } catch (cause) {
         database?.close();
@@ -726,12 +737,12 @@ export class NodeLibraryFolder implements LibraryFolder {
             delayMs = Math.min(delayMs * 2, 40);
             continue;
           }
-          throw new LibraryError("storage", "Timed out waiting for the staged-plan folder lock.");
+          throw new LibraryError("storage", `Timed out waiting for the ${label} folder lock.`);
         }
         if (code === SQLITE_READONLY) {
-          throw new LibraryError("permission", "The staged-plan lock file is read-only.");
+          throw new LibraryError("permission", `The ${label} lock file is read-only.`);
         }
-        throw new LibraryError("storage", "The staged-plan lock could not be opened.");
+        throw new LibraryError("storage", `The ${label} lock could not be opened.`);
       }
       try {
         throwIfAborted(signal);
@@ -740,6 +751,10 @@ export class NodeLibraryFolder implements LibraryFolder {
         release();
       }
     }
+  }
+
+  private withStagedPlanLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.withFolderLock("staged-plans.sqlite", "staged_plan_lock", "staged-plan", operation, signal);
   }
 
   /** Read and integrity-check a previously staged plan directly from the verified library root. */

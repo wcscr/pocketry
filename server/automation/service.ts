@@ -129,7 +129,13 @@ export interface AutomationWorkspace {
   readSvgImport(name: string, maxBytes: number): Promise<Uint8Array>;
   svgImportExists?(name: string): Promise<boolean>;
   writeSvgImport?(name: string, bytes: Uint8Array, maxBytes?: number): Promise<string>;
-  replaceSvgImport?(name: string, expectedSha256: string, bytes: Uint8Array, maxBytes?: number): Promise<string>;
+  replaceSvgImport?(
+    name: string,
+    expectedSha256: string,
+    bytes: Uint8Array,
+    maxBytes?: number,
+    signal?: AbortSignal,
+  ): Promise<string>;
   listPhotos?(): Promise<{ photos: { filename: string; bytes: number; modifiedAt: string }[]; truncated: boolean }>;
   readPhoto?(name: string, maxBytes?: number): Promise<{ bytes: Uint8Array; modifiedAt: string; header: PhotoHeaderInfo }>;
   savePlan(planId: string, bytes: Uint8Array, signal?: AbortSignal): Promise<void>;
@@ -496,9 +502,16 @@ const contourEditSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+const inlineContourPointSchema = z.strictObject({
+  i: z.number().int().min(0).optional(),
+  x: z.number().finite(),
+  y: z.number().finite(),
+});
+
 const inlineContourSchema = z.strictObject({
-  outer: z.array(pointPxSchema).min(3).max(4096),
-  holes: z.array(z.array(pointPxSchema).min(3).max(4096)).max(64).optional(),
+  contourIndex: contourIdxSchema.optional(),
+  outer: z.array(inlineContourPointSchema).min(3).max(4096),
+  holes: z.array(z.array(inlineContourPointSchema).min(3).max(4096)).max(64).optional(),
 });
 
 const editTraceOutlineInputSchema = z.strictObject({
@@ -1017,6 +1030,9 @@ export class AutomationService {
             };
           } catch (error) {
             await this.artifacts.remove?.(overlayPath).catch(() => {});
+            if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+              throw new CommandError("cancelled", "The command stopped before its next operation.");
+            }
             throw error;
           }
         }
@@ -1096,9 +1112,13 @@ export class AutomationService {
           photoBytes = loaded.bytes;
           checkCancellation(signal);
         }
+        const normalizedContours = contours?.map(c => ({
+          outer: c.outer.map(p => ({ x: p.x, y: p.y })),
+          ...(c.holes ? { holes: c.holes.map(h => h.map(p => ({ x: p.x, y: p.y }))) } : {}),
+        }));
         const edited = await this.compute.editTraceOutline({
           svgText,
-          contours,
+          contours: normalizedContours,
           workingSizePx,
           mmPerPx,
           photoBytes,
@@ -1137,6 +1157,9 @@ export class AutomationService {
             };
           } catch (error) {
             await this.artifacts.remove?.(overlayPath).catch(() => {});
+            if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+              throw new CommandError("cancelled", "The command stopped before its next operation.");
+            }
             throw error;
           }
         } else if (replaceSvg && this.workspace.replaceSvgImport) {
@@ -1148,6 +1171,7 @@ export class AutomationService {
               replaceSvg.expectedSha256,
               svgBytes,
               MAX_SVG_BYTES,
+              signal,
             );
             savedSvg = {
               svgRef: replaceSvg.svgRef,
@@ -1158,6 +1182,9 @@ export class AutomationService {
             };
           } catch (error) {
             await this.artifacts.remove?.(overlayPath).catch(() => {});
+            if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+              throw new CommandError("cancelled", "The command stopped before its next operation.");
+            }
             throw error;
           }
         }

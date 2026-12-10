@@ -12,10 +12,13 @@ photo-to-bin design.
 
 - **Photo-derived dimensions are estimates** until checked with calipers or a
   ruler on the real tool. Never invent measurements.
-- **Privacy & local-first:** Photos stay on the user's device. Over MCP,
-  passing `includeOverlayImage: true` sends a photo-derived JPEG (`<= 512 KiB`)
-  to the configured MCP client; omit it to keep image bytes on local disk.
-  Never upload, email, or commit user photos without explicit approval.
+- **Privacy & local-first:** Photos stay on the user's device. By default,
+  omit `includeOverlayImage` so diagnostic overlays stay on local disk at
+  `overlayArtifact.path`. When a hosted MCP client needs to view overlays
+  inline, ask the user once for consent for the intended session or batch
+  before passing `includeOverlayImage: true` (which sends a photo-derived JPEG
+  `<= 512 KiB` to the configured MCP client). Never upload, email, or commit
+  user photos without explicit approval.
 - **Keep `marginMm` at `0` while tracing.** Verify real dimensions first; tune
   fit clearance later in Bin (or CAD) and confirm with a thin fit-check print.
 - **Report tracing problem** in Browser Trace emails the original photo (with
@@ -85,8 +88,9 @@ this loop per photo:
    (`<= 10 MiB`, `<= 50 MP`, `<= 16,384 px` per side; symlinks/hardlinks
    rejected).
 2. **Inspect calibration, orientation & framing:**
-   Call `inspect_photo(photoRef, includeOverlayImage: true)` (MCP only; CLI
-   reads `overlayArtifact.path`).
+   Call `inspect_photo(photoRef)` (defaulting to local `overlayArtifact.path`;
+   on a hosted MCP client, ask once for consent for the session or batch before
+   passing `includeOverlayImage: true`, which is MCP-only and rejected on CLI).
    - Check `orientation` (EXIF applied automatically), `calibrationStatus`
      (`calibrated`, `calibrated-strip`, `paper-corners`, `manual-ruler`, or
      `no-markers`), `mmPerPx`, `warnings` (such as measurement-aid skew > 2%),
@@ -101,8 +105,9 @@ this loop per photo:
    Call `trace_photo` with `roi` (from the `inspect_photo` coordinate grid; for
    multi-tool photos, trace each tool in its own tight ROI, or omit `roi` on a
    single-tool Pocketry sheet to use `defaultSafeRoi`), `marginMm: 0`,
-   `annotateVertices: true`, `includeVertices: true`, and
-   `includeOverlayImage: true`.
+   `annotateVertices: true`, and `includeVertices: true` (adding
+   `includeOverlayImage: true` on MCP only with the user's session/batch
+   consent).
    - Default `boundary: "auto"` chooses **TEED** (`teed`) on light paper unless
      `includeInteriorHoles: true` (which selects `color`).
    - Visually inspect the **ROI-zoomed verification overlay** (`overlayCropPx`
@@ -129,10 +134,12 @@ this loop per photo:
      `svgRef` (paired with `photoRef` so Pocketry overlays the edited contour
      directly on the rectified photo).
    - Call `edit_trace_outline` with an ordered `edits` batch (up to 32 edits;
-     when combining multiple `replace_span`, `delete_vertices`,
-     `insert_vertex`, or `remove_contour` edits on the same contour in one
-     batch, order them from **highest index to lowest index** so earlier edits
-     do not shift the indices of later edits):
+     when combining multiple **non-wrapping** `replace_span` (`fromIndex <= toIndex`),
+     `delete_vertices`, `insert_vertex`, or `remove_contour` edits on the same
+     contour in one batch, order them from **highest index to lowest index** so
+     earlier edits do not shift later indices; any **wrapped** `replace_span`
+     (`toIndex < fromIndex`, crossing vertex `0`) renumbers the whole ring, so
+     apply wrapped edits separately and refresh indices before continuing):
      - `replace_span`: `{ type: "replace_span", contourIndex, holeIndex?, fromIndex, toIndex, points }` — replaces cyclic vertices `fromIndex..toIndex` inclusive (wrapping across `0` if `toIndex < fromIndex`) with `points`. Pass `points: []` to erase a bad stretch and bridge straight across; pass 1+ coordinates from the zoomed grid to trace a smooth curve or corner right on the true tool edge.
      - `delete_vertices`: remove specific vertex indices (keeps `>= 3` vertices).
      - `move_vertex` / `insert_vertex`: nudge or add individual vertices.
