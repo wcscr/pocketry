@@ -58,6 +58,7 @@ import {
 export const DETECTION_CANVAS_MAX: ImageRasterLimit = { width: 1600, height: 1600 };
 export const AID_RETRY_CANVAS_MAX: ImageRasterLimit = { width: 2400, height: 2400 };
 export const OVERLAY_MAX_SIDE_PX = 1024;
+export const MAX_TRACE_OVERLAY_UPSCALE = 3;
 export const DEFAULT_OVERLAY_JPEG_QUALITY = 80;
 export const MAX_INLINE_OVERLAY_BYTES = 512 * 1024;
 const MIN_ROI_SIDE_PX = 16;
@@ -137,6 +138,7 @@ export interface TracePhotoRuntimeResult {
   orientation: ExifOrientation;
   workingSizePx: { width: number; height: number };
   roi: Rect;
+  overlayCropPx: Rect;
   calibrationStatus: InspectCalibrationStatus;
   mmPerPx: number;
   detector: {
@@ -753,11 +755,13 @@ function drawPolygonOnMat(
   scaleY: number,
   color: [number, number, number, number],
   thickness: number,
+  offsetX = 0,
+  offsetY = 0,
 ): void {
   if (ring.length < 2) return;
   const coords: number[] = [];
   for (const p of ring) {
-    coords.push(Math.round(p.x * scaleX), Math.round(p.y * scaleY));
+    coords.push(Math.round((p.x - offsetX) * scaleX), Math.round((p.y - offsetY) * scaleY));
   }
   const cvDraw = cv as unknown as {
     CV_32SC2: number;
@@ -788,15 +792,15 @@ function drawLabelOnMat(
     rectangle(img: unknown, pt1: unknown, pt2: unknown, color: unknown, thickness: number): void;
     putText(img: unknown, text: string, org: unknown, fontFace: number, fontScale: number, color: unknown, thickness: number, lineType: number): void;
   };
-  const boxW = Math.max(24, text.length * 7 + 8);
-  const boxH = 16;
+  const boxW = Math.max(24, text.length * 8 + 12);
+  const boxH = 18;
   const rx = Math.max(0, Math.round(x));
   const ry = Math.max(0, Math.round(y));
   cvDraw.rectangle(mat, new cvDraw.Point(rx, ry), new cvDraw.Point(rx + boxW, ry + boxH), new cv.Scalar(...bgColor), -1);
   cvDraw.putText(
     mat,
     text,
-    new cvDraw.Point(rx + 4, ry + 12),
+    new cvDraw.Point(rx + 5, ry + 13),
     cvDraw.FONT_HERSHEY_SIMPLEX,
     0.4,
     new cv.Scalar(...textColor),
@@ -879,7 +883,55 @@ export function renderInspectOverlayRgba(
   }
 }
 
-/** Render a bounded (<= 1024 px) contour verification overlay directly via OpenCV.js. */
+/** Compute a padded working-pixel crop tightly framing the traced ROI and outline for verification overlays. */
+export function computeTraceOverlayCrop(
+  workingSize: { width: number; height: number },
+  roi: Rect,
+  outline: Outline,
+  estimatedEdgeRegions?: readonly Ring[],
+): Rect {
+  let minX = roi.x;
+  let minY = roi.y;
+  let maxX = roi.x + roi.width;
+  let maxY = roi.y + roi.height;
+
+  const bounds = outlineBounds(outline);
+  if (bounds) {
+    minX = Math.min(minX, bounds.minX);
+    minY = Math.min(minY, bounds.minY);
+    maxX = Math.max(maxX, bounds.maxX);
+    maxY = Math.max(maxY, bounds.maxY);
+  }
+  for (const ring of estimatedEdgeRegions ?? []) {
+    for (const pt of ring) {
+      if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+      minX = Math.min(minX, pt.x);
+      minY = Math.min(minY, pt.y);
+      maxX = Math.max(maxX, pt.x);
+      maxY = Math.max(maxY, pt.y);
+    }
+  }
+
+  minX = Math.max(0, Math.min(workingSize.width, minX));
+  minY = Math.max(0, Math.min(workingSize.height, minY));
+  maxX = Math.max(0, Math.min(workingSize.width, maxX));
+  maxY = Math.max(0, Math.min(workingSize.height, maxY));
+
+  const focusW = Math.max(1, maxX - minX);
+  const focusH = Math.max(1, maxY - minY);
+  const padPx = Math.round(Math.min(120, Math.max(24, Math.max(focusW, focusH) * 0.12)));
+
+  const x0 = Math.max(0, Math.floor(minX - padPx));
+  const y0 = Math.max(0, Math.floor(minY - padPx));
+  const x1 = Math.min(workingSize.width, Math.ceil(maxX + padPx));
+  const y1 = Math.min(workingSize.height, Math.ceil(maxY + padPx));
+  if (x1 <= x0 || y1 <= y0) {
+    return { x: 0, y: 0, width: workingSize.width, height: workingSize.height };
+  }
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** Render a bounded (<= 1024 px) ROI-zoomed contour verification overlay directly via OpenCV.js. */
 export function renderTraceOverlayRgba(
   cv: OpenCV,
   workingImage: ImageLike,
@@ -887,15 +939,26 @@ export function renderTraceOverlayRgba(
     roi: Rect;
     outline: Outline;
     estimatedEdgeRegions?: readonly Ring[];
+    outlineSizeMm?: { widthMm: number; heightMm: number };
+    crop?: Rect;
   },
 ): ImageLike {
-  const fitted = fitImageWithin(
+  const crop = details.crop ?? computeTraceOverlayCrop(
     { width: workingImage.width, height: workingImage.height },
-    { width: OVERLAY_MAX_SIDE_PX, height: OVERLAY_MAX_SIDE_PX },
+    details.roi,
+    details.outline,
+    details.estimatedEdgeRegions,
   );
-  const base = resizeRgba(cv, workingImage, fitted.width, fitted.height);
-  const scaleX = base.width / workingImage.width;
-  const scaleY = base.height / workingImage.height;
+  const cropped = cropRgba(workingImage, crop);
+  const longest = Math.max(1, cropped.width, cropped.height);
+  const scale = longest > OVERLAY_MAX_SIDE_PX
+    ? OVERLAY_MAX_SIDE_PX / longest
+    : Math.min(MAX_TRACE_OVERLAY_UPSCALE, OVERLAY_MAX_SIDE_PX / longest);
+  const targetWidth = Math.max(1, Math.min(OVERLAY_MAX_SIDE_PX, Math.round(cropped.width * scale)));
+  const targetHeight = Math.max(1, Math.min(OVERLAY_MAX_SIDE_PX, Math.round(cropped.height * scale)));
+  const base = resizeRgba(cv, cropped, targetWidth, targetHeight);
+  const scaleX = base.width / cropped.width;
+  const scaleY = base.height / cropped.height;
 
   const cvDraw = cv as unknown as {
     LINE_AA: number;
@@ -907,22 +970,30 @@ export function renderTraceOverlayRgba(
   try {
     const mat = scope.track(cv.matFromImageData(asImageData(base)));
     const r = details.roi;
+    const rx1 = Math.max(0, Math.min(base.width - 1, Math.round((r.x - crop.x) * scaleX)));
+    const ry1 = Math.max(0, Math.min(base.height - 1, Math.round((r.y - crop.y) * scaleY)));
+    const rx2 = Math.max(0, Math.min(base.width - 1, Math.round((r.x + r.width - crop.x) * scaleX)));
+    const ry2 = Math.max(0, Math.min(base.height - 1, Math.round((r.y + r.height - crop.y) * scaleY)));
     cvDraw.rectangle(
       mat,
-      new cvDraw.Point(Math.round(r.x * scaleX), Math.round(r.y * scaleY)),
-      new cvDraw.Point(Math.round((r.x + r.width) * scaleX), Math.round((r.y + r.height) * scaleY)),
+      new cvDraw.Point(rx1, ry1),
+      new cvDraw.Point(rx2, ry2),
       new cv.Scalar(40, 120, 255, 255),
       2,
       cvDraw.LINE_AA,
     );
     for (const part of details.outline) {
-      drawPolygonOnMat(cv, mat, scope, part.outer, scaleX, scaleY, [20, 220, 70, 255], 2);
+      drawPolygonOnMat(cv, mat, scope, part.outer, scaleX, scaleY, [20, 220, 70, 255], 2, crop.x, crop.y);
       for (const hole of part.holes) {
-        drawPolygonOnMat(cv, mat, scope, hole, scaleX, scaleY, [0, 210, 240, 255], 2);
+        drawPolygonOnMat(cv, mat, scope, hole, scaleX, scaleY, [0, 210, 240, 255], 2, crop.x, crop.y);
       }
     }
     for (const est of details.estimatedEdgeRegions ?? []) {
-      drawPolygonOnMat(cv, mat, scope, est, scaleX, scaleY, [255, 165, 0, 255], 3);
+      drawPolygonOnMat(cv, mat, scope, est, scaleX, scaleY, [255, 165, 0, 255], 3, crop.x, crop.y);
+    }
+    if (details.outlineSizeMm && base.width >= 160 && base.height >= 40) {
+      const label = `${details.outlineSizeMm.widthMm.toFixed(1)}x${details.outlineSizeMm.heightMm.toFixed(1)} mm`;
+      drawLabelOnMat(cv, mat, label, 4, 4);
     }
     return { width: base.width, height: base.height, data: new Uint8ClampedArray(mat.data) };
   } finally {
@@ -1159,10 +1230,20 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
       fallbackReason,
     });
 
+    const widthMm = roundNum((boundsPx.maxX - boundsPx.minX) * ws.mmPerPx, 2);
+    const heightMm = roundNum((boundsPx.maxY - boundsPx.minY) * ws.mmPerPx, 2);
+    const overlayCropPx = computeTraceOverlayCrop(
+      { width: ws.workingImage.width, height: ws.workingImage.height },
+      roi,
+      exportOutline,
+      processed.estimatedEdgeRegions,
+    );
     const overlayRgba = renderTraceOverlayRgba(cv, ws.workingImage, {
       roi,
       outline: exportOutline,
       estimatedEdgeRegions: processed.estimatedEdgeRegions,
+      outlineSizeMm: { widthMm, heightMm },
+      crop: overlayCropPx,
     });
     const overlayPng = await encodePng(overlayRgba);
     const inlineOverlayJpegBase64 = input.includeInlineJpeg
@@ -1175,6 +1256,7 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
       orientation: ws.orientation,
       workingSizePx: { width: ws.workingImage.width, height: ws.workingImage.height },
       roi,
+      overlayCropPx,
       calibrationStatus: ws.calibrationStatus,
       mmPerPx: roundNum(ws.mmPerPx, 6),
       detector: {
@@ -1185,8 +1267,8 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
         ...(processed.refinement ? { refinement: processed.refinement } : {}),
       },
       outlineSummary: {
-        widthMm: roundNum((boundsPx.maxX - boundsPx.minX) * ws.mmPerPx, 2),
-        heightMm: roundNum((boundsPx.maxY - boundsPx.minY) * ws.mmPerPx, 2),
+        widthMm,
+        heightMm,
         partCount: processed.outline.length,
         holeCount,
         vertexCount,

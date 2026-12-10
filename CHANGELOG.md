@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Zoom `trace_photo` verification overlays tightly around the traced ROI (with context padding and `overlayCropPx` coordinates) so fine contour edges are easier to inspect in CLI and MCP workflows.
+
 ## 1.37.0 — 2026-12-10
 
 - Inspect a calibrated tool photo from the CLI or MCP, select a region, and trace it to a measured SVG. Use the SVG to design an editable bin and export a fit-check STL.

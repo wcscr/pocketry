@@ -13,11 +13,14 @@ import { createTeedDetector } from "../../client/src/lib/detect/teed";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import { processImage } from "../../client/src/lib/image-processor";
 import craftsmanMetadata from "../../client/src/lib/detect/fixtures/craftsman-sheet.json";
-import { encodeJpeg, encodePng } from "./photo-codec";
+import { decodePhoto, encodeJpeg, encodePng } from "./photo-codec";
 import {
+  computeTraceOverlayCrop,
   inspectPhotoInNode,
   loadNodeOpenCV,
   loadNodeTeedModelBytes,
+  OVERLAY_MAX_SIDE_PX,
+  renderTraceOverlayRgba,
   resolveAutomationPublicAsset,
   tracePhotoInNode,
 } from "./node-trace-runtime";
@@ -353,5 +356,87 @@ describe("node-trace-runtime and Node-portable processImage", () => {
     expect(tracedHole.outlineSummary.holeCount).toBe(1);
     const imported = importSvgShape(tracedHole.svgText, { name: "Washer", id: "washer-1" });
     expect(imported.bboxMm.maxX - imported.bboxMm.minX).toBeCloseTo(60, 0);
+  }, 60_000);
+
+  it("renders ROI-zoomed trace verification overlays with context padding and accurate contour mapping", async () => {
+    // 1. Unit checks for computeTraceOverlayCrop padding, outline/estimated-edge expansion, and clamping.
+    const tightCrop = computeTraceOverlayCrop(
+      { width: 2000, height: 2600 },
+      { x: 600, y: 900, width: 200, height: 400 },
+      [],
+    );
+    // 12% of 400 = 48 px context padding around the ROI.
+    expect(tightCrop).toEqual({ x: 552, y: 852, width: 296, height: 496 });
+
+    const expandedCrop = computeTraceOverlayCrop(
+      { width: 1000, height: 1000 },
+      { x: 400, y: 400, width: 100, height: 100 },
+      [{ outer: [{ x: 370, y: 410 }, { x: 530, y: 410 }, { x: 530, y: 490 }, { x: 370, y: 490 }], holes: [] }],
+      [[{ x: 420, y: 540 }, { x: 480, y: 540 }, { x: 450, y: 550 }]],
+    );
+    // Focus box covers x=[370..530] (160 px), y=[400..550] (150 px), min pad=24 px.
+    expect(expandedCrop).toEqual({ x: 346, y: 376, width: 208, height: 198 });
+
+    const clampedCrop = computeTraceOverlayCrop(
+      { width: 300, height: 200 },
+      { x: 0, y: 0, width: 290, height: 195 },
+      [],
+    );
+    expect(clampedCrop).toEqual({ x: 0, y: 0, width: 300, height: 200 });
+
+    // 2. End-to-end small tool ROI on a full Letter calibration sheet zooms tightly around the ROI.
+    const photoBytes = await buildCalibratedSheetPhoto(30, 14, 5);
+    const inspected = await inspectPhotoInNode({ photoBytes });
+    expect(inspected.calibrationStatus).toBe("calibrated");
+    const cx = Math.round(inspected.workingSizePx.width / 2);
+    const cy = Math.round(inspected.workingSizePx.height / 2);
+    const tightRoi = { x: cx - 120, y: cy - 80, width: 240, height: 160 };
+
+    const traced = await tracePhotoInNode({
+      photoBytes,
+      roi: tightRoi,
+      boundary: "auto",
+      includeInlineJpeg: true,
+    });
+    expect(traced.overlayCropPx.width).toBeLessThan(inspected.workingSizePx.width / 2);
+    expect(traced.overlayCropPx.height).toBeLessThan(inspected.workingSizePx.height / 2);
+    expect(traced.overlayCropPx.x).toBeLessThanOrEqual(tightRoi.x);
+    expect(traced.overlayCropPx.y).toBeLessThanOrEqual(tightRoi.y);
+    expect(traced.overlayCropPx.x + traced.overlayCropPx.width).toBeGreaterThanOrEqual(tightRoi.x + tightRoi.width);
+    expect(traced.overlayCropPx.y + traced.overlayCropPx.height).toBeGreaterThanOrEqual(tightRoi.y + tightRoi.height);
+
+    const decodedOverlay = (await decodePhoto(traced.overlayPng)).image;
+    expect(Math.max(decodedOverlay.width, decodedOverlay.height)).toBeLessThanOrEqual(OVERLAY_MAX_SIDE_PX);
+    // Zoomed overlay must render the small ROI at much higher resolution than the raw crop (> 1.5x upscale).
+    expect(decodedOverlay.width).toBeGreaterThan(traced.overlayCropPx.width * 1.5);
+    expect(traced.inlineOverlayJpegBase64).toBeDefined();
+    expect(Buffer.byteLength(traced.inlineOverlayJpegBase64!, "base64")).toBeLessThanOrEqual(MAX_MCP_IMAGE_BYTES);
+
+    // Verify bright green contour pixels are drawn inside the zoomed overlay (mapped relative to overlayCropPx).
+    let greenPixels = 0;
+    for (let i = 0; i < decodedOverlay.data.length; i += 4) {
+      const r = decodedOverlay.data[i];
+      const g = decodedOverlay.data[i + 1];
+      const b = decodedOverlay.data[i + 2];
+      if (g > 180 && g > r + 80 && g > b + 80) greenPixels++;
+    }
+    expect(greenPixels).toBeGreaterThan(200);
+
+    // Direct renderTraceOverlayRgba call with explicit estimatedEdgeRegions draws amber pixels too.
+    const cv = await loadNodeOpenCV();
+    const blank = { width: 800, height: 800, data: new Uint8ClampedArray(800 * 800 * 4).fill(245) };
+    const overlay = renderTraceOverlayRgba(cv, blank, {
+      roi: { x: 300, y: 300, width: 200, height: 120 },
+      outline: [{ outer: [{ x: 330, y: 320 }, { x: 470, y: 320 }, { x: 470, y: 400 }, { x: 330, y: 400 }], holes: [] }],
+      estimatedEdgeRegions: [[{ x: 330, y: 320 }, { x: 470, y: 320 }, { x: 470, y: 330 }, { x: 330, y: 330 }]],
+      outlineSizeMm: { widthMm: 35, heightMm: 20 },
+    });
+    expect(Math.max(overlay.width, overlay.height)).toBeLessThanOrEqual(OVERLAY_MAX_SIDE_PX);
+    expect(overlay.width).toBeGreaterThan(overlay.height);
+    let amberPixels = 0;
+    for (let i = 0; i < overlay.data.length; i += 4) {
+      if (overlay.data[i] > 200 && overlay.data[i + 1] > 120 && overlay.data[i + 2] < 60) amberPixels++;
+    }
+    expect(amberPixels).toBeGreaterThan(50);
   }, 60_000);
 });

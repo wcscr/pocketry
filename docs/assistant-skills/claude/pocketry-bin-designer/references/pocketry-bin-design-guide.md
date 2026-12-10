@@ -2,7 +2,7 @@
 
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
-1.34.0 (repository wcscr/pocketry, December 8, 2026) and checked against the
+1.37.0 (repository wcscr/pocketry, December 10, 2026) and checked against the
 sample library (17 editable projects across 15 example pages, including derived
 variants; photos document the pictured prints — the Wiha photos show Rev 1, and
 loaded stacking clearance on Rev 2 remains physically unverified). Control names
@@ -794,7 +794,8 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     sheet) and optional `boundary` (`"auto"`, `"teed"`, `"color"`), `highDetail`
     (768 px TEED, not with `"color"` or `"auto"` + `includeInteriorHoles`),
     `sensitivity` (0–255, 128 auto), `includeInteriorHoles`, and `marginMm`
-    (leave at 0 and tune clearance in Bin). Inspect the contour overlay,
+    (leave at 0 and tune clearance in Bin). Inspect the ROI-zoomed contour
+    overlay (`overlayCropPx` reports the cropped working-pixel region),
     `warnings`, `inferredOccludedEdge`, and `outlineSummary` dimensions against
     calipers before setting `saveSvgName` (non-overwriting root `.svg`, no
     `pocketry-` prefix or reserved device names), then hand off `svgRef` to

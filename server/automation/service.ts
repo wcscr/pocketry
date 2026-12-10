@@ -844,7 +844,7 @@ export class AutomationService {
         return response;
       }),
     trace_photo: tool(tracePhotoInputSchema,
-      "Trace a calibrated photo ROI, write a contour overlay PNG (includeOverlayImage for inline JPEG), and optionally save a new .svg (saveSvgName, non-overwriting).",
+      "Trace a calibrated photo ROI, write an ROI-zoomed contour overlay PNG (includeOverlayImage for inline JPEG), and optionally save a new .svg (saveSvgName, non-overwriting).",
       false, async ({
         photoRef, roi, calibrationOverride, boundary, highDetail, sensitivity,
         includeInteriorHoles, marginMm, saveSvgName, includeOverlayImage,
@@ -915,6 +915,7 @@ export class AutomationService {
           orientation: traced.orientation,
           workingSizePx: traced.workingSizePx,
           roi: traced.roi,
+          ...(traced.overlayCropPx ? { overlayCropPx: traced.overlayCropPx } : {}),
           calibrationStatus: traced.calibrationStatus,
           mmPerPx: traced.mmPerPx,
           detector: traced.detector,

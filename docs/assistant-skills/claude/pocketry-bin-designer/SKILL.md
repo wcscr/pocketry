@@ -13,7 +13,7 @@ turns outlines into pockets in a printable bin.
 The full reference, with every control, default, limit and troubleshooting
 table, is [references/pocketry-bin-design-guide.md](references/pocketry-bin-design-guide.md).
 Read the section you need before giving numbers. Control names in **bold** are
-the app's own labels (Pocketry 1.34.0); if the person's screen differs, trust
+the app's own labels (Pocketry 1.37.0); if the person's screen differs, trust
 their screen.
 
 ## Ground rules
@@ -248,7 +248,7 @@ If Pocketry's local CLI/MCP tools are connected to a local folder, read section
   (MCP only — `includeOverlayImage: true` sends a photo-derived `<= 512 KiB`
   JPEG overlay to the configured MCP client; CLI reads `overlayArtifact.path`;
   pass optional `calibrationOverride` in uncalibrated `workingSizePx`) →
-  `trace_photo` (verify the contour overlay, warnings, and caliper dimensions
+  `trace_photo` (verify the ROI-zoomed contour overlay, warnings, and caliper dimensions
   before setting non-overwriting `saveSvgName`, leaving `marginMm` at 0). Hand
   off outlines needing manual point-erasing, editable curves, symmetry
   mirroring, or contour role changes to Browser Trace (**Save SVG to local

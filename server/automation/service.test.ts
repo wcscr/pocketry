@@ -3058,6 +3058,12 @@ describe("local automation commands", () => {
     }, signal);
     expect(extractMcpImages(traced)).toHaveLength(1);
     expect(JSON.stringify(traced)).not.toContain("base64");
+    expect(traced.overlayCropPx).toMatchObject({
+      x: expect.any(Number),
+      y: expect.any(Number),
+      width: expect.any(Number),
+      height: expect.any(Number),
+    });
     expect(traced.savedSvg).toMatchObject({ svgRef: "traced-driver.svg" });
 
     // Re-saving to the same saveSvgName fails fast with conflict without writing an orphaned overlay PNG.

@@ -9,7 +9,7 @@ example pages, including derived variants; photos document the pictured prints â
 Wiha photos show Rev 1, and Rev 2 loaded stacking clearance remains physically
 unverified).
 
-Written against Pocketry 1.34.0. Bold control names were checked against the
+Written against Pocketry 1.37.0. Bold control names were checked against the
 app's labels. App facts come from the source and docs; anything marked *Rec.*
 is a starting point from good practice and the sample library, not an app
 default. The samples mostly use 0 to 0.5 mm of fit allowance per side (Trace
@@ -22,7 +22,7 @@ and 22 to 35 mm wide finger access, often one slot shared across a row of tools.
 | --- | --- |
 | `core/pocketry-bin-design-guide.md` | Single source of truth: full workflow, controls, defaults, recommendations and troubleshooting. Edit this first. |
 | `claude/pocketry-bin-designer/` | Claude skill: `SKILL.md` plus `references/`, a copy of the core guide. |
-| `chatgpt/gpt-instructions.md` | Custom GPT instructions, 7,987 characters (limit 8,000). |
+| `chatgpt/gpt-instructions.md` | Custom GPT instructions, 7,991 characters (limit 8,000). |
 | `chatgpt/gpt-config.md` | GPT name, description, conversation starters, knowledge and capabilities. |
 | `gemini/gem-instructions.md` | Gem instructions (Persona / Context / Task / Format). |
 | `review-2026-11-26.md` | Historical record: adversarial review of these files against the samples. |
