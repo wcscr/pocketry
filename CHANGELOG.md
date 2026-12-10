@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.36.1 — 2026-12-10
+
+- Add the local Node.js runtime for decoding JPEG, PNG, and WebP tool photos and calibrating them with the same pipeline as Browser Trace.
+
 ## 1.36.0 — 2026-12-09
 
 - Add refined side-entry magnets for full-pitch feet. Pocket, finger-access and base controls explain which settings protect the magnet retainers.

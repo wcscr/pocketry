@@ -10,14 +10,14 @@ import { recoverAcrossScales, preservesSeedSeparation } from "./multiscale-edges
 
 export const TEED_MODEL_URL = "/models/teed/teed-512-f1a4f305.onnx";
 export const TEED_MODEL_SHA256 = "f1a4f305356f9752e1a9af0f43f067ecb93ab4f27c8a5ed7beb9b37970797837";
-const MODEL_BYTES = 248782;
-const HIGH_DETAIL_URL = "/models/teed/teed-768-b50a01b1.onnx";
-const HIGH_DETAIL_SHA256 = "b50a01b1f5cf2b4e345fa62ada8ed5e30370f9aebf7a25312eb118f9fbb8ca3c";
+export const TEED_MODEL_BYTES = 248782;
+export const TEED_HIGH_DETAIL_URL = "/models/teed/teed-768-b50a01b1.onnx";
+export const TEED_HIGH_DETAIL_SHA256 = "b50a01b1f5cf2b4e345fa62ada8ed5e30370f9aebf7a25312eb118f9fbb8ca3c";
 
 /** Bounded, self-hosted model download. The graph is verified before import. */
 export async function loadTeedModel(signal?: AbortSignal, request: typeof fetch = fetch, highDetail = false): Promise<Uint8Array> {
   checkDetectionAbort(signal);
-  const response = await request(highDetail ? HIGH_DETAIL_URL : TEED_MODEL_URL, { signal, cache: "force-cache" });
+  const response = await request(highDetail ? TEED_HIGH_DETAIL_URL : TEED_MODEL_URL, { signal, cache: "force-cache" });
   if (!response.ok || !response.body) throw new Error("Could not load learned-outline model");
   const reader = response.body.getReader(), chunks: Uint8Array[] = []; let length = 0;
   try {
@@ -26,17 +26,17 @@ export async function loadTeedModel(signal?: AbortSignal, request: typeof fetch 
       const { value, done } = await reader.read();
       if (done) break;
       length += value.length;
-      if (length > MODEL_BYTES) throw new Error("Unexpected learned-outline model size");
+      if (length > TEED_MODEL_BYTES) throw new Error("Unexpected learned-outline model size");
       chunks.push(value);
     }
   } catch (error) { await reader.cancel(); throw error; }
   finally { reader.releaseLock(); }
-  if (length !== MODEL_BYTES) throw new Error("Incomplete learned-outline model");
+  if (length !== TEED_MODEL_BYTES) throw new Error("Incomplete learned-outline model");
   const bytes = new Uint8Array(length); let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hash = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, "0")).join("");
-  if (hash !== (highDetail ? HIGH_DETAIL_SHA256 : TEED_MODEL_SHA256)) throw new Error("Learned-outline model verification failed");
+  if (hash !== (highDetail ? TEED_HIGH_DETAIL_SHA256 : TEED_MODEL_SHA256)) throw new Error("Learned-outline model verification failed");
   checkDetectionAbort(signal);
   return bytes;
 }
@@ -54,7 +54,7 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
   let net: NativeNet | undefined;
   let loadedSide = 0;
   const cache = new Map<string, { frame: Uint8Array; edges: Float32Array; width: number; height: number }>();
-  const dispose = () => { net?.delete(); net = undefined; cache.clear(); };
+  const dispose = () => { net?.delete(); net = undefined; loadedSide = 0; cache.clear(); };
   return {
     dispose,
     async segment(cv: OpenCV, image: ImageLike, options: DetectOptions, baseline: ScoreField): Promise<TeedResult> {
@@ -185,7 +185,7 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
           offsetX: roi.x, offsetY: roi.y, iso: 128, otsu: 128 } };
       } catch (error) {
         dispose(); throw error;
-      } finally { for (const handle of handles.reverse()) handle.delete(); }
+      } finally { for (const handle of handles.reverse()) { try { handle.delete(); } catch { /* ignore double-delete */ } } }
     },
   };
 }

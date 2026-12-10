@@ -443,6 +443,8 @@ Each project retains its own copyright and licence notices.
 
 Apache License 2.0:
 
+  @jsquash/jpeg (described separately below)
+  @jsquash/png (described separately below)
   class-variance-authority
   idb-keyval
   manifold-3d (described separately above)
@@ -461,6 +463,7 @@ Unlicense:
 
 MIT License:
 
+  @dusrel/image-webp (described separately below)
   @hookform/resolvers
   @jridgewell/trace-mapping
   @radix-ui/react-* packages declared in package.json
@@ -659,3 +662,169 @@ with AGPLv3 code into one work. The adapted module retains GPLv3; AGPLv3's
 section 13 network-interaction requirements apply to the combined application.
 No new runtime dependency or OpenSCAD binary is bundled. Preserve this notice,
 both license texts, and corresponding source when distributing the application.
+
+================================================================================
+@jsquash/jpeg 1.6.0, @jsquash/png 3.1.1, and @dusrel/image-webp 1.0.1
+— Local Node automation photo codecs (Apache-2.0 / MIT / BSD-3-Clause)
+================================================================================
+
+Local Node automation photo decoding and diagnostic overlay encoding use the
+following WebAssembly codec packages (not bundled into the browser frontend):
+
+- @jsquash/jpeg 1.6.0 (https://github.com/jamsinclair/jSquash) — Apache-2.0
+  Copyright 2023 Jamie Sinclair (jamsinclair); derived from Squoosh (Google Inc.).
+  Bundles MozJPEG / libjpeg-turbo (https://github.com/mozilla/mozjpeg), licensed
+  under the Independent JPEG Group (IJG), Modified (3-clause) BSD, and zlib
+  licenses. This software is based in part on the work of the Independent JPEG
+  Group.
+- @jsquash/png 3.1.1 (https://github.com/jamsinclair/jSquash, upstream codec
+  Cargo.lock at da47a2be3b302beb5a5ae164a2ab7aa21a041d90) — Apache-2.0
+  Copyright 2023 Jamie Sinclair (jamsinclair); derived from Squoosh (Google Inc.).
+  Statically links Rust runtime crates into `squoosh_png_bg.wasm`:
+  - `rgb 0.8.37` (MIT — full notice below)
+  - `simd-adler32 0.3.7` (MIT — full notice below)
+  - `png 0.17.10`, `flate2 1.0.28`, `miniz_oxide 0.7.1`, `adler 1.0.2`,
+    `crc32fast 1.3.2`, `fdeflate 0.3.3`, `bitflags 1.3.2`, `bytemuck 1.14.0`,
+    `cfg-if 1.0.0`, `wasm-bindgen 0.2.89`, `wasm-bindgen-shared 0.2.89`,
+    `js-sys 0.3.66`, `web-sys 0.3.66`, `once_cell 1.19.0`, `bumpalo 3.14.0`,
+    and `log 0.4.20` (all dual/multi-licensed including Apache-2.0; also MIT /
+    Zlib / 0BSD as applicable).
+- @dusrel/image-webp 1.0.1 (https://github.com/dusmamud/dusrel-image,
+  reproducible Docker `emscripten/emsdk:3.1.66` build at commit 3c1f4b4da8c7,
+  `codec/webp_dec.wasm` SHA-256
+  b94e01f73ca6deda9af3763b9835613c31d7f41bc71ba7286c9cf31834c10ee0) — MIT
+  (full notice below).
+  Bundles `libwebp v1.6.0` (https://github.com/webmproject/libwebp, includes
+  the CVE-2023-4863 fix from 1.3.2+), licensed under the 3-clause BSD license
+  below.
+
+--- @dusrel/image-webp 1.0.1 MIT License ---
+
+MIT License
+
+Copyright (c) 2026 dusrel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- rgb 0.8.37 MIT License (statically linked in @jsquash/png 3.1.1) ---
+
+MIT License
+
+Copyright (c) 2019 Kornel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- simd-adler32 0.3.7 MIT License (statically linked in @jsquash/png 3.1.1) ---
+
+MIT License
+
+Copyright (c) [2021] [Marvin Countryman]
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- MozJPEG / libjpeg-turbo Modified (3-clause) BSD License ---
+
+Copyright (C)2009-2020 D. R. Commander. All Rights Reserved.
+Copyright (C)2015 Viktor Szathmáry. All Rights Reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+- Neither the name of the libjpeg-turbo Project nor the names of its
+  contributors may be used to endorse or promote products derived from this
+  software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS",
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+--- libwebp 3-clause BSD License ---
+
+Copyright (c) 2010, Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

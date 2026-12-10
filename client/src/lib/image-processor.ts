@@ -7,6 +7,8 @@ import { mmPerPixel, type Calibration } from "@shared/geometry/scale";
 import type { Outline, Point, Rect, Ring } from "@shared/geometry/types";
 
 import { detectOutline } from "./detect/pipeline";
+import type { OpenCV } from "./detect/segment-opencv";
+import type { TeedDetector } from "./detect/teed";
 import { detectInWorker, reconstructInWorker, simplifyInWorker } from "./detect/worker-client";
 import { recommendedReconstructionTolerance } from "@shared/geometry/contour-reconstruction";
 import { reconstructDetectedForEditing } from "@shared/geometry/detected-cleanup";
@@ -116,6 +118,16 @@ export async function adjustOutlineMargin(
   return withoutNewInteriorHoles(await offsetTraceOutline(outline, deltaPx), outline);
 }
 
+/** Optional injected runtime for non-browser callers (e.g. Node CLI/MCP worker). */
+export interface ProcessImageRuntime {
+  /** Custom detector entry point; overrides both browser Worker and default JS fallback. */
+  detect?: (image: ImageLike, options: DetectOptions) => Promise<DetectResult>;
+  /** Injected OpenCV loader used directly with `detectOutline` when `detect` is omitted. */
+  loadCV?: () => Promise<OpenCV>;
+  /** Optional TEED detector paired with `loadCV`. */
+  teed?: TeedDetector;
+}
+
 export interface ProcessOptions {
   /** Reconstruct the detected boundary before exposing it for editing. */
   autoCleanup?: boolean;
@@ -140,6 +152,8 @@ export interface ProcessOptions {
   margin?: Margin;
   calibration?: Calibration | null;
   detect?: DetectOptions;
+  /** Optional detection runtime override for headless/Node execution. */
+  runtime?: ProcessImageRuntime;
   /** Surfaces recoverable problems (a backend fallback, say) to the user. */
   onNotice?: (title: string, message: string) => void;
 }
@@ -156,6 +170,10 @@ export interface ProcessResult {
   straightening?: { applied: boolean; bridges: number; reason?: string };
   /** Source-image regions where a calibration aid hid an estimated edge. */
   estimatedEdgeRegions?: Ring[];
+  /** True when a measurement aid overlapped the outline and its covered edge was inferred. */
+  inferredOccludedEdge?: boolean;
+  /** Optional boundary-refinement / TEED fallback status from the detector. */
+  refinement?: DetectResult["refinement"];
   /** Rings in source-image coordinates, margin applied. */
   outline: Outline;
   /** Dense pre-simplification rings, so the detail controls can re-derive. */
@@ -221,11 +239,20 @@ export async function processImage(
 
   let result: DetectResult;
   try {
-    // Node tests and non-browser consumers can still call the injected pipeline.
-    // Every supported browser runs segmentation and tracing in the worker.
-    result = typeof Worker === "undefined"
-      ? await detectOutline(imageData, { ...detectionOptions, engine: "js", refine: "none" })
-      : await detectInWorker(imageData, detectionOptions);
+    // Non-browser callers (Node automation workers, tests) can inject an OpenCV/TEED
+    // runtime so they share the exact same cleanup, straightening, and margin pipeline.
+    if (options.runtime?.detect) {
+      result = await options.runtime.detect(imageData, detectionOptions);
+    } else if (options.runtime?.loadCV) {
+      result = await detectOutline(imageData, detectionOptions, {
+        loadCV: options.runtime.loadCV,
+        teed: options.runtime.teed,
+      });
+    } else {
+      result = typeof Worker === "undefined"
+        ? await detectOutline(imageData, { ...detectionOptions, engine: "js", refine: "none" })
+        : await detectInWorker(imageData, detectionOptions);
+    }
   } catch (error) {
     throw error;
   }
@@ -422,6 +449,8 @@ export async function processImage(
     outline,
     rawOutline,
     estimatedEdgeRegions: (result.estimatedEdgeRegions ?? []).map(ring => ring.map(p => ({ x: p.x * toWorking.x + origin.x, y: p.y * toWorking.y + origin.y }))),
+    ...(result.inferredOccludedEdge ? { inferredOccludedEdge: true } : {}),
+    ...(result.refinement ? { refinement: result.refinement } : {}),
     svg: generateOutlineSVG(outline, {
       curves,
       width: imageData.width,
