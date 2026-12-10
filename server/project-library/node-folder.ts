@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { link, lstat, mkdir, open, opendir, realpath, rename, rm, stat, unlink } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { assertRevisionBasename, PublicationRejected, type FolderEntry, type LibraryFolder } from "../../shared/project-library/adapter";
 import { digest, encode, FOLDER_LIMITS, LibraryError } from "../../shared/project-library/format";
 import {
@@ -30,6 +30,7 @@ const SVG_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.[sS][vV][gG]$/;
 const EXPORTED_SVG_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.svg$/i;
 const PHOTO_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.(?:jpe?g|png|webp)$/i;
 const EXPORTED_PHOTO_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpe?g)$/i;
+const EXPORTED_ANY_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:stl|3mf|svg|pocketry\.json|png|jpe?g)$/i;
 const RESERVED_PREFIX = /^pocketry-/i;
 const WINDOWS_RESERVED_DEVICE_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 const STAGED_PLAN_ID = /^plan-[0-9a-f]{64}$/;
@@ -241,6 +242,26 @@ export class NodeLibraryFolder implements LibraryFolder {
       throw error instanceof PublicationRejected ? error.cause : error;
     });
     return join(this.root, name);
+  }
+
+  /** Remove one UUID-named generated artifact directly inside the verified library root (best-effort cleanup). */
+  async removeArtifact(artifactPath: string): Promise<void> {
+    const name = basename(artifactPath);
+    if (dirname(artifactPath) !== this.root || !EXPORTED_ANY_ARTIFACT.test(name)) {
+      throw new LibraryError("validation", "Refused to remove a non-artifact path.");
+    }
+    try {
+      await this.assertRoot();
+      const target = join(this.root, name);
+      const info = await lstat(target, { bigint: true }).catch(error => {
+        if (hasCode(error, "ENOENT")) return null;
+        throw error;
+      });
+      if (!info || !info.isFile() || info.nlink !== 1n) return;
+      await unlink(target).catch(error => {
+        if (!hasCode(error, "ENOENT")) throw error;
+      });
+    } catch (error) { throw storageError(error); }
   }
 
   /** Read one single-segment regular file directly inside `this.root` with no intermediate subdirectory. */

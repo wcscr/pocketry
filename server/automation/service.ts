@@ -77,6 +77,7 @@ const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json" | "png" | "jpg";
 export interface AutomationArtifacts {
   write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
+  remove?(artifactPath: string): Promise<void>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
 }
 
@@ -883,17 +884,6 @@ export class AutomationService {
           includeInlineJpeg: Boolean(includeOverlayImage),
         }, signal);
         checkCancellation(signal);
-        let savedSvg: { svgRef: string; path: string; bytes: number; sha256: string } | undefined;
-        if (saveSvgName && this.workspace.writeSvgImport) {
-          const svgBytes = encode(traced.svgText);
-          const svgPath = await this.workspace.writeSvgImport(saveSvgName, svgBytes, MAX_SVG_BYTES);
-          savedSvg = {
-            svgRef: saveSvgName,
-            path: svgPath,
-            bytes: svgBytes.byteLength,
-            sha256: await digest(svgBytes),
-          };
-        }
         const overlayPath = await this.artifacts.write("png", traced.overlayPng);
         const overlayArtifact = {
           path: overlayPath,
@@ -901,6 +891,23 @@ export class AutomationService {
           sha256: await digest(traced.overlayPng),
           mimeType: "image/png" as const,
         };
+        let savedSvg: { svgRef: string; path: string; bytes: number; sha256: string } | undefined;
+        if (saveSvgName && this.workspace.writeSvgImport) {
+          try {
+            checkCancellation(signal);
+            const svgBytes = encode(traced.svgText);
+            const svgPath = await this.workspace.writeSvgImport(saveSvgName, svgBytes, MAX_SVG_BYTES);
+            savedSvg = {
+              svgRef: saveSvgName,
+              path: svgPath,
+              bytes: svgBytes.byteLength,
+              sha256: await digest(svgBytes),
+            };
+          } catch (error) {
+            await this.artifacts.remove?.(overlayPath).catch(() => {});
+            throw error;
+          }
+        }
         const response: Record<string, unknown> = {
           photoRef,
           sourceSha256: traced.sourceSha256,

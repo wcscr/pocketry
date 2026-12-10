@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
-import { readFolderProject } from "../../shared/project-library/format";
+import { LibraryError, readFolderProject } from "../../shared/project-library/format";
 import { serializeProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../project-library/node-folder";
 import { folderFixture, modelBrowserFolder } from "../project-library/folder.test-support";
@@ -2982,6 +2982,7 @@ describe("local automation commands", () => {
       library,
       {
         write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        remove: (artifactPath) => folder.removeArtifact(artifactPath),
         model: async () => { throw new Error("Geometry is qualified separately."); },
       },
       nodeProjectEditLocks(folder),
@@ -3096,6 +3097,54 @@ describe("local automation commands", () => {
     expect(rejectedRace[0].reason).toMatchObject({ code: "conflict" });
     const pngsAfterRace = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
     expect(pngsAfterRace.length).toBe(pngsBeforeRace.length + 1);
+
+    // Failed overlay write must NOT leave the SVG behind, so an identical retry succeeds after the limit is lifted.
+    let failOverlayOnce = true;
+    const retryService = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => {
+          if (extension === "png" && failOverlayOnce) {
+            failOverlayOnce = false;
+            return Promise.reject(new LibraryError("storage", "The configured library folder could not be accessed."));
+          }
+          return folder.publishArtifact(extension, bytes);
+        },
+        remove: (artifactPath) => folder.removeArtifact(artifactPath),
+        model: async () => { throw new Error("Geometry is qualified separately."); },
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+      {
+        ...inlineCompute(),
+        inspectPhoto: (input) => inspectPhotoInNode(input),
+        tracePhoto: (input, s) => tracePhotoInNode({ ...input, signal: s }),
+      },
+    );
+    try {
+      const pngsBeforeRetry = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+      await expect(retryService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "retry-after-overlay-fail.svg",
+      }, signal)).rejects.toMatchObject({ code: "storage" });
+      expect(await folder.svgImportExists("retry-after-overlay-fail.svg")).toBe(false);
+      expect((await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"))).toEqual(pngsBeforeRetry);
+
+      const retried = await retryService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "retry-after-overlay-fail.svg",
+      }, signal);
+      expect(retried.savedSvg).toMatchObject({ svgRef: "retry-after-overlay-fail.svg" });
+      expect(await folder.svgImportExists("retry-after-overlay-fail.svg")).toBe(true);
+    } finally {
+      retryService.close();
+    }
 
     // Generated overlay PNG artifacts must stay excluded from list_imports.photos, while saved SVG appears in imports.
     const importsAfter = await traceService.commands.list_imports.execute({}, signal);
