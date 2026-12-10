@@ -2,7 +2,18 @@
 
 ## Unreleased
 
-- Added local CLI/MCP photo inspection and tracing (`inspect_photo`, `trace_photo`, and `photos` in `list_imports`): decodes still JPEG/PNG/WebP photos with pre-decode bomb/animation guards and EXIF orientation via `@jsquash/{jpeg,png}` and `@dusrel/image-webp` (`libwebp v1.6.0`) WASM codecs, runs Pocketry's shared OpenCV/TEED calibration and outline pipeline inside a disposable 60 s worker, saves gridded/contour verification overlays (with optional inline `<= 512 KiB` MCP JPEG blocks), and writes non-overwriting calibrated `.svg` outlines with source provenance metadata ready for `stage_svg_bin` or `add_svg_pocket`.
+## 1.37.0 — 2026-12-10
+
+- Inspect a calibrated tool photo from the CLI or MCP, select a region, and trace it to a measured SVG. Use the SVG to design an editable bin and export a fit-check STL.
+- Inspect and trace commands save verification overlays in the library folder. MCP clients can also request an inline JPEG preview.
+
+## 1.36.2 — 2026-12-10
+
+- Run local photo tracing in a disposable worker and protect existing SVG files when saving a traced outline.
+
+## 1.36.1 — 2026-12-10
+
+- Add the local Node.js runtime for decoding JPEG, PNG, and WebP tool photos and calibrating them with the same pipeline as Browser Trace.
 
 ## 1.36.0 — 2026-12-09
 
