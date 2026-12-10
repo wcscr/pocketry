@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.37.0 — 2026-12-10
+
+- Inspect a calibrated tool photo from the CLI or MCP, select a region, and trace it to a measured SVG. Use the SVG to design an editable bin and export a fit-check STL.
+- Inspect and trace commands save verification overlays in the library folder. MCP clients can also request an inline JPEG preview.
+
 ## 1.36.2 — 2026-12-10
 
 - Run local photo tracing in a disposable worker and protect existing SVG files when saving a traced outline.

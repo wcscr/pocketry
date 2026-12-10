@@ -23,8 +23,12 @@ import { generateOutlineSVG } from "../export/svg";
 import { ConnectedLibrary } from "../../../../shared/project-library/library";
 import { readFolderProject } from "../../../../shared/project-library/format";
 import { NodeLibraryFolder } from "../../../../server/project-library/node-folder";
-import { AutomationService } from "../../../../server/automation/service";
+import { AutomationService, inlineCompute } from "../../../../server/automation/service";
 import { nodeProjectEditLocks } from "../../../../server/automation/project-locks";
+import { encodePng } from "../../../../server/automation/photo-codec";
+import { inspectPhotoInNode, loadNodeOpenCV, tracePhotoInNode } from "../../../../server/automation/node-trace-runtime";
+import { createPocketryTemplateDictionary } from "../calibrate/detect";
+import { TEMPLATE_PAPER_MM, templateMarkerCentersMm, templateMarkerSizeMm } from "../calibrate/template";
 
 const directories: string[] = [];
 const rectangleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
@@ -310,6 +314,11 @@ describe("current project export compatibility", () => {
       },
       nodeProjectEditLocks(folder),
       folder,
+      {
+        ...inlineCompute(),
+        inspectPhoto: (input) => inspectPhotoInNode(input),
+        tracePhoto: (input, signal) => tracePhotoInNode({ ...input, signal }),
+      },
     );
 
     try {
@@ -422,6 +431,11 @@ describe("current project export compatibility", () => {
       },
       nodeProjectEditLocks(folder),
       folder,
+      {
+        ...inlineCompute(),
+        inspectPhoto: (input) => inspectPhotoInNode(input),
+        tracePhoto: (input, signal) => tracePhotoInNode({ ...input, signal }),
+      },
     );
 
     try {
@@ -537,6 +551,11 @@ describe("current project export compatibility", () => {
       },
       nodeProjectEditLocks(folder),
       folder,
+      {
+        ...inlineCompute(),
+        inspectPhoto: (input) => inspectPhotoInNode(input),
+        tracePhoto: (input, signal) => tracePhotoInNode({ ...input, signal }),
+      },
     );
     try {
       const signal = new AbortController().signal;
@@ -603,4 +622,130 @@ describe("current project export compatibility", () => {
       service.close();
     }
   }, 45_000);
+
+  it("qualifies the full Phase 8 end-to-end loop (photo -> inspect_photo -> trace_photo -> stage_svg_bin -> import_project -> fit-check-stl)", async () => {
+    const dir = await temporaryDirectory();
+    const cv = await loadNodeOpenCV();
+    const paper = TEMPLATE_PAPER_MM.letter;
+    const pxPerMm = 4;
+    const padPx = 40;
+    const width = Math.round(paper.width * pxPerMm) + padPx * 2;
+    const height = Math.round(paper.height * pxPerMm) + padPx * 2;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const onPaper = x >= padPx && x < width - padPx && y >= padPx && y < height - padPx;
+        const v = onPaper ? 248 : 50;
+        data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255;
+      }
+    }
+    const dict = createPocketryTemplateDictionary(cv);
+    const markerMat = new cv.Mat();
+    try {
+      const markerPx = Math.round(templateMarkerSizeMm("letter") * pxPerMm);
+      for (const center of templateMarkerCentersMm("letter")) {
+        dict.generateImageMarker(center.id, markerPx, markerMat, 1);
+        const startX = Math.round(padPx + center.x * pxPerMm - markerPx / 2);
+        const startY = Math.round(padPx + center.y * pxPerMm - markerPx / 2);
+        for (let r = 0; r < markerPx; r++) {
+          for (let c = 0; c < markerPx; c++) {
+            const i = ((startY + r) * width + (startX + c)) * 4;
+            const v = markerMat.data[r * markerPx + c];
+            data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255;
+          }
+        }
+      }
+    } finally {
+      dict.delete();
+      markerMat.delete();
+    }
+    const cx = Math.round(padPx + (paper.width / 2) * pxPerMm);
+    const cy = Math.round(padPx + (paper.height / 2) * pxPerMm);
+    for (let y = cy - 48; y < cy + 48; y++) {
+      for (let x = cx - 120; x < cx + 120; x++) {
+        const i = (y * width + x) * 4;
+        data[i] = 35; data[i + 1] = 40; data[i + 2] = 48; data[i + 3] = 255;
+      }
+    }
+    await writeFile(join(dir, "sheet-tool.png"), await encodePng({ width, height, data }));
+
+    const folder = await NodeLibraryFolder.connect(dir);
+    const library = new ConnectedLibrary(folder);
+    const service = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        model: async (project, format, _signal, fitCheck) => {
+          if (format !== "fit-check-stl") throw new Error(`Unexpected format: ${format}`);
+          return await withKernel(kernel => {
+            const solid = buildSurfaceFitCheckSolid(
+              kernel,
+              project.spec,
+              {
+                shapesById: new Map(project.shapes.map(s => [s.id, s])),
+                cutouts: project.cutouts,
+                fingerHoles: project.fingerHoles,
+              },
+              fitCheck?.thicknessMm ?? 0.6,
+              EXPORT_QUALITY,
+              fitCheck?.style ?? "outline",
+            );
+            return new Uint8Array(writeBinarySTL(extractPrintableMeshData(kernel, solid), "Phase 8 fit check"));
+          });
+        },
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+      {
+        ...inlineCompute(),
+        inspectPhoto: (input) => inspectPhotoInNode(input),
+        tracePhoto: (input, signal) => tracePhotoInNode({ ...input, signal }),
+      },
+    );
+    try {
+      const signal = new AbortController().signal;
+      const inspected = await service.commands.inspect_photo.execute({
+        photoRef: "sheet-tool.png",
+        includeOverlayImage: true,
+      }, signal);
+      expect(inspected.calibrationStatus).toBe("calibrated");
+      expect(inspected.defaultSafeRoi).toBeDefined();
+
+      const traced = await service.commands.trace_photo.execute({
+        photoRef: "sheet-tool.png",
+        boundary: "auto",
+        saveSvgName: "sheet-tool.svg",
+      }, signal);
+      expect(traced.savedSvg).toMatchObject({ svgRef: "sheet-tool.svg" });
+
+      const staged = await service.commands.stage_svg_bin.execute({
+        svgRef: "sheet-tool.svg",
+        options: { objectDepthMm: 10, clearanceMm: 0.3 },
+      }, signal);
+      const imported = await service.commands.import_project.execute({
+        requestId: "p8-qual-import",
+        expectedBase: null,
+        name: "Photo Traced Tool",
+        planId: staged.planId,
+      }, signal);
+      if (imported.outcome.status !== "published") throw new Error("Expected published photo-traced project");
+      const projectId = imported.outcome.publications[0].projectIds[0];
+      const revision = imported.outcome.publications[0].revision;
+
+      const fitCheck = await service.commands.export_revision.execute({
+        projectId,
+        revision,
+        format: "fit-check-stl",
+        thicknessMm: 0.6,
+        fitCheckStyle: "outline",
+      }, signal);
+      const stl = await readFile(fitCheck.artifact.path);
+      const triangles = stl.readUInt32LE(80);
+      expect(triangles).toBeGreaterThan(100);
+      expect(stl.byteLength).toBe(84 + triangles * 50);
+    } finally {
+      service.close();
+    }
+  }, 60_000);
 });

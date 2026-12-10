@@ -4,12 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
-import { readFolderProject } from "../../shared/project-library/format";
+import { LibraryError, readFolderProject } from "../../shared/project-library/format";
 import { serializeProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../project-library/node-folder";
 import { folderFixture, modelBrowserFolder } from "../project-library/folder.test-support";
-import { AutomationService } from "./service";
+import { AutomationService, inlineCompute } from "./service";
+import { encodePng } from "./photo-codec";
+import { inspectPhotoInNode, tracePhotoInNode } from "./node-trace-runtime";
+import { extractMcpImages, MCP_VERSION, serveMcp } from "./stdio";
 import { nodeProjectEditLocks } from "./project-locks";
+import { Readable, Writable } from "node:stream";
 
 let root: string;
 let folder: NodeLibraryFolder;
@@ -194,7 +198,7 @@ describe("local automation commands", () => {
   });
 
   it("lists and reads root-confined SVG files and rejects symlinks, hardlinks, and paths", async () => {
-    expect(await service.commands.list_imports.execute({}, new AbortController().signal)).toEqual({ imports: [], truncated: false });
+    expect(await service.commands.list_imports.execute({}, new AbortController().signal)).toEqual({ imports: [], photos: [], truncated: false });
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="16mm" viewBox="0 0 30 16"><rect x="2" y="2" width="26" height="12"/></svg>';
     await writeFile(join(root, "pliers.svg"), svg);
     await writeFile(join(root, "calipers.svg"), svg);
@@ -2971,4 +2975,196 @@ describe("local automation commands", () => {
       tabKeys: ["r0c0", "r0c1"],
     });
   });
+
+  it("supports Phase 8C list_imports(photos), inspect_photo, trace_photo(saveSvgName), MCP image blocks, and SVG handoff", async () => {
+    const signal = new AbortController().signal;
+    const traceService = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        remove: (artifactPath) => folder.removeArtifact(artifactPath),
+        model: async () => { throw new Error("Geometry is qualified separately."); },
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+      {
+        ...inlineCompute(),
+        inspectPhoto: (input) => inspectPhotoInNode(input),
+        tracePhoto: (input, s) => tracePhotoInNode({ ...input, signal: s }),
+      },
+    );
+    try {
+    const width = 320;
+    const height = 240;
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 245;
+      data[i + 1] = 245;
+      data[i + 2] = 245;
+    }
+    for (let y = 70; y < 170; y++) {
+      for (let x = 90; x < 230; x++) {
+        const i = (y * width + x) * 4;
+        data[i] = 35;
+        data[i + 1] = 38;
+        data[i + 2] = 44;
+      }
+    }
+    const pngBytes = await encodePng({ width, height, data });
+    await writeFile(join(root, "driver-photo.png"), pngBytes);
+
+    const importsBefore = await traceService.commands.list_imports.execute({}, signal);
+    expect(importsBefore.photos.map(p => p.filename)).toEqual(["driver-photo.png"]);
+
+    const calibrationOverride = {
+      kind: "manual-ruler" as const,
+      startPx: { x: 0, y: 0 },
+      endPx: { x: 200, y: 0 },
+      lengthMm: 50,
+    };
+
+    // Inspect via MCP stdio with includeOverlayImage: true to verify image content block + clean structuredContent.
+    const frames = [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "test", version: "1.0" } } },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "inspect_photo",
+          arguments: { photoRef: "driver-photo.png", calibrationOverride, includeOverlayImage: true },
+        },
+      },
+    ];
+    const replies: Array<{ id: number; result?: { content?: Array<{ type: string; mimeType?: string }>; structuredContent?: { ok: boolean; result?: Record<string, unknown> }; isError?: boolean } }> = [];
+    const out = new Writable({ write(chunk, _enc, cb) { replies.push(JSON.parse(chunk.toString())); cb(); } });
+    await serveMcp(traceService, Readable.from(frames.map(f => Buffer.from(JSON.stringify(f) + "\n"))), out);
+    const inspectReply = replies.find(r => r.id === 2)!;
+    expect(inspectReply.result?.isError).toBe(false);
+    expect(inspectReply.result?.content).toHaveLength(2);
+    expect(inspectReply.result?.content?.[1]).toMatchObject({ type: "image", mimeType: "image/jpeg" });
+    expect(inspectReply.result?.structuredContent?.result?.calibrationStatus).toBe("manual-ruler");
+
+    // Trace ROI and save calibrated SVG (explicit non-overwriting name).
+    const traced = await traceService.commands.trace_photo.execute({
+      photoRef: "driver-photo.png",
+      roi: { x: 50, y: 40, width: 220, height: 160 },
+      calibrationOverride,
+      boundary: "color",
+      marginMm: 0.5,
+      saveSvgName: "traced-driver.svg",
+      includeOverlayImage: true,
+    }, signal);
+    expect(extractMcpImages(traced)).toHaveLength(1);
+    expect(JSON.stringify(traced)).not.toContain("base64");
+    expect(traced.savedSvg).toMatchObject({ svgRef: "traced-driver.svg" });
+
+    // Re-saving to the same saveSvgName fails fast with conflict without writing an orphaned overlay PNG.
+    const entriesBeforeConflict = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    await expect(traceService.commands.trace_photo.execute({
+      photoRef: "driver-photo.png",
+      roi: { x: 50, y: 40, width: 220, height: 160 },
+      calibrationOverride,
+      boundary: "color",
+      saveSvgName: "traced-driver.svg",
+    }, signal)).rejects.toMatchObject({ code: "conflict" });
+    const entriesAfterConflict = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    expect(entriesAfterConflict).toEqual(entriesBeforeConflict);
+
+    // Concurrent trace_photo calls racing on the same new saveSvgName publish exactly one SVG and one overlay PNG.
+    const pngsBeforeRace = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const raceResults = await Promise.allSettled([
+      traceService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "concurrent-race.svg",
+      }, signal),
+      traceService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "concurrent-race.svg",
+      }, signal),
+    ]);
+    const fulfilledRace = raceResults.filter(r => r.status === "fulfilled");
+    const rejectedRace = raceResults.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(fulfilledRace).toHaveLength(1);
+    expect(rejectedRace).toHaveLength(1);
+    expect(rejectedRace[0].reason).toMatchObject({ code: "conflict" });
+    const pngsAfterRace = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    expect(pngsAfterRace.length).toBe(pngsBeforeRace.length + 1);
+
+    // Failed overlay write must NOT leave the SVG behind, so an identical retry succeeds after the limit is lifted.
+    let failOverlayOnce = true;
+    const retryService = new AutomationService(
+      library,
+      {
+        write: (extension, bytes) => {
+          if (extension === "png" && failOverlayOnce) {
+            failOverlayOnce = false;
+            return Promise.reject(new LibraryError("storage", "The configured library folder could not be accessed."));
+          }
+          return folder.publishArtifact(extension, bytes);
+        },
+        remove: (artifactPath) => folder.removeArtifact(artifactPath),
+        model: async () => { throw new Error("Geometry is qualified separately."); },
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+      {
+        ...inlineCompute(),
+        inspectPhoto: (input) => inspectPhotoInNode(input),
+        tracePhoto: (input, s) => tracePhotoInNode({ ...input, signal: s }),
+      },
+    );
+    try {
+      const pngsBeforeRetry = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+      await expect(retryService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "retry-after-overlay-fail.svg",
+      }, signal)).rejects.toMatchObject({ code: "storage" });
+      expect(await folder.svgImportExists("retry-after-overlay-fail.svg")).toBe(false);
+      expect((await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"))).toEqual(pngsBeforeRetry);
+
+      const retried = await retryService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "retry-after-overlay-fail.svg",
+      }, signal);
+      expect(retried.savedSvg).toMatchObject({ svgRef: "retry-after-overlay-fail.svg" });
+      expect(await folder.svgImportExists("retry-after-overlay-fail.svg")).toBe(true);
+    } finally {
+      retryService.close();
+    }
+
+    // Generated overlay PNG artifacts must stay excluded from list_imports.photos, while saved SVG appears in imports.
+    const importsAfter = await traceService.commands.list_imports.execute({}, signal);
+    expect(importsAfter.photos.map(p => p.filename)).toEqual(["driver-photo.png"]);
+    expect(importsAfter.imports.map(i => i.name)).toContain("traced-driver.svg");
+
+    // Hand off traced-driver.svg directly into stage_svg_bin -> import_project.
+    const staged = await traceService.commands.stage_svg_bin.execute({
+      svgRef: "traced-driver.svg",
+      options: { objectDepthMm: 10 },
+    }, signal);
+    const imported = await traceService.commands.import_project.execute({
+      requestId: "p8c-import-traced",
+      expectedBase: null,
+      name: "Traced Driver Bin",
+      planId: staged.planId,
+    }, signal);
+    expect(imported.outcome.status).toBe("published");
+    } finally {
+      traceService.close();
+    }
+  }, 45_000);
 });

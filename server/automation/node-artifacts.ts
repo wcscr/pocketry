@@ -76,6 +76,10 @@ export async function runNodeSvgWorker<T>(
 }
 
 export function nodeCompute(options?: NodeComputeOptions): AutomationCompute {
+  const trace = nodeTraceCompute({
+    timeoutMs: options?.traceTimeoutMs ?? options?.timeoutMs,
+    workerUrl: options?.traceWorkerUrl,
+  });
   return {
     planSvgBin: (input, signal) =>
       runNodeSvgWorker<{ summary: SvgBinSummary; project: Record<string, unknown> }>(
@@ -87,6 +91,8 @@ export function nodeCompute(options?: NodeComputeOptions): AutomationCompute {
       runNodeSvgWorker<TracedShape>({ kind: "import-svg-shape", ...input }, signal, options),
     renderLayoutSvg: (project, signal) =>
       runNodeSvgWorker<string>({ kind: "layout-svg", project }, signal, options),
+    inspectPhoto: (input, signal) => trace.inspectPhoto(input, signal),
+    tracePhoto: (input, signal) => trace.tracePhoto(input, signal),
   };
 }
 
@@ -184,5 +190,9 @@ export function nodeTraceCompute(options?: NodeComputeOptions): AutomationTraceC
 }
 
 export function nodeArtifacts(folder: NodeLibraryFolder): AutomationArtifacts {
-  return { model: buildNodeModel, write: (extension, bytes) => folder.publishArtifact(extension, bytes) };
+  return {
+    model: buildNodeModel,
+    write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+    remove: (artifactPath) => folder.removeArtifact(artifactPath),
+  };
 }

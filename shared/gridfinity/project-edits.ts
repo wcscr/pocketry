@@ -54,10 +54,15 @@ export const fingerAccessKindSchema = z.enum([
   "flat-ended-scoop",
 ]);
 
+const WINDOWS_RESERVED_NAME_RE = /^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9]) *(?:\.|$)/;
+
 export const svgRefSchema = z.string()
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.[sS][vV][gG]$/, "Expected a single .svg filename without paths.")
-  .refine(value => !value.includes(".."), "Paths are not allowed.")
-  .meta({ not: { pattern: "\\.\\." } })
+  .refine(
+    value => !value.includes("..") && !WINDOWS_RESERVED_NAME_RE.test(value),
+    "Paths and reserved device names are not allowed.",
+  )
+  .meta({ not: { pattern: `\\.\\.|${WINDOWS_RESERVED_NAME_RE.source}` } })
   .describe("Root .svg filename.");
 
 export const pocketDepthEditSchema = z.discriminatedUnion("mode", [

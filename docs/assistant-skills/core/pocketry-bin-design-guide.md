@@ -773,10 +773,32 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   (or use **Refresh** in **Library**); stale saves offer **Review latest in
   Library** or **Save my edits as a new project**.
   - **Inspect without wasting tokens:** use `list_projects`, `list_imports`
-    (root `.svg` files), `read_project` with `detail: "layout"` (compact IDs,
-    dimensions, pockets, finger access, and labels without polygon vertices),
-    `validate_project`, and `export_revision` with `format: "layout-svg"`
-    (fast 2D top-down preview, no 3D build).
+    (root `.svg` outlines as `imports[].name` for `svgRef` and root still photos
+    as `photos[].filename` for `photoRef`, excluding generated
+    `pocketry-export-*` overlays), `read_project` with `detail: "layout"`
+    (compact IDs, dimensions, pockets, finger access, and labels without polygon
+    vertices), `validate_project`, and `export_revision` with
+    `format: "layout-svg"` (fast 2D top-down preview, no 3D build).
+  - **Photo inspection & tracing (`inspect_photo`, `trace_photo`):** for still
+    `.jpg`/`.jpeg`/`.png`/`.webp` photos placed in the library root (`<= 10 MiB`,
+    `<= 50 MP`, `<= 16,384 px` per side), run `inspect_photo(photoRef)` first
+    (pass `includeOverlayImage: true` on MCP to send a `<= 512 KiB`
+    photo-derived JPEG overlay to the configured MCP client; omit it to keep
+    image bytes strictly on local disk, or read `overlayArtifact.path` from the
+    CLI) to verify EXIF orientation, auto-calibration
+    (Pocketry ArUco sheet, 100 mm measurement aid, or optional
+    `calibrationOverride` in uncalibrated `workingSizePx`: clockwise
+    `paper-corners` with optional `orientation: "portrait" | "landscape"`, or
+    `manual-ruler`), rectification, and `defaultSafeRoi` / `detectedPaperCorners`.
+    Then call `trace_photo` with `roi` (or `defaultSafeRoi` on a recognized
+    sheet) and optional `boundary` (`"auto"`, `"teed"`, `"color"`), `highDetail`
+    (768 px TEED, not with `"color"` or `"auto"` + `includeInteriorHoles`),
+    `sensitivity` (0–255, 128 auto), `includeInteriorHoles`, and `marginMm`
+    (leave at 0 and tune clearance in Bin). Inspect the contour overlay,
+    `warnings`, `inferredOccludedEdge`, and `outlineSummary` dimensions against
+    calipers before setting `saveSvgName` (non-overwriting root `.svg`, no
+    `pocketry-` prefix or reserved device names), then hand off `svgRef` to
+    `stage_svg_bin` or `add_svg_pocket`.
   - **Single-pocket SVG bin:** pass `svgRef` (or inline `svg`) to
     `stage_svg_bin`, then pass its `planId` to `import_project` without
     echoing geometry (`preview_svg_bin` is read-only and returns full project
@@ -807,10 +829,13 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   - **Export & editor-only boundaries:** `export_revision` exports
     `fit-check-stl`, `layout-svg`, `stl`, `3mf`, `3mf-multicolor`, `3mf-bambu`,
     `3mf-prusa`, and `backup`. Custom footprints, split pockets, tilted or
-    profiled pockets, pocket scaling, snap-in label sockets, and photo
-    tracing/contour editing remain in the browser editor. Always open the
-    published project in Pocketry for human review in Layout and 3D and
-    encourage a fit check before printing the full bin.
+    profiled pockets, pocket scaling, snap-in label sockets, and manual contour
+    editing (vertex/curve editing, **Erase points**, **Symmetry**, manual
+    contours, and per-contour **Pocket**/**Hole** role edits when a photo trace
+    needs cleanup beyond `highDetail`/`sensitivity`/`boundary`) remain in the
+    browser editor. Always open the published project in Pocketry for human
+    review in Layout and 3D and encourage a fit check before printing the full
+    bin.
 - Feedback: if a step fails or a control is hard to find, offer to draft
   private feedback (goal, what was tried, expected vs. actual, workaround),
   with no photos or project files. Show it and get approval; they send it at
