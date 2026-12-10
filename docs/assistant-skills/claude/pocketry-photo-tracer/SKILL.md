@@ -40,6 +40,10 @@ The complete tracing and contour-editing reference is
    `marginMm: 0`, `annotateVertices: true`, `includeVertices: true`, and
    `includeOverlayImage: true`.
 4. **Inspect the ROI-zoomed overlay & iterate detector dials:**
+   - For a bin, estimate the top view in the intended resting position. Review
+     each component, including the grip, on its own axis. Use the reference
+     section “Estimate the footprint of a tool in a storage pocket” to resolve
+     shadow, glare and visible side faces while preserving real asymmetry.
    - Look along the entire contour for shadow loops, glare nubs, clipped thin
      shafts/tips, crossings, missed recesses, or stray specks.
    - If `detector.refinement.boundaryCleanup.topologyRejected` is `true` or a
@@ -61,6 +65,9 @@ The complete tracing and contour-editing reference is
    - Preview without saving first, visually verify the re-rendered photo
      overlay and `crossesItself === false`, then save with `saveSvgName`
      (non-overwriting) or `replaceSvg: { svgRef, expectedSha256 }` (CAS).
+   - Reopen the saved SVG on the original photo with vertex labels hidden.
+     For each fit-critical part, report what you corrected, verified against
+     landmarks, or left uncertain. Check symmetric widths at matching stations.
 6. **Output / handoff:** Report saved `.svg` filename(s), estimated `widthMm × heightMm`,
    calibration method/warnings, and verification overlay paths. If the user
    also wants a printable bin, hand off `svgRef` to `pocketry-bin-designer`.

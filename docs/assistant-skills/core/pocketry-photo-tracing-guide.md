@@ -39,6 +39,41 @@ photo-to-bin design.
 4. **Clipped / two-sided tools:** Lay the tool as it will sit; if a clip stops
    it from lying flat, photograph it flipped and mirror the pocket later in Bin.
 
+## Estimate the footprint of a tool in a storage pocket
+
+Use the tool's intended resting orientation. For a storage pocket, estimate the
+space it occupies viewed straight down. For a literal silhouette request,
+preserve the photographic outline. Keep the tracing margin at zero in both cases.
+
+- Look at the original beside the overlay. Identify the grip, shaft, head, tips
+  and their junctions as applicable. Check every part that determines fit, even
+  when both detectors agree. An elbow or offset can give each part a different axis.
+- Infer shape from visible construction. A centered shaft, parallel sides and
+  matching transitions can support a straight face or local symmetry. Check for
+  genuine one-sided features such as clips, thumb rests, keyed flats or offset jaws.
+  Rectification corrects the paper plane. A raised end can still show a side
+  face, an elliptical rim or a displaced edge. Locate its two material edges
+  and their junctions before placing an inferred end.
+- Where supported, correct the contour autonomously. A level, square-ended
+  cylinder has parallel sides and a transverse end in plan view. For a
+  symmetric taper, give both shoulders the same axial run and lateral offset.
+  For a grip, sample both sides perpendicular to its own centerline at the
+  collar, waist, widest section and heel. Use matching half-widths at each
+  station while preserving the changes in width and the part's reach.
+- Use local span edits on compound tools. Preserve good detector spans when
+  they already fit the evidence. Bridge a tiny gap if it would leave a fragile
+  finger of bin material, retaining space for both physical tips. Preserve real
+  protrusions that need room. Add fit clearance later in Bin.
+- Reopen the saved SVG on the source photo with vertex labels hidden. For each
+  fit-critical part, record **corrected**, **already consistent**, or **unresolved**.
+  Check straight faces at both ends and the midpoint. For symmetric parts,
+  compare opposing half-widths at several matched stations and the start and end
+  of both shoulders. Use the same checks for a span you kept. Report differences
+  at the precision of the image. Check joins, extreme reach and self-crossings.
+  If plausible shapes would change fit and the image cannot resolve them, keep
+  an editable estimate, name the uncertain feature and the dimension or centered
+  view that would resolve it. Continue with the rest of the tool.
+
 ## 3. Autonomous local CLI/MCP tracing workflow
 
 When connected to a local Pocketry library folder (`pocketry-library`), run
@@ -88,7 +123,7 @@ this loop per photo:
    When the global trace is mostly right but visual inspection shows localized
    defects (e.g., a 2–4 mm shadow lobe at vertices `41..44`, a glare nub, a
    stray speck contour, an unclosed gap, or slight asymmetry), fix them
-   directly without forcing the user into Browser Trace:
+   directly. For a bin, apply the footprint review above before accepting the outline:
    - Pass either `contours` (directly from `trace_photo(includeVertices: true)`,
      paired with `photoRef` + `roi` + any `calibrationOverride`) OR an existing
      `svgRef` (paired with `photoRef` so Pocketry overlays the edited contour
@@ -131,8 +166,8 @@ this loop per photo:
    holes**).
 5. Use **Edit outline**: **Zoom in (+)** and walk the entire perimeter. Use
    **Erase points** across bad stretches (good edge to good edge), click points
-   on or just outside the true edge, use **Symmetry & straighten** for
-   symmetric tools, and use **Show estimated area → Edit this edge** for
+   along the intended footprint, use **Symmetry & straighten** when the whole
+   contour shares one axis, and use **Show estimated area → Edit this edge** for
    aid-hidden edges.
 6. Keep **Margin** at `0`, check contour roles (**Pocket** vs. **Hole**), then
    **Save SVG to local folder** (or **Add to Bin**).

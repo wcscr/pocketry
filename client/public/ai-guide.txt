@@ -69,8 +69,12 @@ portable copy of a bin design. Keep the source photo separately.
 2. Detect and review calibration references, accepting the available scale and
    perspective-correction option, or set scale from a known measurement.
 3. Select a region around one tool with some surrounding background, then trace.
-4. Review the outline against the photo, especially tips, shadows, reflections,
-   and estimated edges. Use the visible correction and outline-editing controls.
+4. Review tips, shadows, reflections and estimated edges. For a storage bin,
+   estimate the footprint viewed straight down in the tool's resting position.
+   Inspect the grip, shaft, head and their junctions on their own axes. Correct
+   supported straight faces, symmetric tapers and grip profiles with local edits.
+   Keep real clips and offsets. Reopen the outline on the photo, check opposing
+   half-widths and shoulder positions, and flag fit-relevant ambiguities.
 5. Add the outline to Bin, then follow the bin-design steps above with the
    person before exporting a printable model.
 

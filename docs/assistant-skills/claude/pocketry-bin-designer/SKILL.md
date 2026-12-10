@@ -122,8 +122,10 @@ colors) and get a yes.
    **Retry at higher resolution** if a thin shaft or rail is missing.
 4. Review tips, shadows and amber estimated edges; fix with **Edit outline**
    (click edge to add, drag, right-click to remove; **Select multiple**,
-   **Erase points**, **Editable curves**). **Symmetry & straighten** cleans up
-   symmetric tools and straightens the photo.
+   **Erase points**, **Editable curves**). Estimate the resting top view.
+   Check each grip, shaft and head on its own axis. Use local spans for
+   supported symmetry, retaining real clips and offsets. Use whole-outline
+   symmetry only when the entire tool shares one axis.
 5. Before **Add to Bin**, review zoomed in: **Zoom in (+)** and pan along
    the whole outline. Glitches are invisible at full view. Errors, never
    features: the line crossing or folding back on itself (a Z or loop), a

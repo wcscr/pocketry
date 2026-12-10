@@ -248,7 +248,11 @@ Pocketry's **Trace** workspace (at the site root):
    brings in a closed SVG.
 8. **Symmetry & straighten**: **Straighten only** rotates the photo and every
    contour upright without changing shape; **Symmetry** mirrors one half of a
-   symmetric tool (a screwdriver) onto the other for a clean outline.
+   contour onto the other. Mirror a whole outline only if it has one symmetry
+   axis. For compound tools, inspect each grip, shaft, head and junction in
+   its resting top view. Fit the supported local geometry with span edits.
+   Check opposing widths and transitions on the grip as well as the head.
+   Keep genuine one-sided features and flag any fit-relevant uncertainty.
 9. **Margin** defaults to 0 mm. It grows the outline outward and carries into
    Bin, where it adds to **Extra pocket clearance**. Pick one place for fit
    room (*Rec.:* Bin's clearance, so it stays editable per pocket).
