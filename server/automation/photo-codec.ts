@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import decodeJpegWasm, { init as initJpegDecode } from "@jsquash/jpeg/decode.js";
 import encodeJpegWasm, { init as initJpegEncode } from "@jsquash/jpeg/encode.js";
 import decodePngWasm, { init as initPngDecode } from "@jsquash/png/decode.js";
 import encodePngWasm, { init as initPngEncode } from "@jsquash/png/encode.js";
-import decodeWebpWasm, { init as initWebpDecode } from "@jsquash/webp/decode.js";
 import type { ImageLike } from "../../client/src/lib/detect/types";
 import { LibraryError } from "../../shared/project-library/format";
 
@@ -468,11 +468,28 @@ function ensureNodeImageDataGlobal(): void {
 
 const require = createRequire(import.meta.url);
 
+interface WebpDecModule {
+  HEAPU8: Uint8Array;
+  HEAPU32: Uint32Array;
+  _malloc(bytes: number): number;
+  _free(ptr: number): void;
+  cwrap(
+    name: string,
+    returnType: "number",
+    argTypes: readonly ("number")[],
+  ): (dataPtr: number, size: number, widthPtr: number, heightPtr: number) => number;
+}
+
+interface WebpDecoderRuntime {
+  mod: WebpDecModule;
+  decodeFn: (dataPtr: number, size: number, widthPtr: number, heightPtr: number) => number;
+}
+
 let jpegDecodeInit: Promise<void> | null = null;
 let jpegEncodeInit: Promise<void> | null = null;
 let pngDecodeInit: Promise<unknown> | null = null;
 let pngEncodeInit: Promise<unknown> | null = null;
-let webpDecodeInit: Promise<void> | null = null;
+let webpDecodeInit: Promise<WebpDecoderRuntime> | null = null;
 
 function initJpegDecoder(): Promise<void> {
   if (!jpegDecodeInit) {
@@ -530,18 +547,62 @@ function initPngEncoder(): Promise<unknown> {
   return pngEncodeInit;
 }
 
-function initWebpDecoder(): Promise<void> {
+function initWebpDecoder(): Promise<WebpDecoderRuntime> {
   if (!webpDecodeInit) {
     webpDecodeInit = (async () => {
       ensureNodeImageDataGlobal();
-      const wasm = await WebAssembly.compile(readFileSync(require.resolve("@jsquash/webp/codec/dec/webp_dec.wasm")));
-      await initWebpDecode(wasm);
+      const jsPath = require.resolve("@dusrel/image-webp/codec/webp_dec.js");
+      const wasmPath = require.resolve("@dusrel/image-webp/codec/webp_dec.wasm");
+      const { default: createWebpDecoder } = (await import(pathToFileURL(jsPath).href)) as {
+        default: (options: { wasmBinary: Uint8Array }) => Promise<WebpDecModule>;
+      };
+      const mod = await createWebpDecoder({ wasmBinary: readFileSync(wasmPath) });
+      const decodeFn = mod.cwrap("dusrel_webp_decode", "number", ["number", "number", "number", "number"]);
+      return { mod, decodeFn };
     })().catch((error) => {
       webpDecodeInit = null;
       throw error;
     });
   }
   return webpDecodeInit;
+}
+
+async function decodeWebpRgba(bytes: Uint8Array): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
+  const { mod, decodeFn } = await initWebpDecoder();
+  const inPtr = mod._malloc(bytes.byteLength);
+  if (!inPtr) {
+    throw new LibraryError("resource-limit", "WebP decoder could not allocate input buffer.");
+  }
+  const widthPtr = mod._malloc(4);
+  const heightPtr = mod._malloc(4);
+  if (!widthPtr || !heightPtr) {
+    if (widthPtr) mod._free(widthPtr);
+    if (heightPtr) mod._free(heightPtr);
+    mod._free(inPtr);
+    throw new LibraryError("resource-limit", "WebP decoder could not allocate metadata buffers.");
+  }
+  try {
+    mod.HEAPU8.set(bytes, inPtr);
+    const outPtr = decodeFn(inPtr, bytes.byteLength, widthPtr, heightPtr);
+    if (!outPtr) {
+      throw new LibraryError("validation", "WebP decoder rejected the image bitstream.");
+    }
+    try {
+      const width = mod.HEAPU32[widthPtr >> 2];
+      const height = mod.HEAPU32[heightPtr >> 2];
+      assertPhotoDimensions(width, height);
+      const byteLength = width * height * 4;
+      const pixels = new Uint8ClampedArray(byteLength);
+      pixels.set(mod.HEAPU8.subarray(outPtr, outPtr + byteLength));
+      return { width, height, data: pixels };
+    } finally {
+      mod._free(outPtr);
+    }
+  } finally {
+    mod._free(heightPtr);
+    mod._free(widthPtr);
+    mod._free(inPtr);
+  }
 }
 
 function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -584,8 +645,7 @@ export async function decodePhoto(bytes: Uint8Array): Promise<DecodedPhoto> {
       await initPngDecoder();
       decoded = await decodePngWasm(buffer);
     } else {
-      await initWebpDecoder();
-      decoded = await decodeWebpWasm(buffer);
+      decoded = await decodeWebpRgba(bytes);
     }
   } catch (error) {
     if (error instanceof LibraryError) throw error;

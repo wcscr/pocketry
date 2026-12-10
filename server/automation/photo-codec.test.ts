@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import encodeWebpWasm, { init as initWebpEncode } from "@jsquash/webp/encode.js";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import {
   applyExifOrientation,
   decodePhoto,
@@ -320,13 +320,47 @@ describe("photo-codec pre-decode inspection, EXIF orientation, and @jsquash code
     expect(decodedJpeg.image.width).toBe(2);
     expect(decodedJpeg.image.height).toBe(3);
 
-    // WebP decode round-trip
-    const webpEncWasm = await WebAssembly.compile(readFileSync(require.resolve("@jsquash/webp/codec/enc/webp_enc.wasm")));
-    await initWebpEncode(webpEncWasm);
-    const webpBuffer = await encodeWebpWasm({ width: 3, height: 2, data: new Uint8ClampedArray(src.data), colorSpace: "srgb" } as ImageData, { quality: 95 });
-    const decodedWebp = await decodePhoto(new Uint8Array(webpBuffer));
-    expect(decodedWebp.format).toBe("webp");
-    expect(decodedWebp.image.width).toBe(3);
-    expect(decodedWebp.image.height).toBe(2);
+    // WebP lossy and lossless (VP8L) decode round-trip via @dusrel/image-webp (libwebp 1.6.0)
+    const { default: createWebpEncoder } = (await import(
+      pathToFileURL(require.resolve("@dusrel/image-webp/codec/webp_enc.js")).href
+    )) as {
+      default: (opts: { wasmBinary: Uint8Array }) => Promise<{
+        HEAPU8: Uint8Array;
+        HEAPU32: Uint32Array;
+        _malloc(n: number): number;
+        _free(p: number): void;
+        cwrap(name: string, ret: "number", args: readonly ("number")[]): (...a: number[]) => number;
+      }>;
+    };
+    const encMod = await createWebpEncoder({
+      wasmBinary: readFileSync(require.resolve("@dusrel/image-webp/codec/webp_enc.wasm")),
+    });
+    const encFn = encMod.cwrap("dusrel_webp_encode", "number", [
+      "number", "number", "number", "number", "number", "number", "number", "number",
+    ]);
+    const encodeTestWebp = (lossless: boolean): Uint8Array => {
+      const inPtr = encMod._malloc(src.data.length);
+      const sizePtr = encMod._malloc(4);
+      try {
+        encMod.HEAPU8.set(src.data, inPtr);
+        const outPtr = encFn(inPtr, src.width, src.height, 95, lossless ? 1 : 0, 4, 100, sizePtr);
+        if (!outPtr) throw new Error("Failed to encode WebP test fixture");
+        try {
+          const size = encMod.HEAPU32[sizePtr >> 2];
+          return new Uint8Array(encMod.HEAPU8.slice(outPtr, outPtr + size));
+        } finally { encMod._free(outPtr); }
+      } finally { encMod._free(sizePtr); encMod._free(inPtr); }
+    };
+
+    const decodedLossyWebp = await decodePhoto(encodeTestWebp(false));
+    expect(decodedLossyWebp.format).toBe("webp");
+    expect(decodedLossyWebp.image.width).toBe(3);
+    expect(decodedLossyWebp.image.height).toBe(2);
+
+    const decodedLosslessWebp = await decodePhoto(encodeTestWebp(true));
+    expect(decodedLosslessWebp.format).toBe("webp");
+    expect(decodedLosslessWebp.image.width).toBe(3);
+    expect(decodedLosslessWebp.image.height).toBe(2);
+    expect(Array.from(decodedLosslessWebp.image.data)).toEqual(Array.from(src.data));
   });
 });
