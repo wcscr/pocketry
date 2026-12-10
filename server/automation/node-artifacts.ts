@@ -7,16 +7,28 @@ import type { AutomationModelFormat, FitCheckExportOptions } from "./export-work
 import {
   EXPORT_TIMEOUT_MS,
   PREVIEW_TIMEOUT_MS,
+  TRACE_TIMEOUT_MS,
   CommandError,
   type AutomationArtifacts,
   type AutomationCompute,
 } from "./service";
 import type { SvgWorkerReply, SvgWorkerTask } from "./svg-worker";
+import type { InspectPhotoInput, InspectPhotoRuntimeResult, TracePhotoInput, TracePhotoRuntimeResult } from "./node-trace-runtime";
+import type { TraceWorkerReply, TraceWorkerTask } from "./trace-worker";
 import { LibraryError } from "../../shared/project-library/format";
+
+export { TRACE_TIMEOUT_MS };
+
+export interface AutomationTraceCompute {
+  inspectPhoto(input: InspectPhotoInput, signal: AbortSignal): Promise<InspectPhotoRuntimeResult>;
+  tracePhoto(input: Omit<TracePhotoInput, "signal">, signal: AbortSignal): Promise<TracePhotoRuntimeResult>;
+}
 
 export interface NodeComputeOptions {
   timeoutMs?: number;
   workerUrl?: string | URL;
+  traceTimeoutMs?: number;
+  traceWorkerUrl?: string | URL;
 }
 
 export async function runNodeSvgWorker<T>(
@@ -109,6 +121,66 @@ export async function buildNodeModel(
     signal.removeEventListener("abort", cancel);
     await worker.terminate();
   }
+}
+
+export async function runNodeTraceWorker<T extends InspectPhotoRuntimeResult | TracePhotoRuntimeResult>(
+  task: TraceWorkerTask,
+  signal: AbortSignal,
+  options?: NodeComputeOptions,
+): Promise<T> {
+  if (signal.aborted) throw new CommandError("cancelled", "The command stopped before photo tracing started.");
+  const timeoutMs = options?.traceTimeoutMs ?? options?.timeoutMs ?? TRACE_TIMEOUT_MS;
+  const workerUrl = options?.traceWorkerUrl ?? options?.workerUrl ?? new URL("trace-worker.js", import.meta.url);
+  const worker = new Worker(workerUrl, {
+    workerData: task,
+    resourceLimits: { maxOldGenerationSizeMb: 512 },
+    stdout: true,
+    stderr: true,
+  });
+  worker.stdout.on("error", () => {});
+  worker.stderr.on("error", () => {});
+  worker.stdout.pipe(process.stderr, { end: false });
+  worker.stderr.pipe(process.stderr, { end: false });
+  const result = Promise.withResolvers<T>();
+  const cancel = () => result.reject(new CommandError("cancelled", "Photo tracing stopped before completing."));
+  const timer = setTimeout(
+    () => result.reject(new LibraryError("resource-limit", "Photo tracing exceeded its time limit.")),
+    timeoutMs,
+  );
+  signal.addEventListener("abort", cancel, { once: true });
+  worker.once("message", (reply: TraceWorkerReply) => {
+    if (reply.ok) result.resolve(reply.result as T);
+    else result.reject(new LibraryError(reply.code, reply.message));
+  });
+  worker.once("messageerror", () => {
+    result.reject(new CommandError("export-failed", "The trace worker returned an unreadable message."));
+  });
+  worker.once("error", error => {
+    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    if (code === "ERR_WORKER_OUT_OF_MEMORY") {
+      result.reject(new LibraryError("resource-limit", "Photo tracing exceeded the worker memory limit."));
+    } else {
+      result.reject(new CommandError("export-failed", error.message));
+    }
+  });
+  worker.once("exit", () => result.reject(new CommandError("export-failed", "The trace worker stopped without a result.")));
+  try { return await result.promise; }
+  finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+    worker.stdout.unpipe(process.stderr);
+    worker.stderr.unpipe(process.stderr);
+    await worker.terminate();
+  }
+}
+
+export function nodeTraceCompute(options?: NodeComputeOptions): AutomationTraceCompute {
+  return {
+    inspectPhoto: (input, signal) =>
+      runNodeTraceWorker<InspectPhotoRuntimeResult>({ kind: "inspect-photo", ...input }, signal, options),
+    tracePhoto: (input, signal) =>
+      runNodeTraceWorker<TracePhotoRuntimeResult>({ kind: "trace-photo", ...input }, signal, options),
+  };
 }
 
 export function nodeArtifacts(folder: NodeLibraryFolder): AutomationArtifacts {

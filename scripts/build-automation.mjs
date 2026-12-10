@@ -4,7 +4,12 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 await build({
-  entryPoints: ["server/automation/cli.ts", "server/automation/export-worker.ts", "server/automation/svg-worker.ts"],
+  entryPoints: [
+    "server/automation/cli.ts",
+    "server/automation/export-worker.ts",
+    "server/automation/svg-worker.ts",
+    "server/automation/trace-worker.ts",
+  ],
   outdir: "dist/automation",
   bundle: true,
   format: "esm",
