@@ -3071,6 +3071,32 @@ describe("local automation commands", () => {
     const entriesAfterConflict = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
     expect(entriesAfterConflict).toEqual(entriesBeforeConflict);
 
+    // Concurrent trace_photo calls racing on the same new saveSvgName publish exactly one SVG and one overlay PNG.
+    const pngsBeforeRace = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const raceResults = await Promise.allSettled([
+      traceService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "concurrent-race.svg",
+      }, signal),
+      traceService.commands.trace_photo.execute({
+        photoRef: "driver-photo.png",
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        calibrationOverride,
+        boundary: "color",
+        saveSvgName: "concurrent-race.svg",
+      }, signal),
+    ]);
+    const fulfilledRace = raceResults.filter(r => r.status === "fulfilled");
+    const rejectedRace = raceResults.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(fulfilledRace).toHaveLength(1);
+    expect(rejectedRace).toHaveLength(1);
+    expect(rejectedRace[0].reason).toMatchObject({ code: "conflict" });
+    const pngsAfterRace = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    expect(pngsAfterRace.length).toBe(pngsBeforeRace.length + 1);
+
     // Generated overlay PNG artifacts must stay excluded from list_imports.photos, while saved SVG appears in imports.
     const importsAfter = await traceService.commands.list_imports.execute({}, signal);
     expect(importsAfter.photos.map(p => p.filename)).toEqual(["driver-photo.png"]);

@@ -883,16 +883,8 @@ export class AutomationService {
           includeInlineJpeg: Boolean(includeOverlayImage),
         }, signal);
         checkCancellation(signal);
-        const overlayPath = await this.artifacts.write("png", traced.overlayPng);
-        const overlayArtifact = {
-          path: overlayPath,
-          bytes: traced.overlayPng.byteLength,
-          sha256: await digest(traced.overlayPng),
-          mimeType: "image/png" as const,
-        };
         let savedSvg: { svgRef: string; path: string; bytes: number; sha256: string } | undefined;
         if (saveSvgName && this.workspace.writeSvgImport) {
-          checkCancellation(signal);
           const svgBytes = encode(traced.svgText);
           const svgPath = await this.workspace.writeSvgImport(saveSvgName, svgBytes, MAX_SVG_BYTES);
           savedSvg = {
@@ -902,6 +894,13 @@ export class AutomationService {
             sha256: await digest(svgBytes),
           };
         }
+        const overlayPath = await this.artifacts.write("png", traced.overlayPng);
+        const overlayArtifact = {
+          path: overlayPath,
+          bytes: traced.overlayPng.byteLength,
+          sha256: await digest(traced.overlayPng),
+          mimeType: "image/png" as const,
+        };
         const response: Record<string, unknown> = {
           photoRef,
           sourceSha256: traced.sourceSha256,

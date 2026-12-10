@@ -60,7 +60,7 @@ Keep the installed `node_modules` and `client/public/` (or `dist/public/`)
 assets alongside the build. The geometry worker resolves
 `manifold-3d/manifold.wasm` from `node_modules` and bundles the same Three.js
 typeface data as the editor; the photo tracing worker (`trace-worker.js`)
-resolves `@jsquash/{jpeg,png,webp}` WebAssembly codecs from `node_modules` plus
+resolves `@jsquash/{jpeg,png}` and `@dusrel/image-webp` (`libwebp v1.6.0`) WebAssembly codecs from `node_modules` plus
 the bundled OpenCV.js (`client/public/opencv/`, including `package.json`) and
 TEED ONNX models (`client/public/models/teed/`) relative to the automation
 bundle rather than the current working directory. Project backups carry

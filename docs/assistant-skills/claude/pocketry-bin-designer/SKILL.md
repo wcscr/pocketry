@@ -245,12 +245,14 @@ If Pocketry's local CLI/MCP tools are connected to a local folder, read section
 15 of the reference first:
 - Trace root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with `list_imports`
   (`photos[].filename`) → `inspect_photo(photoRef, includeOverlayImage: true)`
-  (MCP only; CLI reads `overlayArtifact.path`; pass optional
-  `calibrationOverride` in uncalibrated `workingSizePx`) → `trace_photo`
-  (verify the contour overlay, warnings, and caliper dimensions before setting
-  non-overwriting `saveSvgName`, leaving `marginMm` at 0). Hand off outlines
-  needing manual point-erasing, editable curves, symmetry mirroring, or contour
-  role changes to Browser Trace (**Save SVG to local folder**).
+  (MCP only — `includeOverlayImage: true` sends a photo-derived `<= 512 KiB`
+  JPEG overlay to the configured MCP client; CLI reads `overlayArtifact.path`;
+  pass optional `calibrationOverride` in uncalibrated `workingSizePx`) →
+  `trace_photo` (verify the contour overlay, warnings, and caliper dimensions
+  before setting non-overwriting `saveSvgName`, leaving `marginMm` at 0). Hand
+  off outlines needing manual point-erasing, editable curves, symmetry
+  mirroring, or contour role changes to Browser Trace (**Save SVG to local
+  folder**).
 - Inspect projects with `read_project(detail: "layout")` (not `"geometry"`) and
   `export_revision(format: "layout-svg")` (2D preview, no 3D build).
 - Plan a single-pocket SVG bin with `list_imports` → `stage_svg_bin(svgRef)` →

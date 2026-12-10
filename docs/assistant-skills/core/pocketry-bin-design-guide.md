@@ -782,8 +782,10 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   - **Photo inspection & tracing (`inspect_photo`, `trace_photo`):** for still
     `.jpg`/`.jpeg`/`.png`/`.webp` photos placed in the library root (`<= 10 MiB`,
     `<= 50 MP`, `<= 16,384 px` per side), run `inspect_photo(photoRef)` first
-    (pass `includeOverlayImage: true` on MCP for an inline `<= 512 KiB` JPEG;
-    CLI reads `overlayArtifact.path`) to verify EXIF orientation, auto-calibration
+    (pass `includeOverlayImage: true` on MCP to send a `<= 512 KiB`
+    photo-derived JPEG overlay to the configured MCP client; omit it to keep
+    image bytes strictly on local disk, or read `overlayArtifact.path` from the
+    CLI) to verify EXIF orientation, auto-calibration
     (Pocketry ArUco sheet, 100 mm measurement aid, or optional
     `calibrationOverride` in uncalibrated `workingSizePx`: clockwise
     `paper-corners` with optional `orientation: "portrait" | "landscape"`, or
