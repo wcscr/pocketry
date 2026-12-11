@@ -48,6 +48,7 @@ import {
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
 import { MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
 import type { TraceContourEdit } from "./contour-edits";
+import { MAX_CONTOUR_EDITS, MAX_CONTOUR_HOLES, MAX_CONTOUR_SHAPES, MAX_CONTOUR_VERTICES, withinContourInputBudget } from "./contour-budget";
 import { withMcpImages } from "./mcp-images";
 import type {
   CalibrationOverride,
@@ -74,8 +75,6 @@ export const EXPORT_TIMEOUT_MS = 120_000;
 export const PREVIEW_TIMEOUT_MS = 30_000;
 export const TRACE_TIMEOUT_MS = 60_000;
 const MAX_LAYOUT_OBJECTS = 256;
-const MAX_CONTOUR_EDITS = 32;
-const MAX_CONTOUR_SHAPES = 128;
 const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 
@@ -511,10 +510,10 @@ const inlineContourPointSchema = z.strictObject({
 const inlineContourSchema = z.strictObject({
   contourIndex: contourIdxSchema.optional(),
   outer: z.array(inlineContourPointSchema).min(3).max(4096),
-  holes: z.array(z.array(inlineContourPointSchema).min(3).max(4096)).max(64).optional(),
+  holes: z.array(z.array(inlineContourPointSchema).min(3).max(4096)).max(MAX_CONTOUR_HOLES).optional(),
 });
 
-const editTraceOutlineInputSchema = z.strictObject({
+const editTraceOutlineFields = z.strictObject({
   svgRef: svgRefSchema.optional(),
   contours: z.array(inlineContourSchema).min(1).max(MAX_CONTOUR_SHAPES).optional(),
   workingSizePx: z.strictObject({
@@ -540,12 +539,26 @@ const editTraceOutlineInputSchema = z.strictObject({
 ).refine(
   input => !(input.saveSvgName && input.replaceSvg),
   "Provide at most one of saveSvgName or replaceSvg.",
+).refine(
+  input => !input.replaceSvg || input.svgRef === input.replaceSvg.svgRef,
+  "Replacement requires the same source svgRef. Save inline contours under a new name first.",
 ).meta({
   allOf: [
     { oneOf: [{ required: ["svgRef"] }, { required: ["contours"] }] },
     { not: { required: ["saveSvgName", "replaceSvg"] } },
+    { not: { required: ["contours", "replaceSvg"] } },
   ],
 });
+
+const editTraceOutlineInputSchema = z.preprocess((raw, ctx) => {
+  if (raw && typeof raw === "object" && !withinContourInputBudget(
+    "contours" in raw ? raw.contours : undefined, "edits" in raw ? raw.edits : undefined,
+  )) {
+    ctx.addIssue({ code: "custom", message: `Contour input exceeds shape, edit or aggregate vertex limits (${MAX_CONTOUR_VERTICES} vertices).` });
+    return z.NEVER;
+  }
+  return raw;
+}, editTraceOutlineFields);
 
 const importProjectInput = z.strictObject({
   name: projectNameSchema,
@@ -1100,6 +1113,9 @@ export class AutomationService {
             throw new LibraryError("resource-limit", "The SVG outline exceeds the 2 MiB size limit.");
           }
           sourceSvgSha256 = await digest(svgBytes);
+          if (replaceSvg && sourceSvgSha256 !== replaceSvg.expectedSha256.toLowerCase()) {
+            throw new LibraryError("conflict", "The source SVG has changed. Reopen the current SVG before replacing it.");
+          }
           svgText = decodeSvgBytes(svgBytes);
           checkCancellation(signal);
         }
@@ -1126,7 +1142,7 @@ export class AutomationService {
           calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
           edits: edits as TraceContourEdit[],
           annotateVertices: annotateVertices ?? true,
-          includeVertices: includeVertices ?? true,
+          includeVertices: includeVertices ?? false,
           includeInlineJpeg: Boolean(includeOverlayImage),
         }, signal);
         checkCancellation(signal);
@@ -1197,7 +1213,7 @@ export class AutomationService {
           overlayCropPx: edited.overlayCropPx,
           mmPerPx: edited.mmPerPx,
           outlineSummary: edited.outlineSummary,
-          ...(edited.contours ? { contours: edited.contours } : {}),
+          ...(includeVertices && edited.contours ? { contours: edited.contours } : {}),
           crossesItself: edited.crossesItself,
           warnings: edited.warnings,
           overlayArtifact,

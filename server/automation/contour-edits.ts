@@ -14,9 +14,7 @@ import {
 import { withKernel } from "../../client/src/lib/manifold/runtime";
 import { LibraryError } from "../../shared/project-library/format";
 
-export const MAX_CONTOUR_EDITS = 32;
-export const MAX_CONTOUR_VERTICES = 20_000;
-export const MAX_CONTOUR_SHAPES = 128;
+import { MAX_CONTOUR_EDITS, MAX_CONTOUR_VERTICES, MAX_CONTOUR_SHAPES, withinContourInputBudget } from "./contour-budget";
 /** Minimum enclosed ring area in mm^2, strictly above svg-bin's 1e-7 mm^2 guard. */
 export const MIN_CONTOUR_AREA_MM2 = 1e-6;
 
@@ -180,13 +178,16 @@ export async function applyContourEdits(
   if (edits.length > MAX_CONTOUR_EDITS) {
     throw new LibraryError("validation", `At most ${MAX_CONTOUR_EDITS} contour edits are allowed per batch.`);
   }
-  let current = cloneOutline(initialOutline);
-  if (!current.length) {
+  if (!initialOutline.length) {
     throw new LibraryError("validation", "Source outline has no closed contours to edit.");
   }
-  if (current.length > MAX_CONTOUR_SHAPES || countOutlineVertices(current) > MAX_CONTOUR_VERTICES) {
-    throw new LibraryError("resource-limit", "Source outline exceeds contour or vertex limits.");
+  // Saved SVGs may have more holes than an inline request. Bound their vertices
+  // together with the edits before cloning, independent of the inline format.
+  if (initialOutline.length > MAX_CONTOUR_SHAPES ||
+      !withinContourInputBudget(undefined, edits, MAX_CONTOUR_VERTICES - countOutlineVertices(initialOutline))) {
+    throw new LibraryError("resource-limit", "Source outline and edits exceed contour or vertex limits.");
   }
+  let current = cloneOutline(initialOutline);
 
   for (let editIndex = 0; editIndex < edits.length; editIndex++) {
     const edit = edits[editIndex];

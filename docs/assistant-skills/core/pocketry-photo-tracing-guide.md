@@ -2,29 +2,24 @@
 
 Standalone reference for turning tool photographs into calibrated, clean SVG
 outlines in Pocketry (https://pocketry.xyz) using Browser Trace or local
-CLI/MCP automation. Written against Pocketry 1.37.0+ (repository
-wcscr/pocketry, December 10, 2026). Use this guide alone for calibrated SVG
+CLI/MCP automation. Written against Pocketry 1.38.0+ (repository
+wcscr/pocketry, December 11, 2026). Use this guide alone for calibrated SVG
 outlines (laser cutting, CNC, CAD, or batch photo tracing), or pair it with
 `pocketry-bin-design-guide.md` (`pocketry-bin-designer`) for end-to-end
 photo-to-bin design.
 
 For GPT-assisted tracing, use GPT-6.2 Sol or GPT-6.2 Astra when available.
-Both contained all sampled material on a 16-tool photo comparison. The checks
-below apply to every tracing assistant.
 
 ## 1. Ground rules
 
 - **Photo-derived dimensions are estimates** until checked with calipers or a
   ruler on the real tool. Never invent measurements.
-- **Privacy & local-first:** Photos stay on the user's device. By default,
-  omit `includeOverlayImage` so diagnostic overlays stay on local disk at
-  `overlayArtifact.path`. When a hosted MCP client needs to view overlays
-  inline, ask the user once for consent for the intended session or batch
-  before passing `includeOverlayImage: true` (which sends a photo-derived JPEG
-  `<= 512 KiB` to the configured MCP client). Never upload, email, or commit
-  user photos without explicit approval. Hosted clients also receive structured
-  results such as calibration, filenames and any requested vertices. Confirm
-  that the user approves sharing those results with the selected client.
+- **Hosted-client consent.** Before a hosted client's first library tool call, including `list_imports`,
+  ask permission for the named provider and batch to receive filenames, local
+  paths, dimensions, calibration and any requested vertices. An inline overlay
+  shares photo pixels with that provider. Obtain explicit image-sharing consent
+  before requesting one or showing a local overlay to a hosted model.
+  Keep `includeOverlayImage` off until image sharing is approved.
 - **Keep `marginMm` at `0` while tracing.** Verify real dimensions first; tune
   fit clearance later in Bin (or CAD) and confirm with a thin fit-check print.
 - **Report tracing problem** in Browser Trace emails the original photo (with
@@ -78,15 +73,36 @@ choose the outer credible edge and identify the measurement needed to confirm it
   broad waist, shoulders and full reach. For an amber driver, use the outside
   diameter of the brass collar and bridge the individual knurls.
 - Use local span edits on compound tools. Preserve good detector spans when
-  they already fit the evidence. Bridge small recesses outward where plastic
+  they already fit the evidence. Bridge surface seams outward where plastic
   would form a fragile tooth. Run the level pocket's lower wall straight past
   the vial. Bridge seams between a mallet's nylon caps and metal head while
   keeping the full striking faces and the broad head-to-handle shoulder.
-- Preserve broad gaps that locate the tool. On snips or pliers, leave a short,
-  rounded divider in the widest reliably open part of the handle gap. Stop
-  before the spring, latch or pivot. Shorten the divider until both grips can
-  clear it as the tool is lowered and lifted. Omit it if that clearance is
-  uncertain. Inspect the solid opening to see what plastic remains.
+- **Open gaps.** Follow the two sides and closed end of an open gap with one
+  outer contour. This leaves a tongue of plastic joined to the surrounding
+  bin. Apply the same nominal edge tolerance used on the rest of the tool.
+  This applies between handles, jaws, a trigger and grip, or a hook and body.
+  Follow the gap to its end or to the point where it becomes too narrow,
+  whichever comes first. Trace around a spring, latch or pivot as tool material.
+  Finish the tongue with a smooth convex end. If the mouth itself is too
+  narrow, bridge straight across it outward and report the measured width.
+  Use a Hole contour only inside a fully enclosed opening such as a wrench ring.
+- Choose the minimum nominal gap from the desired printed wall plus clearance
+  on both sides. A 1.2 mm wall and 0.5 mm clearance per side give **2.2 mm**.
+  Recalculate for the actual settings. Inspect the solid opening for a wall
+  connected at the mouth. Confirm insertion in the intended tool position.
+- **Dark bands and group photos.** Start at a known tip or shoulder and follow
+  the same physical tool through every joint. Use the adjacent tool's position
+  and lighting direction to identify its shadow. On round metal a shaded band
+  stays attached to the shaft and wraps into the end face. A cast shadow falls
+  onto the paper and can separate from the tool or run past its end. Compare
+  both ends, the opposite edge and any known diameter. If still ambiguous,
+  enclose the outer credible material and ask for a width or a better-lit view.
+- On clear edges, aim to keep nominal spans within one working-image pixel
+  outward of the material. This is a review cue, separate from print clearance.
+  Check the minimum and maximum signed offsets at several perpendicular
+  sections and along edited chords. Any confirmed intrusion needs correction.
+  Where pixel resolution, parallax or hidden material dominates, record the
+  uncertainty and ask for the physical dimension instead of asserting precision.
 - Reopen the saved SVG on the source photo with vertex labels hidden. For each
   fit-critical part, record **corrected**, **already consistent**, or **unresolved**.
   Check straight faces at both ends and the midpoint. For symmetric parts,
@@ -100,7 +116,7 @@ choose the outer credible edge and identify the measurement needed to confirm it
 ## 3. Autonomous local CLI/MCP tracing workflow
 
 When connected to a local Pocketry library folder (`pocketry-library`), run
-this loop per photo:
+this loop per photo after confirming the hosted-client permissions above:
 
 1. **Discover root photos & SVGs:**
    Call `list_imports` (`photos[].filename` → `photoRef`, `imports[].name` →
@@ -120,7 +136,12 @@ this loop per photo:
      - `{ kind: "paper-corners", paper: "letter" | "a4", corners: [TL, TR, BR, BL], orientation?: "portrait" | "landscape" }` (clockwise), or
      - `{ kind: "manual-ruler", startPx, endPx, lengthMm }`.
      Re-run `inspect_photo` to confirm rectification and `mmPerPx` before
-     tracing.
+     tracing. For app/MCP comparisons, record each working size, paper bounds,
+     corner coordinates and mm/px. The browser can detect on a higher-resolution
+     frame and apply straight-run cleanup. MCP can find slightly different
+     paper corners and traces from its working crop. Use explicit corresponding
+     paper corners in the MCP input frame when available. Verify landmarks and
+     physical scale before transferring an ROI or vertex across frames.
 3. **Trace one tool ROI & inspect the zoomed overlay:**
    Call `trace_photo` with `roi` (from the `inspect_photo` coordinate grid; for
    multi-tool photos, trace each tool in its own tight ROI, or omit `roi` on a
@@ -144,11 +165,23 @@ this loop per photo:
      - Try `boundary: "color"` (or adjust `sensitivity` `0–255`, default `128`)
        for non-white backgrounds, interior holes (`includeInteriorHoles: true`),
        or when TEED drops a low-contrast edge.
+   - Compare retries to the original. Color segmentation can lose white caps,
+     black tips or chrome shafts. High detail can add shadow loops. Inspect
+     refinement/fallback fields as well as warnings and check every component
+     even on success. If a high-detail ROI returns an internal error, record the
+     call, try a slightly wider ROI or standard detail, and recheck the target.
+   - The verification overlay frames the whole contour. For a small feature,
+     magnify the local overlay beside the corresponding rectified photo region.
+     Keep edits in working coordinates. A tighter ROI alone may leave the
+     verification overlay at the same zoom.
 4. **Fix local contour defects directly with `edit_trace_outline`:**
    When the global trace is mostly right but visual inspection shows localized
    defects (e.g., a 2–4 mm shadow lobe at vertices `41..44`, a glare nub, a
    stray speck contour, an unclosed gap, or slight asymmetry), fix them
    directly. For a bin, apply the footprint review above before accepting the outline:
+   - Keep the detector span entering an open gap. Use `replace_span` to correct
+     both sides and the end. In an open gap, use `points: []` across the mouth
+     only when it is too narrow to retain wall. A separate Hole makes an island.
    - Pass either `contours` (directly from `trace_photo(includeVertices: true)`,
      paired with `photoRef` + `roi` + any `calibrationOverride`) OR an existing
      `svgRef` (paired with `photoRef` so Pocketry overlays the edited contour
@@ -166,6 +199,15 @@ this loop per photo:
      - `add_contour` (`points`, `role?: "pocket" | "hole"`) / `remove_contour` (`contourIndex`, `holeIndex?`) / `set_contour_role` (`role: "pocket" | "hole"`): drop stray specks, add a manual relief cutout, or toggle Pocket/Hole roles.
      - `apply_symmetry` (`contourIndex`, `side?: "left" | "right" | "average"`, optional `axis`, `alignUpright?: boolean`): use `"left"` or `"right"` to mirror a cleaner half while preserving concave grips/recesses (`"average"` requires a strictly continuous width profile).
      - `simplify` (`contourIndex?`, `toleranceMm` `0.05–5`): reduce excess vertices while preserving concavity.
+   - After `add_contour`, preview and request fresh numbered vertices before
+     reusing indices. Returned outer contours are normalized by area. For a
+     top-to-bottom axis in image coordinates, `side: "left"` keeps the screen
+     left side. For a left-to-right axis, `"right"` keeps the upper side.
+     Reversing the endpoints swaps the sides. Mirroring copies the selected
+     half exactly. If the larger half changes along the tool, use local spans.
+   - `simplify` can cut across convex material. Recheck the entire length of
+     each new chord, particularly at rounded caps, and undo or replace any
+     inward cut. Request `includeVertices: true` explicitly for coordinate QA.
    - **Preview first, verify visually, then save:** Omit `saveSvgName` /
      `replaceSvg` while iterating. Inspect the returned ROI-zoomed photo overlay
      and check `crossesItself === false` (self-intersecting contours can be
@@ -174,7 +216,9 @@ this loop per photo:
      - `saveSvgName: "<stem>.svg"` (non-overwriting new root `.svg`; no
        `pocketry-` prefix or reserved device names), or
      - `replaceSvg: { svgRef: "<stem>.svg", expectedSha256 }` (compare-and-swap
-       update of an existing `.svg`, failing with `conflict` if changed).
+       update of the same input `svgRef` using its source digest, failing with
+       `conflict` if changed). Inline contours can save under a new filename.
+     Reopen with that filename as `svgRef` and `edits: []`.
 5. **Handoff:**
    - **Standalone tracing:** Return the saved calibrated `.svg` path(s),
      measured `widthMm × heightMm` estimates, calibration method/warnings, and
@@ -183,7 +227,15 @@ this loop per photo:
      Start a printed drop-in pocket at **0.5 mm per side** (1 mm total across
      the tool). Apply the allowance once and account for any existing margin.
      Use zero only to check dimensions. Correct any intrusion in the outline
-     itself before applying clearance. Confirm with a fit-check print.
+     itself before applying clearance. For `stage_svg_bin` or `preview_svg_bin`,
+     measure or ask for `options.objectDepthMm`. A top photo cannot determine
+     depth. Set `options.clearanceMm: 0.5` explicitly (planner default 0.3).
+     Auto-rotation defaults on. Set `options.autoRotate: false` for a
+     photo-aligned comparison. For an existing pocket, set the target
+     allowance with `set_pocket_clearance` or `update_pocket.settings`.
+     Check the actual pocket settings after an edit. A history-step count can
+     include setup work. A `layout-svg` shows the nominal outline. Inspect the solid opening
+     with its actual settings and confirm with a fit-check print.
 
 ## 4. Browser Trace workflow (when MCP is unavailable or for interactive editing)
 

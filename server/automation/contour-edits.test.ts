@@ -14,6 +14,18 @@ function rectOutline(x0: number, y0: number, x1: number, y1: number): Outline {
   }];
 }
 
+describe("saved SVG input limits", () => {
+  it("retains many small holes within the total vertex budget", async () => {
+    const holes = Array.from({ length: 65 }, (_, i) => {
+      const x = 3 * i + 1;
+      return [{ x, y: 1 }, { x, y: 2 }, { x: x + 1, y: 1 }];
+    });
+    const shape = { outer: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 10 }, { x: 0, y: 10 }], holes };
+    const edited = await applyContourEdits([shape], [], { mmPerPx: 1 });
+    expect(edited.outline[0].holes).toHaveLength(65);
+  });
+});
+
 describe("applyContourEdits", () => {
   it("supports replace_span (including wrap-around and empty erase), delete_vertices, move_vertex, and insert_vertex", async () => {
     // 8-vertex rectangle with a spurious 20 px lobe at vertices 3 and 4 along the bottom edge.

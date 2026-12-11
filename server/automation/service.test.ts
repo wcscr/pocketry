@@ -3240,6 +3240,17 @@ describe("local automation commands", () => {
     }, signal)).rejects.toMatchObject({ code: "validation" });
     expect(await folder.svgImportExists("bad-crossing.svg")).toBe(false);
 
+    // Use schema-only checks: rejected destinations must never reach the filesystem.
+    const editSchema = traceService.commands.edit_trace_outline.schema;
+    const replacement = { svgRef: "traced-driver.svg", expectedSha256: savedTracedSvg.sha256 };
+    expect(editSchema.safeParse({ svgRef: "other.svg", edits: [], replaceSvg: replacement }).success).toBe(false);
+    expect(editSchema.safeParse({ contours: [{ outer: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 0, y: 2 }] }],
+      edits: [], replaceSvg: replacement }).success).toBe(false);
+    const previewWithoutVertices = await traceService.commands.edit_trace_outline.execute({
+      svgRef: "traced-driver.svg", edits: [],
+    }, signal);
+    expect(previewWithoutVertices).not.toHaveProperty("contours");
+
     // CAS replaceSvg succeeds with matching expectedSha256 and refuses stale digest without leaving orphan PNGs.
     const replaced = await traceService.commands.edit_trace_outline.execute({
       svgRef: "traced-driver.svg",

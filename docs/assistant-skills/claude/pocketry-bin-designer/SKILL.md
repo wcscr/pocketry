@@ -23,7 +23,7 @@ This skill works in three modular modes (separately or chained together):
 The full reference, with every control, default, limit and troubleshooting
 table, is [references/pocketry-bin-design-guide.md](references/pocketry-bin-design-guide.md).
 Read the section you need before giving numbers. Control names in **bold** are
-the app's own labels (Pocketry 1.37.0); if the person's screen differs, trust
+the app's own labels (Pocketry 1.38.0); if the person's screen differs, trust
 their screen.
 
 ## Ground rules
@@ -126,9 +126,13 @@ colors) and get a yes.
    Check each grip, shaft and head on its own axis. Use local spans for
    supported symmetry, retaining real clips and offsets. Use whole-outline
    symmetry only when the entire tool shares one axis. Always enclose the
-   full footprint before clearance. Bridge small recesses outward. Keep a
-   short, rounded divider between open handles where both grips clear it
-   throughout insertion and removal.
+   full footprint before clearance. Bridge small surface seams outward.
+   For an open gap between handles, jaws, a trigger and grip, or a hook and body,
+   follow both sides and the end with one outer contour. The remaining wall forms
+   a tongue connected to the surrounding bin. Trace springs, latches and pivots as
+   tool material. Round the tongue where the gap narrows below about 2.2 mm.
+   Bridge straight across a narrower mouth and report its width. Use a Hole only
+   for an opening fully enclosed by the tool.
 5. Before **Add to Bin**, review zoomed in: **Zoom in (+)** and pan along
    the whole outline. Glitches are invisible at full view. Errors, never
    features: the line crossing or folding back on itself (a Z or loop), a
@@ -258,7 +262,14 @@ expected vs. actual, workaround; no photos or project files) for them to send
 at https://pocketry.xyz/feedback after they approve it.
 
 If Pocketry's local CLI/MCP tools are connected to a local folder, read section
-15 of the reference first:
+15 of the reference first.
+
+Before a hosted client's first library tool call, including list_imports, ask
+permission for the named provider and batch to receive filenames, local paths,
+dimensions, calibration and any requested vertices. An inline overlay shares
+photo pixels with that provider. Obtain explicit image-sharing consent before
+requesting one or showing a local overlay to a hosted model.
+
 - Trace and clean root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with
   `list_imports` (`photos[].filename`) → `inspect_photo(photoRef)` (default to
   local `overlayArtifact.path`; on a hosted MCP client, ask once for consent

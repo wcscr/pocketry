@@ -18,12 +18,11 @@ The complete tracing and contour-editing reference is
 
 - Photo-derived dimensions are estimates until checked against the real tool
   with calipers or a ruler. Never fabricate calibration or dimensions.
-- Keep all photos local. By default, omit `includeOverlayImage` so overlays
-  stay on local disk at `overlayArtifact.path`. When a hosted MCP client needs
-  to inspect photo overlays inline, ask the user once for consent for the
-  intended session or batch before passing `includeOverlayImage: true` (which
-  sends photo-derived `<= 512 KiB` JPEGs to the configured MCP client). Never
-  upload, email, or commit user photos without explicit approval.
+- Before a hosted client's first library tool call, including list_imports, ask
+  permission for the named provider and batch to receive filenames, local paths,
+  dimensions, calibration and any requested vertices. An inline overlay shares
+  photo pixels with that provider. Obtain explicit image-sharing consent before
+  requesting one or showing a local overlay to a hosted model.
 - Leave `marginMm` at `0` while tracing so saved SVGs represent the real tool
   silhouette; apply fit clearance later in Bin or CAD.
 
@@ -48,9 +47,13 @@ The complete tracing and contour-editing reference is
      each component, including the grip, on its own axis. Use the reference
      section “Estimate the footprint of a tool in a storage pocket” to resolve
      shadow, glare and visible side faces while preserving real asymmetry.
-     Never encroach on material before adding clearance. Bridge small recesses
-     outward. In a broad handle gap, retain a short, rounded divider only
-     where both grips clear it during insertion and removal.
+     Never encroach before clearance. Bridge small surface seams outward.
+     For an open gap between handles, jaws, a trigger and grip, or a hook and body,
+     follow both sides and the end with one outer contour. The remaining wall forms
+     a tongue connected to the surrounding bin. Trace springs, latches and pivots
+     as tool material. Round the tongue where the gap narrows below about 2.2 mm.
+     Bridge straight across a narrower mouth and report its width. Use a Hole only
+     for an opening fully enclosed by the tool.
    - Look along the entire contour for shadow loops, glare nubs, clipped thin
      shafts/tips, crossings, missed recesses, or stray specks.
    - If `detector.refinement.boundaryCleanup.topologyRejected` is `true` or a
@@ -71,6 +74,8 @@ The complete tracing and contour-editing reference is
      lowest index** so earlier edits do not shift later indices. Any wrapped
      `replace_span` (`toIndex < fromIndex`, crossing vertex `0`) renumbers the
      entire ring — apply it separately and refresh indices before continuing.
+   - Repair open gaps with `replace_span` on the outer ring. Request fresh
+     indices after adding a contour. Recheck convex spans after simplification.
    - Preview without saving first, visually verify the re-rendered photo
      overlay and `crossesItself === false`, then save with `saveSvgName`
      (non-overwriting) or `replaceSvg: { svgRef, expectedSha256 }` (CAS).

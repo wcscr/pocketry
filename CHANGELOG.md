@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.38.0 — 2026-12-11
 
-- Zoom `trace_photo` verification overlays tightly around the traced ROI (with context padding and `overlayCropPx` coordinates) and support optional `annotateVertices` and `includeVertices` grounding for visual inspection.
-- Add `edit_trace_outline` to the local CLI and MCP server so agents can directly edit traced or SVG contours (`replace_span`, `delete_vertices`, `move_vertex`, `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role`, `apply_symmetry`, `simplify`), visually verify the updated outline overlaid on the rectified photo, and save or compare-and-swap replace calibrated `.svg` files.
-- Split the Claude assistant skills into modular `pocketry-photo-tracer` and `pocketry-bin-designer` skills that can be invoked separately or chained together.
+- Inspect and edit calibrated tool outlines over their source photos with numbered vertices and zoomed verification overlays. Save edits as a new SVG or update the same source revision.
+- Use standalone tracing and bin-design skills for drop-in pockets. The guides cover open tool gaps, symmetry, fit clearance and consent before sharing library or photo data with a hosted assistant.
 
 ## 1.37.0 — 2026-12-10
 

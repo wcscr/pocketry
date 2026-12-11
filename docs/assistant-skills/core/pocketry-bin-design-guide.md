@@ -2,7 +2,7 @@
 
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
-1.37.0 (repository wcscr/pocketry, December 10, 2026) and checked against the
+1.38.0 (repository wcscr/pocketry, December 11, 2026) and checked against the
 sample library (17 editable projects across 15 example pages, including derived
 variants; photos document the pictured prints — the Wiha photos show Rev 1, and
 loaded stacking clearance on Rev 2 remains physically unverified). Control names
@@ -271,10 +271,15 @@ photo trace includes built-in fit clearance.
 
 *Rec. for outline cleanup:* A drop-in outline must contain the entire
 resting footprint before adding clearance. Smooth from the outside and use
-the larger credible half-width for symmetric parts. Bridge narrow seams or
-vial recesses. Preserve broad locating shoulders. Between snips handles,
-leave a short, rounded divider only in the reliably open part of the gap.
-Shorten or omit it if either grip could catch during insertion or removal.
+the larger credible half-width for symmetric parts. Bridge surface seams and
+vial recesses outward while preserving broad shoulders.
+
+For an open gap between handles, jaws, a trigger and grip, or a hook and body,
+follow both sides and the end with one outer contour. The remaining wall forms a
+tongue connected to the surrounding bin. Trace springs, latches and pivots as
+tool material. Round the tongue where the gap narrows below about 2.2 mm. Bridge
+straight across a narrower mouth and report its width. Use a Hole only for an
+opening fully enclosed by the tool.
 
 - **Review the outline zoomed in, every time, before Add to Bin.** Use
   **Zoom in (+)** and pan along the whole outline, edge by edge. A glitch a
@@ -308,11 +313,9 @@ Shorten or omit it if either grip could catch during insertion or removal.
   wiggles or notches where the tool is smooth; those become bumps in the
   print. Delete the stray points by hand in **Edit outline** (right-click a
   point, or **Erase points** for a run of them).
-- Fill what the pocket doesn't need to follow, so the tool drops in easily.
-  The samples fill the gap between plier or caliper jaws and the inside of
-  hooks, and turn thin hooked blades into straight channels. Drag or erase
-  points across the gap in **Edit outline**; the outline must stay outside
-  the tool everywhere.
+- For closed plier or caliper jaws and small hooks, measure the gap at its
+  mouth. Bridge a mouth narrower than the wall plus two clearances (2.2 mm
+  at the standard settings). Retain the connected wall in wider gaps.
 - After **Add to Bin**, a pocket's **Edit contour** offers **Auto-fit
   contour** (fits lines and arcs to the whole contour, keeping corners) and
   **Select a section** (simplifies just the stretch you pick). Both preview
@@ -429,6 +432,11 @@ aspect or use a basic **Rectangle**.
 
 **Split pocket** (app fact): divides one pocket with a straight line into two
 sections, each with its own depth. It is unavailable while a pocket is tilted.
+
+The single-SVG planner (`stage_svg_bin` and `preview_svg_bin`) starts at
+0.3 mm clearance and auto-rotates. Set `options.clearanceMm` to the desired
+total for a zero-margin trace and `options.autoRotate: false` to retain the
+photo orientation. Ask for the measured `options.objectDepthMm` before staging.
 
 **Extra pocket clearance** (app facts): per edge, −5 to +5 mm, default 0.
 Positive enlarges the opening. Any Trace **Margin** is already in the outline
@@ -792,6 +800,12 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     (compact IDs, dimensions, pockets, finger access, and labels without polygon
     vertices), `validate_project`, and `export_revision` with
     `format: "layout-svg"` (fast 2D top-down preview, no 3D build).
+  Before a hosted client's first library tool call, including list_imports, ask
+  permission for the named provider and batch to receive filenames, local paths,
+  dimensions, calibration and any requested vertices. An inline overlay shares
+  photo pixels with that provider. Obtain explicit image-sharing consent before
+  requesting one or showing a local overlay to a hosted model.
+
   - **Photo inspection, tracing & autonomous contour editing (`inspect_photo`,
     `trace_photo`, `edit_trace_outline`):** for still
     `.jpg`/`.jpeg`/`.png`/`.webp` photos placed in the library root (`<= 10 MiB`,

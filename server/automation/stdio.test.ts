@@ -28,7 +28,24 @@ const service = new AutomationService(new ConnectedLibrary({
 }), artifacts, new ProjectEditLocks(async () => () => {}));
 
 describe("stdio automation", () => {
+  it("rejects a source and edit over the combined limit before parsing point objects", () => {
+    const ring = Array(4_000).fill(null);
+    const result = service.commands.edit_trace_outline.schema.safeParse({
+      contours: [{ outer: ring, holes: [ring, ring, ring, ring] }],
+      edits: [{ type: "insert_vertex", point: { x: 1, y: 1 } }],
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues).toEqual([
+      expect.objectContaining({ path: [], message: expect.stringContaining("aggregate vertex") }),
+    ]);
+  });
+
   it("negotiates MCP, publishes schemas, and runs a tool with protocol-only output", async () => {
+    expect(MCP_INSTRUCTIONS.indexOf("before the first library tool call")).toBeGreaterThan(-1);
+    expect(MCP_INSTRUCTIONS.indexOf("before the first library tool call")).toBeLessThan(MCP_INSTRUCTIONS.indexOf("then inspect_photo"));
+    expect(MCP_INSTRUCTIONS).toContain("local paths");
+    expect(MCP_INSTRUCTIONS).toContain("permission for photo pixels");
+
     const request = (id: number, method: string, params?: object) => ({ jsonrpc: "2.0", id, method, params });
     const frames = [
       request(1, "server/discover"),
