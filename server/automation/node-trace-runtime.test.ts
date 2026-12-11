@@ -10,6 +10,7 @@ import {
   type TemplateVariant,
 } from "../../client/src/lib/calibrate/template";
 import { createTeedDetector } from "../../client/src/lib/detect/teed";
+import { planSvgBin } from "../../shared/gridfinity/svg-bin";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import { processImage } from "../../client/src/lib/image-processor";
 import craftsmanMetadata from "../../client/src/lib/detect/fixtures/craftsman-sheet.json";
@@ -461,6 +462,57 @@ describe("node-trace-runtime and Node-portable processImage", () => {
     }
     expect(amberPixels).toBeGreaterThan(50);
   }, 60_000);
+
+  it("edits the previewed contour and vertex when reopening an SVG in drawing order", async () => {
+    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 90" width="140mm" height="90mm">
+      <rect x="10" y="10" width="20" height="20"/>
+      <path fill-rule="evenodd" d="M50 10 H110 V50 H50 Z M70 20 V30 H90 V20 Z"/>
+    </svg>`;
+    const preview = await editTraceOutlineInNode({ svgText, edits: [], includeVertices: true });
+    const [large, small] = preview.contours!;
+    expect(large.holes).toHaveLength(1);
+    expect(small.outer[0].x).toBeLessThan(50);
+    // Apply the displayed indices to the original file, as the next MCP call does.
+    const corner = large.outer.find(p => p.x === 50 && p.y === 10)!;
+    const edited = await editTraceOutlineInNode({
+      svgText,
+      edits: [
+        { type: "remove_contour", contourIndex: small.contourIndex },
+        { type: "move_vertex", contourIndex: large.contourIndex, index: corner.i, point: { x: 49, y: 9 } },
+      ],
+      includeVertices: true,
+    });
+    expect(edited.outlineSummary).toMatchObject({ partCount: 1, holeCount: 1, widthMm: 61, heightMm: 41 });
+    expect(edited.contours![0].outer).toContainEqual({ ...corner, x: 49, y: 9 });
+    expect(edited.contours![0].holes).toEqual(large.holes);
+    const reopened = await editTraceOutlineInNode({ svgText: edited.svgText, edits: [], includeVertices: true });
+    expect(reopened.contours).toEqual(edited.contours);
+  });
+
+  it("keeps a nested pocket cut open through preview, SVG reopen and Bin import", async () => {
+    const svgText = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120mm" height="80mm"><rect x="10" y="10" width="90" height="50"/></svg>';
+    const points = [{ x: 30, y: 25 }, { x: 54, y: 25 }, { x: 54, y: 37 }, { x: 30, y: 37 }];
+    const edited = await editTraceOutlineInNode({
+      svgText, edits: [{ type: "add_contour", role: "pocket", points }], includeVertices: true,
+    });
+    expect(edited.outlineSummary).toMatchObject({ partCount: 1, holeCount: 0, widthMm: 90, heightMm: 50 });
+    const reopened = await editTraceOutlineInNode({ svgText: edited.svgText, edits: [], includeVertices: true });
+    expect(reopened.contours).toEqual(edited.contours);
+    const { project } = planSvgBin(importSvgShape(edited.svgText), { objectDepthMm: 10 });
+    expect(project.shapes[0].outlineMm).toHaveLength(1);
+    expect(project.shapes[0].outlineMm[0].holes).toHaveLength(0);
+  });
+
+  it("preserves a real pocket inside a fully enclosed hole", async () => {
+    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" width="100mm" height="80mm">
+      <path fill-rule="evenodd" d="M5 5 H95 V75 H5 Z M20 20 H80 V60 H20 Z M35 30 H65 V50 H35 Z"/>
+    </svg>`;
+    const preview = await editTraceOutlineInNode({ svgText, edits: [], includeVertices: true });
+    expect(preview.outlineSummary).toMatchObject({ partCount: 2, holeCount: 1 });
+    const reopened = await editTraceOutlineInNode({ svgText: preview.svgText, edits: [], includeVertices: true });
+    expect(reopened.contours).toEqual(preview.contours);
+    expect(importSvgShape(preview.svgText).outlineMm.map(shape => shape.holes.length)).toEqual([1, 0]);
+  });
 
   it("annotates vertices on trace_photo and edits traced contours on the rectified photo via editTraceOutlineInNode", async () => {
     const photoBytes = await buildCalibratedSheetPhoto(50, 24, 4);

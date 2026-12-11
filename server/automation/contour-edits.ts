@@ -2,7 +2,7 @@ import { OUTER_RING, type Outline, type Point, type Ring } from "../../shared/ge
 import { ensureOrientation, ringArea } from "../../shared/geometry/rings";
 import { simplifyRing } from "../../shared/geometry/simplify";
 import { changeContourRole } from "../../client/src/lib/geometry/contour-role";
-import { normalizeOutline, outlineRings } from "../../client/src/lib/geometry/outline";
+import { buildOutline, normalizeOutline, outlineRings } from "../../client/src/lib/geometry/outline";
 import { ringsCrossOrTouch } from "../../client/src/lib/geometry/svg-import";
 import {
   alignShapeUpright,
@@ -163,6 +163,12 @@ function cloneOutline(outline: Outline): Outline {
   }));
 }
 
+/** Preserve ring vertices while removing boundaries that would change role in an even-odd SVG. */
+export function resolveEditedOutline(outline: Outline, crossesItself: boolean): Outline {
+  if (crossesItself || (outline.length === 1 && outline[0].holes.length === 0)) return outline;
+  return buildOutline(outlineRings(outline), new Set(outline.map(shape => shape.outer)));
+}
+
 /**
  * Apply an ordered batch of contour edits in working-pixel coordinates,
  * preserving Pocketry's orientation invariant via `normalizeOutline`.
@@ -170,7 +176,7 @@ function cloneOutline(outline: Outline): Outline {
 export async function applyContourEdits(
   initialOutline: Outline,
   edits: readonly TraceContourEdit[],
-  options: { mmPerPx: number },
+  options: { mmPerPx: number; fromSvg?: boolean },
 ): Promise<ApplyContourEditsResult> {
   if (!Number.isFinite(options.mmPerPx) || options.mmPerPx <= 0) {
     throw new LibraryError("validation", "A positive calibrated mmPerPx scale is required to edit contours.");
@@ -188,6 +194,12 @@ export async function applyContourEdits(
     throw new LibraryError("resource-limit", "Source outline and edits exceed contour or vertex limits.");
   }
   let current = cloneOutline(initialOutline);
+  if (options.fromSvg && edits.length > 0) {
+    // Index a saved file exactly as a no-edit preview would. Inline callers
+    // already provide the indexed rings and expect their input order to hold.
+    const normalized = normalizeOutline(current);
+    current = resolveEditedOutline(normalized, ringsCrossOrTouch(outlineRings(normalized)));
+  }
 
   for (let editIndex = 0; editIndex < edits.length; editIndex++) {
     const edit = edits[editIndex];

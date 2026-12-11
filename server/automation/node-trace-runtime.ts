@@ -45,6 +45,7 @@ import { processImage } from "../../client/src/lib/image-processor";
 import {
   applyContourEdits,
   MIN_CONTOUR_AREA_MM2,
+  resolveEditedOutline,
   serializeOutlineVertices,
   type IndexedContour,
   type TraceContourEdit,
@@ -1696,10 +1697,11 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
     throw new LibraryError("validation", "Provide either svgRef or contours to edit_trace_outline.");
   }
 
-  const edited = await applyContourEdits(initialOutline, input.edits, { mmPerPx });
-  const exportOutline = !edited.crossesItself && edited.outline.some(part => part.holes.length > 0)
-    ? await withKernel(kernel => traceMaterialOutline(kernel, edited.outline))
-    : edited.outline;
+  const edited = await applyContourEdits(initialOutline, input.edits, {
+    mmPerPx,
+    fromSvg: input.svgText !== undefined,
+  });
+  const exportOutline = resolveEditedOutline(edited.outline, edited.crossesItself);
   if (!exportOutline.length) {
     throw new LibraryError("validation", "Edited outline collapsed after material-hole resolution.");
   }

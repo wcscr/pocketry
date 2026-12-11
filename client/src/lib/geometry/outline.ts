@@ -39,9 +39,11 @@ export function outsideSilhouettes(outline: Outline): Outline {
  * Even depth is a shell, odd depth is a hole of the nearest enclosing shell.
  * An island sitting inside a hole (depth 2) therefore becomes its own shape,
  * which is why this handles arbitrary nesting rather than assuming the two
- * levels that `RETR_CCOMP` would give.
+ * levels that `RETR_CCOMP` would give. When a caller supplies explicit pocket
+ * rings, preserve their roles: a pocket contained in an existing cut adds no
+ * boundary, while a pocket inside a hole starts a new cut.
  */
-export function buildOutline(rings: readonly Ring[]): Outline {
+export function buildOutline(rings: readonly Ring[], pocketRings?: ReadonlySet<Ring>): Outline {
   const usable = rings.filter(isValidRing);
   if (usable.length === 0) return [];
 
@@ -81,25 +83,29 @@ export function buildOutline(rings: readonly Ring[]): Outline {
     entry.parent = parent;
   }
 
-  const shapes = new Map<number, Shape>();
-  for (const entry of entries) {
-    if (entry.depth % 2 === 0) {
-      shapes.set(entry.index, {
-        outer: ensureOrientation(entry.ring, OUTER_ORIENTATION),
-        holes: [],
-      });
+  const shapes: Outline = [];
+  const owner = new Map<number, Shape>();
+  // Visit parents first. A redundant pocket shares its enclosing cut, so any
+  // hole within that pocket can still attach to the surviving boundary.
+  for (const entry of bySize) {
+    const isPocket = pocketRings ? pocketRings.has(entry.ring) : entry.depth % 2 === 0;
+    if (!isPocket) continue;
+    const enclosing = pocketRings && owner.get(entry.parent);
+    if (enclosing) {
+      owner.set(entry.index, enclosing);
+    } else {
+      const shape: Shape = { outer: ensureOrientation(entry.ring, OUTER_ORIENTATION), holes: [] };
+      shapes.push(shape);
+      owner.set(entry.index, shape);
     }
   }
+  // Keep the original order of hole and vertex indices within each shape.
   for (const entry of entries) {
-    if (entry.depth % 2 === 0) continue;
-    const shape = shapes.get(entry.parent);
-    // A hole whose parent was filtered out is dropped rather than promoted.
-    if (shape) shape.holes.push(ensureOrientation(entry.ring, HOLE_ORIENTATION));
+    if (!owner.has(entry.index)) {
+      owner.get(entry.parent)?.holes.push(ensureOrientation(entry.ring, HOLE_ORIENTATION));
+    }
   }
-
-  return [...shapes.values()].sort(
-    (a, b) => ringArea(b.outer) - ringArea(a.outer),
-  );
+  return shapes;
 }
 
 /**
