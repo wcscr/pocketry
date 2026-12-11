@@ -70,29 +70,27 @@ choose the outer credible edge and identify the measurement needed to confirm it
   For a grip, sample both sides perpendicular to its own centerline at the
   collar, waist, widest section and heel. Use matching half-widths at each
   station, taking the larger credible half-width to contain both sides. Keep the
-  broad waist, shoulders and full reach. For an amber driver, use the outside
-  diameter of the brass collar and bridge the individual knurls.
-- Use local span edits on compound tools. Preserve good detector spans when
-  they already fit the evidence. Bridge surface seams outward where plastic
-  would form a fragile tooth. Run the level pocket's lower wall straight past
-  the vial. Bridge seams between a mallet's nylon caps and metal head while
-  keeping the full striking faces and the broad head-to-handle shoulder.
-- Preserve open gaps that locate the tool. Where parts of the tool partly
-  surround open space (handles, jaws, a trigger and grip, a hook or bail and the
-  body), keep one outer contour that follows the gap's edges into the gap, so
-  the bin wall fills it as a single tongue. Trace the gap's sides and its closed
-  end at the same tolerance as every other edge: on the tool's edge before
-  clearance, with no extra allowance. Follow the gap toward its end until it is
-  narrower than about 2.2 mm (too narrow to leave a 1.2 mm wall after 0.5 mm
-  clearance on each side), then close the tongue there with a smooth, convex
-  end. Treat a spring, latch or pivot at the end of the gap as tool material and
-  trace around it like any other edge. Bridge straight across a gap that is
-  narrower than about 2.2 mm at its opening, and report the measured width. Do
-  not represent the wall as a separate Hole contour. Use a Hole contour only
-  inside an opening the tool fully encloses, such as a wrench ring or finger
-  loop. Inspect the solid opening to see what plastic remains.
-  Recalculate the threshold from the desired wall and clearance on each side.
-  Confirm insertion in the intended tool position.
+  broad waist, shoulders and full reach. On textured sections, use the outer
+  envelope of the raised detail.
+- A visible mark is only a contour feature if the outer material edge changes
+  there in the resting position. Continue the edge past internal seams and
+  markings. Preserve changes in width that locate the object.
+- Where the outer edge has a broad, shallow recess, prefer a gentle indent.
+  Join its shoulders with a smooth curve that enters the visible empty space
+  partway. Keep the entire curve clear of every credible material edge,
+  including projections above the recess along the insertion path. Zoom in and
+  check the shoulders and the deepest point. If the photo cannot establish
+  clear space, stay outside the uncertain edge and ask for another view.
+  Bridge fine notches when following them would leave a fragile tooth.
+- Where two distinct parts bound an open gap, use one outer contour. Follow
+  both sides and the closed end at the same edge tolerance used elsewhere.
+  This leaves one tongue of plastic connected to the bin. Trace around any
+  material at the closed end. Round the tongue where the gap becomes too
+  narrow for the intended wall plus both side clearances. A 1.2 mm wall
+  and 0.5 mm per side require about 2.2 mm. Recalculate for the actual
+  settings. If the mouth is already narrower, bridge it and report the
+  measured width. Reserve Hole contours for fully enclosed openings.
+  Inspect the solid opening and confirm insertion in the intended position.
 - **Dark bands and group photos.** Start at a known tip or shoulder and follow
   the same physical tool through every joint. Use the adjacent tool's position
   and lighting direction to identify its shadow. On round metal a shaded band

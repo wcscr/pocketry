@@ -20,11 +20,15 @@ access for review. Treat photo-derived dimensions as estimates. For drop-in
 pockets, follow the [storage-footprint guidance](assistant-skills/core/pocketry-photo-tracing-guide.md#estimate-the-footprint-of-a-tool-in-a-storage-pocket)
 and specify 0.5 mm per side in Bin as a starting point after checking the nominal outline.
 
-For an open gap between handles, jaws or a trigger and grip, preserve one outer
-contour. Use `replace_span` to follow the sides and end, including springs or
-latches. A Hole would leave a separate island. At 0.5 mm per side, a 1.2 mm
-wall needs a nominal gap of about 2.2 mm. Round the tongue there, or bridge a
-narrower mouth. Recheck the solid opening after clearance.
+Keep the outline clear of all material along the insertion path. For a broad,
+shallow recess in the outer edge, join its shoulders with a gentle indent into
+verified empty space. Bridge fine notches that would leave a fragile tooth. For
+an open gap bounded by two parts, follow both sides and the closed end with one
+outer contour. Keep the wall connected to the bin. Round its end where the gap
+narrows below the desired wall plus both side clearances (2.2 mm for a 1.2 mm
+wall and 0.5 mm per side). Bridge a narrower mouth and report its width. Reserve
+Hole contours for fully enclosed openings. Use `replace_span` to place the curve.
+Recheck the solid opening after clearance.
 
 `stage_svg_bin` and `preview_svg_bin` require the measured seating depth
 (`options.objectDepthMm`), default to 0.3 mm clearance and auto-rotate.

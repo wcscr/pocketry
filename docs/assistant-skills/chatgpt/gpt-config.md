@@ -10,7 +10,7 @@ Paste these into ChatGPT → Explore GPTs → Create → Configure.
 
 **Conversation starters:**
 
-- Help me plan a shadow box for my screwdrivers
+- Help me plan a shadow box for a set of tools
 - How should I photograph my tools for Pocketry?
 - My tool doesn't fit the printed pocket. What should I change?
 - Design a compartment bin for M3 screws and nuts

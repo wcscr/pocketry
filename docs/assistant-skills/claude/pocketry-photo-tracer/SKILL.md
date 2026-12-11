@@ -48,15 +48,15 @@ The complete tracing and contour-editing reference is
      section “Estimate the footprint of a tool in a storage pocket” to resolve
      shadow, glare and visible side faces while preserving real asymmetry.
      Never encroach before clearance. Bridge small surface seams outward.
-     Where parts of the tool partly surround an open gap (handles, jaws, a trigger
-     and grip), keep one outer contour that follows the gap's sides and end at the
-     same tolerance as every other edge, so the wall fills it as a single tongue,
-     never a separate Hole contour. Close the tongue with a smooth, convex end
-     only where the gap narrows below about 2.2 mm, and bridge a gap narrower than
-     that straight across. Treat a spring, latch or pivot at the end of the gap as
-     part of the tool. Scale the 2.2 mm example to the desired wall plus two side
-     clearances. Report the width when bridging the mouth. Use a Hole only for a
-     fully enclosed opening.
+     Keep the outline clear of all material along the insertion path. For a
+     broad, shallow recess in the outer edge, join its shoulders with a gentle
+     indent into verified empty space. Bridge fine notches that would leave a
+     fragile tooth. For an open gap bounded by two parts, follow both sides and
+     the closed end with one outer contour. Keep the wall connected to the bin.
+     Round its end where the gap narrows below the desired wall plus both side
+     clearances (2.2 mm for a 1.2 mm wall and 0.5 mm per side). Bridge a narrower
+     mouth and report its width. Reserve Hole contours for fully enclosed
+     openings.
    - Look along the entire contour for shadow loops, glare nubs, clipped thin
      shafts/tips, crossings, missed recesses, or stray specks.
    - If `detector.refinement.boundaryCleanup.topologyRejected` is `true` or a

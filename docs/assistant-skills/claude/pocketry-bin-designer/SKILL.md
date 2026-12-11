@@ -127,15 +127,14 @@ colors) and get a yes.
    supported symmetry, retaining real clips and offsets. Use whole-outline
    symmetry only when the entire tool shares one axis. Always enclose the
    full footprint before clearance. Bridge small surface seams outward.
-   Where parts of the tool partly surround an open gap (handles, jaws, a trigger
-   and grip), keep one outer contour that follows the gap's sides and end at the
-   same tolerance as every other edge, so the wall fills it as a single tongue,
-   never a separate Hole contour. Close the tongue with a smooth, convex end only
-   where the gap narrows below about 2.2 mm, and bridge a gap narrower than that
-   straight across. Treat a spring, latch or pivot at the end of the gap as part
-   of the tool. Scale the 2.2 mm example to the desired wall plus two side
-   clearances. Report the width when bridging the mouth. Use a Hole only for a
-   fully enclosed opening.
+   Keep the outline clear of all material along the insertion path. For a broad,
+   shallow recess in the outer edge, join its shoulders with a gentle indent into
+   verified empty space. Bridge fine notches that would leave a fragile tooth.
+   For an open gap bounded by two parts, follow both sides and the closed end
+   with one outer contour. Keep the wall connected to the bin. Round its end
+   where the gap narrows below the desired wall plus both side clearances (2.2 mm
+   for a 1.2 mm wall and 0.5 mm per side). Bridge a narrower mouth and report its
+   width. Reserve Hole contours for fully enclosed openings.
 5. Before **Add to Bin**, review zoomed in: **Zoom in (+)** and pan along
    the whole outline. Glitches are invisible at full view. Errors, never
    features: the line crossing or folding back on itself (a Z or loop), a
@@ -175,8 +174,8 @@ colors) and get a yes.
    **Through**). Starting points (reference section 7):
    - Most hand tools: 85–100% of thickness, plus finger access.
    - Small or flat tools: 60–80%, standing 2–5 mm proud, no access needed.
-   - Bulky tools (tape measure): a shallow 15–20 mm locating pocket.
-   - Round tools: **Split pocket** at the ferrule; handle ≈ 75–80% of its
+   - Bulky tools: a shallow 15–20 mm locating pocket.
+   - Round sections on one axis: **Split pocket** at the change in diameter; handle ≈ 75–80% of its
      diameter, shaft ≈ handle depth − (handle ⌀ − shaft ⌀) ÷ 2.
    - Floor ≥ 2 mm.
 4. Set positive **Extra pocket clearance** for a printed drop-in pocket.
@@ -196,14 +195,14 @@ colors) and get a yes.
    with 0 clearance); prefer clearance, and count both when comparing.
 7. **Add finger access**: a new one is a **Slot** 18 × 36 mm at the bin
    center. Move it to the grip point. One shared slot across a row of tools
-   (22–32 mm wide, **Flat** ends for drivers) looks best. In a 1-cell-wide bin
+   (22–32 mm wide, **Flat** ends for aligned grips) looks best. In a 1-cell-wide bin
    use a **Round** scoop at one end. Heavy flush tools need two. Always set
    **Finger access depth**: the default is 1 mm above the *shallowest* floor
    in the bin and is often too shallow.
 
 ## 6. Make it look good
 
-- Similar tools parallel; alternate drivers head-to-tail to pack tighter.
+- Similar tools parallel; alternate wide and narrow ends to pack tighter.
 - Traced tools keep the photo's angle: type exact angles in **Position &
   rotation**. The canvas snaps to 15° when close; Alt turns that off.
 - **Arrange** to align edges/centers and distribute equal gaps.

@@ -4,8 +4,7 @@ Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
 1.38.0 (repository wcscr/pocketry, December 11, 2026) and checked against the
 sample library (17 editable projects across 15 example pages, including derived
-variants; photos document the pictured prints — the Wiha photos show Rev 1, and
-loaded stacking clearance on Rev 2 remains physically unverified). Control names
+variants). Photos document only the pictured revision. Control names
 below are the app's own labels, in **bold**. If the person's screen shows
 something different, trust their screen and adjust.
 
@@ -83,7 +82,7 @@ numbers, know:
    clip, section 7). A clip-up photo may only mean the tool wouldn't lie flat
    the other way.
 6. **Grip**: how they pick each tool up, and whether they wear gloves.
-7. **Existing inserts**: if a kit (socket set, bit set) came with a foam or
+7. **Existing inserts**: if a kit came with a foam or
    plastic insert they like, a bin that holds the insert is far simpler than
    tracing every piece (section 12).
 8. **Look**: one color or an accent (contrasting pocket floors make a missing
@@ -132,10 +131,7 @@ flush rim (21 mm).
 
 **Stacking with tools in (Rec.):** loaded bins only stack if every tool's top
 stays at or below the fill top (u × 7 − 1.2 mm with the lip). A tool standing
-proud of that will lift the bin above it. Some Rev 1 Wiha prints sat about 1 mm
-too high for this (Rev 2 deepens those pockets by 1 mm, though loaded stacking
-clearance on Rev 2 remains physically unverified); check it for anyone who
-stacks.
+proud of that will lift the bin above it. Check the seated height before stacking.
 
 **Drawer check:** total height = u × 7 + 3.55 (if lip on) + baseplate height
 (if used). Leave a few mm of drawer headroom above the tallest tool that
@@ -197,7 +193,7 @@ App facts (from Pocketry's help and calibration docs):
   clip or bulge on the side that faces down), photograph it the other way up
   and **Mirror** the pocket in Bin afterwards. A clip-up photo doesn't say
   which way they want it to sit; ask (section 2).
-- One photo can serve a family of near-identical tools (a driver set): trace
+- One photo can serve a family of near-identical tools: trace
   one, then duplicate and resize in Bin (section 12).
 - Dark tools on white paper and light tools on dark paper both trace well;
   avoid patterned surfaces.
@@ -271,17 +267,17 @@ photo trace includes built-in fit clearance.
 
 *Rec. for outline cleanup:* A drop-in outline must contain the entire
 resting footprint before adding clearance. Smooth from the outside and use
-the larger credible half-width for symmetric parts. Bridge surface seams and
-vial recesses outward while preserving broad shoulders.
+the larger credible half-width for symmetric parts. Preserve broad shoulders
+and ignore markings inside a continuous outer edge.
 
-Where parts of the tool partly surround an open gap (handles, jaws, a trigger and
-grip), keep one outer contour that follows the gap's sides and end at the same
-tolerance as every other edge, so the wall fills it as a single tongue, never a
-separate Hole contour. Close the tongue with a smooth, convex end only where the
-gap narrows below about 2.2 mm, and bridge a gap narrower than that straight
-across. Treat a spring, latch or pivot at the end of the gap as part of the tool.
-Scale the 2.2 mm example to the desired wall plus two side clearances. Report the
-width when bridging the mouth. Use a Hole only for a fully enclosed opening.
+Keep the outline clear of all material along the insertion path. For a broad,
+shallow recess in the outer edge, join its shoulders with a gentle indent into
+verified empty space. Bridge fine notches that would leave a fragile tooth. For
+an open gap bounded by two parts, follow both sides and the closed end with one
+outer contour. Keep the wall connected to the bin. Round its end where the gap
+narrows below the desired wall plus both side clearances (2.2 mm for a 1.2 mm
+wall and 0.5 mm per side). Bridge a narrower mouth and report its width. Reserve
+Hole contours for fully enclosed openings.
 
 - **Review the outline zoomed in, every time, before Add to Bin.** Use
   **Zoom in (+)** and pan along the whole outline, edge by edge. A glitch a
@@ -315,7 +311,7 @@ width when bridging the mouth. Use a Hole only for a fully enclosed opening.
   wiggles or notches where the tool is smooth; those become bumps in the
   print. Delete the stray points by hand in **Edit outline** (right-click a
   point, or **Erase points** for a run of them).
-- For closed plier or caliper jaws and small hooks, measure the gap at its
+- For a narrow opening between distinct parts, measure the gap at its
   mouth. Bridge a mouth narrower than the wall plus two clearances (2.2 mm
   at the standard settings). Retain the connected wall in wider gaps.
 - After **Add to Bin**, a pocket's **Edit contour** offers **Auto-fit
@@ -415,20 +411,18 @@ aspect or use a basic **Rectangle**.
 - **Small or flat tools without finger access**: 60–80% of thickness, so the
   tool stands 2–5 mm proud for an easy grab. Pocketry's own hint: a 12 mm
   tool in an 8 mm pocket stands 4 mm proud.
-- **Bulky tools** (a tape measure): a shallow locating pocket, about 15–20 mm,
+- **Bulky tools**: a shallow locating pocket, about 15–20 mm,
   that stops it sliding; the body sticks up to grab, no finger access needed.
 - **Thick tools** can go fully flush in a tall bin with a deep slot beside or
   across them (one sample: a 55 mm pocket with a matching slot).
-- **Heavy flush tools** (a stapler) need two access points, or one slot
+- **Heavy flush tools** need two access points, or one slot
   across the middle, or they are hard to lift out.
-- **Round tools** (screwdrivers): **Split pocket** at the ferrule. Handle
+- **Round sections sharing a centerline:** use **Split pocket** where the diameter changes. Handle
   depth about 75–80% of the handle diameter; shaft depth ≈ handle depth −
   (handle ⌀ − shaft ⌀) ÷ 2, so the shaft's centerline lines up with the
-  handle's and the tool lies level (Wiha samples: Rev 1 used 10.25–11 mm handle
-  and 5–5.5 mm shaft; Rev 2 adds 1 mm depth for stacking, physically
-  unverified).
-- A split can also run along a tool to give two depths side by side (the
-  stapler sample uses 32 and 42 mm).
+  handle's and the tool lies level.
+- For an underside with a step along its length, split the pocket lengthwise
+  and set each depth from the corresponding measured surface.
 - Never let the floor go under 1.2 mm; *Rec.* keep 2 mm or more. With magnet
   holes, keep pockets out of the base (Pocketry warns).
 
@@ -457,10 +451,9 @@ source outline first.
 | Close | 0.25 mm | Rigid tool, measured dimensions and a successful fit check |
 | Easy | 1.0–1.5 mm | Gloved hands, rubber grips, one outline reused for several similar round handles |
 
-Most sample projects use 0–0.5 mm per side; only the Wiha driver bins, which
-reuse one handle outline for several drivers, use 1.25–1.5 mm. Some samples
-add fit room by scaling the pocket up a few percent instead, with 0
-clearance.
+Most sample projects use 0–0.5 mm per side. Samples that share a single
+outline across similar grips use 1.25–1.5 mm. Some samples also gain fit
+room from scaling.
 Prefer clearance, which stays exact as you edit; when comparing with a
 sample, count both. For basic
 shapes sized from calipers, add 0.15–0.3 mm per side. The opening grows by
@@ -525,7 +518,7 @@ pocket, so one slot can cross several pockets.
 
 - **One shared slot across a row of tools** reads cleaner and works better
   than a dish per tool. Run it across the row at the grip point (samples:
-  22–32 mm wide, 34–153 mm long). Use **Flat** ends for a row of drivers.
+  22–32 mm wide, 34–153 mm long). Use **Flat** ends for a row of aligned grips.
 - For a single long tool, run a **Slot** across its long axis at the grip or
   balance point, long enough to stick out 7–15 mm past each side.
 - In a narrow 1-cell bin, a crossing slot runs into the walls. Put a
@@ -543,9 +536,8 @@ pocket, so one slot can cross several pockets.
 
 *Rec.* (layout tools are app facts):
 
-- **Orient consistently**: long tools parallel. For a row of drivers or
-  pliers, alternating head-to-tail packs tighter and still looks deliberate
-  (150 mm Wiha sample); otherwise keep handles one way.
+- **Orient consistently**: long tools parallel. Alternate wide and narrow ends when that saves space.
+  Otherwise keep grips facing the same way.
 - **Rotation** (app facts): the layout canvas snaps rotation to 15° steps
   when within 3° (hold Alt to turn this off); the transform gizmo's **Snap**
   toggle snaps **Move** to 1 mm and **Rotate** to 5°. Traced tools keep the
@@ -563,7 +555,7 @@ pocket, so one slot can cross several pockets.
 - **Webs**: at least 3 mm between pockets, 5 mm or more for heavy tools.
   Pocketry warns below 1.2 mm, or when clearance and rounding make pockets
   merge (overlaps you intend are fine, section 7).
-- **Group and sort**: families together (all drivers), sorted by size
+- **Group and sort**: similar shapes together, sorted by size
   (smallest to largest or by tip size), most-used tools at the front.
 - **Center the composition** in the bin, then **Fit bin to contents** and add
   a cell if it looks tight. Avoid thin slivers of material at the edges.
@@ -687,18 +679,16 @@ finger access. This is the way to mix tool pockets and open trays.
 
 *Rec.*, from the samples:
 
-- **Kit with its own insert** (a socket set): measure the insert and make one
+- **Kit with its own insert**: measure the insert and make one
   **Rectangle** pocket at that size plus about 0.2 mm per side, depth equal to
   the insert's thickness, corner rounding and bottom fillet 0, contrasting
   floor so empty spots show through the insert. No finger access needed.
-- **Bits stored upright**: **Solid for pockets** with **Circle** pockets
-  (a 1/4" hex bit is about 7.3 mm across corners, plus clearance), or
-  **Import SVG pocket** with a hex outline. Draw one, **Duplicate** it, then
-  **Arrange** to distribute.
-- **Thin flat items** (caliper measuring strips, coin cells): stand them on
-  edge in narrow sharp-cornered **Rectangle** slots (e.g. 3.8 mm for strips,
-  3.5 × 22 mm for a 3.2 mm coin cell), and cross each row with one shared
-  slot only as deep as the items need to be pinched.
+- **Narrow parts stored upright:** size a **Circle** pocket to the widest
+  cross-section plus clearance, or import the measured profile as an SVG.
+  Draw one, **Duplicate** it, then **Arrange** to distribute.
+- **Thin flat items stored on edge:** size a **Rectangle** slot to the
+  measured thickness and width plus clearance. Cross each row with a shared
+  finger slot deep enough to pinch the items.
 - **A family of similar tools**: trace one, add it, then **Duplicate** and
   type each tool's measured length in **Size & scale**. **Duplicate linked**
   (keeps copies in sync) needs **App settings → Enable experimental

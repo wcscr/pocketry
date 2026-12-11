@@ -5,15 +5,13 @@ shadow boxes and compartment bins in Pocketry. They expand the
 [published assistant guide](../../client/public/ai-guide.txt) with the
 settings, defaults and design practice behind the
 [sample library](../../samples/README.md) (17 editable projects across 15
-example pages, including derived variants; photos document the pictured prints —
-Wiha photos show Rev 1, and Rev 2 loaded stacking clearance remains physically
-unverified).
+example pages, including derived variants). Photos document the pictured revisions.
 
 Written against Pocketry 1.38.0. Bold control names were checked against the
 app's labels. App facts come from the source and docs; anything marked *Rec.*
 is a starting point from good practice and the sample library, not an app
 default. The samples mostly use 0 to 0.5 mm of fit allowance per side (Trace
-Margin plus Extra pocket clearance; the Wiha driver bins use 1.25 to 1.5 mm)
+Margin plus Extra pocket clearance; shared grip outlines use 1.25 to 1.5 mm)
 and 22 to 35 mm wide finger access, often one slot shared across a row of tools.
 
 ## Files
@@ -32,9 +30,8 @@ and 22 to 35 mm wide finger access, often one slot shared across a row of tools.
 For GPT-assisted tracing, use **GPT-6.2 Sol or GPT-6.2 Astra** when available.
 For Claude, Opus 5.5 is a starting choice from the 16-target comparison.
 Sonnet 5.5 finished faster. Fable 5.2 documented its checks most thoroughly.
-All three initially made a separate island between the snips handles. On the
-snips-only retry with the open-gap rule, all three produced one outer contour.
-Opus and Fable followed the gap to the spring. Physical fit remains unverified.
+Those trials informed the guidance. A held-out evaluation is needed to assess
+how well the revised rules transfer to unfamiliar shapes.
 
 ## Install
 
