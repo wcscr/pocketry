@@ -27,7 +27,7 @@ try {
     else {
       const input = await readCliInput(process.stdin);
       if (
-        (command === "inspect_photo" || command === "trace_photo") &&
+        (command === "inspect_photo" || command === "trace_photo" || command === "edit_trace_outline") &&
         input && typeof input === "object" && "includeOverlayImage" in input &&
         (input as { includeOverlayImage?: unknown }).includeOverlayImage === true
       ) {

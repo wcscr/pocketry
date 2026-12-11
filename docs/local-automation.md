@@ -5,12 +5,37 @@ Use the CLI or an MCP host to work with completed revisions in a
 remain in the editor. The process operator selects the library root before
 starting the tool.
 
+Before a hosted MCP client makes its first library call (including `list_imports`),
+get consent for that provider and batch to receive filenames, local paths,
+calibration, dimensions and requested vertices. A photo-derived JPEG is shared
+with the model when `includeOverlayImage: true`. Obtain separate permission for
+those pixels unless the user already included them in the batch consent.
+
 ## AI-assisted bin-design handoff
 
 Work with the person to confirm tool dimensions, pocket depths, finger access,
 and clearance before publishing a design. Outline tools from calibrated photos
 or measured SVGs, and show the proposed footprint, layout, depths, and grip
-access for review. Treat photo-derived dimensions as estimates.
+access for review. Treat photo-derived dimensions as estimates. For drop-in
+pockets, follow the [storage-footprint guidance](assistant-skills/core/pocketry-photo-tracing-guide.md#estimate-the-footprint-of-a-tool-in-a-storage-pocket)
+and specify 0.5 mm per side in Bin as a starting point after checking the nominal outline.
+
+Keep the outline clear of all material along the insertion path. For a broad,
+shallow recess in the outer edge, join its shoulders with a gentle indent into
+verified empty space. Bridge fine notches that would leave a fragile tooth. For
+an open gap bounded by two parts, follow both sides and the closed end with one
+outer contour. Keep the wall connected to the bin. Round its end where the gap
+narrows below the desired wall plus both side clearances (2.2 mm for a 1.2 mm
+wall and 0.5 mm per side). Bridge a narrower mouth and report its width. Reserve
+Hole contours for fully enclosed openings. Use `replace_span` to place the curve.
+Recheck the solid opening after clearance.
+
+`stage_svg_bin` and `preview_svg_bin` require the measured seating depth
+(`options.objectDepthMm`), default to 0.3 mm clearance and auto-rotate.
+Set `options.clearanceMm` explicitly for a drop-in pocket and disable
+`options.autoRotate` to retain photo orientation. For an existing pocket,
+`update_pocket` takes `settings: { clearanceMm: 0.5 }`. The `layout-svg`
+shows nominal paths. Use the solid or fit-check export to judge the opening.
 
 `stage_svg_bin` plans a single-pocket Gridfinity bin from a closed SVG outline
 (either an `svgRef` `.svg` filename directly inside the connected library folder
@@ -121,8 +146,9 @@ Example structured content for an empty folder.
 | `capabilities` | API, folder and project versions, supported edits, export formats, and limits |
 | `list_projects` | Compact summaries in project-ID order. Pass `nextAfter` back as `after`. |
 | `list_imports` | List root `.svg` outlines (`imports[].name`, for `svgRef`) and root photos (`.jpg`/`.jpeg`/`.png`/`.webp` as `photos[].filename`, for `photoRef`, excluding generated `pocketry-export-*` overlays) directly inside the connected library folder. |
-| `inspect_photo` | Validate a root photo (`<= 10 MiB`, `<= 50 MP`, `<= 16,384 px` per side, still JPEG/PNG/WebP only), apply EXIF orientation, auto-calibrate (Pocketry ArUco sheet, measurement aid, or optional `calibrationOverride` in uncalibrated `workingSizePx`: clockwise `paper-corners` with optional `orientation: "portrait"\|"landscape"`, or `manual-ruler`), rectify when applicable, and save a gridded diagnostic overlay PNG (`pocketry-export-<uuid>.png`). Pass `includeOverlayImage: true` on MCP only to also return a bounded inline JPEG (`<= 512 KiB`) image block (rejected on CLI; read `overlayArtifact.path` instead). |
-| `trace_photo` | Calibrate/rectify a root photo, trace a tool outline inside `roi` (or `defaultSafeRoi` on a recognized Pocketry calibration sheet) using the shared OpenCV/TEED + cleanup/straightening pipeline (optional `boundary`, `highDetail`, `sensitivity`, `includeInteriorHoles`, `marginMm`), write a contour overlay PNG (optional `includeOverlayImage: true` inline JPEG on MCP only), and optionally save a calibrated `<stem>.svg` (`saveSvgName`, refusing overwrites, `pocketry-*` names, and reserved device names) ready for `stage_svg_bin` or `add_svg_pocket`. Inspect the contour overlay before saving/importing, and hand off outlines that need manual point-erasing, shadow trimming, or symmetry cleanup to Pocketry Browser Trace. |
+| `inspect_photo` | Validate a root photo (`<= 10 MiB`, `<= 50 MP`, `<= 16,384 px` per side, still JPEG/PNG/WebP only), apply EXIF orientation, auto-calibrate (Pocketry ArUco sheet, measurement aid, or optional `calibrationOverride` in uncalibrated `workingSizePx`: clockwise `paper-corners` with optional `orientation: "portrait"\|"landscape"`, or `manual-ruler`), rectify when applicable, and save a gridded diagnostic overlay PNG (`pocketry-export-<uuid>.png`). Default to local `overlayArtifact.path`; pass `includeOverlayImage: true` on MCP only after obtaining user consent for the session/batch to also return a bounded inline JPEG (`<= 512 KiB`) image block (rejected on CLI). |
+| `trace_photo` | Calibrate/rectify a root photo, trace a tool outline inside `roi` (or `defaultSafeRoi` on a recognized Pocketry calibration sheet) using the shared OpenCV/TEED + cleanup/straightening pipeline (optional `boundary`, `highDetail`, `sensitivity`, `includeInteriorHoles`, `marginMm`, `annotateVertices` to draw working-pixel grid ticks + numbered vertex dots, `includeVertices` to return compact indexed vertex rings), write an ROI-zoomed contour verification overlay PNG (reporting `overlayCropPx` in working pixels; default to local `overlayArtifact.path`, passing `includeOverlayImage: true` on MCP only with user consent for the session/batch), and optionally save a calibrated `<stem>.svg` (`saveSvgName`, refusing overwrites, `pocketry-*` names, and reserved device names) ready for `stage_svg_bin` or `add_svg_pocket`. |
+| `edit_trace_outline` | For compound tools, use `replace_span` for a single grip, taper or face. `apply_symmetry` acts on the selected contour as a whole. See the [storage-footprint guidance](assistant-skills/core/pocketry-photo-tracing-guide.md#estimate-the-footprint-of-a-tool-in-a-storage-pocket). Reopen with `edits: []` and request `includeVertices: true` for returned coordinates. Inline source and edit points share a 20,000-vertex budget. Replacement requires the same source filename and its current SHA-256. Save inline contours to a new filename. Edit a traced or SVG contour directly in working-pixel coordinates (`svgRef` or inline `contours` — including `trace_photo(includeVertices: true)` output unchanged — optionally paired with `photoRef` + `roi` + `calibrationOverride` to re-render the ROI-zoomed verification overlay on the rectified photo, verifying `sourcePhotoSha256` and calibration scale parity when reopening a traced SVG). Supports ordered batches (up to 32 edits; order multiple non-wrapping index-shifting edits from highest index to lowest index within a batch, and apply wrapped `replace_span` edits crossing vertex `0` separately before refreshing indices) of `replace_span`, `delete_vertices`, `move_vertex`, `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role` (`pocket`\|`hole`), `apply_symmetry` (`left`\|`right`\|`average`, optional `alignUpright`), and `simplify` (`toleranceMm`), re-normalizes orientation, rejects zero-area pockets, flags crossings (`crossesItself`, refusing to save crossing outlines), writes an overlay PNG (optional `annotateVertices`; default to local `overlayArtifact.path`, passing `includeOverlayImage: true` on MCP only with user consent for the session/batch), and optionally saves via non-overwriting `saveSvgName` or lock-serialized compare-and-swap `replaceSvg` (`{ svgRef, expectedSha256 }`). |
 | `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope (including physical `baseHeightMm`, `defaultPocketFloorMm`, base hardware, wall slant, dormant compartment state, computed `labelTabSurfaces` writable bounds or `null` when covered by the lip, active `snapLabels` metadata, conservative world-space pocket `boundsMm`, and effective/requested pocket and finger-access edge radii) without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
@@ -232,7 +258,7 @@ brief operational `instructions`. Explicit read detail and SVG preview responses
 are capped at 4 MiB, `preview_svg_bin` and `stage_svg_bin` accept inline or
 library-folder `.svg` files up to 2 MiB, and staged plans
 (`pocketry-plan-*.json`) retain up to 32 content-addressed files (32 MiB total).
-Automated layout checks cap placed objects and labels at 256. Photo inspection and tracing (`inspect_photo`, `trace_photo`) enforce pre-decode header limits (`10 MiB`, `50 MP`, `16,384 px` per side, still JPEG/PNG/WebP only), reject symlinks/hardlinks, and run in a disposable worker (`trace-worker.js`) with a 60-second timer and 512 MiB JavaScript heap limit so WASM memory is reclaimed after every call. SVG planning,
+Automated layout checks cap placed objects and labels at 256. Photo inspection, tracing, and contour editing (`inspect_photo`, `trace_photo`, `edit_trace_outline`) enforce pre-decode header limits (`10 MiB`, `50 MP`, `16,384 px` per side, still JPEG/PNG/WebP only), reject symlinks/hardlinks, and run in a disposable worker (`trace-worker.js`) with a 60-second timer and 512 MiB JavaScript heap limit so WASM memory is reclaimed after every call. SVG planning,
 SVG pocket imports, and `layout-svg` previews run in a cancellable worker with
 a 30-second timer and a 512 MiB JavaScript old-generation limit so MCP stays
 responsive to `ping` and cancellation notifications. Model exports run in a

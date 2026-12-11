@@ -10,10 +10,20 @@ or second print and looks deliberate. Pocketry runs entirely in their browser:
 **Trace** (site root) turns a calibrated photo into an outline, **Bin** (/bin)
 turns outlines into pockets in a printable bin.
 
+This skill works in three modular modes (separately or chained together):
+- **Bin design only:** start from existing calibrated `.svg` outlines,
+  parametric basic shapes (`add_basic_pocket`), or hollow compartment bins
+  (skip photo tracing entirely).
+- **Photo tracing only:** trace and clean tool photos into calibrated `.svg`
+  files (or invoke the standalone `pocketry-photo-tracer` skill directly).
+- **End-to-end photo-to-bin:** trace and clean contours first, then carry the
+  saved `.svg` outlines straight into bin layout, finger access, labels, and
+  fit-check export.
+
 The full reference, with every control, default, limit and troubleshooting
 table, is [references/pocketry-bin-design-guide.md](references/pocketry-bin-design-guide.md).
 Read the section you need before giving numbers. Control names in **bold** are
-the app's own labels (Pocketry 1.34.0); if the person's screen differs, trust
+the app's own labels (Pocketry 1.38.0); if the person's screen differs, trust
 their screen.
 
 ## Ground rules
@@ -112,8 +122,19 @@ colors) and get a yes.
    **Retry at higher resolution** if a thin shaft or rail is missing.
 4. Review tips, shadows and amber estimated edges; fix with **Edit outline**
    (click edge to add, drag, right-click to remove; **Select multiple**,
-   **Erase points**, **Editable curves**). **Symmetry & straighten** cleans up
-   symmetric tools and straightens the photo.
+   **Erase points**, **Editable curves**). Estimate the resting top view.
+   Check each grip, shaft and head on its own axis. Use local spans for
+   supported symmetry, retaining real clips and offsets. Use whole-outline
+   symmetry only when the entire tool shares one axis. Always enclose the
+   full footprint before clearance. Bridge small surface seams outward.
+   Keep the outline clear of all material along the insertion path. For a broad,
+   shallow recess in the outer edge, join its shoulders with a gentle indent into
+   verified empty space. Bridge fine notches that would leave a fragile tooth.
+   For an open gap bounded by two parts, follow both sides and the closed end
+   with one outer contour. Keep the wall connected to the bin. Round its end
+   where the gap narrows below the desired wall plus both side clearances (2.2 mm
+   for a 1.2 mm wall and 0.5 mm per side). Bridge a narrower mouth and report its
+   width. Reserve Hole contours for fully enclosed openings.
 5. Before **Add to Bin**, review zoomed in: **Zoom in (+)** and pan along
    the whole outline. Glitches are invisible at full view. Errors, never
    features: the line crossing or folding back on itself (a Z or loop), a
@@ -153,13 +174,14 @@ colors) and get a yes.
    **Through**). Starting points (reference section 7):
    - Most hand tools: 85–100% of thickness, plus finger access.
    - Small or flat tools: 60–80%, standing 2–5 mm proud, no access needed.
-   - Bulky tools (tape measure): a shallow 15–20 mm locating pocket.
-   - Round tools: **Split pocket** at the ferrule; handle ≈ 75–80% of its
+   - Bulky tools: a shallow 15–20 mm locating pocket.
+   - Round sections on one axis: **Split pocket** at the change in diameter; handle ≈ 75–80% of its
      diameter, shaft ≈ handle depth − (handle ⌀ − shaft ⌀) ÷ 2.
    - Floor ≥ 2 mm.
-4. **Extra pocket clearance** per side (Margin + clearance, default 0): 0–0.25
-   mm close, 0.5 mm standard, 1–1.5 mm for gloves, rubber grips or one outline
-   reused for several handles. Most sample projects use 0–0.5 mm.
+4. Set positive **Extra pocket clearance** for a printed drop-in pocket.
+   Start at 0.5 mm total allowance per side (1 mm across), accounting for
+   any margin already in the outline. A close, verified fit can use 0.25 mm
+   per side. Allow 1–1.5 mm for gloves, rubber grips or shared outlines.
 5. Edges on traced pockets: **Outline corner rounding** 1 mm, **Top edge
    rounding** 1 mm, **Bottom edge fillet** 2.8 mm (reduce for square-bottomed
    tools). Basic shapes start at 0.
@@ -173,14 +195,14 @@ colors) and get a yes.
    with 0 clearance); prefer clearance, and count both when comparing.
 7. **Add finger access**: a new one is a **Slot** 18 × 36 mm at the bin
    center. Move it to the grip point. One shared slot across a row of tools
-   (22–32 mm wide, **Flat** ends for drivers) looks best. In a 1-cell-wide bin
+   (22–32 mm wide, **Flat** ends for aligned grips) looks best. In a 1-cell-wide bin
    use a **Round** scoop at one end. Heavy flush tools need two. Always set
    **Finger access depth**: the default is 1 mm above the *shallowest* floor
    in the bin and is often too shallow.
 
 ## 6. Make it look good
 
-- Similar tools parallel; alternate drivers head-to-tail to pack tighter.
+- Similar tools parallel; alternate wide and narrow ends to pack tighter.
 - Traced tools keep the photo's angle: type exact angles in **Position &
   rotation**. The canvas snaps to 15° when close; Alt turns that off.
 - **Arrange** to align edges/centers and distribute equal gaps.
@@ -225,8 +247,8 @@ upright bits, coin cells and strips on edge, families of tools).
    spikes the tool doesn't have go back to the outline, not to clearance.
 2. **Check fit → Export fit check**: **Full surface** or **Tool outlines**,
    0.6–0.8 mm thick, print at 100%. It tests openings only.
-3. Tight → +0.25–0.5 mm clearance or fix the outline locally; loose → check
-   scale first, then reduce.
+3. If one spot binds, correct the local outline. For a uniformly tight or
+   loose fit, verify scale and adjust the positive per-side allowance.
 4. Review warnings, then **Export → Save 3MF** (Single-color, Multi-color,
    Bambu, Prusa color preview) or **Save STL**. Slicer at 100% scale.
 5. General print advice: PLA/PETG, 0.2 mm layers, 2–3 walls, 10–15% infill,
@@ -242,17 +264,32 @@ expected vs. actual, workaround; no photos or project files) for them to send
 at https://pocketry.xyz/feedback after they approve it.
 
 If Pocketry's local CLI/MCP tools are connected to a local folder, read section
-15 of the reference first:
-- Trace root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with `list_imports`
-  (`photos[].filename`) → `inspect_photo(photoRef, includeOverlayImage: true)`
-  (MCP only — `includeOverlayImage: true` sends a photo-derived `<= 512 KiB`
-  JPEG overlay to the configured MCP client; CLI reads `overlayArtifact.path`;
-  pass optional `calibrationOverride` in uncalibrated `workingSizePx`) →
-  `trace_photo` (verify the contour overlay, warnings, and caliper dimensions
-  before setting non-overwriting `saveSvgName`, leaving `marginMm` at 0). Hand
-  off outlines needing manual point-erasing, editable curves, symmetry
-  mirroring, or contour role changes to Browser Trace (**Save SVG to local
-  folder**).
+15 of the reference first.
+
+Before a hosted client's first library tool call, including list_imports, ask
+permission for the named provider and batch to receive filenames, local paths,
+dimensions, calibration and any requested vertices. An inline overlay shares
+photo pixels with that provider. Obtain explicit image-sharing consent before
+requesting one or showing a local overlay to a hosted model.
+
+- Trace and clean root tool photos (`.jpg`/`.jpeg`/`.png`/`.webp`) with
+  `list_imports` (`photos[].filename`) → `inspect_photo(photoRef)` (default to
+  local `overlayArtifact.path`; on a hosted MCP client, ask once for consent
+  for the intended session or batch before passing `includeOverlayImage: true`,
+  which sends photo-derived `<= 512 KiB` JPEG overlays to the configured MCP
+  client; pass optional `calibrationOverride` in uncalibrated `workingSizePx`)
+  → `trace_photo` (pass `annotateVertices: true` and `includeVertices: true`
+  when inspecting for cleanup; retry `highDetail: true` if
+  `topologyRejected: true` or thin shafts drop out; leave `marginMm` at 0) →
+  **`edit_trace_outline`** whenever visual inspection spots a local shadow loop,
+  glare nub, clipped edge, stray contour, or asymmetry (`replace_span`,
+  `delete_vertices`, `move_vertex`, `insert_vertex`, `add_contour`,
+  `remove_contour`, `set_contour_role`, `apply_symmetry`, `simplify`; apply
+  wrapped `replace_span` edits crossing vertex `0` separately and refresh
+  indices before continuing), verifying the re-rendered photo overlay and
+  `crossesItself === false` before saving with non-overwriting `saveSvgName` or
+  compare-and-swap `replaceSvg`. (This tracing loop can also run standalone via
+  the `pocketry-photo-tracer` skill.)
 - Inspect projects with `read_project(detail: "layout")` (not `"geometry"`) and
   `export_revision(format: "layout-svg")` (2D preview, no 3D build).
 - Plan a single-pocket SVG bin with `list_imports` → `stage_svg_bin(svgRef)` →

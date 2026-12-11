@@ -31,15 +31,23 @@ https://github.com/wcscr/pocketry#crediting-pocketry.
    Trace. Check that the person can insert, grip, and remove every tool. Show
    uncertain measurements and settings for the person to confirm; do not invent
    precise dimensions or treat a photo outline as a physical fit test.
-4. Create the editable design in Pocketry. If local automation is available,
+4. Create the editable design in Pocketry. Before a hosted client's first
+   library tool call, including list_imports, ask permission for the named
+   provider and batch to receive filenames, local paths, dimensions, calibration
+   and any requested vertices. An inline overlay shares photo pixels with that
+   provider. Obtain explicit image-sharing consent before requesting one or
+   showing a local overlay to a hosted model.
+   If local automation is available,
    have the person connect **Library → Settings → Local folder** in a supported
    desktop browser after enabling experimental features in App settings. Use
    the CLI or MCP against that folder's `pocketry-library` subdirectory to
    inspect and trace a tool photo placed in the library folder (`list_imports`
    returns both `.svg` files and root photos; call `inspect_photo` to verify
    calibration/rectification and pick an ROI from the gridded overlay, then
-   `trace_photo` with `saveSvgName` to save a calibrated `.svg`, handing off
-   outlines needing manual point-erasing or symmetry cleanup to Browser Trace),
+   `trace_photo` with `annotateVertices: true` and `includeVertices: true` to
+   inspect the ROI-zoomed contour overlay, and `edit_trace_outline` to repair
+   local shadow loops, glare nubs, stray contours, roles, or symmetry directly
+   on the rectified photo before saving with `saveSvgName` or CAS `replaceSvg`),
    plan a single-pocket Gridfinity bin from an `.svg` file in the library folder
    (saved from Trace via **Save SVG to local folder**, then read via
    `list_imports` and `stage_svg_bin` with `svgRef`, or inline `svg`), then pass
@@ -75,10 +83,29 @@ https://github.com/wcscr/pocketry#crediting-pocketry.
 2. Detect and review calibration references, accepting the available scale and
    perspective-correction option, or set scale from a known measurement.
 3. Select a region around one tool with some surrounding background, then trace.
-4. Review the outline against the photo, especially tips, shadows, reflections,
-   and estimated edges. Use the visible correction and outline-editing controls.
-5. Add the outline to Bin, then follow the bin-design steps above with the
-   person before exporting a printable model.
+4. Review tips, shadows, reflections and estimated edges. For a storage bin,
+   estimate the footprint viewed straight down in the tool's resting position.
+   Inspect the grip, shaft, head and their junctions on their own axes. Correct
+   supported straight faces, symmetric tapers and grip profiles with local edits.
+   Never encroach on the tool before adding clearance. For symmetry, use the
+   larger credible half-width and keep real clips, offsets and shoulders.
+   Bridge small surface seams outward.
+   Keep the outline clear of all material along the insertion path. For a broad,
+   shallow recess in the outer edge, join its shoulders with a gentle indent into
+   verified empty space. Bridge fine notches that would leave a fragile tooth.
+   For an open gap bounded by two parts, follow both sides and the closed end
+   with one outer contour. Keep the wall connected to the bin. Round its end
+   where the gap narrows below the desired wall plus both side clearances (2.2 mm
+   for a 1.2 mm wall and 0.5 mm per side). Bridge a narrower mouth and report its
+   width. Reserve Hole contours for fully enclosed openings.
+   Reopen the outline on the photo and inspect the solid opening. Flag uncertain
+   widths for measurement.
+5. Keep Trace Margin at zero for the dimension check. For a printed drop-in
+   pocket, start at 0.5 mm per side in Bin. Apply the allowance once, taking
+   any existing margin into account.
+
+For GPT-assisted tracing, we recommend GPT-6.2 Sol or GPT-6.2 Astra when
+available. Review the nominal outline and confirm fit with the physical tool.
 
 Use the controls offered by the app. Do not fabricate a successful calibration,
 silently substitute a different photo, or claim a download or email was delivered

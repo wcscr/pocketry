@@ -2,10 +2,9 @@
 
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
-1.34.0 (repository wcscr/pocketry, December 8, 2026) and checked against the
+1.38.0 (repository wcscr/pocketry, December 11, 2026) and checked against the
 sample library (17 editable projects across 15 example pages, including derived
-variants; photos document the pictured prints — the Wiha photos show Rev 1, and
-loaded stacking clearance on Rev 2 remains physically unverified). Control names
+variants). Photos document only the pictured revision. Control names
 below are the app's own labels, in **bold**. If the person's screen shows
 something different, trust their screen and adjust.
 
@@ -83,7 +82,7 @@ numbers, know:
    clip, section 7). A clip-up photo may only mean the tool wouldn't lie flat
    the other way.
 6. **Grip**: how they pick each tool up, and whether they wear gloves.
-7. **Existing inserts**: if a kit (socket set, bit set) came with a foam or
+7. **Existing inserts**: if a kit came with a foam or
    plastic insert they like, a bin that holds the insert is far simpler than
    tracing every piece (section 12).
 8. **Look**: one color or an accent (contrasting pocket floors make a missing
@@ -132,10 +131,7 @@ flush rim (21 mm).
 
 **Stacking with tools in (Rec.):** loaded bins only stack if every tool's top
 stays at or below the fill top (u × 7 − 1.2 mm with the lip). A tool standing
-proud of that will lift the bin above it. Some Rev 1 Wiha prints sat about 1 mm
-too high for this (Rev 2 deepens those pockets by 1 mm, though loaded stacking
-clearance on Rev 2 remains physically unverified); check it for anyone who
-stacks.
+proud of that will lift the bin above it. Check the seated height before stacking.
 
 **Drawer check:** total height = u × 7 + 3.55 (if lip on) + baseplate height
 (if used). Leave a few mm of drawer headroom above the tallest tool that
@@ -197,7 +193,7 @@ App facts (from Pocketry's help and calibration docs):
   clip or bulge on the side that faces down), photograph it the other way up
   and **Mirror** the pocket in Bin afterwards. A clip-up photo doesn't say
   which way they want it to sit; ask (section 2).
-- One photo can serve a family of near-identical tools (a driver set): trace
+- One photo can serve a family of near-identical tools: trace
   one, then duplicate and resize in Bin (section 12).
 - Dark tools on white paper and light tools on dark paper both trace well;
   avoid patterned surfaces.
@@ -248,7 +244,11 @@ Pocketry's **Trace** workspace (at the site root):
    brings in a closed SVG.
 8. **Symmetry & straighten**: **Straighten only** rotates the photo and every
    contour upright without changing shape; **Symmetry** mirrors one half of a
-   symmetric tool (a screwdriver) onto the other for a clean outline.
+   contour onto the other. Mirror a whole outline only if it has one symmetry
+   axis. For compound tools, inspect each grip, shaft, head and junction in
+   its resting top view. Fit the supported local geometry with span edits.
+   Check opposing widths and transitions on the grip as well as the head.
+   Keep genuine one-sided features and flag any fit-relevant uncertainty.
 9. **Margin** defaults to 0 mm. It grows the outline outward and carries into
    Bin, where it adds to **Extra pocket clearance**. Pick one place for fit
    room (*Rec.:* Bin's clearance, so it stays editable per pocket).
@@ -265,7 +265,19 @@ the physical tool with calipers (at clearance 0), set fit room with **Extra
 pocket clearance** in Bin, and tune from a printed fit check. Do not assume a
 photo trace includes built-in fit clearance.
 
-*Rec. for outline cleanup:*
+*Rec. for outline cleanup:* A drop-in outline must contain the entire
+resting footprint before adding clearance. Smooth from the outside and use
+the larger credible half-width for symmetric parts. Preserve broad shoulders
+and ignore markings inside a continuous outer edge.
+
+Keep the outline clear of all material along the insertion path. For a broad,
+shallow recess in the outer edge, join its shoulders with a gentle indent into
+verified empty space. Bridge fine notches that would leave a fragile tooth. For
+an open gap bounded by two parts, follow both sides and the closed end with one
+outer contour. Keep the wall connected to the bin. Round its end where the gap
+narrows below the desired wall plus both side clearances (2.2 mm for a 1.2 mm
+wall and 0.5 mm per side). Bridge a narrower mouth and report its width. Reserve
+Hole contours for fully enclosed openings.
 
 - **Review the outline zoomed in, every time, before Add to Bin.** Use
   **Zoom in (+)** and pan along the whole outline, edge by edge. A glitch a
@@ -299,11 +311,9 @@ photo trace includes built-in fit clearance.
   wiggles or notches where the tool is smooth; those become bumps in the
   print. Delete the stray points by hand in **Edit outline** (right-click a
   point, or **Erase points** for a run of them).
-- Fill what the pocket doesn't need to follow, so the tool drops in easily.
-  The samples fill the gap between plier or caliper jaws and the inside of
-  hooks, and turn thin hooked blades into straight channels. Drag or erase
-  points across the gap in **Edit outline**; the outline must stay outside
-  the tool everywhere.
+- For a narrow opening between distinct parts, measure the gap at its
+  mouth. Bridge a mouth narrower than the wall plus two clearances (2.2 mm
+  at the standard settings). Retain the connected wall in wider gaps.
 - After **Add to Bin**, a pocket's **Edit contour** offers **Auto-fit
   contour** (fits lines and arcs to the whole contour, keeping corners) and
   **Select a section** (simplifies just the stretch you pick). Both preview
@@ -401,42 +411,49 @@ aspect or use a basic **Rectangle**.
 - **Small or flat tools without finger access**: 60–80% of thickness, so the
   tool stands 2–5 mm proud for an easy grab. Pocketry's own hint: a 12 mm
   tool in an 8 mm pocket stands 4 mm proud.
-- **Bulky tools** (a tape measure): a shallow locating pocket, about 15–20 mm,
+- **Bulky tools**: a shallow locating pocket, about 15–20 mm,
   that stops it sliding; the body sticks up to grab, no finger access needed.
 - **Thick tools** can go fully flush in a tall bin with a deep slot beside or
   across them (one sample: a 55 mm pocket with a matching slot).
-- **Heavy flush tools** (a stapler) need two access points, or one slot
+- **Heavy flush tools** need two access points, or one slot
   across the middle, or they are hard to lift out.
-- **Round tools** (screwdrivers): **Split pocket** at the ferrule. Handle
+- **Round sections sharing a centerline:** use **Split pocket** where the diameter changes. Handle
   depth about 75–80% of the handle diameter; shaft depth ≈ handle depth −
   (handle ⌀ − shaft ⌀) ÷ 2, so the shaft's centerline lines up with the
-  handle's and the tool lies level (Wiha samples: Rev 1 used 10.25–11 mm handle
-  and 5–5.5 mm shaft; Rev 2 adds 1 mm depth for stacking, physically
-  unverified).
-- A split can also run along a tool to give two depths side by side (the
-  stapler sample uses 32 and 42 mm).
+  handle's and the tool lies level.
+- For an underside with a step along its length, split the pocket lengthwise
+  and set each depth from the corresponding measured surface.
 - Never let the floor go under 1.2 mm; *Rec.* keep 2 mm or more. With magnet
   holes, keep pockets out of the base (Pocketry warns).
 
 **Split pocket** (app fact): divides one pocket with a straight line into two
 sections, each with its own depth. It is unavailable while a pocket is tilted.
 
+The single-SVG planner (`stage_svg_bin` and `preview_svg_bin`) starts at
+0.3 mm clearance and auto-rotates. Set `options.clearanceMm` to the desired
+total for a zero-margin trace and `options.autoRotate: false` to retain the
+photo orientation. Ask for the measured `options.objectDepthMm` before staging.
+
 **Extra pocket clearance** (app facts): per edge, −5 to +5 mm, default 0.
 Positive enlarges the opening. Any Trace **Margin** is already in the outline
 and is shown in the pocket's properties; the two add up.
 
-**Clearance (Rec.)**, per side, for a traced outline whose size you checked:
+For printed drop-in pockets, set positive fit clearance explicitly after the
+zero-clearance dimension check. Apply it once in Bin. A 0.5 mm allowance per
+side adds 1 mm to the opening across the tool. Fix any local intrusion in the
+source outline first.
+
+**Recommended total fit allowance per side for a checked trace**
 
 | Fit | Per side (Margin + clearance) | Use for |
 | --- | --- | --- |
-| Close | 0–0.25 mm | Rigid tools, carefully traced and verified with calipers |
-| Standard | 0.5 mm | Most hand tools; rough traces |
+| Standard drop-in | 0.5 mm | Start here after verifying the outline encloses the tool |
+| Close | 0.25 mm | Rigid tool, measured dimensions and a successful fit check |
 | Easy | 1.0–1.5 mm | Gloved hands, rubber grips, one outline reused for several similar round handles |
 
-Most sample projects use 0–0.5 mm per side; only the Wiha driver bins, which
-reuse one handle outline for several drivers, use 1.25–1.5 mm. Some samples
-add fit room by scaling the pocket up a few percent instead, with 0
-clearance.
+Most sample projects use 0–0.5 mm per side. Samples that share a single
+outline across similar grips use 1.25–1.5 mm. Some samples also gain fit
+room from scaling.
 Prefer clearance, which stays exact as you edit; when comparing with a
 sample, count both. For basic
 shapes sized from calipers, add 0.15–0.3 mm per side. The opening grows by
@@ -501,7 +518,7 @@ pocket, so one slot can cross several pockets.
 
 - **One shared slot across a row of tools** reads cleaner and works better
   than a dish per tool. Run it across the row at the grip point (samples:
-  22–32 mm wide, 34–153 mm long). Use **Flat** ends for a row of drivers.
+  22–32 mm wide, 34–153 mm long). Use **Flat** ends for a row of aligned grips.
 - For a single long tool, run a **Slot** across its long axis at the grip or
   balance point, long enough to stick out 7–15 mm past each side.
 - In a narrow 1-cell bin, a crossing slot runs into the walls. Put a
@@ -519,9 +536,8 @@ pocket, so one slot can cross several pockets.
 
 *Rec.* (layout tools are app facts):
 
-- **Orient consistently**: long tools parallel. For a row of drivers or
-  pliers, alternating head-to-tail packs tighter and still looks deliberate
-  (150 mm Wiha sample); otherwise keep handles one way.
+- **Orient consistently**: long tools parallel. Alternate wide and narrow ends when that saves space.
+  Otherwise keep grips facing the same way.
 - **Rotation** (app facts): the layout canvas snaps rotation to 15° steps
   when within 3° (hold Alt to turn this off); the transform gizmo's **Snap**
   toggle snaps **Move** to 1 mm and **Rotate** to 5°. Traced tools keep the
@@ -539,7 +555,7 @@ pocket, so one slot can cross several pockets.
 - **Webs**: at least 3 mm between pockets, 5 mm or more for heavy tools.
   Pocketry warns below 1.2 mm, or when clearance and rounding make pockets
   merge (overlaps you intend are fine, section 7).
-- **Group and sort**: families together (all drivers), sorted by size
+- **Group and sort**: similar shapes together, sorted by size
   (smallest to largest or by tip size), most-used tools at the front.
 - **Center the composition** in the bin, then **Fit bin to contents** and add
   a cell if it looks tight. Avoid thin slivers of material at the edges.
@@ -663,18 +679,16 @@ finger access. This is the way to mix tool pockets and open trays.
 
 *Rec.*, from the samples:
 
-- **Kit with its own insert** (a socket set): measure the insert and make one
+- **Kit with its own insert**: measure the insert and make one
   **Rectangle** pocket at that size plus about 0.2 mm per side, depth equal to
   the insert's thickness, corner rounding and bottom fillet 0, contrasting
   floor so empty spots show through the insert. No finger access needed.
-- **Bits stored upright**: **Solid for pockets** with **Circle** pockets
-  (a 1/4" hex bit is about 7.3 mm across corners, plus clearance), or
-  **Import SVG pocket** with a hex outline. Draw one, **Duplicate** it, then
-  **Arrange** to distribute.
-- **Thin flat items** (caliper measuring strips, coin cells): stand them on
-  edge in narrow sharp-cornered **Rectangle** slots (e.g. 3.8 mm for strips,
-  3.5 × 22 mm for a 3.2 mm coin cell), and cross each row with one shared
-  slot only as deep as the items need to be pinched.
+- **Narrow parts stored upright:** size a **Circle** pocket to the widest
+  cross-section plus clearance, or import the measured profile as an SVG.
+  Draw one, **Duplicate** it, then **Arrange** to distribute.
+- **Thin flat items stored on edge:** size a **Rectangle** slot to the
+  measured thickness and width plus clearance. Cross each row with a shared
+  finger slot deep enough to pinch the items.
 - **A family of similar tools**: trace one, add it, then **Duplicate** and
   type each tool's measured length in **Size & scale**. **Duplicate linked**
   (keeps copies in sync) needs **App settings → Enable experimental
@@ -700,10 +714,9 @@ pocket wall. A wall should follow the tool's real shape; lumps, steps or
 spikes it doesn't have go back to the outline (section 5), not to
 clearance.
 
-**Reading the fit check (Rec.):** too tight anywhere → raise **Extra pocket
-clearance** 0.25–0.5 mm or fix the outline there; loose all round → check
-the scale (section 7), then lower clearance; one spot off → edit the outline,
-not the clearance. Reprint until it fits.
+**Reading the fit check:** For a local bind, check the photo and measured tool
+and correct that span. For a uniformly tight or loose fit, verify scale and
+adjust the per-side allowance. Reprint the fit check after each adjustment.
 
 **Export** (app facts): review warnings, then **Export → Save 3MF** or **Save
 STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
@@ -779,26 +792,54 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
     (compact IDs, dimensions, pockets, finger access, and labels without polygon
     vertices), `validate_project`, and `export_revision` with
     `format: "layout-svg"` (fast 2D top-down preview, no 3D build).
-  - **Photo inspection & tracing (`inspect_photo`, `trace_photo`):** for still
+  Before a hosted client's first library tool call, including list_imports, ask
+  permission for the named provider and batch to receive filenames, local paths,
+  dimensions, calibration and any requested vertices. An inline overlay shares
+  photo pixels with that provider. Obtain explicit image-sharing consent before
+  requesting one or showing a local overlay to a hosted model.
+
+  - **Photo inspection, tracing & autonomous contour editing (`inspect_photo`,
+    `trace_photo`, `edit_trace_outline`):** for still
     `.jpg`/`.jpeg`/`.png`/`.webp` photos placed in the library root (`<= 10 MiB`,
     `<= 50 MP`, `<= 16,384 px` per side), run `inspect_photo(photoRef)` first
-    (pass `includeOverlayImage: true` on MCP to send a `<= 512 KiB`
-    photo-derived JPEG overlay to the configured MCP client; omit it to keep
-    image bytes strictly on local disk, or read `overlayArtifact.path` from the
-    CLI) to verify EXIF orientation, auto-calibration
+    (defaulting to local `overlayArtifact.path`; on a hosted MCP client, ask
+    once for consent for the intended session or batch before passing
+    `includeOverlayImage: true`, which sends a `<= 512 KiB` photo-derived JPEG
+    overlay to the configured MCP client) to verify EXIF orientation, auto-calibration
     (Pocketry ArUco sheet, 100 mm measurement aid, or optional
     `calibrationOverride` in uncalibrated `workingSizePx`: clockwise
     `paper-corners` with optional `orientation: "portrait" | "landscape"`, or
     `manual-ruler`), rectification, and `defaultSafeRoi` / `detectedPaperCorners`.
     Then call `trace_photo` with `roi` (or `defaultSafeRoi` on a recognized
     sheet) and optional `boundary` (`"auto"`, `"teed"`, `"color"`), `highDetail`
-    (768 px TEED, not with `"color"` or `"auto"` + `includeInteriorHoles`),
-    `sensitivity` (0–255, 128 auto), `includeInteriorHoles`, and `marginMm`
-    (leave at 0 and tune clearance in Bin). Inspect the contour overlay,
-    `warnings`, `inferredOccludedEdge`, and `outlineSummary` dimensions against
-    calipers before setting `saveSvgName` (non-overwriting root `.svg`, no
-    `pocketry-` prefix or reserved device names), then hand off `svgRef` to
-    `stage_svg_bin` or `add_svg_pocket`.
+    (768 px TEED — retry with `highDetail: true` if
+    `detector.refinement.boundaryCleanup.topologyRejected` is `true` or thin
+    shafts/recesses drop out; not with `"color"` or `"auto"` +
+    `includeInteriorHoles`), `sensitivity` (0–255, 128 auto),
+    `includeInteriorHoles`, `marginMm` (leave at 0 and tune clearance in Bin),
+    and `annotateVertices: true` + `includeVertices: true` to draw working-pixel
+    grid ticks and numbered vertex dots (`0..N-1`) on the ROI-zoomed contour
+    overlay (`overlayCropPx`). Inspect the overlay, `warnings`,
+    `inferredOccludedEdge`, and `outlineSummary` dimensions against calipers.
+    When visual inspection spots any localized defect (shadow loop, glare nub,
+    clipped tip, stray speck, wrong hole/pocket role, or asymmetry), fix it
+    directly with `edit_trace_outline` (`svgRef` or `contours`, paired with
+    `photoRef` to re-render the zoomed verification overlay on the rectified
+    photo): supported edits are `replace_span` (`fromIndex..toIndex` inclusive,
+    `points: []` to erase/bridge straight), `delete_vertices`, `move_vertex`,
+    `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role`
+    (`"pocket" | "hole"`), `apply_symmetry` (`"left"` / `"right"` for concave
+    grips, `"average"` for monotonic profiles, optional `alignUpright`), and
+    `simplify` (`toleranceMm`). When combining multiple non-wrapping
+    index-shifting edits in one batch, order them from highest index to lowest
+    index so earlier edits do not shift later indices; apply wrapped
+    `replace_span` edits (`toIndex < fromIndex`, crossing vertex `0`) separately
+    and refresh indices before continuing. Preview first and verify `crossesItself: false`
+    on the re-rendered photo overlay before saving with non-overwriting
+    `saveSvgName` (no `pocketry-` prefix or reserved device names) or
+    compare-and-swap `replaceSvg: { svgRef, expectedSha256 }`, then hand off
+    `svgRef` to `stage_svg_bin` or `add_svg_pocket` (or stop here for
+    standalone SVG tracing; see `pocketry-photo-tracing-guide.md`).
   - **Single-pocket SVG bin:** pass `svgRef` (or inline `svg`) to
     `stage_svg_bin`, then pass its `planId` to `import_project` without
     echoing geometry (`preview_svg_bin` is read-only and returns full project
@@ -829,13 +870,14 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   - **Export & editor-only boundaries:** `export_revision` exports
     `fit-check-stl`, `layout-svg`, `stl`, `3mf`, `3mf-multicolor`, `3mf-bambu`,
     `3mf-prusa`, and `backup`. Custom footprints, split pockets, tilted or
-    profiled pockets, pocket scaling, snap-in label sockets, and manual contour
-    editing (vertex/curve editing, **Erase points**, **Symmetry**, manual
-    contours, and per-contour **Pocket**/**Hole** role edits when a photo trace
-    needs cleanup beyond `highDetail`/`sensitivity`/`boundary`) remain in the
-    browser editor. Always open the published project in Pocketry for human
-    review in Layout and 3D and encourage a fit check before printing the full
-    bin.
+    profiled pockets, pocket scaling, snap-in label sockets, and interactive
+    Bezier curve handle editing remain in the browser editor (polygon contour
+    cleanup — erasing/replacing stretches, moving/inserting vertices, adding/
+    removing contours, flipping Pocket/Hole roles, symmetry mirroring, and
+    simplification — is available directly over CLI/MCP via
+    `edit_trace_outline`). Always open the published project in Pocketry for
+    human review in Layout and 3D and encourage a fit check before printing the
+    full bin.
 - Feedback: if a step fails or a control is hard to find, offer to draft
   private feedback (goal, what was tried, expected vs. actual, workaround),
   with no photos or project files. Show it and get approval; they send it at

@@ -116,6 +116,8 @@ describe("disposable trace-worker lifecycle", () => {
         roi: { x: 50, y: 40, width: 220, height: 160 },
         boundary: "teed",
         marginMm: 0.5,
+        annotateVertices: true,
+        includeVertices: true,
       },
       new AbortController().signal,
     );
@@ -124,7 +126,25 @@ describe("disposable trace-worker lifecycle", () => {
     expect(traced.outlineSummary.partCount).toBe(1);
     expect(traced.outlineSummary.widthMm).toBeGreaterThan(34);
     expect(traced.outlineSummary.widthMm).toBeLessThan(38);
+    expect(traced.contours?.[0].outer.length).toBeGreaterThanOrEqual(4);
     expect(traced.svgText).toContain("<svg");
+
+    const edited = await trace.editTraceOutline(
+      {
+        svgText: traced.svgText,
+        photoBytes: pngBytes,
+        calibrationOverride,
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.5 }],
+        annotateVertices: true,
+        includeVertices: true,
+        includeInlineJpeg: true,
+      },
+      new AbortController().signal,
+    );
+    expect(edited.crossesItself).toBe(false);
+    expect(edited.outlineSummary.partCount).toBe(1);
+    expect(edited.inlineOverlayJpegBase64).toBeDefined();
 
     // Verify bundled dist/automation/trace-worker.js resolves OpenCV & TEED assets from a non-repo cwd.
     const photoPath = join(workerDir, "tool.png");

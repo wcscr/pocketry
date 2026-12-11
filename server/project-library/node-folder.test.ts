@@ -441,10 +441,75 @@ describe("NodeLibraryFolder staged-plan retention", () => {
       expect(await folder.svgImportExists("traced-wrench.svg")).toBe(true);
       expect(await readFile(writtenPath, "utf8")).toBe(SAMPLE_SVG);
       await expect(folder.writeSvgImport("traced-wrench.svg", svgBytes)).rejects.toMatchObject({ code: "conflict" });
+
+      // Compare-and-swap replaceSvgImport verifies expectedSha256 and rejects stale digests, missing files, and symlinks.
+      const originalDigest = await digest(svgBytes);
+      const updatedSvg = `${SAMPLE_SVG}<!-- revised -->\n`;
+      const updatedBytes = encode(updatedSvg);
+      await expect(folder.replaceSvgImport("traced-wrench.svg", "0".repeat(64), updatedBytes)).rejects.toMatchObject({ code: "conflict" });
+      await expect(folder.replaceSvgImport("missing.svg", originalDigest, updatedBytes)).rejects.toMatchObject({ code: "not-found" });
+      await expect(folder.replaceSvgImport("pocketry-bad.svg", originalDigest, updatedBytes)).rejects.toMatchObject({ code: "validation" });
+      const replacedPath = await folder.replaceSvgImport("traced-wrench.svg", originalDigest, updatedBytes);
+      expect(replacedPath).toBe(writtenPath);
+      expect(await readFile(replacedPath, "utf8")).toBe(updatedSvg);
+      // Re-using the stale original digest now fails with conflict.
+      await expect(folder.replaceSvgImport("traced-wrench.svg", originalDigest, svgBytes)).rejects.toMatchObject({ code: "conflict" });
+
       const remainingEntries = await readdir(root);
       expect(remainingEntries.some(name => name.startsWith(".pocketry-svg-incomplete-"))).toBe(false);
     } finally {
       await rm(outsideDir, { recursive: true, force: true });
     }
+  });
+
+  it("serializes concurrent replaceSvgImport calls under a cross-process folder lock so one writer receives conflict", async () => {
+    const folderA = await NodeLibraryFolder.connect(root);
+    const folderB = await NodeLibraryFolder.connect(root);
+    const initialBytes = encode(SAMPLE_SVG);
+    const path = await folderA.writeSvgImport("race.svg", initialBytes);
+    const initialDigest = await digest(initialBytes);
+    const writerASvg = `${SAMPLE_SVG}<!-- writer A -->\n`;
+    const writerBSvg = `${SAMPLE_SVG}<!-- writer B -->\n`;
+
+    // Repeat several concurrent races to ensure no TOCTOU window lets both writers succeed.
+    let currentDigest = initialDigest;
+    for (let round = 0; round < 6; round++) {
+      const aText = `${SAMPLE_SVG}<!-- round ${round} A -->\n`;
+      const bText = `${SAMPLE_SVG}<!-- round ${round} B -->\n`;
+      const results = await Promise.allSettled([
+        folderA.replaceSvgImport("race.svg", currentDigest, encode(aText)),
+        folderB.replaceSvgImport("race.svg", currentDigest, encode(bText)),
+      ]);
+      const fulfilled = results.filter((r): r is PromiseFulfilledResult<string> => r.status === "fulfilled");
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].reason).toMatchObject({ code: "conflict" });
+      const surviving = await readFile(path, "utf8");
+      expect([aText, bText]).toContain(surviving);
+      currentDigest = await digest(encode(surviving));
+    }
+
+    // Holding `.pocketry-locks/svg-imports.sqlite` from a separate lock connection blocks replacement until released,
+    // and updating the file before releasing makes the waiting writer fail with conflict instead of overwriting.
+    const sqlite = createRequire(import.meta.url)("node:sqlite") as {
+      Database?: new (p: string, options: { timeout: number }) => { exec(sql: string): void; close(): void };
+      DatabaseSync: new (p: string, options: { timeout: number }) => { exec(sql: string): void; close(): void };
+    };
+    const LockDatabase = sqlite.Database ?? sqlite.DatabaseSync;
+    const holder = new LockDatabase(join(root, ".pocketry-locks", "svg-imports.sqlite"), { timeout: 0 });
+    holder.exec("PRAGMA journal_mode=MEMORY; PRAGMA cache_spill=OFF; BEGIN IMMEDIATE");
+    holder.exec("CREATE TABLE svg_import_lock (held INTEGER)");
+    let waitingReplace: Promise<string>;
+    try {
+      waitingReplace = folderA.replaceSvgImport("race.svg", currentDigest, encode(writerASvg));
+      await new Promise(resolve => setTimeout(resolve, 40));
+      // Simulate the lock holder committing writer B's revision before releasing the lock.
+      await writeFile(path, writerBSvg);
+    } finally {
+      holder.close();
+    }
+    await expect(waitingReplace!).rejects.toMatchObject({ code: "conflict" });
+    expect(await readFile(path, "utf8")).toBe(writerBSvg);
   });
 });

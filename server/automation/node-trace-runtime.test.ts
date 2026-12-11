@@ -10,18 +10,44 @@ import {
   type TemplateVariant,
 } from "../../client/src/lib/calibrate/template";
 import { createTeedDetector } from "../../client/src/lib/detect/teed";
+import { planSvgBin } from "../../shared/gridfinity/svg-bin";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import { processImage } from "../../client/src/lib/image-processor";
 import craftsmanMetadata from "../../client/src/lib/detect/fixtures/craftsman-sheet.json";
-import { encodeJpeg, encodePng } from "./photo-codec";
+import { decodePhoto, encodeJpeg, encodePng } from "./photo-codec";
 import {
+  computeTraceOverlayCrop,
+  editTraceOutlineInNode,
   inspectPhotoInNode,
   loadNodeOpenCV,
   loadNodeTeedModelBytes,
+  OVERLAY_MAX_SIDE_PX,
+  renderTraceOverlayRgba,
   resolveAutomationPublicAsset,
   tracePhotoInNode,
 } from "./node-trace-runtime";
 import { MAX_MCP_IMAGE_BYTES, withMcpImages } from "./stdio";
+
+/** Render a synthetic plain white-background photo with one dark rectangular tool (no ArUco markers). */
+async function buildPlainPhoto(
+  width: number,
+  height: number,
+  rect: { x: number; y: number; w: number; h: number },
+): Promise<Uint8Array> {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const inRect = x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+      const v = inRect ? 30 : 246;
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  return encodePng({ width, height, data });
+}
 
 /** Render a synthetic Pocketry calibration sheet (v3/v2 markers) with a dark rectangular tool. */
 async function buildCalibratedSheetPhoto(
@@ -353,5 +379,263 @@ describe("node-trace-runtime and Node-portable processImage", () => {
     expect(tracedHole.outlineSummary.holeCount).toBe(1);
     const imported = importSvgShape(tracedHole.svgText, { name: "Washer", id: "washer-1" });
     expect(imported.bboxMm.maxX - imported.bboxMm.minX).toBeCloseTo(60, 0);
+  }, 60_000);
+
+  it("renders ROI-zoomed trace verification overlays with context padding and accurate contour mapping", async () => {
+    // 1. Unit checks for computeTraceOverlayCrop padding, outline/estimated-edge expansion, and clamping.
+    const tightCrop = computeTraceOverlayCrop(
+      { width: 2000, height: 2600 },
+      { x: 600, y: 900, width: 200, height: 400 },
+      [],
+    );
+    // 12% of 400 = 48 px context padding around the ROI.
+    expect(tightCrop).toEqual({ x: 552, y: 852, width: 296, height: 496 });
+
+    const expandedCrop = computeTraceOverlayCrop(
+      { width: 1000, height: 1000 },
+      { x: 400, y: 400, width: 100, height: 100 },
+      [{ outer: [{ x: 370, y: 410 }, { x: 530, y: 410 }, { x: 530, y: 490 }, { x: 370, y: 490 }], holes: [] }],
+      [[{ x: 420, y: 540 }, { x: 480, y: 540 }, { x: 450, y: 550 }]],
+    );
+    // Focus box covers x=[370..530] (160 px), y=[400..550] (150 px), min pad=24 px.
+    expect(expandedCrop).toEqual({ x: 346, y: 376, width: 208, height: 198 });
+
+    const clampedCrop = computeTraceOverlayCrop(
+      { width: 300, height: 200 },
+      { x: 0, y: 0, width: 290, height: 195 },
+      [],
+    );
+    expect(clampedCrop).toEqual({ x: 0, y: 0, width: 300, height: 200 });
+
+    // 2. End-to-end small tool ROI on a full Letter calibration sheet zooms tightly around the ROI.
+    const photoBytes = await buildCalibratedSheetPhoto(30, 14, 5);
+    const inspected = await inspectPhotoInNode({ photoBytes });
+    expect(inspected.calibrationStatus).toBe("calibrated");
+    const cx = Math.round(inspected.workingSizePx.width / 2);
+    const cy = Math.round(inspected.workingSizePx.height / 2);
+    const tightRoi = { x: cx - 120, y: cy - 80, width: 240, height: 160 };
+
+    const traced = await tracePhotoInNode({
+      photoBytes,
+      roi: tightRoi,
+      boundary: "auto",
+      includeInlineJpeg: true,
+    });
+    expect(traced.overlayCropPx.width).toBeLessThan(inspected.workingSizePx.width / 2);
+    expect(traced.overlayCropPx.height).toBeLessThan(inspected.workingSizePx.height / 2);
+    expect(traced.overlayCropPx.x).toBeLessThanOrEqual(tightRoi.x);
+    expect(traced.overlayCropPx.y).toBeLessThanOrEqual(tightRoi.y);
+    expect(traced.overlayCropPx.x + traced.overlayCropPx.width).toBeGreaterThanOrEqual(tightRoi.x + tightRoi.width);
+    expect(traced.overlayCropPx.y + traced.overlayCropPx.height).toBeGreaterThanOrEqual(tightRoi.y + tightRoi.height);
+
+    const decodedOverlay = (await decodePhoto(traced.overlayPng)).image;
+    expect(Math.max(decodedOverlay.width, decodedOverlay.height)).toBeLessThanOrEqual(OVERLAY_MAX_SIDE_PX);
+    // Zoomed overlay must render the small ROI at much higher resolution than the raw crop (> 1.5x upscale).
+    expect(decodedOverlay.width).toBeGreaterThan(traced.overlayCropPx.width * 1.5);
+    expect(traced.inlineOverlayJpegBase64).toBeDefined();
+    expect(Buffer.byteLength(traced.inlineOverlayJpegBase64!, "base64")).toBeLessThanOrEqual(MAX_MCP_IMAGE_BYTES);
+
+    // Verify bright green contour pixels are drawn inside the zoomed overlay (mapped relative to overlayCropPx).
+    let greenPixels = 0;
+    for (let i = 0; i < decodedOverlay.data.length; i += 4) {
+      const r = decodedOverlay.data[i];
+      const g = decodedOverlay.data[i + 1];
+      const b = decodedOverlay.data[i + 2];
+      if (g > 180 && g > r + 80 && g > b + 80) greenPixels++;
+    }
+    expect(greenPixels).toBeGreaterThan(200);
+
+    // Direct renderTraceOverlayRgba call with explicit estimatedEdgeRegions draws amber pixels too.
+    const cv = await loadNodeOpenCV();
+    const blank = { width: 800, height: 800, data: new Uint8ClampedArray(800 * 800 * 4).fill(245) };
+    const overlay = renderTraceOverlayRgba(cv, blank, {
+      roi: { x: 300, y: 300, width: 200, height: 120 },
+      outline: [{ outer: [{ x: 330, y: 320 }, { x: 470, y: 320 }, { x: 470, y: 400 }, { x: 330, y: 400 }], holes: [] }],
+      estimatedEdgeRegions: [[{ x: 330, y: 320 }, { x: 470, y: 320 }, { x: 470, y: 330 }, { x: 330, y: 330 }]],
+      outlineSizeMm: { widthMm: 35, heightMm: 20 },
+    });
+    expect(Math.max(overlay.width, overlay.height)).toBeLessThanOrEqual(OVERLAY_MAX_SIDE_PX);
+    expect(overlay.width).toBeGreaterThan(overlay.height);
+    let amberPixels = 0;
+    for (let i = 0; i < overlay.data.length; i += 4) {
+      if (overlay.data[i] > 200 && overlay.data[i + 1] > 120 && overlay.data[i + 2] < 60) amberPixels++;
+    }
+    expect(amberPixels).toBeGreaterThan(50);
+  }, 60_000);
+
+  it("edits the previewed contour and vertex when reopening an SVG in drawing order", async () => {
+    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 90" width="140mm" height="90mm">
+      <rect x="10" y="10" width="20" height="20"/>
+      <path fill-rule="evenodd" d="M50 10 H110 V50 H50 Z M70 20 V30 H90 V20 Z"/>
+    </svg>`;
+    const preview = await editTraceOutlineInNode({ svgText, edits: [], includeVertices: true });
+    const [large, small] = preview.contours!;
+    expect(large.holes).toHaveLength(1);
+    expect(small.outer[0].x).toBeLessThan(50);
+    // Apply the displayed indices to the original file, as the next MCP call does.
+    const corner = large.outer.find(p => p.x === 50 && p.y === 10)!;
+    const edited = await editTraceOutlineInNode({
+      svgText,
+      edits: [
+        { type: "remove_contour", contourIndex: small.contourIndex },
+        { type: "move_vertex", contourIndex: large.contourIndex, index: corner.i, point: { x: 49, y: 9 } },
+      ],
+      includeVertices: true,
+    });
+    expect(edited.outlineSummary).toMatchObject({ partCount: 1, holeCount: 1, widthMm: 61, heightMm: 41 });
+    expect(edited.contours![0].outer).toContainEqual({ ...corner, x: 49, y: 9 });
+    expect(edited.contours![0].holes).toEqual(large.holes);
+    const reopened = await editTraceOutlineInNode({ svgText: edited.svgText, edits: [], includeVertices: true });
+    expect(reopened.contours).toEqual(edited.contours);
+  });
+
+  it("keeps a nested pocket cut open through preview, SVG reopen and Bin import", async () => {
+    const svgText = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120mm" height="80mm"><rect x="10" y="10" width="90" height="50"/></svg>';
+    const points = [{ x: 30, y: 25 }, { x: 54, y: 25 }, { x: 54, y: 37 }, { x: 30, y: 37 }];
+    const edited = await editTraceOutlineInNode({
+      svgText, edits: [{ type: "add_contour", role: "pocket", points }], includeVertices: true,
+    });
+    expect(edited.outlineSummary).toMatchObject({ partCount: 1, holeCount: 0, widthMm: 90, heightMm: 50 });
+    const reopened = await editTraceOutlineInNode({ svgText: edited.svgText, edits: [], includeVertices: true });
+    expect(reopened.contours).toEqual(edited.contours);
+    const { project } = planSvgBin(importSvgShape(edited.svgText), { objectDepthMm: 10 });
+    expect(project.shapes[0].outlineMm).toHaveLength(1);
+    expect(project.shapes[0].outlineMm[0].holes).toHaveLength(0);
+  });
+
+  it("preserves a real pocket inside a fully enclosed hole", async () => {
+    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" width="100mm" height="80mm">
+      <path fill-rule="evenodd" d="M5 5 H95 V75 H5 Z M20 20 H80 V60 H20 Z M35 30 H65 V50 H35 Z"/>
+    </svg>`;
+    const preview = await editTraceOutlineInNode({ svgText, edits: [], includeVertices: true });
+    expect(preview.outlineSummary).toMatchObject({ partCount: 2, holeCount: 1 });
+    const reopened = await editTraceOutlineInNode({ svgText: preview.svgText, edits: [], includeVertices: true });
+    expect(reopened.contours).toEqual(preview.contours);
+    expect(importSvgShape(preview.svgText).outlineMm.map(shape => shape.holes.length)).toEqual([1, 0]);
+  });
+
+  it("annotates vertices on trace_photo and edits traced contours on the rectified photo via editTraceOutlineInNode", async () => {
+    const photoBytes = await buildCalibratedSheetPhoto(50, 24, 4);
+    const traced = await tracePhotoInNode({
+      photoBytes,
+      boundary: "auto",
+      annotateVertices: true,
+      includeVertices: true,
+      includeInlineJpeg: true,
+    });
+    expect(traced.contours).toBeDefined();
+    expect(traced.contours!.length).toBe(1);
+    expect(traced.contours![0].outer.length).toBeGreaterThanOrEqual(4);
+    expect(traced.inlineOverlayJpegBase64).toBeDefined();
+
+    // Edit via saved SVG round-trip + photo backdrop: simplify + add an interior hole contour.
+    const outer = traced.contours![0].outer;
+    const cx = outer.reduce((s, p) => s + p.x, 0) / outer.length;
+    const cy = outer.reduce((s, p) => s + p.y, 0) / outer.length;
+    const editedFromSvg = await editTraceOutlineInNode({
+      svgText: traced.svgText,
+      photoBytes,
+      roi: traced.roi,
+      edits: [
+        { type: "simplify", contourIndex: 0, toleranceMm: 0.4 },
+        {
+          type: "add_contour",
+          role: "hole",
+          points: [
+            { x: cx - 16, y: cy - 10 },
+            { x: cx + 16, y: cy - 10 },
+            { x: cx + 16, y: cy + 10 },
+            { x: cx - 16, y: cy + 10 },
+          ],
+        },
+      ],
+      annotateVertices: true,
+      includeVertices: true,
+      includeInlineJpeg: true,
+    });
+    expect(editedFromSvg.crossesItself).toBe(false);
+    expect(editedFromSvg.outlineSummary.holeCount).toBe(1);
+    expect(editedFromSvg.contours?.[0].holes).toHaveLength(1);
+    expect(editedFromSvg.svgText).toContain(`sourcePhotoSha256=${traced.sourceSha256}`);
+    expect(editedFromSvg.svgText).toContain("_edited");
+    expect(editedFromSvg.inlineOverlayJpegBase64).toBeDefined();
+    expect(Buffer.byteLength(editedFromSvg.inlineOverlayJpegBase64!, "base64")).toBeLessThanOrEqual(MAX_MCP_IMAGE_BYTES);
+
+    // Edit inline contours directly without a photo backdrop (photo-less SVG cleanup).
+    const editedInline = await editTraceOutlineInNode({
+      contours: [{ outer: outer.map(v => ({ x: v.x, y: v.y })) }],
+      workingSizePx: traced.workingSizePx,
+      mmPerPx: traced.mmPerPx,
+      edits: [{ type: "apply_symmetry", contourIndex: 0, side: "left" }],
+      annotateVertices: true,
+      includeVertices: true,
+    });
+    expect(editedInline.crossesItself).toBe(false);
+    expect(editedInline.overlayPng.byteLength).toBeGreaterThan(200);
+    const imported = importSvgShape(editedInline.svgText, { name: "Sym Tool", id: "sym-1" });
+    expect(imported.bboxMm.maxX - imported.bboxMm.minX).toBeCloseTo(editedInline.outlineSummary.widthMm, 0);
+
+    // Standalone edit preserves both sourcePhotoSha256 and calibration provenance (including hyphenated modes).
+    const standaloneFromCalibrated = await editTraceOutlineInNode({
+      svgText: traced.svgText,
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.4 }],
+    });
+    expect(standaloneFromCalibrated.sourcePhotoSha256).toBe(traced.sourceSha256);
+    expect(standaloneFromCalibrated.svgText).toContain(`sourcePhotoSha256=${traced.sourceSha256}`);
+    expect(standaloneFromCalibrated.svgText).toContain(`calibration=${traced.calibrationStatus}`);
+
+    // Reopening a traced SVG against a different same-sized photo is rejected (no silent source rebinding).
+    const otherPhotoBytes = await buildCalibratedSheetPhoto(38, 18, 4);
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneFromCalibrated.svgText,
+      photoBytes: otherPhotoBytes,
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/sourcePhotoSha256 mismatch/i) });
+
+    // Reopening a manual-ruler SVG with a doubled ruler scale rejects instead of silently keeping the old width,
+    // and standalone editing preserves both manual-ruler provenance and ruler metadata.
+    const plainPhotoA = await buildPlainPhoto(320, 240, { x: 100, y: 70, w: 110, h: 80 });
+    const plainPhotoB = await buildPlainPhoto(320, 240, { x: 80, y: 60, w: 140, h: 90 });
+    const rulerOverride = {
+      kind: "manual-ruler" as const,
+      startPx: { x: 20, y: 20 },
+      endPx: { x: 220, y: 20 },
+      lengthMm: 50,
+    };
+    const rulerTraced = await tracePhotoInNode({
+      photoBytes: plainPhotoA,
+      roi: { x: 60, y: 40, width: 200, height: 150 },
+      calibrationOverride: rulerOverride,
+      boundary: "color",
+      includeVertices: true,
+    });
+    const standaloneRuler = await editTraceOutlineInNode({
+      svgText: rulerTraced.svgText,
+      edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.3 }],
+    });
+    expect(standaloneRuler.sourcePhotoSha256).toBe(rulerTraced.sourceSha256);
+    expect(standaloneRuler.svgText).toContain(`sourcePhotoSha256=${rulerTraced.sourceSha256}`);
+    expect(standaloneRuler.svgText).toContain("calibration=manual-ruler");
+    expect(standaloneRuler.svgText).toContain("<dc:rulerLengthMm>50</dc:rulerLengthMm>");
+
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneRuler.svgText,
+      photoBytes: plainPhotoB,
+      calibrationOverride: rulerOverride,
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/sourcePhotoSha256 mismatch/i) });
+
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneRuler.svgText,
+      photoBytes: plainPhotoA,
+      calibrationOverride: { ...rulerOverride, lengthMm: 100 },
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/calibration scale.*does not match/i) });
+
+    await expect(editTraceOutlineInNode({
+      svgText: standaloneRuler.svgText,
+      photoBytes: plainPhotoA,
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/uncalibrated/i) });
   }, 60_000);
 });
