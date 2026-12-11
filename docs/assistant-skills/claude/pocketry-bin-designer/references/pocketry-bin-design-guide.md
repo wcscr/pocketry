@@ -274,12 +274,14 @@ resting footprint before adding clearance. Smooth from the outside and use
 the larger credible half-width for symmetric parts. Bridge surface seams and
 vial recesses outward while preserving broad shoulders.
 
-For an open gap between handles, jaws, a trigger and grip, or a hook and body,
-follow both sides and the end with one outer contour. The remaining wall forms a
-tongue connected to the surrounding bin. Trace springs, latches and pivots as
-tool material. Round the tongue where the gap narrows below about 2.2 mm. Bridge
-straight across a narrower mouth and report its width. Use a Hole only for an
-opening fully enclosed by the tool.
+Where parts of the tool partly surround an open gap (handles, jaws, a trigger and
+grip), keep one outer contour that follows the gap's sides and end at the same
+tolerance as every other edge, so the wall fills it as a single tongue, never a
+separate Hole contour. Close the tongue with a smooth, convex end only where the
+gap narrows below about 2.2 mm, and bridge a gap narrower than that straight
+across. Treat a spring, latch or pivot at the end of the gap as part of the tool.
+Scale the 2.2 mm example to the desired wall plus two side clearances. Report the
+width when bridging the mouth. Use a Hole only for a fully enclosed opening.
 
 - **Review the outline zoomed in, every time, before Add to Bin.** Use
   **Zoom in (+)** and pan along the whole outline, edge by edge. A glitch a

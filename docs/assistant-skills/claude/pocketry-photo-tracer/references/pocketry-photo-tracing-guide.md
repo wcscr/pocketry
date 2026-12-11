@@ -77,19 +77,22 @@ choose the outer credible edge and identify the measurement needed to confirm it
   would form a fragile tooth. Run the level pocket's lower wall straight past
   the vial. Bridge seams between a mallet's nylon caps and metal head while
   keeping the full striking faces and the broad head-to-handle shoulder.
-- **Open gaps.** Follow the two sides and closed end of an open gap with one
-  outer contour. This leaves a tongue of plastic joined to the surrounding
-  bin. Apply the same nominal edge tolerance used on the rest of the tool.
-  This applies between handles, jaws, a trigger and grip, or a hook and body.
-  Follow the gap to its end or to the point where it becomes too narrow,
-  whichever comes first. Trace around a spring, latch or pivot as tool material.
-  Finish the tongue with a smooth convex end. If the mouth itself is too
-  narrow, bridge straight across it outward and report the measured width.
-  Use a Hole contour only inside a fully enclosed opening such as a wrench ring.
-- Choose the minimum nominal gap from the desired printed wall plus clearance
-  on both sides. A 1.2 mm wall and 0.5 mm clearance per side give **2.2 mm**.
-  Recalculate for the actual settings. Inspect the solid opening for a wall
-  connected at the mouth. Confirm insertion in the intended tool position.
+- Preserve open gaps that locate the tool. Where parts of the tool partly
+  surround open space (handles, jaws, a trigger and grip, a hook or bail and the
+  body), keep one outer contour that follows the gap's edges into the gap, so
+  the bin wall fills it as a single tongue. Trace the gap's sides and its closed
+  end at the same tolerance as every other edge: on the tool's edge before
+  clearance, with no extra allowance. Follow the gap toward its end until it is
+  narrower than about 2.2 mm (too narrow to leave a 1.2 mm wall after 0.5 mm
+  clearance on each side), then close the tongue there with a smooth, convex
+  end. Treat a spring, latch or pivot at the end of the gap as tool material and
+  trace around it like any other edge. Bridge straight across a gap that is
+  narrower than about 2.2 mm at its opening, and report the measured width. Do
+  not represent the wall as a separate Hole contour. Use a Hole contour only
+  inside an opening the tool fully encloses, such as a wrench ring or finger
+  loop. Inspect the solid opening to see what plastic remains.
+  Recalculate the threshold from the desired wall and clearance on each side.
+  Confirm insertion in the intended tool position.
 - **Dark bands and group photos.** Start at a known tip or shoulder and follow
   the same physical tool through every joint. Use the adjacent tool's position
   and lighting direction to identify its shadow. On round metal a shaded band
