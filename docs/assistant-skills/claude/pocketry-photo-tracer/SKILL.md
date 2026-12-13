@@ -82,7 +82,9 @@ The complete tracing and contour-editing reference is
    - Preview without saving first, visually verify the re-rendered photo
      overlay and `crossesItself === false`, then save with `saveSvgName`
      (non-overwriting) or `replaceSvg: { svgRef, expectedSha256 }` (CAS).
-   - Reopen the saved SVG on the original photo with vertex labels hidden.
+   - Reopen the saved SVG on the original photo with `edits: []` (vertex labels
+     are hidden by default when `edits` is empty; pass `annotateVertices: false`
+     if targeting an older build).
      For each fit-critical part, report what you corrected, verified against
      landmarks, or left uncertain. Check symmetric widths at matching stations.
 6. **Output / handoff:** Report saved `.svg` filename(s), estimated `widthMm × heightMm`,

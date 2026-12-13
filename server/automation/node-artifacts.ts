@@ -204,6 +204,7 @@ export function nodeArtifacts(folder: NodeLibraryFolder): AutomationArtifacts {
   return {
     model: buildNodeModel,
     write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+    writeOverlay: (extension, bytes, signal) => folder.publishOverlay(extension, bytes, signal),
     remove: (artifactPath) => folder.removeArtifact(artifactPath),
   };
 }
