@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.38.1 — 2026-12-13
+
+- Store local CLI/MCP diagnostic photo overlays under `.pocketry-cache/overlays/` with bounded pruning (32 newest files / 32 MiB total) instead of accumulating PNGs in the library root.
+- Hide vertex labels by default in `edit_trace_outline` when reopening an outline with `edits: []` so final visual review matches the tracing guide without extra flags.
+
 ## 1.38.0 — 2026-12-11
 
 - Inspect and edit calibrated tool outlines over their source photos with numbered vertices and zoomed verification overlays. Save edits as a new SVG or update the same source revision.

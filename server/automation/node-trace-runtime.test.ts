@@ -637,5 +637,19 @@ describe("node-trace-runtime and Node-portable processImage", () => {
       photoBytes: plainPhotoA,
       edits: [],
     })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/uncalibrated/i) });
+
+    // Default annotateVertices is false when edits is empty (clean final review) and true when edits is non-empty.
+    const defaultEmpty = await editTraceOutlineInNode({ svgText: rulerTraced.svgText, edits: [] });
+    const explicitFalseEmpty = await editTraceOutlineInNode({ svgText: rulerTraced.svgText, edits: [], annotateVertices: false });
+    const explicitTrueEmpty = await editTraceOutlineInNode({ svgText: rulerTraced.svgText, edits: [], annotateVertices: true });
+    expect(Buffer.from(defaultEmpty.overlayPng).equals(Buffer.from(explicitFalseEmpty.overlayPng))).toBe(true);
+    expect(Buffer.from(defaultEmpty.overlayPng).equals(Buffer.from(explicitTrueEmpty.overlayPng))).toBe(false);
+
+    const simplifyEdit = [{ type: "simplify" as const, contourIndex: 0, toleranceMm: 0.3 }];
+    const defaultEdited = await editTraceOutlineInNode({ svgText: rulerTraced.svgText, edits: simplifyEdit });
+    const explicitTrueEdited = await editTraceOutlineInNode({ svgText: rulerTraced.svgText, edits: simplifyEdit, annotateVertices: true });
+    const explicitFalseEdited = await editTraceOutlineInNode({ svgText: rulerTraced.svgText, edits: simplifyEdit, annotateVertices: false });
+    expect(Buffer.from(defaultEdited.overlayPng).equals(Buffer.from(explicitTrueEdited.overlayPng))).toBe(true);
+    expect(Buffer.from(defaultEdited.overlayPng).equals(Buffer.from(explicitFalseEdited.overlayPng))).toBe(false);
   }, 60_000);
 });

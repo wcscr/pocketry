@@ -25,12 +25,17 @@ const STAGED_PLAN_LOCK_WAIT_MS = 5_000;
 export const STAGED_PLAN_PREFIX = "pocketry-";
 export const MAX_STAGED_PLANS = 32;
 export const MAX_STAGED_PLANS_TOTAL_BYTES = 32 * 1024 * 1024;
+export const OVERLAY_CACHE_DIR = ".pocketry-cache";
+export const OVERLAY_CACHE_SUBDIR = "overlays";
+export const MAX_CACHED_OVERLAYS = 32;
+export const MAX_CACHED_OVERLAYS_TOTAL_BYTES = 32 * 1024 * 1024;
 export const MAX_IMPORT_ENTRIES = 500;
 const SVG_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.[sS][vV][gG]$/;
 const EXPORTED_SVG_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.svg$/i;
 const PHOTO_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.(?:jpe?g|png|webp)$/i;
 const EXPORTED_PHOTO_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpe?g)$/i;
 const EXPORTED_ANY_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:stl|3mf|svg|pocketry\.json|png|jpe?g)$/i;
+const CACHED_OVERLAY_ARTIFACT = /^pocketry-overlay-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpe?g)$/i;
 const RESERVED_PREFIX = /^pocketry-/i;
 const WINDOWS_RESERVED_DEVICE_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 const STAGED_PLAN_ID = /^plan-[0-9a-f]{64}$/;
@@ -117,8 +122,20 @@ export interface StagedPlanLimits {
   maxScanEntries?: number;
 }
 
+export interface OverlayCacheLimits {
+  maxOverlays?: number;
+  maxTotalBytes?: number;
+  maxScanEntries?: number;
+}
+
 interface ResolvedStagedPlanLimits {
   maxPlans: number;
+  maxTotalBytes: number;
+  maxScanEntries: number;
+}
+
+interface ResolvedOverlayCacheLimits {
+  maxOverlays: number;
   maxTotalBytes: number;
   maxScanEntries: number;
 }
@@ -139,22 +156,43 @@ function resolveStagedPlanLimits(limits?: StagedPlanLimits): ResolvedStagedPlanL
   return { maxPlans, maxTotalBytes, maxScanEntries };
 }
 
+function resolveOverlayCacheLimits(limits?: OverlayCacheLimits): ResolvedOverlayCacheLimits {
+  const maxOverlays = limits?.maxOverlays ?? MAX_CACHED_OVERLAYS;
+  const maxTotalBytes = limits?.maxTotalBytes ?? MAX_CACHED_OVERLAYS_TOTAL_BYTES;
+  const maxScanEntries = limits?.maxScanEntries ?? FOLDER_LIMITS.entries;
+  if (!Number.isInteger(maxOverlays) || maxOverlays < 1) {
+    throw new LibraryError("validation", "Overlay cache count limit must be a positive integer.");
+  }
+  if (!Number.isInteger(maxTotalBytes) || maxTotalBytes < 1) {
+    throw new LibraryError("validation", "Overlay cache byte limit must be a positive integer.");
+  }
+  if (!Number.isInteger(maxScanEntries) || maxScanEntries < 1) {
+    throw new LibraryError("validation", "Overlay cache scan limit must be a positive integer.");
+  }
+  return { maxOverlays, maxTotalBytes, maxScanEntries };
+}
+
 export class NodeLibraryFolder implements LibraryFolder {
   private constructor(
     readonly root: string,
     private readonly identity: { dev: bigint; ino: bigint },
     private readonly stagedPlanLimits: ResolvedStagedPlanLimits,
+    private readonly overlayCacheLimits: ResolvedOverlayCacheLimits,
   ) {}
 
   /** The root is selected by the process operator, outside any tool arguments. */
-  static async connect(root: string, options?: { stagedPlanLimits?: StagedPlanLimits }): Promise<NodeLibraryFolder> {
+  static async connect(
+    root: string,
+    options?: { stagedPlanLimits?: StagedPlanLimits; overlayCacheLimits?: OverlayCacheLimits },
+  ): Promise<NodeLibraryFolder> {
     if (!isAbsolute(root)) throw new LibraryError("validation", "Configure an absolute library folder path.");
     const stagedPlanLimits = resolveStagedPlanLimits(options?.stagedPlanLimits);
+    const overlayCacheLimits = resolveOverlayCacheLimits(options?.overlayCacheLimits);
     try {
       const canonical = await realpath(root);
       const identity = await stat(canonical, { bigint: true });
       if (!identity.isDirectory()) throw new LibraryError("validation", "The library root must be an existing directory.");
-      return new NodeLibraryFolder(canonical, identity, stagedPlanLimits);
+      return new NodeLibraryFolder(canonical, identity, stagedPlanLimits, overlayCacheLimits);
     } catch (error) { throw storageError(error); }
   }
 
@@ -244,15 +282,74 @@ export class NodeLibraryFolder implements LibraryFolder {
     return join(this.root, name);
   }
 
-  /** Remove one UUID-named generated artifact directly inside the verified library root (best-effort cleanup). */
+  /** Persist a diagnostic overlay image in `.pocketry-cache/overlays/` with bounded retention. */
+  async publishOverlay(
+    extension: "png" | "jpg",
+    bytes: Uint8Array,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    if (extension !== "png" && extension !== "jpg") {
+      throw new TypeError("Invalid overlay format.");
+    }
+    const name = `pocketry-overlay-${randomUUID()}.${extension}`;
+    let stagingPath: string | null = null;
+    try {
+      throwIfAborted(signal);
+      if (bytes.byteLength > this.overlayCacheLimits.maxTotalBytes) {
+        throw new LibraryError("resource-limit", "The diagnostic overlay exceeds the overlay cache byte limit.");
+      }
+      return await this.withOverlayCacheLock(async () => {
+        throwIfAborted(signal);
+        const overlayDir = await this.ensureOverlayCacheDir();
+        const existing = await this.scanOverlayCache(overlayDir);
+        const destination = join(overlayDir, name);
+        const staging = join(overlayDir, `.pocketry-overlay-incomplete-${randomUUID()}`);
+        throwIfAborted(signal);
+        const file = await open(
+          staging,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+          0o600,
+        );
+        stagingPath = staging;
+        try { await file.writeFile(bytes); }
+        finally { await file.close(); }
+        await this.assertOverlayCacheDir();
+        throwIfAborted(signal);
+        await rename(staging, destination);
+        stagingPath = null;
+        const victims = this.selectOverlayCacheVictims(existing, name, bytes.byteLength);
+        await this.deleteCachedOverlays(overlayDir, victims);
+        return destination;
+      }, signal);
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw storageError(error);
+    } finally {
+      if (stagingPath) {
+        await this.assertOverlayCacheDir()
+          .then(() => unlink(stagingPath!))
+          .catch(() => {});
+      }
+    }
+  }
+
+  /** Remove one UUID-named generated artifact inside the verified library root or overlay cache (best-effort cleanup). */
   async removeArtifact(artifactPath: string): Promise<void> {
     const name = basename(artifactPath);
-    if (dirname(artifactPath) !== this.root || !EXPORTED_ANY_ARTIFACT.test(name)) {
+    const parent = dirname(artifactPath);
+    const overlayDir = join(this.root, OVERLAY_CACHE_DIR, OVERLAY_CACHE_SUBDIR);
+    const isRootArtifact = parent === this.root && EXPORTED_ANY_ARTIFACT.test(name);
+    const isCachedOverlay = parent === overlayDir && CACHED_OVERLAY_ARTIFACT.test(name);
+    if (!isRootArtifact && !isCachedOverlay) {
       throw new LibraryError("validation", "Refused to remove a non-artifact path.");
     }
     try {
-      await this.assertRoot();
-      const target = join(this.root, name);
+      if (isCachedOverlay) {
+        await this.assertOverlayCacheDir();
+      } else {
+        await this.assertRoot();
+      }
+      const target = join(parent, name);
       const info = await lstat(target, { bigint: true }).catch(error => {
         if (hasCode(error, "ENOENT")) return null;
         throw error;
@@ -755,6 +852,102 @@ export class NodeLibraryFolder implements LibraryFolder {
 
   private withStagedPlanLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     return this.withFolderLock("staged-plans.sqlite", "staged_plan_lock", "staged-plan", operation, signal);
+  }
+
+  private withOverlayCacheLock<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.withFolderLock("overlay-cache.sqlite", "overlay_cache_lock", "overlay-cache", operation, signal);
+  }
+
+  private async assertOverlayCacheDir(): Promise<string> {
+    await this.assertRoot();
+    const cacheDir = join(this.root, OVERLAY_CACHE_DIR);
+    const overlayDir = join(cacheDir, OVERLAY_CACHE_SUBDIR);
+    const cacheInfo = await lstat(cacheDir);
+    if (!cacheInfo.isDirectory()) {
+      throw new LibraryError("corrupt", "The overlay cache directory must be a regular directory.");
+    }
+    const overlayInfo = await lstat(overlayDir);
+    if (!overlayInfo.isDirectory()) {
+      throw new LibraryError("corrupt", "The overlay cache directory must be a regular directory.");
+    }
+    return overlayDir;
+  }
+
+  private async ensureOverlayCacheDir(): Promise<string> {
+    await this.assertRoot();
+    const cacheDir = join(this.root, OVERLAY_CACHE_DIR);
+    await mkdir(cacheDir, { mode: 0o700 }).catch(error => {
+      if (!hasCode(error, "EEXIST")) throw error;
+    });
+    if (!(await lstat(cacheDir)).isDirectory()) {
+      throw new LibraryError("corrupt", "The overlay cache directory must be a regular directory.");
+    }
+    const overlayDir = join(cacheDir, OVERLAY_CACHE_SUBDIR);
+    await mkdir(overlayDir, { mode: 0o700 }).catch(error => {
+      if (!hasCode(error, "EEXIST")) throw error;
+    });
+    if (!(await lstat(overlayDir)).isDirectory()) {
+      throw new LibraryError("corrupt", "The overlay cache directory must be a regular directory.");
+    }
+    return overlayDir;
+  }
+
+  private async scanOverlayCache(overlayDir: string): Promise<{ name: string; mtimeMs: number; size: number }[]> {
+    await this.assertOverlayCacheDir();
+    const entries: { name: string; mtimeMs: number; size: number }[] = [];
+    let totalScanned = 0;
+    for await (const entry of await opendir(overlayDir)) {
+      if (++totalScanned > this.overlayCacheLimits.maxScanEntries) {
+        throw new LibraryError(
+          "resource-limit",
+          "Too many entries in the overlay cache directory to safely manage diagnostic overlays.",
+        );
+      }
+      if (!CACHED_OVERLAY_ARTIFACT.test(entry.name)) continue;
+      await this.assertOverlayCacheDir();
+      const info = await lstat(join(overlayDir, entry.name)).catch(() => null);
+      if (!info || !info.isFile() || info.nlink !== 1) continue;
+      entries.push({ name: entry.name, mtimeMs: info.mtimeMs, size: info.size });
+    }
+    return entries;
+  }
+
+  private selectOverlayCacheVictims(
+    entries: readonly { name: string; mtimeMs: number; size: number }[],
+    keepFilename: string,
+    keepSize: number,
+  ): string[] {
+    let retainedCount = 1;
+    let retainedBytes = keepSize;
+    const older = entries
+      .filter(entry => entry.name !== keepFilename)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
+    const victims: string[] = [];
+    for (const entry of older) {
+      if (
+        retainedCount < this.overlayCacheLimits.maxOverlays
+        && retainedBytes + entry.size <= this.overlayCacheLimits.maxTotalBytes
+      ) {
+        retainedCount++;
+        retainedBytes += entry.size;
+      } else {
+        victims.push(entry.name);
+      }
+    }
+    return victims;
+  }
+
+  private async deleteCachedOverlays(overlayDir: string, victims: readonly string[]): Promise<void> {
+    for (const name of victims) {
+      if (!CACHED_OVERLAY_ARTIFACT.test(name)) continue;
+      await this.assertOverlayCacheDir();
+      const victimPath = join(overlayDir, name);
+      const info = await lstat(victimPath).catch(() => null);
+      if (!info || !info.isFile() || info.nlink !== 1) continue;
+      await unlink(victimPath).catch(error => {
+        if (!hasCode(error, "ENOENT")) throw error;
+      });
+    }
   }
 
   /** Read and integrity-check a previously staged plan directly from the verified library root. */

@@ -46,7 +46,7 @@ import {
   projectIdSchema, projectNameSchema, readFolderProject, requestIdSchema, revisionIdSchema,
 } from "../../shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
-import { MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
+import { MAX_CACHED_OVERLAYS, MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
 import type { TraceContourEdit } from "./contour-edits";
 import { MAX_CONTOUR_EDITS, MAX_CONTOUR_HOLES, MAX_CONTOUR_SHAPES, MAX_CONTOUR_VERTICES, withinContourInputBudget } from "./contour-budget";
 import { withMcpImages } from "./mcp-images";
@@ -81,6 +81,7 @@ const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json" | "png" | "jpg";
 export interface AutomationArtifacts {
   write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
+  writeOverlay?(extension: "png" | "jpg", bytes: Uint8Array, signal?: AbortSignal): Promise<string>;
   remove?(artifactPath: string): Promise<void>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
 }
@@ -525,7 +526,7 @@ const editTraceOutlineFields = z.strictObject({
   roi: roiPxSchema.optional(),
   calibrationOverride: calibrationOverrideSchema.optional(),
   edits: z.array(contourEditSchema).max(MAX_CONTOUR_EDITS),
-  annotateVertices: z.boolean().optional(),
+  annotateVertices: z.boolean().optional().describe("Default true when edits non-empty; false when edits empty."),
   includeVertices: z.boolean().optional(),
   saveSvgName: saveSvgNameSchema.optional(),
   replaceSvg: z.strictObject({
@@ -905,7 +906,8 @@ export class AutomationService {
       exportFormats: exportFormat.options,
       limits: {
         ...FOLDER_LIMITS, edits: MAX_PROJECT_EDITS, page: 100, detailBytes: MAX_DETAIL_BYTES,
-        svgBytes: MAX_SVG_BYTES, stagedPlans: MAX_STAGED_PLANS, exportTimeoutMs: EXPORT_TIMEOUT_MS,
+        svgBytes: MAX_SVG_BYTES, stagedPlans: MAX_STAGED_PLANS, cachedOverlays: MAX_CACHED_OVERLAYS,
+        exportTimeoutMs: EXPORT_TIMEOUT_MS,
         previewTimeoutMs: PREVIEW_TIMEOUT_MS, traceTimeoutMs: TRACE_TIMEOUT_MS,
         photoBytes: TRACE_PHOTO_MAX_BYTES, photoMaxPixels: TRACE_PHOTO_MAX_PIXELS, photoMaxSidePx: TRACE_PHOTO_MAX_SIDE,
         layoutObjects: MAX_LAYOUT_OBJECTS,
@@ -949,7 +951,7 @@ export class AutomationService {
           includeInlineJpeg: Boolean(includeOverlayImage),
         }, signal);
         checkCancellation(signal);
-        const overlayPath = await this.artifacts.write("png", inspected.overlayPng);
+        const overlayPath = await this.writeOverlayArtifact(inspected.overlayPng, signal);
         const overlayArtifact = {
           path: overlayPath,
           bytes: inspected.overlayPng.byteLength,
@@ -1022,7 +1024,7 @@ export class AutomationService {
           includeInlineJpeg: Boolean(includeOverlayImage),
         }, signal);
         checkCancellation(signal);
-        const overlayPath = await this.artifacts.write("png", traced.overlayPng);
+        const overlayPath = await this.writeOverlayArtifact(traced.overlayPng, signal);
         const overlayArtifact = {
           path: overlayPath,
           bytes: traced.overlayPng.byteLength,
@@ -1141,7 +1143,7 @@ export class AutomationService {
           roi,
           calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
           edits: edits as TraceContourEdit[],
-          annotateVertices: annotateVertices ?? true,
+          annotateVertices: annotateVertices ?? (edits.length > 0),
           includeVertices: includeVertices ?? false,
           includeInlineJpeg: Boolean(includeOverlayImage),
         }, signal);
@@ -1152,7 +1154,7 @@ export class AutomationService {
             "Cannot save a self-intersecting or touching contour. Preview without saveSvgName/replaceSvg and repair the crossing first.",
           );
         }
-        const overlayPath = await this.artifacts.write("png", edited.overlayPng);
+        const overlayPath = await this.writeOverlayArtifact(edited.overlayPng, signal);
         const overlayArtifact = {
           path: overlayPath,
           bytes: edited.overlayPng.byteLength,
@@ -1730,6 +1732,13 @@ export class AutomationService {
     }
     const normalized = readFolderProject(serializeProjectDoc(result.project));
     return { project: normalized, adjustedPocketIds: result.adjustedPocketIds, validation: validationFor(normalized) };
+  }
+
+  private writeOverlayArtifact(bytes: Uint8Array, signal: AbortSignal): Promise<string> {
+    if (this.artifacts.writeOverlay) {
+      return this.artifacts.writeOverlay("png", bytes, signal);
+    }
+    return this.artifacts.write("png", bytes);
   }
 
   private async publish(
