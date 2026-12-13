@@ -3250,6 +3250,18 @@ describe("local automation commands", () => {
       svgRef: "traced-driver.svg", edits: [],
     }, signal);
     expect(previewWithoutVertices).not.toHaveProperty("contours");
+    expect(Array.isArray(previewWithoutVertices.suspectSegments)).toBe(true);
+    expect(Array.isArray(traced.suspectSegments)).toBe(true);
+
+    const zoomedPreview = await traceService.commands.edit_trace_outline.execute({
+      svgRef: "traced-driver.svg",
+      photoRef: "driver-photo.png",
+      calibrationOverride,
+      roi: { x: 50, y: 40, width: 220, height: 160 },
+      viewCropPx: { x: 80, y: 60, width: 90, height: 70 },
+      edits: [],
+    }, signal);
+    expect(zoomedPreview.overlayCropPx).toEqual({ x: 80, y: 60, width: 90, height: 70 });
 
     // CAS replaceSvg succeeds with matching expectedSha256 and refuses stale digest without leaving orphan PNGs.
     const replaced = await traceService.commands.edit_trace_outline.execute({

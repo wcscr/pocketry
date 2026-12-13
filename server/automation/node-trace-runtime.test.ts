@@ -637,5 +637,34 @@ describe("node-trace-runtime and Node-portable processImage", () => {
       photoBytes: plainPhotoA,
       edits: [],
     })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/uncalibrated/i) });
+
+    // suspectSegments is returned on trace & edit results, and viewCropPx zooms the overlay without altering roi or SVG.
+    expect(Array.isArray(rulerTraced.suspectSegments)).toBe(true);
+    const fullOverlay = await editTraceOutlineInNode({
+      svgText: rulerTraced.svgText,
+      photoBytes: plainPhotoA,
+      calibrationOverride: rulerOverride,
+      roi: { x: 60, y: 40, width: 200, height: 150 },
+      edits: [],
+    });
+    const zoomedOverlay = await editTraceOutlineInNode({
+      svgText: rulerTraced.svgText,
+      photoBytes: plainPhotoA,
+      calibrationOverride: rulerOverride,
+      roi: { x: 60, y: 40, width: 200, height: 150 },
+      viewCropPx: { x: 90, y: 60, width: 80, height: 60 },
+      edits: [],
+    });
+    expect(Array.isArray(zoomedOverlay.suspectSegments)).toBe(true);
+    expect(zoomedOverlay.overlayCropPx).toEqual({ x: 90, y: 60, width: 80, height: 60 });
+    expect(zoomedOverlay.roi).toEqual(fullOverlay.roi);
+    expect(zoomedOverlay.svgText).toBe(fullOverlay.svgText);
+    expect(Buffer.from(zoomedOverlay.overlayPng).equals(Buffer.from(fullOverlay.overlayPng))).toBe(false);
+
+    await expect(editTraceOutlineInNode({
+      svgText: rulerTraced.svgText,
+      viewCropPx: { x: 9999, y: 9999, width: 50, height: 50 },
+      edits: [],
+    })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/viewCropPx/i) });
   }, 60_000);
 });

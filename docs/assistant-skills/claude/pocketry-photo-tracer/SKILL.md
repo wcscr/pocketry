@@ -66,7 +66,10 @@ The complete tracing and contour-editing reference is
 5. **Fix remaining local defects directly with `edit_trace_outline`:**
    - Pass `contours` (from `trace_photo(includeVertices: true)`) or `svgRef`,
      paired with `photoRef` (+ `roi` / `calibrationOverride`) so Pocketry
-     overlays your edited contour directly on the rectified photo.
+     overlays your edited contour directly on the rectified photo. Check
+     `suspectSegments` for flagged fold-backs, sharp reversals, or nubs, and
+     pass `viewCropPx` (e.g., `suspectSegments[].boundsPx`) to zoom the overlay
+     onto a small feature without changing the ROI or contour coordinates.
    - Apply targeted `edits`: `replace_span` (replaces cyclic `fromIndex..toIndex`
      inclusive; `points: []` erases and bridges straight), `delete_vertices`,
      `move_vertex`, `insert_vertex`, `add_contour`, `remove_contour`,

@@ -171,10 +171,13 @@ this loop per photo after confirming the hosted-client permissions above:
      refinement/fallback fields as well as warnings and check every component
      even on success. If a high-detail ROI returns an internal error, record the
      call, try a slightly wider ROI or standard detail, and recheck the target.
-   - The verification overlay frames the whole contour. For a small feature,
-     magnify the local overlay beside the corresponding rectified photo region.
-     Keep edits in working coordinates. A tighter ROI alone may leave the
-     verification overlay at the same zoom.
+   - The verification overlay frames the whole contour. Check
+     `suspectSegments` (returned by `trace_photo` and `edit_trace_outline`) for
+     flagged zero-width fold-backs, sharp reversals, or isolated nubs with
+     vertex spans and `boundsPx`. For a small feature, pass `viewCropPx` (e.g.,
+     a `suspectSegments[].boundsPx` box) to `edit_trace_outline` to render a
+     zoomed local overlay directly on the rectified photo without altering the
+     ROI or coordinates.
 4. **Fix local contour defects directly with `edit_trace_outline`:**
    When the global trace is mostly right but visual inspection shows localized
    defects (e.g., a 2–4 mm shadow lobe at vertices `41..44`, a glare nub, a

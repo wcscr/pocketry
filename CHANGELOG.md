@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.39.0 — 2026-12-13
+
+- Return `suspectSegments` geometry hints (zero-width fold-backs, sharp reversals, and isolated nubs with vertex index spans and padded `boundsPx`) from `trace_photo` and `edit_trace_outline`.
+- Add optional `viewCropPx` to `edit_trace_outline` to render zoomed local verification overlays on small features without changing the ROI or contour coordinates.
+
 ## 1.38.0 — 2026-12-11
 
 - Inspect and edit calibrated tool outlines over their source photos with numbered vertices and zoomed verification overlays. Save edits as a new SVG or update the same source revision.

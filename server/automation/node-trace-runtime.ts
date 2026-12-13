@@ -44,10 +44,12 @@ import { importSvgCanvasOutline, readSvgCanvas } from "../../client/src/lib/geom
 import { processImage } from "../../client/src/lib/image-processor";
 import {
   applyContourEdits,
+  detectSuspectSegments,
   MIN_CONTOUR_AREA_MM2,
   resolveEditedOutline,
   serializeOutlineVertices,
   type IndexedContour,
+  type SuspectSegmentHint,
   type TraceContourEdit,
 } from "./contour-edits";
 import { withKernel } from "../../client/src/lib/manifold/runtime";
@@ -68,7 +70,7 @@ import {
 export const DETECTION_CANVAS_MAX: ImageRasterLimit = { width: 1600, height: 1600 };
 export const AID_RETRY_CANVAS_MAX: ImageRasterLimit = { width: 2400, height: 2400 };
 export const OVERLAY_MAX_SIDE_PX = 1024;
-export const MAX_TRACE_OVERLAY_UPSCALE = 3;
+export const MAX_TRACE_OVERLAY_UPSCALE = 4;
 export const DEFAULT_OVERLAY_JPEG_QUALITY = 80;
 export const MAX_INLINE_OVERLAY_BYTES = 512 * 1024;
 const MIN_ROI_SIDE_PX = 16;
@@ -162,6 +164,7 @@ export interface TracePhotoRuntimeResult {
   };
   outlineSummary: TraceOutlineSummary;
   contours?: IndexedContour[];
+  suspectSegments: SuspectSegmentHint[];
   svgText: string;
   inferredOccludedEdge: boolean;
   estimatedEdgeRegionCount: number;
@@ -177,6 +180,7 @@ export interface EditTraceOutlineInput {
   mmPerPx?: number;
   photoBytes?: Uint8Array;
   roi?: Rect;
+  viewCropPx?: Rect;
   calibrationOverride?: CalibrationOverride;
   edits: TraceContourEdit[];
   annotateVertices?: boolean;
@@ -193,6 +197,7 @@ export interface EditTraceOutlineRuntimeResult {
   outlineSummary: TraceOutlineSummary;
   contours?: IndexedContour[];
   crossesItself: boolean;
+  suspectSegments: SuspectSegmentHint[];
   svgText: string;
   warnings: string[];
   overlayPng: Uint8Array;
@@ -925,6 +930,33 @@ export function renderInspectOverlayRgba(
   }
 }
 
+/** Clamp an explicit working-pixel sub-crop for zoomed overlay inspection without altering the ROI or contour. */
+export function clampViewCropPx(
+  crop: Rect,
+  workingSize: { width: number; height: number },
+): Rect {
+  if (
+    !Number.isFinite(crop.x) || !Number.isFinite(crop.y)
+    || !Number.isFinite(crop.width) || !Number.isFinite(crop.height)
+    || crop.width < MIN_ROI_SIDE_PX || crop.height < MIN_ROI_SIDE_PX
+  ) {
+    throw new LibraryError("validation", `viewCropPx must have finite coordinates and width/height >= ${MIN_ROI_SIDE_PX} px.`);
+  }
+  const x1 = Math.max(0, Math.min(workingSize.width, Math.floor(crop.x)));
+  const y1 = Math.max(0, Math.min(workingSize.height, Math.floor(crop.y)));
+  const x2 = Math.max(0, Math.min(workingSize.width, Math.ceil(crop.x + crop.width)));
+  const y2 = Math.max(0, Math.min(workingSize.height, Math.ceil(crop.y + crop.height)));
+  const width = x2 - x1;
+  const height = y2 - y1;
+  if (width < MIN_ROI_SIDE_PX || height < MIN_ROI_SIDE_PX) {
+    throw new LibraryError(
+      "validation",
+      `viewCropPx overlaps fewer than ${MIN_ROI_SIDE_PX}x${MIN_ROI_SIDE_PX} working pixels within ${workingSize.width}x${workingSize.height}.`,
+    );
+  }
+  return { x: x1, y: y1, width, height };
+}
+
 /** Compute a padded working-pixel crop tightly framing the traced ROI and outline for verification overlays. */
 export function computeTraceOverlayCrop(
   workingSize: { width: number; height: number },
@@ -1462,6 +1494,7 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
         vertexCount,
       },
       ...(input.includeVertices ? { contours: serializeOutlineVertices(exportOutline) } : {}),
+      suspectSegments: detectSuspectSegments(exportOutline, ws.mmPerPx),
       svgText,
       inferredOccludedEdge: Boolean(processed.inferredOccludedEdge),
       estimatedEdgeRegionCount: processed.estimatedEdgeRegions?.length ?? 0,
@@ -1729,7 +1762,9 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
     width: Math.max(1, Math.min(workingSizePx.width, Math.ceil(boundsPx.maxX)) - Math.max(0, Math.floor(boundsPx.minX))),
     height: Math.max(1, Math.min(workingSizePx.height, Math.ceil(boundsPx.maxY)) - Math.max(0, Math.floor(boundsPx.minY))),
   };
-  const overlayCropPx = computeTraceOverlayCrop(workingSizePx, roi, exportOutline);
+  const overlayCropPx = input.viewCropPx
+    ? clampViewCropPx(input.viewCropPx, workingSizePx)
+    : computeTraceOverlayCrop(workingSizePx, roi, exportOutline);
 
   const overlayRgba = renderTraceOverlayRgba(cv, ws ? ws.workingImage : null, {
     workingSize: workingSizePx,
@@ -1776,6 +1811,7 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
     },
     ...(input.includeVertices ? { contours: serializeOutlineVertices(exportOutline) } : {}),
     crossesItself: edited.crossesItself,
+    suspectSegments: detectSuspectSegments(exportOutline, mmPerPx),
     svgText,
     warnings,
     overlayPng,

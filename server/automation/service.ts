@@ -523,6 +523,7 @@ const editTraceOutlineFields = z.strictObject({
   mmPerPx: z.number().finite().positive().max(100).optional(),
   photoRef: photoRefSchema.optional(),
   roi: roiPxSchema.optional(),
+  viewCropPx: roiPxSchema.optional().describe("Working-px sub-crop for zoomed overlay."),
   calibrationOverride: calibrationOverrideSchema.optional(),
   edits: z.array(contourEditSchema).max(MAX_CONTOUR_EDITS),
   annotateVertices: z.boolean().optional(),
@@ -1062,6 +1063,7 @@ export class AutomationService {
           detector: traced.detector,
           outlineSummary: traced.outlineSummary,
           ...(traced.contours ? { contours: traced.contours } : {}),
+          suspectSegments: traced.suspectSegments,
           inferredOccludedEdge: traced.inferredOccludedEdge,
           estimatedEdgeRegionCount: traced.estimatedEdgeRegionCount,
           warnings: traced.warnings,
@@ -1076,7 +1078,7 @@ export class AutomationService {
     edit_trace_outline: tool(editTraceOutlineInputSchema,
       "Edit a traced outline (replace_span, delete/move/insert vertices, contours, roles, symmetry, simplify), re-render ROI-zoomed photo overlay, and optionally save or CAS-replace an .svg.",
       false, async ({
-        svgRef, contours, workingSizePx, mmPerPx, photoRef, roi, calibrationOverride,
+        svgRef, contours, workingSizePx, mmPerPx, photoRef, roi, viewCropPx, calibrationOverride,
         edits, annotateVertices, includeVertices, saveSvgName, replaceSvg, includeOverlayImage,
       }, signal) => {
         if (!this.compute.editTraceOutline) {
@@ -1139,6 +1141,7 @@ export class AutomationService {
           mmPerPx,
           photoBytes,
           roi,
+          viewCropPx,
           calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
           edits: edits as TraceContourEdit[],
           annotateVertices: annotateVertices ?? true,
@@ -1215,6 +1218,7 @@ export class AutomationService {
           outlineSummary: edited.outlineSummary,
           ...(includeVertices && edited.contours ? { contours: edited.contours } : {}),
           crossesItself: edited.crossesItself,
+          suspectSegments: edited.suspectSegments,
           warnings: edited.warnings,
           overlayArtifact,
           ...(savedSvg ? { savedSvg } : {}),
