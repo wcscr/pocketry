@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.39.0 — 2026-12-13
+
+- Replace the single-SVG planner's two-circle side default with sample-based automatic finger access (`placement: "auto"`): places one crossing `oblong-deep-scoop` across a graspable section, falls back to one end `deep-scoop` in narrow bins, or omits automatic access with a warning when no clean fit exists inside the minimum-footprint bin.
+
 ## 1.38.0 — 2026-12-11
 
 - Inspect and edit calibrated tool outlines over their source photos with numbered vertices and zoomed verification overlays. Save edits as a new SVG or update the same source revision.

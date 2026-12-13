@@ -430,9 +430,13 @@ aspect or use a basic **Rectangle**.
 sections, each with its own depth. It is unavailable while a pocket is tilted.
 
 The single-SVG planner (`stage_svg_bin` and `preview_svg_bin`) starts at
-0.3 mm clearance and auto-rotates. Set `options.clearanceMm` to the desired
-total for a zero-margin trace and `options.autoRotate: false` to retain the
-photo orientation. Ask for the measured `options.objectDepthMm` before staging.
+0.3 mm clearance, auto-rotates, and defaults `fingerAccess.placement` to
+`"auto"` (one crossing `oblong-deep-scoop` across a graspable section, an end
+`deep-scoop` fallback in narrow bins, or omitted with a warning when no clean
+fit exists). Set `options.clearanceMm` to the desired total for a zero-margin
+trace and `options.autoRotate: false` to retain the photo orientation. Ask for
+the measured `options.objectDepthMm` before staging, and inspect or adjust
+automatic finger access before exporting.
 
 **Extra pocket clearance** (app facts): per edge, −5 to +5 mm, default 0.
 Positive enlarges the opening. Any Trace **Margin** is already in the outline
