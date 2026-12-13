@@ -145,6 +145,39 @@ describe("disposable trace-worker lifecycle", () => {
     expect(edited.crossesItself).toBe(false);
     expect(edited.outlineSummary.partCount).toBe(1);
     expect(edited.inlineOverlayJpegBase64).toBeDefined();
+    expect(Array.isArray(edited.suspectSegments)).toBe(true);
+
+    // Verify viewCropPx is forwarded through the actual bundled trace-worker.js boundary
+    // (produces a distinct zoomed PNG, reports the clamped crop, and rejects out-of-bounds crops).
+    const zoomed = await trace.editTraceOutline(
+      {
+        svgText: traced.svgText,
+        photoBytes: pngBytes,
+        calibrationOverride,
+        roi: { x: 50, y: 40, width: 220, height: 160 },
+        viewCropPx: { x: 85, y: 65, width: 80, height: 60 },
+        edits: [],
+        annotateVertices: true,
+      },
+      new AbortController().signal,
+    );
+    expect(zoomed.overlayCropPx).toEqual({ x: 85, y: 65, width: 80, height: 60 });
+    expect(zoomed.roi).toEqual({ x: 50, y: 40, width: 220, height: 160 });
+    expect(Buffer.from(zoomed.overlayPng).equals(Buffer.from(edited.overlayPng))).toBe(false);
+
+    await expect(
+      trace.editTraceOutline(
+        {
+          svgText: traced.svgText,
+          photoBytes: pngBytes,
+          calibrationOverride,
+          roi: { x: 50, y: 40, width: 220, height: 160 },
+          viewCropPx: { x: 9999, y: 9999, width: 80, height: 60 },
+          edits: [],
+        },
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/viewCropPx/i) });
 
     // Verify bundled dist/automation/trace-worker.js resolves OpenCV & TEED assets from a non-repo cwd.
     const photoPath = join(workerDir, "tool.png");
