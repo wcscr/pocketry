@@ -247,6 +247,50 @@ describe("SVG pocket bin planning", () => {
     expect(shallow.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
   });
 
+  it("never cuts automatic finger access into preserved interior hole islands", () => {
+    const withHole = (outerW: number, outerH: number, holeX0: number, holeX1: number, holeY0: number, holeY1: number) => {
+      const base = rectangle(outerW, outerH);
+      base.outlineMm[0].holes = [ensureOrientation([
+        { x: holeX0, y: holeY0 }, { x: holeX1, y: holeY0 },
+        { x: holeX1, y: holeY1 }, { x: holeX0, y: holeY1 },
+      ], -1)];
+      return shape(base.outlineMm);
+    };
+
+    // 1. Exact review case: 100 x 45 mm outline with a 76 x 16 mm centered enclosed opening.
+    const centered = withHole(100, 45, -38, 38, -8, 8);
+    const centeredPlan = planSvgBin(centered, { objectDepthMm: 14, rotationDeg: 0 });
+    const centeredPlaced = transformOutlinePlacement(centered.outlineMm, centeredPlan.project.cutouts[0]);
+    const centeredIsland = centeredPlaced[0].holes[0];
+    for (const fh of centeredPlan.project.fingerHoles) {
+      const margin = fh.diameterMm / 2 + fh.topFilletMm;
+      const nearest = Math.min(...centeredIsland.map((pt, i) => distanceToSegment(fh.center, pt, centeredIsland[(i + 1) % centeredIsland.length])));
+      expect(nearest).toBeGreaterThanOrEqual(margin - 1e-6);
+    }
+    if (centeredPlan.project.fingerHoles.length === 0) {
+      expect(centeredPlan.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
+    }
+
+    // 2. Asymmetric hole on the left half only: crossing slot moves cleanly to the solid right half, clear of the island.
+    const asymmetric = withHole(120, 40, -48, -10, -8, 8);
+    const asymPlan = planSvgBin(asymmetric, { objectDepthMm: 14, rotationDeg: 0 });
+    expect(asymPlan.project.fingerHoles).toHaveLength(1);
+    expect(asymPlan.project.fingerHoles[0].kind).toBe("oblong-deep-scoop");
+    expect(asymPlan.project.fingerHoles[0].center.x).toBeGreaterThan(0);
+    const asymPlaced = transformOutlinePlacement(asymmetric.outlineMm, asymPlan.project.cutouts[0]);
+    const asymIsland = asymPlaced[0].holes[0];
+    const slot = asymPlan.project.fingerHoles[0];
+    const slotMargin = slot.diameterMm / 2 + slot.topFilletMm;
+    const asymNearest = Math.min(...asymIsland.map((pt, i) => distanceToSegment(slot.center, pt, asymIsland[(i + 1) % asymIsland.length])));
+    expect(asymNearest).toBeGreaterThanOrEqual(slotMargin - 1e-6);
+
+    // 3. Full-span hole extending close to both ends: no slot or end scoop clears the island, so auto omits with warning.
+    const fullSpan = withHole(100, 45, -45, 45, -10, 10);
+    const fullSpanPlan = planSvgBin(fullSpan, { objectDepthMm: 14, rotationDeg: 0 });
+    expect(fullSpanPlan.project.fingerHoles).toEqual([]);
+    expect(fullSpanPlan.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
+  });
+
   it("rejects invalid or ambiguous request data instead of silently changing it", () => {
     expect(svgBinOptionsSchema.safeParse({ objectDepthMm: 12, objectHeightMm: 9 }).success).toBe(false);
     expect(svgBinOptionsSchema.safeParse({ objectDepthMm: 12, floorMm: 0.7 }).success).toBe(false);

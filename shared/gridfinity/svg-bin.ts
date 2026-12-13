@@ -233,6 +233,71 @@ function roundHalfMm(value: number): number {
   return Math.round(value * 2) / 2;
 }
 
+function orientation2d(a: Point, b: Point, c: Point): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function pointOnSegment(p: Point, a: Point, b: Point): boolean {
+  return (
+    p.x >= Math.min(a.x, b.x) - EPSILON && p.x <= Math.max(a.x, b.x) + EPSILON
+    && p.y >= Math.min(a.y, b.y) - EPSILON && p.y <= Math.max(a.y, b.y) + EPSILON
+  );
+}
+
+function segmentsIntersect(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
+  const o1 = orientation2d(a1, a2, b1);
+  const o2 = orientation2d(a1, a2, b2);
+  const o3 = orientation2d(b1, b2, a1);
+  const o4 = orientation2d(b1, b2, a2);
+  if (((o1 > EPSILON && o2 < -EPSILON) || (o1 < -EPSILON && o2 > EPSILON))
+      && ((o3 > EPSILON && o4 < -EPSILON) || (o3 < -EPSILON && o4 > EPSILON))) {
+    return true;
+  }
+  if (Math.abs(o1) <= EPSILON && pointOnSegment(b1, a1, a2)) return true;
+  if (Math.abs(o2) <= EPSILON && pointOnSegment(b2, a1, a2)) return true;
+  if (Math.abs(o3) <= EPSILON && pointOnSegment(a1, b1, b2)) return true;
+  if (Math.abs(o4) <= EPSILON && pointOnSegment(a2, b1, b2)) return true;
+  return false;
+}
+
+function segmentToSegmentDistance(a1: Point, a2: Point, b1: Point, b2: Point): number {
+  if (segmentsIntersect(a1, a2, b1, b2)) return 0;
+  return Math.min(
+    distanceToSegment(a1, b1, b2),
+    distanceToSegment(a2, b1, b2),
+    distanceToSegment(b1, a1, a2),
+    distanceToSegment(b2, a1, a2),
+  );
+}
+
+/** True when a finger-access cutout (including its top fillet) intersects any preserved interior hole island. */
+function fingerHoleCutsInteriorIsland(placedOutline: Outline, hole: FingerHole): boolean {
+  const islands = placedOutline.flatMap(part => part.holes);
+  if (islands.length === 0) return false;
+  const margin = hole.diameterMm / 2 + effectiveFingerHoleTopFilletMm(hole);
+  if (hole.kind === "oblong-deep-scoop" || hole.kind === "oblong-straight") {
+    const { start, end } = elongatedFingerHoleEndpoints(hole);
+    for (const island of islands) {
+      if (pointInRing(island, start) || pointInRing(island, end)) return true;
+      for (let index = 0; index < island.length; index++) {
+        if (segmentToSegmentDistance(start, end, island[index], island[(index + 1) % island.length]) < margin - EPSILON) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  for (const island of islands) {
+    if (pointInRing(island, hole.center)) return true;
+    for (let index = 0; index < island.length; index++) {
+      if (distanceToSegment(hole.center, island[index], island[(index + 1) % island.length]) < margin - EPSILON) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function fingerHoleFitsInterior(hole: FingerHole, spec: BinSpec, lipIntrusion: number): boolean {
   const radius = hole.diameterMm / 2;
   const margin = radius + lipIntrusion + effectiveFingerHoleTopFilletMm(hole);
@@ -483,7 +548,9 @@ function applySampleBasedFingerAccess(args: {
   const aspectRatio = obb.widthMm / Math.max(obb.heightMm, EPSILON);
   if (aspectRatio < 1.5 && obb.heightMm >= 75) return omit();
 
-  const rings = aligned.map(part => part.outer);
+  // Include interior holes in scanline intervals so hollow/island regions split into multiple
+  // intervals rather than appearing as a continuous solid cross-section.
+  const rings = aligned.flatMap(part => [part.outer, ...part.holes]);
   const obbBounds = outlineBounds(aligned);
   const centerX = (obbBounds.minX + obbBounds.maxX) / 2;
   const deltaRot = candidate.rotationDeg - obb.angleDeg;
@@ -530,8 +597,9 @@ function applySampleBasedFingerAccess(args: {
   }
   let bestSlot: SlotCandidate | null = null;
 
-  for (let i = -10; i <= 10; i++) {
-    const t = i * 0.025; // -0.25 .. +0.25 along OBB long axis
+  const maxStationIndex = shape.outlineMm.some(part => part.holes.length > 0) ? 14 : 10;
+  for (let i = -maxStationIndex; i <= maxStationIndex; i++) {
+    const t = i * 0.025; // -0.25..+0.25 (widened to -0.35..+0.35 when avoiding interior islands)
     const x = centerX + t * obb.widthMm;
     const band = bandCrossExtent(rings, x, slotDia * 0.3);
     if (!band || band.maxIntervals !== 1) continue;
@@ -564,6 +632,7 @@ function applySampleBasedFingerAccess(args: {
       if (!parsed.success) return null;
       const hole = parsed.data;
       if (!fingerHoleFitsInterior(hole, candidate.spec, lipIntrusion)) return null;
+      if (fingerHoleCutsInteriorIsland(basePlacedOutline, hole)) return null;
       const issues = [...validateBinSpec(candidate.spec).issues, ...validateLayout(candidate.spec, [basePlacement], shapeMap, [hole])];
       if (issues.some(issue => issue.severity === "error" || PROTECTED_LAYOUT_CODES.has(issue.code))) return null;
       return { hole, warnings: issues.filter(issue => issue.severity === "warning") };
@@ -683,6 +752,7 @@ function applySampleBasedFingerAccess(args: {
           if (!parsed.success) continue;
           const hole = parsed.data;
           if (!fingerHoleFitsInterior(hole, candidate.spec, lipIntrusion)) continue;
+          if (fingerHoleCutsInteriorIsland(placed, hole)) continue;
           const issues = [...validateBinSpec(candidate.spec).issues, ...validateLayout(candidate.spec, [shiftedPlacement], shapeMap, [hole])];
           if (issues.some(issue => issue.severity === "error" || PROTECTED_LAYOUT_CODES.has(issue.code))) continue;
           const cand: EndCandidate = {
