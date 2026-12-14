@@ -27,6 +27,7 @@ import { detectPaperCorners } from "@/lib/calibrate/paper-corners";
 import type { PerspectiveQuad } from "@/lib/calibrate/perspective";
 import type { DetectionFrame } from "@/components/trace/use-image-source";
 import { TRACE_PHOTO_MAX_BYTES } from "@/lib/trace-photo";
+import { LIBRARY_STORAGE_KEY } from "@/hooks/use-folder-library";
 import { BrowserLibraryFolder } from "@/lib/project/browser-folder";
 import { ConnectedLibrary } from "@shared/project-library/library";
 import { Toaster } from "@/components/ui/toaster";
@@ -720,14 +721,15 @@ describe("Trace detection workflow", () => {
 
   it.each(["available", "denied", "unavailable"] as const)("handles Copy filename after a successful folder save when clipboard access is %s", async access => {
     const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-    const previousStorage = localStorage.getItem("pocketry:library-storage");
+    const previousStorage = localStorage.getItem(LIBRARY_STORAGE_KEY);
     const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], undefined, "test-folder");
     const filename = "test-tool-123.svg";
     const writeText = vi.fn().mockImplementation(async () => {
       if (access === "denied") throw new DOMException("Clipboard access denied", "NotAllowedError");
     });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: access === "unavailable" ? undefined : { writeText } });
-    localStorage.setItem("pocketry:library-storage", "folder");
+    setExperimentalTools(false);
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
     vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
     vi.spyOn(folder, "canWrite").mockResolvedValue(true);
@@ -738,7 +740,6 @@ describe("Trace detection workflow", () => {
       await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider>
         <SeedExportOutline format="svg" /><TracePage /><Toaster />
       </TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
-      setExperimentalTools(true);
       const saveButton = () => host.querySelector<HTMLButtonElement>('[data-testid="save-svg-folder"]')!;
       await vi.waitFor(() => expect(saveButton()).not.toBeNull());
       await React.act(async () => saveButton().click());
@@ -752,11 +753,10 @@ describe("Trace detection workflow", () => {
         if (access === "denied") expect(document.body.textContent).toContain(`Copy this filename manually: ${filename}`);
       }
     } finally {
-      setExperimentalTools(false);
       if (previous) Object.defineProperty(navigator, "clipboard", previous);
       else Reflect.deleteProperty(navigator, "clipboard");
-      if (previousStorage === null) localStorage.removeItem("pocketry:library-storage");
-      else localStorage.setItem("pocketry:library-storage", previousStorage);
+      if (previousStorage === null) localStorage.removeItem(LIBRARY_STORAGE_KEY);
+      else localStorage.setItem(LIBRARY_STORAGE_KEY, previousStorage);
     }
   });
 

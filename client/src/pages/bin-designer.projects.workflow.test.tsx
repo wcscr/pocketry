@@ -1,4 +1,6 @@
 import { webcrypto } from "node:crypto";
+import { LIBRARY_STORAGE_KEY, migrateLibraryStorage } from "@/hooks/use-folder-library";
+import { EXPERIMENTAL_FEATURES_KEY } from "@/state/experimental-features";
 import { BrowserLibraryFolder, type FolderIntent } from "@/lib/project/browser-folder";
 import { ConnectedLibrary, type FolderProject } from "@shared/project-library/library";
 import { digest, encode, LibraryError, revisionFile } from "@shared/project-library/format";
@@ -60,7 +62,7 @@ function renderSampleLink(id: string) {
   return route;
 }
 
-function renderPageWithHeader() {
+function renderPageWithHeader({ experimental = true } = {}) {
   function Navigation() {
     const { panelOpen, setPanelOpen } = usePanelState();
     return <><AppHeader panelOpen={panelOpen} onPanelOpenChange={setPanelOpen} onHelpClick={() => {}} /><BinDesignerPage /></>;
@@ -68,7 +70,7 @@ function renderPageWithHeader() {
   const { hook } = memoryLocation({ path: "/bin" });
   return render(<Router hook={hook}>
     <TooltipProvider><PanelProvider><ShapeLibraryProvider><Navigation /></ShapeLibraryProvider></PanelProvider></TooltipProvider>
-  </Router>);
+  </Router>, { experimental });
 }
 
 describe("BinDesignerPage", () => {
@@ -707,8 +709,78 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); }
   });
 
-  it("supports Local folder storage without enabling experimental features and remembers the connected folder", async () => {
+  it("keeps the browser library and its backup after upgrading with a dormant folder", async () => {
     localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(EXPERIMENTAL_FEATURES_KEY, "false");
+    migrateLibraryStorage();
+    const project = { id: "tray", name: "Browser tray", updatedAt: "2026-12-14T12:00:00Z" };
+    vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: null, projects: [project] });
+    vi.mocked(ProjectPersistence.exportProjectLibrary).mockResolvedValue({
+      format: "pocketry-library", schemaVersion: 1, projects: [{ ...project, doc: { ...EMPTY_PROJECT, name: project.name } }],
+    });
+    const supported = vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+    const saved = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(null);
+    const { container, unmount } = renderPage({ experimental: false });
+    try {
+      await flushHydration();
+      openSettingsSection(container, "project");
+      await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
+      expect(document.querySelector('[data-testid="managed-project-list"]')?.textContent).toContain(project.name);
+      const settings = openLibrarySettings();
+      await React.act(async () => settings.querySelector<HTMLButtonElement>('[data-testid="button-export-library"]')!.click());
+      expect(ProjectPersistence.exportProjectLibrary).toHaveBeenCalledOnce();
+      expect(downloadBlob).toHaveBeenCalledOnce();
+      await React.act(async () => experimentalSettings.setEnabled(true));
+      migrateLibraryStorage();
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("browser");
+      expect(saved).not.toHaveBeenCalled();
+
+      await React.act(async () => settings.querySelector<HTMLButtonElement>('[data-testid="library-storage-folder"]')!.click());
+      expect(saved).toHaveBeenCalled();
+      await React.act(async () => experimentalSettings.setEnabled(false));
+      migrateLibraryStorage();
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("folder");
+    } finally {
+      unmount();
+      supported.mockRestore();
+      saved.mockRestore();
+    }
+  });
+
+  it.each([false, true])("keeps browser backups available without a directory picker (remembered folder: %s)", async remembered => {
+    if (remembered) localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
+    const supported = vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(false);
+    const saved = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(null);
+    const { container, unmount } = renderPage({ experimental: false });
+    try {
+      await flushHydration();
+      openSettingsSection(container, "project");
+      await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
+      expect(document.querySelector('[data-testid="library-active-storage"]')?.textContent).toBe("Storage: Browser storage");
+      const settings = openLibrarySettings();
+      const folder = settings.querySelector<HTMLButtonElement>('[data-testid="library-storage-folder"]')!;
+      expect(folder.disabled).toBe(true);
+      expect(document.getElementById(folder.getAttribute("aria-describedby")!)?.textContent).toContain("desktop Chrome or Edge");
+      await React.act(async () => folder.click());
+      expect(settings.querySelector('[data-testid="library-storage-browser"]')?.getAttribute("aria-current")).toBe("true");
+      expect(settings.querySelector<HTMLButtonElement>('[data-testid="button-export-library"]')!.disabled).toBe(false);
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe(remembered ? "folder" : null);
+      expect(saved).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      supported.mockRestore();
+      saved.mockRestore();
+    }
+  });
+
+  it.each([false, true])("remembers an active folder independently of experimental features (upgrading: %s)", async upgrading => {
+    if (upgrading) {
+      localStorage.setItem("pocketry:library-storage", "folder");
+      localStorage.setItem(EXPERIMENTAL_FEATURES_KEY, "true");
+      migrateLibraryStorage();
+    } else {
+      localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
+    }
     const folder = new BrowserLibraryFolder({ name: "pocketry-library" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], "Workshop projects");
     const remembered = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
     const mocks = [
@@ -736,7 +808,7 @@ describe("BinDesignerPage", () => {
       await React.act(async () => experimentalSettings.setEnabled(false));
       expect(storage()).toBe("Storage: Local folder · Workshop projects");
       expect(document.querySelector('[aria-label="Projects in local folder"]')?.textContent).toContain("Workshop tray");
-      expect(localStorage.getItem("pocketry:library-storage")).toBe("folder");
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("folder");
     } finally {
       unmount();
       for (const mock of [remembered, ...mocks]) mock.mockRestore();
@@ -747,7 +819,7 @@ describe("BinDesignerPage", () => {
     const activation = { isActive: outcome !== "no activation" };
     const existingActivation = Object.getOwnPropertyDescriptor(navigator, "userActivation");
     Object.defineProperty(navigator, "userActivation", { configurable: true, value: activation });
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const folder = new BrowserLibraryFolder({ name: "pocketry-library" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], "Workshop projects");
     let finishLookup!: (folder: BrowserLibraryFolder) => void;
     const lookup = new Promise<BrowserLibraryFolder>(resolve => { finishLookup = resolve; });
@@ -788,7 +860,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of [renew, ...mocks]) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
       if (existingActivation) Object.defineProperty(navigator, "userActivation", existingActivation);
       else Reflect.deleteProperty(navigator, "userActivation");
     }
@@ -833,7 +905,7 @@ describe("BinDesignerPage", () => {
       };
     });
 
-    const { container, unmount } = renderPageWithHeader();
+    const { container, unmount } = renderPageWithHeader({ experimental: false });
     const click = async (element: HTMLElement) => React.act(async () => element.click());
     const byId = <T extends HTMLElement,>(name: string) => document.querySelector<T>(`[data-testid="${name}"]`)!;
     const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
@@ -927,7 +999,7 @@ describe("BinDesignerPage", () => {
       await click(button("Done"));
       expect(byId("library-active-storage").textContent).toBe("Storage: Browser storage");
       expect(document.querySelector('[aria-label="Projects in local folder"]')).toBeNull();
-      expect(localStorage.getItem("pocketry:library-storage")).toBe("browser");
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("browser");
     } finally {
       unmount();
       for (const mock of [commit, read, list, browse, pick, ...mocks]) mock.mockRestore();
@@ -936,7 +1008,7 @@ describe("BinDesignerPage", () => {
 
   it("shows plain stale-base recovery choices when a newer folder revision was saved externally", async () => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const projectId = "proj-stale";
     const originalRev = "a".repeat(64);
     const externalRev = "e".repeat(64);
@@ -1020,7 +1092,7 @@ describe("BinDesignerPage", () => {
     { action: "Rename", confirmation: "Save name", entry: "project panel" },
   ] as const)("$action error on a different project does not change the current save from $entry", async ({ action, confirmation, entry }) => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
     const projects: FolderProject[] = [
       { projectId: "current-tray", conflicted: false, heads: [
@@ -1103,7 +1175,7 @@ describe("BinDesignerPage", () => {
     { change: "remove conflict", message: "Competing revisions", disconnect: false },
   ] as const)("detects an external $change on focus and preserves the working draft when the folder changes", async ({ change, message, disconnect }) => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const projectId = "proj-focus";
     const originalRev = "a".repeat(64);
     const newerRev = "b".repeat(64);
@@ -1190,7 +1262,7 @@ describe("BinDesignerPage", () => {
 
   it.each(["browser", "folder"] as const)("downloads a compact project and library from %s storage", async mode => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", mode);
+    localStorage.setItem(LIBRARY_STORAGE_KEY, mode);
     const id = "tray";
     const name = "Socket tray";
     const updatedAt = "2026-11-23T00:00:00Z";
@@ -1262,13 +1334,13 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of mocks) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 
   it.each([false, true])("recovers older projects directly from Library (existing current journal: %s)", async mixed => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const id = "00000000-0000-4000-8000-000000000001";
     const name = `${id}.pocketry-library.json`;
     const tray = { id: "old-tray", name: "Recovered tray", doc: EMPTY_PROJECT, updatedAt: "2026-11-22T00:00:00.000Z" };
@@ -1333,7 +1405,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of [activate, ...mocks]) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 
@@ -1356,7 +1428,7 @@ describe("BinDesignerPage", () => {
       status: "published", requestId: input.requestId, projects: [], requestCollision: false, pendingRevisions: [],
       publications: [{ revision, fingerprint: "c".repeat(64), projectIds: [target.projectId] }],
     }));
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(edited);
     vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: null, projects: [], folderDraft: target });
 
@@ -1377,7 +1449,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of [commit, ...mocks]) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 
@@ -1413,7 +1485,7 @@ describe("BinDesignerPage", () => {
         pending = [];
       }),
     ];
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(draft);
     vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: null, projects: [], folderDraft: firstSave ? undefined : base });
 
@@ -1433,7 +1505,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of mocks) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 

@@ -1483,6 +1483,7 @@ function BinDesignerWorkspace(): JSX.Element {
           onRefreshProjects={handleRefreshProjects}
           libraryStorage={{
             mode: libraryStorage, choose: setLibraryStorage, refresh: folderLibrary.refresh,
+            folderSupported: folderLibrary.supported,
             folderName: folderLibrary.canWrite ? folderLibrary.folder?.name : undefined,
             folderHasProjects: folderLibrary.projects.length > 0,
             legacyFolder: folderLibrary.legacyFolder,

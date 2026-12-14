@@ -3182,6 +3182,7 @@ export function BinControlsPanel({
 
 interface LibraryStorageControls {
   mode: LibraryStorage;
+  folderSupported: boolean;
   choose: (storage: LibraryStorage) => void;
   refresh: (options?: FolderRefreshOptions) => void;
   folderName?: string;
@@ -3862,10 +3863,12 @@ function ProjectControls({
             { mode: "browser", label: "Browser storage", icon: PanelTop },
           ] as const).map(({ mode, label, icon: Icon }) => {
             const selected = libraryStorage.mode === mode;
+            const unavailable = mode === "folder" && !libraryStorage.folderSupported;
             return <Button key={mode} type="button" variant={selected ? "default" : "outline"}
               aria-current={selected || undefined}
+              aria-describedby={unavailable ? "folder-storage-unavailable" : undefined}
               className="h-auto min-h-12 justify-start gap-2 whitespace-normal px-2.5 py-2 text-left"
-              data-testid={`library-storage-${mode}`} disabled={busy || folderBusy}
+              data-testid={`library-storage-${mode}`} disabled={busy || folderBusy || unavailable}
               onClick={() => {
                 libraryStorage.choose(mode);
                 if (mode === "folder") libraryStorage.refresh({ requestAccess: true });
@@ -3877,6 +3880,11 @@ function ProjectControls({
             </Button>;
           })}
         </div>}
+        {libraryStorage && !libraryStorage.folderSupported && (
+          <p id="folder-storage-unavailable" className="text-xs text-muted-foreground">
+            Local folders are unavailable here. To connect a folder, open Pocketry in desktop Chrome or Edge.
+          </p>
+        )}
         {usingFolder && renderFolderLibrarySettings?.(() => setLibrarySettingsOpen(false))}
         {(!usingFolder || (libraryStorage?.folderName && !libraryStorage.legacyFolder)) && <div className="shrink-0 space-y-1.5 border-t pt-3" data-testid="library-file-backup">
           <div className="flex items-center justify-between gap-2">

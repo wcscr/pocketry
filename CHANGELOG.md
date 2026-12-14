@@ -2,7 +2,7 @@
 
 ## 1.41.0 — 2026-12-14
 
-- Graduate **Local folder** project storage out of Experimental features: connect a `pocketry-library` folder directly from **Library → Settings → Local folder** (and save traced SVGs from Trace) without enabling experimental features.
+- Connect a folder from **Library → Settings → Local folder** and save SVGs from Trace without enabling experimental features. Your active library stays selected when you upgrade.
 
 ## 1.40.0 — 2026-12-14
 

@@ -124,7 +124,7 @@ export function AppWelcome(): JSX.Element {
           </details>
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
             <span>Project storage</span>
-            <HelpHint label="project storage">Projects save in this browser by default. Use Export project in Bin to keep a copy. To connect a local folder, enable experimental features in App settings.</HelpHint>
+            <HelpHint label="project storage">Projects save in this browser by default. Use Export project in Bin to keep a copy. In a supported desktop browser, choose Library → Settings → Local folder to connect a folder.</HelpHint>
           </div>
         </div>
       </DialogContent>

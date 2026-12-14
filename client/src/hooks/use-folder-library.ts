@@ -3,6 +3,7 @@ import { libraryBackupSchema } from "@shared/gridfinity/library";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BrowserLibraryFolder, folderRequestId, type FolderBatchIntent, type FolderDraft, type FolderDraftMatch, type FolderIntent, type FolderSaveIntent } from "@/lib/project/browser-folder";
 import { exportProjectLibrary } from "@/lib/project/persist";
+import { EXPERIMENTAL_FEATURES_KEY } from "@/state/experimental-features";
 import { ConnectedLibrary, partitionFolderChanges, type FolderProject, type RequestOutcome } from "@shared/project-library/library";
 import { assignedProjectId, LegacyFolderError, LibraryError, projectNameSchema, readFolderProject, type Change } from "@shared/project-library/format";
 import { publishRecoveredLibrary, recoverLegacyBackup } from "@shared/project-library/legacy-recovery";
@@ -13,16 +14,30 @@ export interface FolderRefreshOptions { requestAccess?: boolean }
 // The save destination can differ from the draft’s original folder connection.
 type DraftSaveAttempt = { base: FolderDraft; connectionId: string };
 type FolderDraftPublished = (target: FolderDraft, match: FolderDraftMatch) => Promise<void>;
-const STORAGE_KEY = "pocketry:library-storage";
+const LEGACY_STORAGE_KEY = "pocketry:library-storage";
+export const LIBRARY_STORAGE_KEY = "pocketry:library-storage:v2";
+
+/** Before 1.41, opting out left a dormant folder choice behind. Keep the library
+ * that was actually active, without touching the saved directory handle. */
+export function migrateLibraryStorage(): void {
+  try {
+    if (localStorage.getItem(LIBRARY_STORAGE_KEY) !== null || localStorage.getItem(LEGACY_STORAGE_KEY) !== "folder") return;
+    const wasActive = localStorage.getItem(EXPERIMENTAL_FEATURES_KEY) === "true";
+    localStorage.setItem(LIBRARY_STORAGE_KEY, wasActive ? "folder" : "browser");
+  } catch { /* Browser storage remains the default when preferences are blocked. */ }
+}
 
 export function useLibraryStorage() {
   const [storage, setStorage] = useState<LibraryStorage>(() => {
-    try { return localStorage.getItem(STORAGE_KEY) === "folder" ? "folder" : "browser"; }
+    try { return localStorage.getItem(LIBRARY_STORAGE_KEY) === "folder" ? "folder" : "browser"; }
     catch { return "browser"; }
   });
-  return [storage, (next: LibraryStorage) => {
+  // A temporary loss of picker support must not erase the user's folder preference.
+  const supported = BrowserLibraryFolder.supported();
+  return [supported ? storage : "browser", (next: LibraryStorage) => {
+    if (next === "folder" && !supported) return;
     setStorage(next);
-    try { localStorage.setItem(STORAGE_KEY, next); } catch { /* The choice still applies in this tab. */ }
+    try { localStorage.setItem(LIBRARY_STORAGE_KEY, next); } catch { /* The choice still applies in this tab. */ }
   }] as const;
 }
 

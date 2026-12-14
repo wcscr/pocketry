@@ -97,6 +97,8 @@ describe("first-use welcome", () => {
     await React.act(async () => dialog()!.querySelector<HTMLButtonElement>('[aria-label="About project storage"]')!.click());
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Projects save in this browser by default.");
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Export project");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Library → Settings → Local folder");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).not.toMatch(/experimental/i);
   });
 
   it("welcomes desktop and phone users while keeping other routes unobstructed", async () => {

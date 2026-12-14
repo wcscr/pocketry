@@ -4,6 +4,14 @@ Open **Library** from the toolbar or the **Project** panel to see saved projects
 and their location. Open **Settings** in Library to switch between **Browser
 storage** and **Local folder** storage. The selected location has a checkmark.
 
+Upgrading to 1.41 keeps your active library. If you previously turned off
+experimental features, Browser storage stays selected. Choose **Local folder**
+to use your remembered connection again. Changing experimental features no
+longer switches libraries.
+
+If Local folder is unavailable, Pocketry uses Browser storage and keeps your
+folder preference. To connect a folder, use desktop Chrome or Edge.
+
 - **Local folder** keeps named projects in a folder on your device. Choose
   **Choose a folder**, then select where you want them. Pocketry creates a
   `pocketry-library` directory inside it.
