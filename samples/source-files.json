@@ -988,7 +988,7 @@
         "file": "ultim8-accessory-bin.pocketry.json",
         "sourceFile": "ULTIM8-Deluxe-Wide-shallow-bin-14x12x6-half-compatible-multicolor-2026-11-16_13-16-02-044.pocketry.json",
         "processing": "Migrated the supplied project to schema 69, renamed it, removed editing history and transform origins, and matched the colors to the print photos. Pocket geometry and lettering are unchanged.",
-        "sha256": "4263f840c49dd58557c2dfcfa68c852ea16f0c6e52dade77fd6d66646d9135f0"
+        "sha256": "89ad82f9050b6a464f4ecbe2dedfa4583d37369039f3d0be8859415e8d06257b"
       },
       "photos": [
         {
@@ -1022,6 +1022,6 @@
     "file": "pocketry-sample-library.json",
     "projectCount": 18,
     "description": "All 18 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "a6afcf62599e98395d696375cb636802053bac543cc20bbb7cbb4de09fd69234"
+    "sha256": "fc0177a5c437eb2224797fef4821faf5c20be55c1c0e8e278575c1c4e68b67cc"
   }
 }

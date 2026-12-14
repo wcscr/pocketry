@@ -7,7 +7,7 @@ import { loadLabeledSample } from "./sample-labels.test-support";
 
 const slug = "ultim8-accessory-bin";
 
-it("opens the ULTIM8 organizer as a Gridfinity bin with only a print-bed warning", () => {
+it("opens the ULTIM8™ organizer as a Gridfinity bin with only a print-bed warning", () => {
   const { project } = loadLabeledSample(slug);
   expect(project.spec).toMatchObject({
     gridX: 14, gridY: 12, gridPitch: "half", heightUnits: 6, lip: "standard", pegBottom: null,
@@ -28,7 +28,7 @@ it("opens the ULTIM8 organizer as a Gridfinity bin with only a print-bed warning
   expect(validateLayout(project.spec, project.cutouts, shapes, project.fingerHoles)).toEqual([]);
 });
 
-it("records the painted print model and four ULTIM8 print photos", () => {
+it("records the painted print model and four ULTIM8™ print photos", () => {
   const sample = provenance.samples.find(item => item.directory === slug)!;
   expect(sample.photos).toHaveLength(4);
   for (const asset of [sample.model, ...sample.photos]) {

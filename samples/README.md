@@ -21,7 +21,7 @@ add the designs alongside your existing projects, then select a design to open i
 
 | Design | Preview / printed bin | Files | Highlights |
 | --- | :---: | --- | --- |
-| [Wham Bam Systems ULTIM8 JIG Deluxe accessory bin](ultim8-accessory-bin/) | <a href="ultim8-accessory-bin/"><img src="ultim8-accessory-bin/photos/printed-bin-loaded.jpg" width="132" height="99" alt="ULTIM8 fixtures and accessories in a black and mint Gridfinity bin"></a> | [JSON](ultim8-accessory-bin/ultim8-accessory-bin.pocketry.json)<br>[3MF](ultim8-accessory-bin/ultim8-accessory-bin.3mf) | 7 × 6 Gridfinity bin with 13 labeled pockets and 10 finger scoops. Needs a large print bed. |
+| [Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin](ultim8-accessory-bin/)<br>[Deluxe Kit at Wham Bam Systems](https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order) | <a href="ultim8-accessory-bin/"><img src="ultim8-accessory-bin/photos/printed-bin-loaded.jpg" width="132" height="99" alt="ULTIM8™ fixtures and accessories in a black and mint Gridfinity bin"></a> | [JSON](ultim8-accessory-bin/ultim8-accessory-bin.pocketry.json)<br>[3MF](ultim8-accessory-bin/ultim8-accessory-bin.3mf) | 7 × 6 Gridfinity bin with 13 labeled pockets and 10 finger scoops. Needs a large print bed. |
 | [Craftsman 25' tape measure](craftsman-tape-measure/) | <a href="craftsman-tape-measure/"><img src="craftsman-tape-measure/photos/printed-bin-loaded.jpg" width="100" height="100" alt="Finished Craftsman tape measure bin with the tape seated in its pocket"></a> | [JSON](craftsman-tape-measure/craftsman-tape-measure.pocketry.json)<br>[3MF](craftsman-tape-measure/craftsman-tape-measure.3mf) | Body pocket and deeper belt-clip relief; raised label; print photos |
 | [Bessey and Gerber](bessey-gerber/) | <a href="bessey-gerber/photos/printed-bin-loaded.jpg"><img src="bessey-gerber/photos/printed-bin-loaded.jpg" width="89" height="100" alt="Original printed combined Bessey and Gerber bin"></a> | [JSON](bessey-gerber/bessey-gerber.pocketry.json)<br>[3MF](bessey-gerber/bessey-gerber.3mf) | Combined bin and individual bins for each tool on one example page |
 | [Mini socket set](mini-socket-set/) | <a href="mini-socket-set/photos/printed-bin-loaded-portrait.jpg"><img src="mini-socket-set/photos/printed-bin-loaded-portrait.jpg" width="76" height="100" alt="Finished mini socket set bin with its reused pre-cut shadowbox"></a> | [JSON](mini-socket-set/mini-socket-set.pocketry.json)<br>[3MF](mini-socket-set/mini-socket-set.3mf) | Reuses the pre-cut shadowbox that came with the toolset |
@@ -59,7 +59,8 @@ records and the bundled library to generate the catalog, detail pages, and sitem
 The first recorded print photo supplies the preview and catalog thumbnail unless
 the catalog names another published asset. Photos whose names start with
 `printed-bin-pocket` or `printed-bin-empty` also appear on the detail page, along
-with any additional photos named in `detailPhotos`. For a confirmed match, set `amazonProduct` to the product
+with any additional photos named in `detailPhotos`. For a direct manufacturer link, set `productPage` to the
+link name and HTTPS URL. For a confirmed Amazon match, set `amazonProduct` to the product
 name and its Amazon short-link ID and include the same paid link and disclosure
 in the sample README. Use a layout preview for a
 variant without its own print photo.

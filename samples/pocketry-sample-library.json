@@ -10004,7 +10004,7 @@
     },
     {
       "id": "pocketry-sample-ultim8-accessory-bin",
-      "name": "Wham Bam Systems ULTIM8 JIG Deluxe accessory bin",
+      "name": "Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin",
       "updatedAt": "2026-12-14T15:03:22.377Z",
       "doc": {
         "schemaVersion": 69,
@@ -11153,7 +11153,7 @@
             "kind": "flat-ended-scoop"
           }
         ],
-        "name": "Wham Bam Systems ULTIM8 JIG Deluxe accessory bin",
+        "name": "Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin",
         "keepBinSize": true,
         "materials": {
           "binColor": "#000000",

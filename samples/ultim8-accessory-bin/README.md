@@ -1,5 +1,7 @@
-# Wham Bam Systems ULTIM8 JIG Deluxe accessory bin
+# Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin
 
+This Gridfinity bin holds the loose parts from the
+[Wham Bam Systems ULTIM8™ JIG Deluxe Kit](https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order).
 The 5.0 and 2.4 fixtures sit in matching rows so you can find the same shape
 in either size. Spring clips, backing plates, and magnets go across the front.
 Ten finger scoops cut through the dividers so you can lift parts out of
@@ -11,7 +13,7 @@ neighboring pockets.
 It won’t fit a 256 × 256 mm bed. On a 300 × 300 mm bed, check the space for
 a brim, purge tower, and any areas your printer reserves.
 
-<a href="photos/printed-bin-loaded.jpg"><img src="photos/printed-bin-loaded.jpg" width="720" alt="Black Gridfinity bin with a mint rim holding two rows of ULTIM8 fixtures and a front row of accessories"></a>
+<a href="photos/printed-bin-loaded.jpg"><img src="photos/printed-bin-loaded.jpg" width="720" alt="Black Gridfinity bin with a mint rim holding two rows of ULTIM8™ fixtures and a front row of accessories"></a>
 
 ## Pocket layout
 
@@ -47,9 +49,9 @@ settings. See [color setup in Bambu Studio and PrusaSlicer](../../docs/bambu-3mf
 The photos show the original print. The project and 3MF use the same geometry
 with colors chosen to approximate the printed bin.
 
-<a href="photos/printed-bin-drawer.jpg"><img src="photos/printed-bin-drawer.jpg" width="720" alt="Loaded ULTIM8 accessory bin beside other tools in a drawer"></a>
+<a href="photos/printed-bin-drawer.jpg"><img src="photos/printed-bin-drawer.jpg" width="720" alt="Loaded ULTIM8™ accessory bin beside other tools in a drawer"></a>
 
-This is an independent design for storing ULTIM8 JIG accessories. It is
+This is an independent design for storing ULTIM8™ JIG accessories. It is
 unaffiliated with Wham Bam Systems.
 
 [All samples](../README.md) · [How to open, edit, and print](../README.md#using-a-sample)

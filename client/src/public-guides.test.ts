@@ -82,6 +82,18 @@ describe("public Pocketry guides", () => {
     }
   });
 
+  it("links the ULTIM8™ organizer to the same manufacturer page on GitHub and in the catalog", () => {
+    const url = "https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order";
+    const slug = "ultim8-accessory-bin";
+    const page = parseHtml(built.get(`samples/${slug}/index.html`)!);
+    expect(page.querySelector("h1")?.textContent).toContain("ULTIM8™ JIG");
+    const link = page.querySelector(`a[href="${url}"]`);
+    expect(link?.textContent).toContain("ULTIM8™ JIG Deluxe Kit");
+    for (const path of ["README.md", `${slug}/README.md`]) {
+      expect(read(`../samples/${path}`)).toContain(`](${url})`);
+    }
+  });
+
   it("shows each recorded Amazon product with its disclosure on the matching sample page", () => {
     for (const [slug, entry] of Object.entries(sampleCatalog)) {
       const page = parseHtml(built.get(`samples/${slug}/index.html`)!);
@@ -150,6 +162,7 @@ describe("public Pocketry guides", () => {
       input.dispatchEvent(new Event("input"));
       return visible();
     }
+    expect(search("ULTIM8 JIG")).toEqual(["ultim8-accessory-bin"]);
     expect(search("wiha PH1 60mm")).toEqual(["wiha-60mm-drivers"]);
     expect(search("Wiha 26199")).toEqual(["wiha-40mm-drivers", "wiha-50mm-drivers", "wiha-60mm-drivers"]);
     expect(search("Wiha 26192")).toEqual(["wiha-drivers"]);

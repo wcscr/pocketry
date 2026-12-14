@@ -29,6 +29,7 @@ interface SampleDescription {
   description: string;
   tools: string[];
   features: string[];
+  productPage?: { name: string; url: string };
   amazonProduct?: { name: string; shortLinkId: string };
   keywords?: string[];
   preview?: string;
@@ -180,6 +181,10 @@ function sampleImages(entry: CatalogEntry): string {
 function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
   const variants = entries.filter(other => other.directory === entry.directory && other.id !== entry.id);
   const product = entry.amazonProduct;
+  const productPage = entry.productPage;
+  if (productPage && new URL(productPage.url).protocol !== "https:") {
+    throw new Error(`Expected an HTTPS product page for ${entry.slug}`);
+  }
   const original = entry.photoRevision;
   return page(samplePath(entry.slug), `${entry.name} | ${entry.binType}`, entry.description, `
   <h1>${escape(entry.name)}</h1>
@@ -196,6 +201,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     <dt>Bin type</dt><dd>${escape(entry.binType)}</dd>
     <dt>Bin dimensions</dt><dd>${escape(entry.dimensions)}</dd>
   </dl>
+  ${productPage ? `<p><a href="${escape(productPage.url)}">${escape(productPage.name)}</a></p>` : ""}
   ${product ? `<p><a href="https://link.amazon/${encodeURIComponent(product.shortLinkId)}" rel="sponsored">${escape(product.name)} on Amazon</a> (paid link).
     As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.</p>` : ""}
   <h2>Design features</h2>
