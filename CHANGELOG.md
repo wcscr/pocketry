@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.41.0 — 2026-12-14
+
+- Trace now shares Bin’s **Size & scale** controls. Match an outline to measured dimensions, preview the change over the photo and undo it in one step.
+
 ## 1.40.0 — 2026-12-14
 
 - Local photo tracing and outline editing now flag possible fold-backs, sharp reversals and small protrusions in `suspectSegments`.
