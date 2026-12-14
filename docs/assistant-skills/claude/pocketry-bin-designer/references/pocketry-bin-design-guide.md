@@ -3,7 +3,7 @@
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
 1.38.0 (repository wcscr/pocketry, December 11, 2026) and checked against the
-sample library (17 editable projects across 15 example pages, including derived
+sample library (18 editable projects across 16 example pages, including derived
 variants). Photos document only the pictured revision. Control names
 below are the app's own labels, in **bold**. If the person's screen shows
 something different, trust their screen and adjust.
@@ -365,7 +365,7 @@ cells for an L-shape or other custom outline; **Reset to rectangle** undoes it.
 
 *Rec.:*
 
-- All 17 sample projects (across 15 example pages, including derived variants)
+- All 18 sample projects (across 16 example pages, including derived variants)
   use the stacking lip and Gridfinity feet. Keep the lip on if bins will stack
   or sit among other Gridfinity bins; choose **Flush rim** for a clean drawer
   insert, especially when pockets come close to the walls.
@@ -775,8 +775,8 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   `.pocketry.json` backup (**Export compact copy** / **Export compact
   library** omits undo and redo history); **Import project** opens an editable
   backup. Keep the original photo separately.
-- **Library → Sample Library** and https://pocketry.xyz/samples/ offer 17
-  editable sample designs across 15 example pages (including print photos and
+- **Library → Sample Library** and https://pocketry.xyz/samples/ offer 18
+  editable sample designs across 16 example pages (including print photos and
   derived variants) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
