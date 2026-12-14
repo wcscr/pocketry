@@ -26,28 +26,32 @@ function rectangle(width: number, length: number, rotation = 0): TracedShape {
 }
 
 describe("SVG pocket bin planning", () => {
-  it("uses generic stackable defaults, a native base and an editable current project", () => {
+  it("uses generic stackable defaults, a native base and sample-based auto finger access", () => {
     const { project, summary } = planSvgBin(rectangle(25, 12), { objectDepthMm: 9 });
     expect(project.spec).toMatchObject({ gridX: 1, gridY: 1, heightUnits: 3, fill: "solid", lip: "standard",
       labelTab: null, surfaceTexts: [], magnetHoles: false, screwHoles: false, flatBottom: false });
-    expect(project.fingerHoles).toHaveLength(2);
+    expect(project.fingerHoles).toHaveLength(1);
+    expect(project.fingerHoles[0]).toMatchObject({ kind: "oblong-deep-scoop", topFilletMm: 1 });
     expect(project.cutouts[0]).toMatchObject({ topFilletMm: 0, bottomFilletMm: 0, cornerRoundMm: 0 });
     expect(summary.floorZMm).toBeCloseTo(BASE_HEIGHT);
     expect(summary.deckZMm).toBeCloseTo(16.2);
     expect(summary.objectTopZMm).toBeCloseTo(16);
     expect(summary.stackingClearanceMm).toBeCloseTo(5);
-    expect(summary.fingerPlacement).toBe("sides");
+    expect(summary.fingerPlacement).toBe("auto");
+    expect(summary.fingerKind).toBe("oblong-deep-scoop");
     expect(summary.warnings).toEqual([]);
     expect(parseProjectDoc(project)).toEqual(project);
   });
 
-  it("sizes side access into a wider bin and keeps end access in the narrow footprint", () => {
+  it("sizes explicit side access into a wider bin while auto and ends keep the narrow footprint", () => {
     const source = rectangle(65.8, 34.6);
     const options = { objectDepthMm: 12.45, objectHeightMm: 18.92 };
-    const side = planSvgBin(source, options);
+    const side = planSvgBin(source, { ...options, fingerAccess: { placement: "sides" } });
+    const auto = planSvgBin(source, options);
     const ends = planSvgBin(source, { ...options, fingerAccess: { placement: "ends" } });
     const noAccess = planSvgBin(source, { ...options, fingerAccess: { placement: "none" } });
     expect([side.summary.gridX, side.summary.gridY]).toEqual([2, 2]);
+    expect([auto.summary.gridX, auto.summary.gridY]).toEqual([2, 1]);
     expect([ends.summary.gridX, ends.summary.gridY]).toEqual([2, 1]);
     expect([noAccess.summary.gridX, noAccess.summary.gridY]).toEqual([2, 1]);
     expect(side.summary.heightUnits).toBe(4);
@@ -57,12 +61,21 @@ describe("SVG pocket bin planning", () => {
     expect(side.summary.stackingClearanceMm).toBeCloseTo(2.08);
     expect(side.project.spec.fillHeightPercent).toBeLessThan(100);
     expect(side.project.fingerHoles.every(hole => hole.depthMm < side.summary.pocketDepthMm)).toBe(true);
+    // In a narrow 2x1 bin where a crossing slot cannot fit, auto falls back to an end deep-scoop without inflating to 2x2.
+    expect(auto.project.fingerHoles).toHaveLength(1);
+    expect(auto.project.fingerHoles[0]).toMatchObject({ kind: "deep-scoop", topFilletMm: 1 });
+    expect(auto.summary.fingerKind).toBe("deep-scoop");
+    // When a bin is too tight on both axes for either a crossing slot or end scoop, auto omits access cleanly.
+    const tight = planSvgBin(rectangle(75, 34.6), options);
+    expect([tight.summary.gridX, tight.summary.gridY]).toEqual([2, 1]);
+    expect(tight.project.fingerHoles).toEqual([]);
+    expect(tight.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
   });
 
   it("places both grips using the actual concave silhouette rather than empty bounding-box space", () => {
     const source = shape([{ outer: [{ x: -30, y: -15 }, { x: 30, y: -15 }, { x: 30, y: 15 },
       { x: 15, y: 15 }, { x: 15, y: -3 }, { x: -15, y: -3 }, { x: -15, y: 15 }, { x: -30, y: 15 }], holes: [] }]);
-    const { project } = planSvgBin(source, { objectDepthMm: 8, rotationDeg: 0 });
+    const { project } = planSvgBin(source, { objectDepthMm: 8, rotationDeg: 0, fingerAccess: { placement: "sides" } });
     const outer = transformOutlinePlacement(source.outlineMm, project.cutouts[0])[0].outer;
     for (const hole of project.fingerHoles) {
       const nearest = Math.min(...outer.map((point, index) => distanceToSegment(hole.center, point, outer[(index + 1) % outer.length])));
@@ -171,13 +184,111 @@ describe("SVG pocket bin planning", () => {
   it("finds actual shells when a disconnected silhouette has no material at its center line", () => {
     const translated = (offset: number) => rectangle(12, 8).outlineMm[0].outer.map(point => ({ x: point.x + offset, y: point.y }));
     const source = shape([{ outer: translated(-20), holes: [] }, { outer: translated(20), holes: [] }]);
-    const { project } = planSvgBin(source, { objectDepthMm: 6, rotationDeg: 0 });
-    expect(project.fingerHoles).toHaveLength(2);
-    const outline = transformOutlinePlacement(source.outlineMm, project.cutouts[0]);
-    for (const hole of project.fingerHoles) {
+    const explicit = planSvgBin(source, { objectDepthMm: 6, rotationDeg: 0, fingerAccess: { placement: "sides" } });
+    expect(explicit.project.fingerHoles).toHaveLength(2);
+    const outline = transformOutlinePlacement(source.outlineMm, explicit.project.cutouts[0]);
+    for (const hole of explicit.project.fingerHoles) {
       const nearest = Math.min(...outline.flatMap(part => part.outer.map((point, index) => distanceToSegment(hole.center, point, part.outer[(index + 1) % part.outer.length]))));
       expect(nearest).toBeLessThan(hole.diameterMm / 2);
     }
+    // Auto mode omits finger access on disconnected multi-part outlines rather than guessing.
+    const auto = planSvgBin(source, { objectDepthMm: 6, rotationDeg: 0 });
+    expect(auto.project.fingerHoles).toEqual([]);
+    expect(auto.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
+  });
+
+  it("replicates sample finger-access patterns: crossing slot, narrow-bin end scoop, and clean omission", () => {
+    // 1. Deep T-shaped mallet (head + slender handle): places one crossing oblong-deep-scoop on the handle with real overhang.
+    const mallet = shape([{
+      outer: [
+        { x: -135, y: -44 }, { x: -95, y: -44 }, { x: -95, y: -15 }, { x: 135, y: -15 },
+        { x: 135, y: 15 }, { x: -95, y: 15 }, { x: -95, y: 44 }, { x: -135, y: 44 },
+      ],
+      holes: [],
+    }]);
+    const malletPlan = planSvgBin(mallet, { objectDepthMm: 28, clearanceMm: 0.5 });
+    expect(malletPlan.project.fingerHoles).toHaveLength(1);
+    expect(malletPlan.project.fingerHoles[0]).toMatchObject({
+      kind: "oblong-deep-scoop",
+      diameterMm: 24,
+      topFilletMm: 1,
+    });
+    expect(malletPlan.project.fingerHoles[0].lengthMm!).toBeGreaterThanOrEqual(46);
+    expect(malletPlan.summary.fingerKind).toBe("oblong-deep-scoop");
+
+    // 2. Forked shears-like silhouette (open gap on +x half): crossing slot avoids the split gap and lands on the solid half.
+    const shears = shape([{
+      outer: [
+        { x: -100, y: -16 }, { x: 100, y: -24 }, { x: 100, y: -8 }, { x: 5, y: -5 },
+        { x: 5, y: 5 }, { x: 100, y: 8 }, { x: 100, y: 24 }, { x: -100, y: 16 },
+      ],
+      holes: [],
+    }]);
+    const shearsPlan = planSvgBin(shears, { objectDepthMm: 20, clearanceMm: 0.5, rotationDeg: 0 });
+    expect(shearsPlan.project.fingerHoles).toHaveLength(1);
+    expect(shearsPlan.project.fingerHoles[0].kind).toBe("oblong-deep-scoop");
+    expect(shearsPlan.project.fingerHoles[0].center.x).toBeLessThan(0);
+
+    // 3. Narrow 1-cell elongated tool (like Klein voltage tester): crossing slot won't fit 41.5 mm bin, falls back to end deep-scoop.
+    const tester = rectangle(144, 30);
+    const testerPlan = planSvgBin(tester, { objectDepthMm: 20, clearanceMm: 0.5 });
+    expect([testerPlan.summary.gridX, testerPlan.summary.gridY]).toEqual([4, 1]);
+    expect(testerPlan.project.fingerHoles).toHaveLength(1);
+    expect(testerPlan.project.fingerHoles[0]).toMatchObject({ kind: "deep-scoop", topFilletMm: 1 });
+    expect(testerPlan.summary.fingerKind).toBe("deep-scoop");
+
+    // 4. Compact bulky shape (like tape measure / tray insert) and very shallow pocket omit automatic finger access cleanly.
+    const bulky = planSvgBin(rectangle(90, 85), { objectDepthMm: 16 });
+    expect(bulky.project.fingerHoles).toEqual([]);
+    expect(bulky.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
+
+    const shallow = planSvgBin(rectangle(80, 20), { objectDepthMm: 4 });
+    expect(shallow.project.fingerHoles).toEqual([]);
+    expect(shallow.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
+  });
+
+  it("never cuts automatic finger access into preserved interior hole islands", () => {
+    const withHole = (outerW: number, outerH: number, holeX0: number, holeX1: number, holeY0: number, holeY1: number) => {
+      const base = rectangle(outerW, outerH);
+      base.outlineMm[0].holes = [ensureOrientation([
+        { x: holeX0, y: holeY0 }, { x: holeX1, y: holeY0 },
+        { x: holeX1, y: holeY1 }, { x: holeX0, y: holeY1 },
+      ], -1)];
+      return shape(base.outlineMm);
+    };
+
+    // 1. Exact review case: 100 x 45 mm outline with a 76 x 16 mm centered enclosed opening.
+    const centered = withHole(100, 45, -38, 38, -8, 8);
+    const centeredPlan = planSvgBin(centered, { objectDepthMm: 14, rotationDeg: 0 });
+    const centeredPlaced = transformOutlinePlacement(centered.outlineMm, centeredPlan.project.cutouts[0]);
+    const centeredIsland = centeredPlaced[0].holes[0];
+    for (const fh of centeredPlan.project.fingerHoles) {
+      const margin = fh.diameterMm / 2 + fh.topFilletMm;
+      const nearest = Math.min(...centeredIsland.map((pt, i) => distanceToSegment(fh.center, pt, centeredIsland[(i + 1) % centeredIsland.length])));
+      expect(nearest).toBeGreaterThanOrEqual(margin - 1e-6);
+    }
+    if (centeredPlan.project.fingerHoles.length === 0) {
+      expect(centeredPlan.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
+    }
+
+    // 2. Asymmetric hole on the left half only: crossing slot moves cleanly to the solid right half, clear of the island.
+    const asymmetric = withHole(120, 40, -48, -10, -8, 8);
+    const asymPlan = planSvgBin(asymmetric, { objectDepthMm: 14, rotationDeg: 0 });
+    expect(asymPlan.project.fingerHoles).toHaveLength(1);
+    expect(asymPlan.project.fingerHoles[0].kind).toBe("oblong-deep-scoop");
+    expect(asymPlan.project.fingerHoles[0].center.x).toBeGreaterThan(0);
+    const asymPlaced = transformOutlinePlacement(asymmetric.outlineMm, asymPlan.project.cutouts[0]);
+    const asymIsland = asymPlaced[0].holes[0];
+    const slot = asymPlan.project.fingerHoles[0];
+    const slotMargin = slot.diameterMm / 2 + slot.topFilletMm;
+    const asymNearest = Math.min(...asymIsland.map((pt, i) => distanceToSegment(slot.center, pt, asymIsland[(i + 1) % asymIsland.length])));
+    expect(asymNearest).toBeGreaterThanOrEqual(slotMargin - 1e-6);
+
+    // 3. Full-span hole extending close to both ends: no slot or end scoop clears the island, so auto omits with warning.
+    const fullSpan = withHole(100, 45, -45, 45, -10, 10);
+    const fullSpanPlan = planSvgBin(fullSpan, { objectDepthMm: 14, rotationDeg: 0 });
+    expect(fullSpanPlan.project.fingerHoles).toEqual([]);
+    expect(fullSpanPlan.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
   });
 
   it("rejects invalid or ambiguous request data instead of silently changing it", () => {

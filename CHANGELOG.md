@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.39.0 — 2026-12-14
+
+- The single-SVG bin planner now tries a crossing finger scoop, then an end scoop. It preserves enclosed islands and warns when neither option fits the smallest bin.
+
 ## 1.38.1 — 2026-12-13
 
 - Store local CLI/MCP diagnostic photo overlays under `.pocketry-cache/overlays/` with bounded pruning (32 newest files / 32 MiB total) instead of accumulating PNGs in the library root.

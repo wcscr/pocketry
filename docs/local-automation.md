@@ -31,7 +31,10 @@ Hole contours for fully enclosed openings. Use `replace_span` to place the curve
 Recheck the solid opening after clearance.
 
 `stage_svg_bin` and `preview_svg_bin` require the measured seating depth
-(`options.objectDepthMm`), default to 0.3 mm clearance and auto-rotate.
+(`options.objectDepthMm`), default to 0.3 mm clearance, auto-rotate, and
+`fingerAccess.placement: "auto"` (which places one crossing `oblong-deep-scoop`
+across a graspable section, falls back to one end `deep-scoop` in narrow bins,
+or omits automatic access with a warning when no clean fit exists).
 Set `options.clearanceMm` explicitly for a drop-in pocket and disable
 `options.autoRotate` to retain photo orientation. For an existing pocket,
 `update_pocket` takes `settings: { clearanceMm: 0.5 }`. The `layout-svg`

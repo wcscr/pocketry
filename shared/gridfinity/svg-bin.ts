@@ -4,7 +4,10 @@ import { minAreaObb } from "../geometry/obb";
 import { distanceToSegment, pointInRing, ringBounds, signedArea } from "../geometry/rings";
 import type { Bounds, Outline, Point, Ring } from "../geometry/types";
 import {
+  effectiveFingerHoleTopFilletMm,
+  elongatedFingerHoleEndpoints,
   fingerHoleSchema,
+  MIN_OBLONG_DEEP_SCOOP_SPAN_MM,
   parseCutoutPlacement,
   signedDistanceToInterior,
   tracedShapeSchema,
@@ -32,10 +35,16 @@ import { validateBinSpec, validateLayout, type ValidationIssue } from "./validat
 const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
 
 export const svgFingerAccessOptionsSchema = z.object({
-  /** Sides follow the object's long edges, rather than the bin's X/Y edges. */
-  placement: z.enum(["sides", "ends", "both", "none", "custom"]).default("sides"),
-  diameterMm: z.number().finite().min(6).max(80).default(18),
-  /** How far the round opening extends past the cleared silhouette. */
+  /**
+   * "auto" (default) replicates Pocketry's sample patterns: one crossing
+   * oblong-deep-scoop across a graspable section, falling back to one end
+   * deep-scoop in narrow bins, or omitting access cleanly when no good fit
+   * exists. "sides"/"ends"/"both" place round cutouts along the object's OBB
+   * axes. "none" omits access. "custom" uses exact bin-local centers.
+   */
+  placement: z.enum(["auto", "sides", "ends", "both", "none", "custom"]).default("auto"),
+  diameterMm: z.number().finite().min(6).max(80).optional(),
+  /** How far a round side/end cutout extends past the cleared silhouette. */
   extensionMm: z.number().finite().positive().max(80).default(4),
   /** Depth below the pocket deck, leaving at least the pocket's floor. */
   depthMm: z.number().finite().min(1).max(120).optional(),
@@ -74,8 +83,9 @@ export const svgBinOptionsSchema = z.object({
   if (options.objectHeightMm !== undefined && options.objectHeightMm < options.objectDepthMm) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["objectHeightMm"], message: "Object height must include the entire pocket body depth." });
   }
+  const effectiveDiameter = options.fingerAccess.diameterMm ?? 18;
   if (!["none", "custom"].includes(options.fingerAccess.placement)
-      && options.fingerAccess.extensionMm + options.clearanceMm >= options.fingerAccess.diameterMm) {
+      && options.fingerAccess.extensionMm + options.clearanceMm >= effectiveDiameter) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["fingerAccess", "extensionMm"], message: "Finger extension plus clearance must be smaller than its diameter so the opening meets the object." });
   }
 });
@@ -99,6 +109,7 @@ export interface SvgBinSummary {
   stackingPlaneZMm: number;
   stackingClearanceMm: number;
   fingerPlacement: SvgBinOptions["fingerAccess"]["placement"];
+  fingerKind?: FingerHole["kind"];
   fingerCentersMm: Point[];
   warnings: string[];
 }
@@ -110,8 +121,10 @@ export interface SvgBinPlan {
 
 const EPSILON = 1e-7;
 const PROTECTED_LAYOUT_CODES = new Set([
-  "lip-collision", "finger-hole-lip-collision", "lip-support-clipped",
+  "lip-collision", "finger-hole-lip-collision", "lip-support-clipped", "finger-hole-outside",
 ]);
+const AUTO_FINGER_OMITTED_WARNING =
+  "Automatic finger access was omitted because no clean crossing slot or end scoop fit this outline within the bin; add finger access manually if needed.";
 
 function outlineBounds(outline: Outline): Bounds {
   const bounds = outline.map(part => ringBounds(part.outer)).filter((bound): bound is Bounds => bound !== null);
@@ -163,7 +176,142 @@ function crossSection(rings: readonly Ring[], axis: "x" | "y", coordinate: numbe
   return values;
 }
 
-function accessPair(outline: Outline, axis: "x" | "y", offset: number): Point[] {
+/** Even-odd scanline solid intervals along the orthogonal axis at `coordinate`. */
+function solidIntervals(rings: readonly Ring[], axis: "x" | "y", coordinate: number): [number, number][] {
+  const other = axis === "x" ? "y" : "x";
+  const values: number[] = [];
+  for (const ring of rings) {
+    for (let index = 0; index < ring.length; index++) {
+      const start = ring[index];
+      const end = ring[(index + 1) % ring.length];
+      const a = start[axis];
+      const b = end[axis];
+      if ((a <= coordinate && b > coordinate) || (b <= coordinate && a > coordinate)) {
+        const fraction = (coordinate - a) / (b - a);
+        values.push(start[other] + fraction * (end[other] - start[other]));
+      }
+    }
+  }
+  values.sort((left, right) => left - right);
+  const intervals: [number, number][] = [];
+  for (let index = 0; index + 1 < values.length; index += 2) {
+    const min = values[index];
+    const max = values[index + 1];
+    if (max - min > EPSILON) intervals.push([min, max]);
+  }
+  return intervals;
+}
+
+function bandCrossExtent(rings: readonly Ring[], xCenter: number, halfWidth: number) {
+  const centerIntervals = solidIntervals(rings, "x", xCenter);
+  if (centerIntervals.length !== 1) return null;
+  const [centerMin, centerMax] = centerIntervals[0];
+  let minY = centerMin;
+  let maxY = centerMax;
+  let maxIntervals = 1;
+  for (const frac of [-1, -0.5, 0.5, 1]) {
+    const intervals = solidIntervals(rings, "x", xCenter + frac * halfWidth);
+    if (intervals.length === 0) return null;
+    maxIntervals = Math.max(maxIntervals, intervals.length);
+    for (const [lo, hi] of intervals) {
+      if (lo < minY) minY = lo;
+      if (hi > maxY) maxY = hi;
+    }
+  }
+  return {
+    centerMin,
+    centerMax,
+    centerWidth: centerMax - centerMin,
+    minY,
+    maxY,
+    bandWidth: maxY - minY,
+    maxIntervals,
+  };
+}
+
+function roundHalfMm(value: number): number {
+  return Math.round(value * 2) / 2;
+}
+
+function orientation2d(a: Point, b: Point, c: Point): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function pointOnSegment(p: Point, a: Point, b: Point): boolean {
+  return (
+    p.x >= Math.min(a.x, b.x) - EPSILON && p.x <= Math.max(a.x, b.x) + EPSILON
+    && p.y >= Math.min(a.y, b.y) - EPSILON && p.y <= Math.max(a.y, b.y) + EPSILON
+  );
+}
+
+function segmentsIntersect(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
+  const o1 = orientation2d(a1, a2, b1);
+  const o2 = orientation2d(a1, a2, b2);
+  const o3 = orientation2d(b1, b2, a1);
+  const o4 = orientation2d(b1, b2, a2);
+  if (((o1 > EPSILON && o2 < -EPSILON) || (o1 < -EPSILON && o2 > EPSILON))
+      && ((o3 > EPSILON && o4 < -EPSILON) || (o3 < -EPSILON && o4 > EPSILON))) {
+    return true;
+  }
+  if (Math.abs(o1) <= EPSILON && pointOnSegment(b1, a1, a2)) return true;
+  if (Math.abs(o2) <= EPSILON && pointOnSegment(b2, a1, a2)) return true;
+  if (Math.abs(o3) <= EPSILON && pointOnSegment(a1, b1, b2)) return true;
+  if (Math.abs(o4) <= EPSILON && pointOnSegment(a2, b1, b2)) return true;
+  return false;
+}
+
+function segmentToSegmentDistance(a1: Point, a2: Point, b1: Point, b2: Point): number {
+  if (segmentsIntersect(a1, a2, b1, b2)) return 0;
+  return Math.min(
+    distanceToSegment(a1, b1, b2),
+    distanceToSegment(a2, b1, b2),
+    distanceToSegment(b1, a1, a2),
+    distanceToSegment(b2, a1, a2),
+  );
+}
+
+/** True when a finger-access cutout (including its top fillet) intersects any preserved interior hole island. */
+function fingerHoleCutsInteriorIsland(placedOutline: Outline, hole: FingerHole): boolean {
+  const islands = placedOutline.flatMap(part => part.holes);
+  if (islands.length === 0) return false;
+  const margin = hole.diameterMm / 2 + effectiveFingerHoleTopFilletMm(hole);
+  if (hole.kind === "oblong-deep-scoop" || hole.kind === "oblong-straight") {
+    const { start, end } = elongatedFingerHoleEndpoints(hole);
+    for (const island of islands) {
+      if (pointInRing(island, start) || pointInRing(island, end)) return true;
+      for (let index = 0; index < island.length; index++) {
+        if (segmentToSegmentDistance(start, end, island[index], island[(index + 1) % island.length]) < margin - EPSILON) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  for (const island of islands) {
+    if (pointInRing(island, hole.center)) return true;
+    for (let index = 0; index < island.length; index++) {
+      if (distanceToSegment(hole.center, island[index], island[(index + 1) % island.length]) < margin - EPSILON) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function fingerHoleFitsInterior(hole: FingerHole, spec: BinSpec, lipIntrusion: number): boolean {
+  const radius = hole.diameterMm / 2;
+  const margin = radius + lipIntrusion + effectiveFingerHoleTopFilletMm(hole);
+  if (hole.kind === "oblong-deep-scoop" || hole.kind === "oblong-straight") {
+    const { start, end } = elongatedFingerHoleEndpoints(hole);
+    return (
+      signedDistanceToInterior(start, spec) + EPSILON >= margin
+      && signedDistanceToInterior(end, spec) + EPSILON >= margin
+    );
+  }
+  return signedDistanceToInterior(hole.center, spec) + EPSILON >= margin;
+}
+
+function accessPair(outline: Outline, axis: "x" | "y", offset: number, minSeparationMm = 0): Point[] {
   const bounds = outlineBounds(outline);
   const middle = axis === "x" ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
   const rings = outline.map(part => part.outer);
@@ -171,24 +319,31 @@ function accessPair(outline: Outline, axis: "x" | "y", offset: number): Point[] 
   // edge midpoints provide a deterministic nearby line that actually meets a shell.
   const candidates = [middle, ...rings.flatMap(ring => ring.map((point, index) => (point[axis] + ring[(index + 1) % ring.length][axis]) / 2))]
     .sort((left, right) => Math.abs(left - middle) - Math.abs(right - middle) || left - right);
+  let fallback: Point[] | null = null;
   for (const coordinate of candidates) {
     const intersections = crossSection(rings, axis, coordinate);
     if (intersections.length < 2) continue;
     const minimum = Math.min(...intersections), maximum = Math.max(...intersections);
     if (maximum - minimum < EPSILON) continue;
-    return axis === "x"
+    const pair = axis === "x"
       ? [{ x: coordinate, y: minimum - offset }, { x: coordinate, y: maximum + offset }]
       : [{ x: minimum - offset, y: coordinate }, { x: maximum + offset, y: coordinate }];
+    if (!fallback) fallback = pair;
+    const separation = Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y);
+    if (separation >= minSeparationMm - EPSILON) return pair;
   }
+  if (fallback) return fallback;
   throw new Error("Cannot place finger access against this silhouette.");
 }
 
 function automaticCenters(alignedOutline: Outline, options: SvgBinOptions): Point[] {
   const access = options.fingerAccess;
-  const offset = options.clearanceMm + access.extensionMm - access.diameterMm / 2;
+  const diameter = access.diameterMm ?? 18;
+  const offset = options.clearanceMm + access.extensionMm - diameter / 2;
+  const minSeparation = diameter + 1;
   return [
-    ...(access.placement === "sides" || access.placement === "both" ? accessPair(alignedOutline, "x", offset) : []),
-    ...(access.placement === "ends" || access.placement === "both" ? accessPair(alignedOutline, "y", offset) : []),
+    ...(access.placement === "sides" || access.placement === "both" ? accessPair(alignedOutline, "x", offset, minSeparation) : []),
+    ...(access.placement === "ends" || access.placement === "both" ? accessPair(alignedOutline, "y", offset, minSeparation) : []),
   ];
 }
 
@@ -258,16 +413,17 @@ export function planSvgBin(inputShape: TracedShape, inputOptions: unknown): SvgB
   const points = shape.outlineMm.flatMap(part => part.outer);
   const obb = minAreaObb(points);
   const aligned = rotateOutline(shape.outlineMm, obb.angleDeg);
-  const rawCenters = automaticCenters(aligned, options);
+  const normalized = (angle: number) => ((angle % 360) + 540) % 360 - 180;
+  const isAuto = options.fingerAccess.placement === "auto";
+  const rawCenters = isAuto ? [] : automaticCenters(aligned, options);
   const vertical = verticalSpec(options);
   const pocketDepth = options.objectDepthMm + options.depthClearanceMm;
-  const diameter = options.fingerAccess.diameterMm;
+  const diameter = options.fingerAccess.diameterMm ?? 18;
   const radius = diameter / 2;
-  const requestedDepth = options.fingerAccess.depthMm ?? Math.min(120, Math.max(1, pocketDepth - 1));
+  const requestedDepth = options.fingerAccess.depthMm ?? Math.min(120, Math.max(1, Math.round((pocketDepth - 1) * 10) / 10));
   if (options.fingerAccess.placement !== "none" && requestedDepth > pocketDepth + EPSILON) {
     throw new Error("Finger access depth cannot extend below the pocket floor; shallow pockets may need finger access disabled.");
   }
-  const normalized = (angle: number) => ((angle % 360) + 540) % 360 - 180;
   const angles = options.rotationDeg !== undefined ? [normalized(options.rotationDeg)] : !options.autoRotate ? [0]
     : [...new Set([obb.angleDeg, 0, ...Array.from({ length: options.fingerAccess.placement === "custom" ? 720 : 360 }, (_, index) => index * 0.5)]
       .map(angle => Math.round(normalized(angle) * 1e8) / 1e8))];
@@ -325,6 +481,22 @@ export function planSvgBin(inputShape: TracedShape, inputOptions: unknown): SvgB
     }
   }
   if (!best) throw new Error("No full-grid bin fits the SVG pocket and finger access while preserving the wall and stacking lip. Check explicit dimensions, centers or finger diameter.");
+
+  if (isAuto) {
+    best = applySampleBasedFingerAccess({
+      candidate: best,
+      shape,
+      aligned,
+      obb,
+      options,
+      pocketDepth,
+      requestedDepth,
+      lipIntrusion,
+      shapeMap,
+      normalized,
+    });
+  }
+
   const spec = best.spec;
   const cutout = parseCutoutPlacement({ id: "svg-pocket", shapeId: shape.id, name: options.name ?? shape.name,
     position: best.position, rotationDeg: best.rotationDeg, depth: { mode: "mm", value: pocketDepth }, clearanceMm: options.clearanceMm,
@@ -340,7 +512,276 @@ export function planSvgBin(inputShape: TracedShape, inputOptions: unknown): SvgB
     pocketPositionMm: best.position, pocketDepthMm: pocketDepth, floorZMm: floor, deckZMm: deck,
     objectTopZMm: floor + (options.objectHeightMm ?? options.objectDepthMm), stackingPlaneZMm: plane,
     stackingClearanceMm: plane - floor - (options.objectHeightMm ?? options.objectDepthMm),
-    fingerPlacement: options.fingerAccess.placement, fingerCentersMm: best.holes.map(hole => hole.center),
+    fingerPlacement: options.fingerAccess.placement,
+    ...(best.holes[0] ? { fingerKind: best.holes[0].kind } : {}),
+    fingerCentersMm: best.holes.map(hole => hole.center),
     warnings: best.warnings.map(issue => issue.message),
   } };
+}
+
+function applySampleBasedFingerAccess(args: {
+  candidate: Candidate;
+  shape: TracedShape;
+  aligned: Outline;
+  obb: ReturnType<typeof minAreaObb>;
+  options: SvgBinOptions;
+  pocketDepth: number;
+  requestedDepth: number;
+  lipIntrusion: number;
+  shapeMap: Map<string, TracedShape>;
+  normalized: (angle: number) => number;
+}): Candidate {
+  const { candidate, shape, aligned, obb, options, pocketDepth, requestedDepth, lipIntrusion, shapeMap, normalized } = args;
+  const omit = (): Candidate => ({
+    ...candidate,
+    holes: [],
+    warnings: [
+      ...candidate.warnings,
+      { severity: "warning", code: "finger-access-omitted", message: AUTO_FINGER_OMITTED_WARNING },
+    ],
+  });
+
+  // Skip shallow pockets (tool stands proud), multi-part outlines, and compact bulky shapes
+  // matching published samples without finger access (e.g. tape measure, tray insert).
+  if (options.fingerAccess.depthMm === undefined && pocketDepth < 6) return omit();
+  if (shape.outlineMm.length > 1) return omit();
+  const aspectRatio = obb.widthMm / Math.max(obb.heightMm, EPSILON);
+  if (aspectRatio < 1.5 && obb.heightMm >= 75) return omit();
+
+  // Include interior holes in scanline intervals so hollow/island regions split into multiple
+  // intervals rather than appearing as a continuous solid cross-section.
+  const rings = aligned.flatMap(part => [part.outer, ...part.holes]);
+  const obbBounds = outlineBounds(aligned);
+  const centerX = (obbBounds.minX + obbBounds.maxX) / 2;
+  const deltaRot = candidate.rotationDeg - obb.angleDeg;
+  const topFilletMm = requestedDepth >= 2 ? 1 : 0;
+
+  const basePlacement = parseCutoutPlacement({
+    id: "svg-pocket",
+    shapeId: shape.id,
+    name: options.name ?? shape.name,
+    position: candidate.position,
+    rotationDeg: candidate.rotationDeg,
+    depth: { mode: "mm", value: pocketDepth },
+    clearanceMm: options.clearanceMm,
+    cornerRoundMm: 0,
+    topFilletMm: 0,
+    bottomFilletMm: 0,
+  });
+  const basePlacedOutline = transformOutlinePlacement(shape.outlineMm, basePlacement);
+
+  // Rule 1: One crossing oblong-deep-scoop perpendicular to the OBB long axis across a
+  // single continuous graspable section (matches bessey, gerber, mouldline, wire-strippers, ryobi).
+  const autoSlotDia = pocketDepth >= 35 ? 30 : pocketDepth >= 18 ? 24 : 22;
+  const slotDia = options.fingerAccess.diameterMm
+    ?? Math.min(autoSlotDia, Math.max(14, Math.floor(obb.widthMm * 0.6)));
+  const targetOverhang = Math.min(12, Math.max(8, pocketDepth * 0.45));
+  const minOverhang = pocketDepth >= 20 ? 7.5 : 5.5;
+  const slotRot = Math.round(normalized(deltaRot + 90) * 100) / 100;
+
+  const sampleWidths: number[] = [];
+  for (let i = -14; i <= 14; i++) {
+    const x = centerX + (i / 40) * obb.widthMm;
+    const intervals = solidIntervals(rings, "x", x);
+    if (intervals.length === 1) sampleWidths.push(intervals[0][1] - intervals[0][0]);
+  }
+  sampleWidths.sort((a, b) => a - b);
+  const medianWidth = sampleWidths.length ? sampleWidths[Math.floor(sampleWidths.length / 2)] : 0;
+
+  interface SlotCandidate {
+    hole: FingerHole;
+    overhang: number;
+    absT: number;
+    flareRatio: number;
+    warnings: ValidationIssue[];
+  }
+  let bestSlot: SlotCandidate | null = null;
+
+  const maxStationIndex = shape.outlineMm.some(part => part.holes.length > 0) ? 14 : 10;
+  for (let i = -maxStationIndex; i <= maxStationIndex; i++) {
+    const t = i * 0.025; // -0.25..+0.25 (widened to -0.35..+0.35 when avoiding interior islands)
+    const x = centerX + t * obb.widthMm;
+    const band = bandCrossExtent(rings, x, slotDia * 0.3);
+    if (!band || band.maxIntervals !== 1) continue;
+    if (band.centerWidth < Math.max(4, medianWidth * 0.45)) continue;
+    const flareRatio = band.bandWidth / Math.max(band.centerWidth, EPSILON);
+    if (band.bandWidth > band.centerWidth * 1.45 + 4) continue;
+
+    const clearedBandWidth = band.bandWidth + 2 * options.clearanceMm;
+    const minLength = Math.max(slotDia + MIN_OBLONG_DEEP_SCOOP_SPAN_MM, clearedBandWidth + 2 * minOverhang);
+    const desiredLength = Math.max(minLength, clearedBandWidth + 2 * targetOverhang);
+    const alignedCenter = { x, y: (band.minY + band.maxY) / 2 };
+    const rotatedCenter = rotate(alignedCenter, deltaRot);
+    const center = { x: rotatedCenter.x + candidate.position.x, y: rotatedCenter.y + candidate.position.y };
+    if (!connectedToPocket(basePlacedOutline, center, slotDia / 2 + options.clearanceMm)) continue;
+
+    const testSlot = (lengthMm: number): { hole: FingerHole; warnings: ValidationIssue[] } | null => {
+      const roundedLen = roundHalfMm(lengthMm);
+      if (roundedLen < slotDia + MIN_OBLONG_DEEP_SCOOP_SPAN_MM - EPSILON) return null;
+      const parsed = fingerHoleSchema.safeParse({
+        id: "svg-finger-1",
+        center,
+        diameterMm: slotDia,
+        lengthMm: roundedLen,
+        rotationDeg: slotRot,
+        kind: "oblong-deep-scoop",
+        depthMm: requestedDepth,
+        topFilletMm,
+        bottomFilletMm: 0,
+      });
+      if (!parsed.success) return null;
+      const hole = parsed.data;
+      if (!fingerHoleFitsInterior(hole, candidate.spec, lipIntrusion)) return null;
+      if (fingerHoleCutsInteriorIsland(basePlacedOutline, hole)) return null;
+      const issues = [...validateBinSpec(candidate.spec).issues, ...validateLayout(candidate.spec, [basePlacement], shapeMap, [hole])];
+      if (issues.some(issue => issue.severity === "error" || PROTECTED_LAYOUT_CODES.has(issue.code))) return null;
+      return { hole, warnings: issues.filter(issue => issue.severity === "warning") };
+    };
+
+    let chosen = testSlot(desiredLength);
+    if (!chosen && desiredLength > minLength + EPSILON) {
+      if (testSlot(minLength)) {
+        let lo = minLength;
+        let hi = desiredLength;
+        for (let step = 0; step < 12; step++) {
+          const mid = (lo + hi) / 2;
+          if (testSlot(mid)) lo = mid;
+          else hi = mid;
+        }
+        chosen = testSlot(Math.floor(lo * 2) / 2);
+      }
+    }
+    if (!chosen) continue;
+
+    const overhang = ((chosen.hole.lengthMm ?? slotDia) - clearedBandWidth) / 2;
+    if (overhang < minOverhang - 0.25) continue;
+
+    const slotCand: SlotCandidate = {
+      hole: chosen.hole,
+      overhang,
+      absT: Math.abs(t),
+      flareRatio,
+      warnings: chosen.warnings,
+    };
+    const isBetter = !bestSlot
+      || Math.floor(slotCand.overhang) > Math.floor(bestSlot.overhang)
+      || (Math.floor(slotCand.overhang) === Math.floor(bestSlot.overhang) && (
+        slotCand.absT < bestSlot.absT - 1e-6
+        || (Math.abs(slotCand.absT - bestSlot.absT) <= 1e-6 && slotCand.flareRatio < bestSlot.flareRatio)
+      ));
+    if (isBetter) bestSlot = slotCand;
+  }
+
+  if (bestSlot) {
+    return {
+      ...candidate,
+      holes: [bestSlot.hole],
+      warnings: bestSlot.warnings,
+    };
+  }
+
+  // Rule 2: Fallback to one end deep-scoop when a crossing slot does not fit the bin width
+  // (matches klein-voltage-tester in 1x4 and stapler in 5x2). Never inflates the bin footprint.
+  if (aspectRatio >= 1.8) {
+    const autoScoopDia = Math.min(26, Math.max(20, Math.round(Math.min(obb.heightMm * 0.85, 22 + Math.max(0, pocketDepth - 18) * 0.25))));
+    const scoopDia = options.fingerAccess.diameterMm ?? autoScoopDia;
+    const scoopRadius = scoopDia / 2;
+    const outlineBox = rotatedBounds(shape.outlineMm.flatMap(part => part.outer), candidate.rotationDeg);
+
+    interface EndCandidate {
+      position: Point;
+      hole: FingerHole;
+      tipOffsetRank: number;
+      tipWidth: number;
+      warnings: ValidationIssue[];
+    }
+    let bestEnd: EndCandidate | null = null;
+
+    for (const sign of [1, -1] as const) {
+      const tipX = sign > 0 ? obbBounds.maxX : obbBounds.minX;
+      const sampleX = tipX - sign * Math.min(10, obb.widthMm * 0.08);
+      const intervals = solidIntervals(rings, "x", sampleX);
+      if (intervals.length !== 1) continue;
+      const tipWidth = intervals[0][1] - intervals[0][0];
+      if (tipWidth < 6) continue;
+      const midY = (intervals[0][0] + intervals[0][1]) / 2;
+
+      // Try placing the end scoop slightly past the tip first, then flush, then slightly
+      // inset (leaving at least ~6 mm of open dish past the tip, matching klein-voltage-tester).
+      const tipOffsets = [0.15, 0, -0.15];
+      for (let tipOffsetRank = 0; tipOffsetRank < tipOffsets.length; tipOffsetRank++) {
+        const offsetFrac = tipOffsets[tipOffsetRank];
+        const pastTipClear = scoopRadius + offsetFrac * scoopDia;
+        if (pastTipClear < 6 - EPSILON) continue;
+        const alignedCenter = { x: tipX + sign * (offsetFrac * scoopDia), y: midY };
+        const rotCenter = rotate(alignedCenter, deltaRot);
+        const env = {
+          minX: Math.min(outlineBox.minX - options.clearanceMm, rotCenter.x - scoopRadius),
+          maxX: Math.max(outlineBox.maxX + options.clearanceMm, rotCenter.x + scoopRadius),
+          minY: Math.min(outlineBox.minY - options.clearanceMm, rotCenter.y - scoopRadius),
+          maxY: Math.max(outlineBox.maxY + options.clearanceMm, rotCenter.y + scoopRadius),
+        };
+        const shiftedPos = { x: -(env.minX + env.maxX) / 2, y: -(env.minY + env.maxY) / 2 };
+
+        let matched = false;
+        for (const pos of [candidate.position, shiftedPos]) {
+          const holeCenter = { x: rotCenter.x + pos.x, y: rotCenter.y + pos.y };
+          const shiftedPlacement = parseCutoutPlacement({
+            id: "svg-pocket",
+            shapeId: shape.id,
+            name: options.name ?? shape.name,
+            position: pos,
+            rotationDeg: candidate.rotationDeg,
+            depth: { mode: "mm", value: pocketDepth },
+            clearanceMm: options.clearanceMm,
+            cornerRoundMm: 0,
+            topFilletMm: 0,
+            bottomFilletMm: 0,
+          });
+          const placed = transformOutlinePlacement(shape.outlineMm, shiftedPlacement);
+          if (!connectedToPocket(placed, holeCenter, scoopRadius + options.clearanceMm)) continue;
+          const parsed = fingerHoleSchema.safeParse({
+            id: "svg-finger-1",
+            center: holeCenter,
+            diameterMm: scoopDia,
+            kind: "deep-scoop",
+            depthMm: requestedDepth,
+            topFilletMm,
+            bottomFilletMm: 0,
+          });
+          if (!parsed.success) continue;
+          const hole = parsed.data;
+          if (!fingerHoleFitsInterior(hole, candidate.spec, lipIntrusion)) continue;
+          if (fingerHoleCutsInteriorIsland(placed, hole)) continue;
+          const issues = [...validateBinSpec(candidate.spec).issues, ...validateLayout(candidate.spec, [shiftedPlacement], shapeMap, [hole])];
+          if (issues.some(issue => issue.severity === "error" || PROTECTED_LAYOUT_CODES.has(issue.code))) continue;
+          const cand: EndCandidate = {
+            position: pos,
+            hole,
+            tipOffsetRank,
+            tipWidth,
+            warnings: issues.filter(issue => issue.severity === "warning"),
+          };
+          const better = !bestEnd
+            || cand.tipOffsetRank < bestEnd.tipOffsetRank
+            || (cand.tipOffsetRank === bestEnd.tipOffsetRank && cand.tipWidth > bestEnd.tipWidth);
+          if (better) bestEnd = cand;
+          matched = true;
+          break;
+        }
+        if (matched) break;
+      }
+    }
+
+    if (bestEnd) {
+      return {
+        ...candidate,
+        position: bestEnd.position,
+        holes: [bestEnd.hole],
+        warnings: bestEnd.warnings,
+      };
+    }
+  }
+
+  return omit();
 }
