@@ -219,7 +219,9 @@ this loop per photo after confirming the hosted-client permissions above:
      - `replaceSvg: { svgRef: "<stem>.svg", expectedSha256 }` (compare-and-swap
        update of the same input `svgRef` using its source digest, failing with
        `conflict` if changed). Inline contours can save under a new filename.
-     Reopen with that filename as `svgRef` and `edits: []`.
+     Reopen with that filename as `svgRef` and `edits: []` (vertex labels are
+     hidden by default when `edits` is empty; pass `annotateVertices: false`
+     explicitly if targeting an older build).
 5. **Handoff:**
    - **Standalone tracing:** Return the saved calibrated `.svg` path(s),
      measured `widthMm × heightMm` estimates, calibration method/warnings, and

@@ -1,8 +1,13 @@
 # Changelog
 
-## 1.39.0 — 2026-12-13
+## 1.39.0 — 2026-12-14
 
-- Replace the single-SVG planner's two-circle side default with sample-based automatic finger access (`placement: "auto"`): places one crossing `oblong-deep-scoop` across a graspable section, falls back to one end `deep-scoop` in narrow bins, or omits automatic access with a warning when no clean fit exists inside the minimum-footprint bin.
+- The single-SVG bin planner now tries a crossing finger scoop, then an end scoop. It preserves enclosed islands and warns when neither option fits the smallest bin.
+
+## 1.38.1 — 2026-12-13
+
+- Store local CLI/MCP diagnostic photo overlays under `.pocketry-cache/overlays/` with bounded pruning (32 newest files / 32 MiB total) instead of accumulating PNGs in the library root.
+- Hide vertex labels by default in `edit_trace_outline` when reopening an outline with `edits: []` so final visual review matches the tracing guide without extra flags.
 
 ## 1.38.0 — 2026-12-11
 

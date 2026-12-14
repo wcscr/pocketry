@@ -8,9 +8,13 @@ import { ConnectedLibrary } from "../../shared/project-library/library";
 import { AutomationService } from "../automation/service";
 import { nodeProjectEditLocks } from "../automation/project-locks";
 import {
+  MAX_CACHED_OVERLAYS,
+  MAX_CACHED_OVERLAYS_TOTAL_BYTES,
   MAX_STAGED_PLANS,
   MAX_STAGED_PLANS_TOTAL_BYTES,
   NodeLibraryFolder,
+  OVERLAY_CACHE_DIR,
+  OVERLAY_CACHE_SUBDIR,
   stagedPlanFilename,
 } from "./node-folder";
 
@@ -511,5 +515,55 @@ describe("NodeLibraryFolder staged-plan retention", () => {
     }
     await expect(waitingReplace!).rejects.toMatchObject({ code: "conflict" });
     expect(await readFile(path, "utf8")).toBe(writerBSvg);
+  });
+
+  it("stores diagnostic overlays under .pocketry-cache/overlays/ with count and byte pruning and safe removal", async () => {
+    expect(MAX_CACHED_OVERLAYS).toBe(32);
+    expect(MAX_CACHED_OVERLAYS_TOTAL_BYTES).toBe(32 * 1024 * 1024);
+
+    const folder = await NodeLibraryFolder.connect(root, {
+      overlayCacheLimits: { maxOverlays: 3, maxTotalBytes: 256 },
+    });
+    const overlayDir = join(root, OVERLAY_CACHE_DIR, OVERLAY_CACHE_SUBDIR);
+
+    // Count-cap pruning: 4th overlay evicts the oldest so at most 3 remain, and root stays free of overlay PNGs.
+    const paths: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const p = await folder.publishOverlay("png", new Uint8Array(40).fill(i + 1));
+      const t = new Date(1_700_000_000_000 + i * 10_000);
+      await utimes(p, t, t);
+      paths.push(p);
+    }
+    const rootFiles = (await readdir(root)).filter(n => n.endsWith(".png"));
+    expect(rootFiles).toEqual([]);
+    const cachedAfterCount = await readdir(overlayDir);
+    expect(cachedAfterCount).toHaveLength(3);
+    expect(cachedAfterCount).not.toContain(paths[0].split("/").pop());
+    expect(cachedAfterCount).toContain(paths[3].split("/").pop());
+
+    // Byte-cap pruning: adding a 200-byte overlay (cap 256) retains only newest 1 existing 40-byte file + new file.
+    const bigPath = await folder.publishOverlay("png", new Uint8Array(200).fill(9));
+    const cachedAfterBytes = await readdir(overlayDir);
+    expect(cachedAfterBytes).toHaveLength(2);
+    expect(cachedAfterBytes).toContain(bigPath.split("/").pop());
+
+    // Oversized overlay fails cleanly without deleting existing cached overlays.
+    await expect(folder.publishOverlay("png", new Uint8Array(300))).rejects.toMatchObject({ code: "resource-limit" });
+    expect(await readdir(overlayDir)).toHaveLength(2);
+
+    // removeArtifact removes a cached overlay and refuses arbitrary non-artifact paths.
+    await folder.removeArtifact(bigPath);
+    expect(await readdir(overlayDir)).toHaveLength(1);
+    await expect(folder.removeArtifact(join(overlayDir, "not-an-overlay.png"))).rejects.toMatchObject({ code: "validation" });
+
+    // Symlinked cache directory is rejected.
+    await rm(join(root, OVERLAY_CACHE_DIR), { recursive: true, force: true });
+    const outside = await mkdtemp(join(tmpdir(), "pocketry-overlay-escape-"));
+    try {
+      await symlink(outside, join(root, OVERLAY_CACHE_DIR));
+      await expect(folder.publishOverlay("png", new Uint8Array(16))).rejects.toMatchObject({ code: "corrupt" });
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });
