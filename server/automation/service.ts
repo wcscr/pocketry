@@ -77,10 +77,26 @@ export const TRACE_TIMEOUT_MS = 60_000;
 const MAX_LAYOUT_OBJECTS = 256;
 const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
+const AUTO_PHOTO_SCAN_MAX_FILES = 32;
+const AUTO_PHOTO_SCAN_MAX_BYTES = 64 * 1024 * 1024;
+const AUTO_CALIBRATABLE_STATUSES = new Set(["calibrated", "calibrated-strip"]);
+
+function extractSvgPhotoProvenance(svgText: string): { sourceSha256?: string; calibration?: string } {
+  const match = svgText.match(/<!--\s*Pocketry trace provenance:\s*([\s\S]*?)-->/);
+  if (!match) return {};
+  const fields: Record<string, string> = {};
+  for (const token of match[1].trim().split(/\s+/)) {
+    const eq = token.indexOf("=");
+    if (eq > 0) fields[token.slice(0, eq)] = token.slice(eq + 1);
+  }
+  const rawSha = fields.sourcePhotoSha256;
+  const sourceSha256 = rawSha && /^[0-9a-f]{64}$/i.test(rawSha) ? rawSha.toLowerCase() : undefined;
+  return { sourceSha256, calibration: fields.calibration };
+}
 
 type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json" | "png" | "jpg";
 export interface AutomationArtifacts {
-  write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
+  write(extension: ArtifactExtension, bytes: Uint8Array, label?: string): Promise<string>;
   writeOverlay?(extension: "png" | "jpg", bytes: Uint8Array, signal?: AbortSignal): Promise<string>;
   remove?(artifactPath: string): Promise<void>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
@@ -352,7 +368,7 @@ const previewSvgBinInput = z.strictObject({
 
 const WINDOWS_RESERVED_NAME_RE = /^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9]) *(?:\.|$)/;
 const RESERVED_POCKETRY_PREFIX_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-/;
-const EXPORTED_OVERLAY_PHOTO_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-[eE][xX][pP][oO][rR][tT]-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$/;
+const EXPORTED_OVERLAY_PHOTO_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-[eE][xX][pP][oO][rR][tT]-(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,46}[a-zA-Z0-9])?-)?[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$/;
 
 const photoRefSchema = z.string()
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.(?:[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP])$/, "Expected a single photo filename without paths.")
@@ -1124,6 +1140,7 @@ export class AutomationService {
           checkCancellation(signal);
         }
         let photoBytes: Uint8Array | undefined;
+        let resolvedPhotoRef: string | undefined = photoRef;
         if (photoRef) {
           if (!this.workspace.readPhoto) {
             throw new LibraryError("storage", "Photo overlay rendering requires a connected local library folder.");
@@ -1131,6 +1148,31 @@ export class AutomationService {
           const loaded = await this.workspace.readPhoto(photoRef, TRACE_PHOTO_MAX_BYTES);
           photoBytes = loaded.bytes;
           checkCancellation(signal);
+        } else if (svgText && this.workspace.listPhotos && this.workspace.readPhoto) {
+          const prov = extractSvgPhotoProvenance(svgText);
+          if (prov.sourceSha256 && prov.calibration && AUTO_CALIBRATABLE_STATUSES.has(prov.calibration)) {
+            const listed = await this.workspace.listPhotos();
+            let scannedFiles = 0;
+            let scannedBytes = 0;
+            for (const candidate of listed.photos) {
+              checkCancellation(signal);
+              if (scannedFiles >= AUTO_PHOTO_SCAN_MAX_FILES) break;
+              if (candidate.bytes > TRACE_PHOTO_MAX_BYTES) continue;
+              if (scannedBytes + candidate.bytes > AUTO_PHOTO_SCAN_MAX_BYTES) continue;
+              scannedFiles += 1;
+              scannedBytes += candidate.bytes;
+              try {
+                const loaded = await this.workspace.readPhoto(candidate.filename, TRACE_PHOTO_MAX_BYTES);
+                if ((await digest(loaded.bytes)) === prov.sourceSha256) {
+                  photoBytes = loaded.bytes;
+                  resolvedPhotoRef = candidate.filename;
+                  break;
+                }
+              } catch {
+                // Ignore unrelated unreadable photos while looking up a matching sourcePhotoSha256.
+              }
+            }
+          }
         }
         const normalizedContours = contours?.map(c => ({
           outer: c.outer.map(p => ({ x: p.x, y: p.y })),
@@ -1211,7 +1253,7 @@ export class AutomationService {
         }
         const response: Record<string, unknown> = {
           ...(svgRef ? { svgRef, sourceSvgSha256 } : {}),
-          ...(photoRef ? { photoRef } : {}),
+          ...(resolvedPhotoRef ? { photoRef: resolvedPhotoRef } : {}),
           ...(edited.sourcePhotoSha256 ? { sourcePhotoSha256: edited.sourcePhotoSha256 } : {}),
           workingSizePx: edited.workingSizePx,
           roi: edited.roi,
@@ -1544,7 +1586,19 @@ export class AutomationService {
               : "3mf";
         const sha256 = await digest(bytes);
         checkCancellation(signal);
-        const path = await this.artifacts.write(extension, bytes);
+        const formatTag = format === "fit-check-stl"
+          ? "fit-check"
+          : format === "layout-svg"
+            ? "layout"
+            : format === "3mf-multicolor"
+              ? "multicolor"
+              : format === "3mf-bambu"
+                ? "bambu"
+                : format === "3mf-prusa"
+                  ? "prusa"
+                  : "";
+        const label = formatTag ? `${saved.doc.name}-${formatTag}` : saved.doc.name;
+        const path = await this.artifacts.write(extension, bytes, label);
         return { projectId, revision, artifact: { format, path, bytes: bytes.byteLength, sha256 } };
       }),
   };

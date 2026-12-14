@@ -400,10 +400,20 @@ describe("NodeLibraryFolder staged-plan retention", () => {
     // Publish PNG & JPG overlay artifacts and confirm they are excluded from listPhotos and blocked from readPhoto.
     const pngArtifactPath = await folder.publishArtifact("png", validPng);
     const jpgArtifactPath = await folder.publishArtifact("jpg", Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    const labeledSvgArtifactPath = await folder.publishArtifact("svg", encode("<svg/>"), "Folding Pocket Knife — Layout!");
+    const labeledPngArtifactPath = await folder.publishArtifact("png", validPng, "Knife Overlay");
     const pngArtifactName = pngArtifactPath.split("/").pop()!;
     const jpgArtifactName = jpgArtifactPath.split("/").pop()!;
+    const labeledSvgArtifactName = labeledSvgArtifactPath.split("/").pop()!;
+    const labeledPngArtifactName = labeledPngArtifactPath.split("/").pop()!;
     expect(pngArtifactName).toMatch(/^pocketry-export-[0-9a-f-]+\.png$/);
     expect(jpgArtifactName).toMatch(/^pocketry-export-[0-9a-f-]+\.jpg$/);
+    expect(labeledSvgArtifactName).toMatch(/^pocketry-export-folding-pocket-knife-layout-[0-9a-f-]+\.svg$/);
+    expect(labeledPngArtifactName).toMatch(/^pocketry-export-knife-overlay-[0-9a-f-]+\.png$/);
+    expect((await folder.listSvgImports()).imports.map(i => i.name)).not.toContain(labeledSvgArtifactName);
+    await expect(folder.readPhoto(labeledPngArtifactName)).rejects.toMatchObject({ code: "validation" });
+    await folder.removeArtifact(labeledSvgArtifactPath);
+    await folder.removeArtifact(labeledPngArtifactPath);
 
     // Symlinked and hardlinked photos must be skipped by listPhotos and rejected by readPhoto.
     const outsideDir = await mkdtemp(join(tmpdir(), "pocketry-outside-photo-"));

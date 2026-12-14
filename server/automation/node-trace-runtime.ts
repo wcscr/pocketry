@@ -1793,6 +1793,11 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
 
   const warnings = [...(ws?.warnings ?? []), ...edited.warnings];
   if (!ws) {
+    warnings.push(
+      sourcePhotoSha256
+        ? "Overlay rendered on a blank background without a photo; pass photoRef (and calibrationOverride if manually calibrated) to inspect the contour over the source photo."
+        : "Overlay rendered on a blank background without a photo; pass photoRef to inspect the contour over a source photo.",
+    );
     warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
   }
 

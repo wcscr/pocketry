@@ -341,7 +341,7 @@ describe("local automation commands", () => {
   it("validates and routes fit-check-stl exports with thickness and style options", async () => {
     const calls: { format: string; fitCheck?: { thicknessMm?: number; style?: string } }[] = [];
     const fitService = new AutomationService(library, {
-      write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+      write: (extension, bytes, label) => folder.publishArtifact(extension, bytes, label),
       model: async (_project, format, _signal, fitCheck) => {
         calls.push({ format, fitCheck });
         return new Uint8Array([1, 2, 3, 4]);
@@ -370,7 +370,7 @@ describe("local automation commands", () => {
     const defaultFit = await fitService.commands.export_revision.execute({
       projectId: pub.projectIds[0], revision: pub.revision, format: "fit-check-stl",
     }, new AbortController().signal);
-    expect(defaultFit.artifact.path.endsWith(".stl")).toBe(true);
+    expect(defaultFit.artifact.path.split("/").pop()).toMatch(/^pocketry-export-pocketed-fit-check-[0-9a-f-]+\.stl$/);
     expect(defaultFit.artifact.format).toBe("fit-check-stl");
 
     await fitService.commands.export_revision.execute({
@@ -3262,6 +3262,59 @@ describe("local automation commands", () => {
     expect(previewWithoutVertices).not.toHaveProperty("contours");
     expect(Array.isArray(previewWithoutVertices.suspectSegments)).toBe(true);
     expect(Array.isArray(traced.suspectSegments)).toBe(true);
+    expect((previewWithoutVertices.warnings as string[]).some(w => /blank background without a photo/i.test(w))).toBe(true);
+
+    // Auto-resolves photoRef by sourcePhotoSha256 when editing an auto-calibrated SVG without passing photoRef.
+    const driverPhotoBytes = await readFile(join(root, "driver-photo.png"));
+    const driverSha = createHash("sha256").update(driverPhotoBytes).digest("hex");
+    const autoCalSvg = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 320 240">`,
+      `<!-- Pocketry trace provenance: sourcePhotoSha256=${driverSha} calibration=calibrated detector=teed -->`,
+      `<path d="M100 80 L220 80 L220 160 L100 160 Z" fill="none" stroke="#000"/>`,
+      `</svg>`,
+    ].join("\n");
+    await writeFile(join(root, "auto-cal-tool.svg"), autoCalSvg);
+    let autoResolvedPhotoLen = 0;
+    const autoResolveService = new AutomationService(
+      library,
+      {
+        write: (extension, bytes, label) => folder.publishArtifact(extension, bytes, label),
+        writeOverlay: (extension, bytes, s) => folder.publishOverlay(extension, bytes, s),
+        remove: (artifactPath) => folder.removeArtifact(artifactPath),
+        model: async () => new Uint8Array(),
+      },
+      nodeProjectEditLocks(folder),
+      folder,
+      {
+        ...inlineCompute(),
+        editTraceOutline: async (input) => {
+          autoResolvedPhotoLen = input.photoBytes?.byteLength ?? 0;
+          return {
+            sourcePhotoSha256: driverSha,
+            workingSizePx: { width: 320, height: 240 },
+            roi: { x: 100, y: 80, width: 120, height: 80 },
+            overlayCropPx: { x: 80, y: 60, width: 160, height: 120 },
+            mmPerPx: 0.25,
+            outlineSummary: { widthMm: 30, heightMm: 20, partCount: 1, holeCount: 0, vertexCount: 4 },
+            crossesItself: false,
+            suspectSegments: [],
+            svgText: autoCalSvg,
+            warnings: [],
+            overlayPng: new Uint8Array([137, 80, 78, 71]),
+          };
+        },
+      },
+    );
+    try {
+      const autoRes = await autoResolveService.commands.edit_trace_outline.execute({
+        svgRef: "auto-cal-tool.svg",
+        edits: [],
+      }, signal);
+      expect(autoResolvedPhotoLen).toBe(driverPhotoBytes.byteLength);
+      expect(autoRes.photoRef).toBe("driver-photo.png");
+    } finally {
+      autoResolveService.close();
+    }
 
     const zoomedPreview = await traceService.commands.edit_trace_outline.execute({
       svgRef: "traced-driver.svg",

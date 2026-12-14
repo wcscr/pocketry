@@ -30,11 +30,33 @@ export const OVERLAY_CACHE_SUBDIR = "overlays";
 export const MAX_CACHED_OVERLAYS = 32;
 export const MAX_CACHED_OVERLAYS_TOTAL_BYTES = 32 * 1024 * 1024;
 export const MAX_IMPORT_ENTRIES = 500;
+const OPTIONAL_EXPORT_SLUG = "(?:[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?-)?";
 const SVG_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.[sS][vV][gG]$/;
-const EXPORTED_SVG_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.svg$/i;
+const EXPORTED_SVG_ARTIFACT = new RegExp(
+  `^pocketry-export-${OPTIONAL_EXPORT_SLUG}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.svg$`,
+  "i",
+);
 const PHOTO_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.(?:jpe?g|png|webp)$/i;
-const EXPORTED_PHOTO_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpe?g)$/i;
-const EXPORTED_ANY_ARTIFACT = /^pocketry-export-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:stl|3mf|svg|pocketry\.json|png|jpe?g)$/i;
+const EXPORTED_PHOTO_ARTIFACT = new RegExp(
+  `^pocketry-export-${OPTIONAL_EXPORT_SLUG}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(?:png|jpe?g)$`,
+  "i",
+);
+const EXPORTED_ANY_ARTIFACT = new RegExp(
+  `^pocketry-export-${OPTIONAL_EXPORT_SLUG}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(?:stl|3mf|svg|pocketry\\.json|png|jpe?g)$`,
+  "i",
+);
+
+function sanitizeArtifactLabel(label?: string): string {
+  if (!label) return "";
+  return label
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+}
 const CACHED_OVERLAY_ARTIFACT = /^pocketry-overlay-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpe?g)$/i;
 const RESERVED_PREFIX = /^pocketry-/i;
 const WINDOWS_RESERVED_DEVICE_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
@@ -264,6 +286,7 @@ export class NodeLibraryFolder implements LibraryFolder {
   async publishArtifact(
     extension: "stl" | "3mf" | "svg" | "pocketry.json" | "png" | "jpg",
     bytes: Uint8Array,
+    label?: string,
   ): Promise<string> {
     if (
       extension !== "stl" &&
@@ -275,7 +298,10 @@ export class NodeLibraryFolder implements LibraryFolder {
     ) {
       throw new TypeError("Invalid artifact format.");
     }
-    const name = `pocketry-export-${randomUUID()}.${extension}`;
+    const slug = sanitizeArtifactLabel(label);
+    const name = slug
+      ? `pocketry-export-${slug}-${randomUUID()}.${extension}`
+      : `pocketry-export-${randomUUID()}.${extension}`;
     await this.publishEntry(name, bytes).catch(error => {
       throw error instanceof PublicationRejected ? error.cause : error;
     });

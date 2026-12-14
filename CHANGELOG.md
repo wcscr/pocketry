@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.40.3 — 2026-12-15
+
+- `edit_trace_outline` now auto-resolves a matching auto-calibrated root photo via `sourcePhotoSha256` when `photoRef` is omitted, and warns explicitly whenever an overlay renders on a blank background without a photo.
+- Single-SVG automatic finger access now checks outer narrow-shaft crossing stations when neither a central crossing slot nor an end scoop fits a long stepped tool in a narrow bin (still preserving walls, stacking lip, and enclosed islands).
+- `export_revision` now includes a sanitized project/format slug in exported filenames (`pocketry-export-<slug>-<uuid>.<ext>`) for easier browsing in the library folder.
+
 ## 1.40.2 — 2026-12-15
 
 - Watch the first Gridfinity bin tutorial from the welcome screen, Help, or the photo-to-bin quick start.
