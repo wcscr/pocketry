@@ -707,7 +707,7 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); }
   });
 
-  it("shows Browser storage until experimental features are enabled and remembers the connected folder", async () => {
+  it("supports Local folder storage without enabling experimental features and remembers the connected folder", async () => {
     localStorage.setItem("pocketry:library-storage", "folder");
     const folder = new BrowserLibraryFolder({ name: "pocketry-library" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], "Workshop projects");
     const remembered = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
@@ -725,20 +725,17 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "project");
       await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
-      expect(storage()).toBe("Storage: Browser storage");
-      expect(document.querySelector('[data-testid="managed-project-list"]')).not.toBeNull();
-      expect(openLibrarySettings().querySelector('[data-testid="library-storage-folder"]')).toBeNull();
-      expect(remembered).not.toHaveBeenCalled();
-      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-close-library-settings"]')!.click());
-
-      await React.act(async () => experimentalSettings.setEnabled(true));
       expect(storage()).toBe("Storage: Local folder · Workshop projects");
       expect(document.querySelector('[aria-label="Projects in local folder"]')?.textContent).toContain("Workshop tray");
-      expect(remembered).toHaveBeenCalledOnce();
+      expect(remembered).toHaveBeenCalled();
+      expect(openLibrarySettings().querySelector('[data-testid="library-storage-folder"]')).not.toBeNull();
+      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-close-library-settings"]')!.click());
 
+      // Toggling experimental features off still keeps Local folder storage active.
+      await React.act(async () => experimentalSettings.setEnabled(true));
       await React.act(async () => experimentalSettings.setEnabled(false));
-      expect(storage()).toBe("Storage: Browser storage");
-      expect(document.querySelector('[aria-label="Projects in local folder"]')).toBeNull();
+      expect(storage()).toBe("Storage: Local folder · Workshop projects");
+      expect(document.querySelector('[aria-label="Projects in local folder"]')?.textContent).toContain("Workshop tray");
       expect(localStorage.getItem("pocketry:library-storage")).toBe("folder");
     } finally {
       unmount();

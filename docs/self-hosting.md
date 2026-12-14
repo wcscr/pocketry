@@ -105,7 +105,7 @@ not the development server or an unchanged Node production server.
 ## Where designs are saved
 
 Drafts, Trace recovery data, and Browser storage projects live **in the browser**,
-primarily in IndexedDB. In a supported browser, experimental Local folder storage
+primarily in IndexedDB. In a supported browser, Local folder storage
 can keep named projects in a [connected folder](library-folder.md) on the user's
 device. The hosting server stores none of them. There is no shared online library
 or automatic synchronization between users, browsers, or devices.

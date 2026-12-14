@@ -781,9 +781,8 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   person's own tools is often the fastest route to a good-looking bin.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
   file (or Google Drive where enabled).
-- **Connected local folder & local automation (CLI / MCP):** enable **App
-  settings → Enable experimental features**, then connect **Library → Settings
-  → Local folder** in a supported desktop browser. Trace can write calibrated
+- **Connected local folder & local automation (CLI / MCP):** connect **Library →
+  Settings → Local folder** in a supported desktop browser. Trace can write calibrated
   outlines directly there with **Save SVG to local folder** (and **Copy
   filename**). When an assistant commits a newer revision, Pocketry checks on
   tab focus and shows a non-intrusive banner without disturbing the open draft

@@ -122,7 +122,7 @@ function TraceWorkspace(): JSX.Element {
   const isMobile = useIsMobile();
   const { enabled: advancedEditing, inspectorEnabled, straightRunTolerance } = useExperimentalFeatures();
   const [preferredLibraryStorage] = useLibraryStorage();
-  const usingLocalFolder = advancedEditing && preferredLibraryStorage === "folder";
+  const usingLocalFolder = preferredLibraryStorage === "folder";
   const folderLibrary = useFolderLibrary(usingLocalFolder);
   const workflowLayout = inspectorEnabled && !isMobile;
   const editingOutline = store.outline.length > 0 && (store.mode === "edit" || store.mode === "remove");

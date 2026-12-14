@@ -30,7 +30,6 @@ export function ExperimentalFeaturesDialog(): JSX.Element {
           <li>Snap-in labels for bin tabs</li>
           <li>Linked pockets and finger access with shared size, shape, and depth</li>
           <li>Grouped objects that move and rotate together</li>
-          <li>Local folder storage for projects</li>
         </ul>
         <p className="mt-3 text-xs text-muted-foreground">Off by default.</p>
       </div>

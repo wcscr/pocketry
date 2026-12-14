@@ -239,8 +239,7 @@ function BinDesignerWorkspace(): JSX.Element {
   const patchMaterials = (patch: Partial<BinMaterials>) => dispatch({ type: "PATCH_MATERIALS", patch });
   const edgeBandColor = colorStackingRim ? stackingRimColor : binColor;
   const [folderProject, setFolderProject] = useState<FolderDraft | null>(null);
-  const [preferredLibraryStorage, setLibraryStorage] = useLibraryStorage();
-  const libraryStorage = experimentalEnabled ? preferredLibraryStorage : "browser";
+  const [libraryStorage, setLibraryStorage] = useLibraryStorage();
   const folderLibrary = useFolderLibrary(libraryStorage === "folder");
   const activeFolderDraft = libraryStorage === "folder" && folderProject?.connectionId === folderLibrary.folder?.id
     ? folderProject : null;
@@ -1482,7 +1481,7 @@ function BinDesignerWorkspace(): JSX.Element {
           onOpenProject={handleOpenProject}
           onDeleteProject={handleDeleteProject}
           onRefreshProjects={handleRefreshProjects}
-          libraryStorage={experimentalEnabled ? {
+          libraryStorage={{
             mode: libraryStorage, choose: setLibraryStorage, refresh: folderLibrary.refresh,
             folderName: folderLibrary.canWrite ? folderLibrary.folder?.name : undefined,
             folderHasProjects: folderLibrary.projects.length > 0,
@@ -1495,14 +1494,14 @@ function BinDesignerWorkspace(): JSX.Element {
               folderLibrary.staleDraftSave.base.projectId === folderProject.projectId &&
               folderLibrary.staleDraftSave.base.revision === folderProject.revision,
             clearFeedback: folderLibrary.clearFeedback,
-          } : undefined}
+          }}
           renderFolderLibrary={({ onOpened, onSave, hasDraft }) => <FolderLibraryContent
             library={folderLibrary} active={folderProject} busy={!bin.hydrated || projectBusy}
             hasDraft={hasDraft} onOpen={handleOpenFolderProject} onOpened={onOpened} onRenameDraft={recordFolderSave}
             onSave={onSave} onResume={handleResumeFolderSave} onExportDraft={handleExportProject} onExportCompact={exportCompactProject} />}
           renderFolderLibrarySettings={onRecovered => <FolderLibrarySettings library={folderLibrary} busy={!bin.hydrated || projectBusy}
             onRecover={async () => { if (await folderLibrary.recoverLegacy()) onRecovered(); }} />}
-          openedInFolder={experimentalEnabled && !!folderProject}
+          openedInFolder={!!folderProject}
           onExportLibrary={() => void handleExportLibrary()}
           onExportCompactLibrary={() => void handleExportLibrary(true)}
           onExportCompactProject={handleExportCompactProject}

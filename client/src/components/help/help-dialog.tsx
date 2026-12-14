@@ -188,8 +188,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             <h3 className="font-semibold">Save for later</h3>
             <p className="text-muted-foreground">
               In <strong>Project</strong>, choose <strong>Save this draft to Library</strong> to name a project.
-              It updates as you work. To save to a folder on your device, enable experimental features in
-              <strong> App settings</strong> and choose <strong>Library → Settings → Local folder</strong>.
+              It updates as you work. To save to a folder on your device, choose
+              <strong> Library → Settings → Local folder</strong> in a supported desktop browser.
               Choose a folder and use <strong>Save current project</strong>.
               When you return to the tab, Pocketry checks for newer, removed, or competing
               folder revisions without replacing your open draft.
@@ -223,7 +223,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             Right-click a pocket, finger access, text label, or traced contour for its available actions. Right-clicking a selected object keeps the current multi-selection. In contour editing mode, right-click a point to remove it immediately. The regular controls remain available. On desktop and tablet layouts, press <kbd>[</kbd> to show or hide the workflow or controls panel.
           </p>
           <p>
-            <strong>Experimental features:</strong> advanced Trace editing (Correct brushes, smoothing, and contour transforms), slanted bin walls, snap-in labels, linked pockets and finger access, grouped objects, and local folder storage require <strong>App settings → Enable
+            <strong>Experimental features:</strong> advanced Trace editing (Correct brushes, smoothing, and contour transforms), slanted bin walls, snap-in labels, linked pockets and finger access, and grouped objects require <strong>App settings → Enable
             experimental features</strong>. The steps above work without them.
             Opening a project keeps your preference; existing experimental
             geometry stays visible and exportable.

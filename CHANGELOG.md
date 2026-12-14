@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.41.0 — 2026-12-14
+
+- Graduate **Local folder** project storage out of Experimental features: connect a `pocketry-library` folder directly from **Library → Settings → Local folder** (and save traced SVGs from Trace) without enabling experimental features.
+
 ## 1.40.0 — 2026-12-14
 
 - Local photo tracing and outline editing now flag possible fold-backs, sharp reversals and small protrusions in `suspectSegments`.
