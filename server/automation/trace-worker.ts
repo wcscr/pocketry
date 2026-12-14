@@ -41,6 +41,7 @@ export type TraceWorkerTask =
       mmPerPx?: number;
       photoBytes?: Uint8Array;
       roi?: Rect;
+      viewCropPx?: Rect;
       calibrationOverride?: CalibrationOverride;
       edits: TraceContourEdit[];
       annotateVertices?: boolean;
@@ -86,6 +87,7 @@ const port = parentPort!;
         mmPerPx: task.mmPerPx,
         photoBytes: task.photoBytes,
         roi: task.roi,
+        viewCropPx: task.viewCropPx,
         calibrationOverride: task.calibrationOverride,
         edits: task.edits,
         annotateVertices: task.annotateVertices,

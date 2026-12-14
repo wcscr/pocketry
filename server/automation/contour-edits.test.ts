@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Outline } from "../../shared/geometry/types";
-import { applyContourEdits, serializeOutlineVertices } from "./contour-edits";
+import { applyContourEdits, detectSuspectSegments, serializeOutlineVertices } from "./contour-edits";
 
 function rectOutline(x0: number, y0: number, x1: number, y1: number): Outline {
   return [{
@@ -200,5 +200,64 @@ describe("applyContourEdits", () => {
       { mmPerPx: 0.25 },
     );
     expect(symmetricBowtie.crossesItself).toBe(true);
+  });
+
+  it("detects fold-backs, sharp reversals, and isolated nubs without flagging clean edges or wide open gaps", () => {
+    const mmPerPx = 0.25; // 4 px = 1 mm
+
+    // 1. Clean rectangle has no suspect segments.
+    expect(detectSuspectSegments(rectOutline(100, 100, 500, 300), mmPerPx)).toEqual([]);
+
+    // 2. Real wide open gap (e.g. shears handles separated by 12 mm = 48 px) is NOT flagged as a fold-back.
+    const wideGap: Outline = [{
+      outer: [
+        { x: 100, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 160 }, { x: 260, y: 160 },
+        { x: 260, y: 208 }, { x: 500, y: 208 }, { x: 500, y: 268 }, { x: 100, y: 268 },
+      ],
+      holes: [],
+    }];
+    expect(detectSuspectSegments(wideGap, mmPerPx)).toEqual([]);
+
+    // 3. Zero-width shadow fold-back protruding along an edge (separation ~2 px = 0.5 mm).
+    const foldBack: Outline = [{
+      outer: [
+        { x: 100, y: 100 }, { x: 220, y: 100 },
+        { x: 260, y: 70 }, { x: 262, y: 71 }, { x: 223, y: 100 },
+        { x: 500, y: 100 }, { x: 500, y: 260 }, { x: 100, y: 260 },
+      ],
+      holes: [],
+    }];
+    const foldHints = detectSuspectSegments(foldBack, mmPerPx);
+    expect(foldHints.some(h => h.kind === "fold-back")).toBe(true);
+    const fb = foldHints.find(h => h.kind === "fold-back")!;
+    expect(fb.boundsPx.width).toBeGreaterThanOrEqual(16);
+    expect(fb.boundsPx.height).toBeGreaterThanOrEqual(16);
+
+    // 4. Sharp reversal / tip spike (>= 150 deg turn, edges >= 1 mm).
+    const spike: Outline = [{
+      outer: [
+        { x: 100, y: 100 }, { x: 300, y: 100 },
+        { x: 380, y: 105 }, { x: 300, y: 112 },
+        { x: 300, y: 260 }, { x: 100, y: 260 },
+      ],
+      holes: [],
+    }];
+    const spikeHints = detectSuspectSegments(spike, mmPerPx);
+    expect(spikeHints.some(h => h.kind === "sharp-reversal" || h.kind === "fold-back")).toBe(true);
+
+    // 5. Small isolated glare nub (~3 mm tall across a ~4 mm = 16 px base).
+    const nub: Outline = [{
+      outer: [
+        { x: 100, y: 100 }, { x: 240, y: 100 },
+        { x: 242, y: 88 }, { x: 254, y: 88 }, { x: 256, y: 100 },
+        { x: 500, y: 100 }, { x: 500, y: 260 }, { x: 100, y: 260 },
+      ],
+      holes: [],
+    }];
+    const nubHints = detectSuspectSegments(nub, mmPerPx);
+    expect(nubHints.some(h => h.kind === "nub")).toBe(true);
+    const nb = nubHints.find(h => h.kind === "nub")!;
+    expect(nb.fromIndex).toBeLessThanOrEqual(2);
+    expect(nb.toIndex).toBeGreaterThanOrEqual(3);
   });
 });

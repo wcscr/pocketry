@@ -1,5 +1,5 @@
 import { OUTER_RING, type Outline, type Point, type Ring } from "../../shared/geometry/types";
-import { ensureOrientation, ringArea } from "../../shared/geometry/rings";
+import { distanceToSegment, ensureOrientation, ringArea } from "../../shared/geometry/rings";
 import { simplifyRing } from "../../shared/geometry/simplify";
 import { changeContourRole } from "../../client/src/lib/geometry/contour-role";
 import { buildOutline, normalizeOutline, outlineRings } from "../../client/src/lib/geometry/outline";
@@ -29,6 +29,20 @@ export interface IndexedContour {
   outer: IndexedVertex[];
   holes: IndexedVertex[][];
 }
+
+export type SuspectSegmentKind = "fold-back" | "sharp-reversal" | "nub";
+
+export interface SuspectSegmentHint {
+  kind: SuspectSegmentKind;
+  contourIndex: number;
+  holeIndex?: number;
+  fromIndex: number;
+  toIndex: number;
+  boundsPx: { x: number; y: number; width: number; height: number };
+  detail: string;
+}
+
+export const MAX_SUSPECT_SEGMENTS = 16;
 
 export type TraceContourEdit =
   | {
@@ -96,6 +110,226 @@ export interface ApplyContourEditsResult {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+function pointDist(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function segmentToSegmentDist(a1: Point, a2: Point, b1: Point, b2: Point): number {
+  return Math.min(
+    distanceToSegment(a1, b1, b2),
+    distanceToSegment(a2, b1, b2),
+    distanceToSegment(b1, a1, a2),
+    distanceToSegment(b2, a1, a2),
+  );
+}
+
+function cyclicIndices(n: number, fromIndex: number, toIndex: number): number[] {
+  const result: number[] = [];
+  let idx = fromIndex;
+  while (true) {
+    result.push(idx);
+    if (idx === toIndex || result.length >= n) break;
+    idx = (idx + 1) % n;
+  }
+  return result;
+}
+
+function spanBoundsPx(ring: Ring, fromIndex: number, toIndex: number, padPx = 16): { x: number; y: number; width: number; height: number } {
+  const n = ring.length;
+  const before = (fromIndex - 1 + n) % n;
+  const after = (toIndex + 1) % n;
+  const indices = [before, ...cyclicIndices(n, fromIndex, toIndex), after];
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const idx of indices) {
+    const p = ring[idx];
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const x = Math.max(0, Math.floor(minX - padPx));
+  const y = Math.max(0, Math.floor(minY - padPx));
+  const width = Math.max(16, Math.ceil(maxX + padPx) - x);
+  const height = Math.max(16, Math.ceil(maxY + padPx) - y);
+  return { x, y, width, height };
+}
+
+/**
+ * Scan an outline in working pixels for common tracing defects — zero-width
+ * shadow fold-backs, sharp spikes/reversals, and small isolated nubs — and
+ * return vertex index spans plus padded working-pixel crop bounds.
+ */
+export function detectSuspectSegments(outline: Outline, mmPerPx: number): SuspectSegmentHint[] {
+  if (!Number.isFinite(mmPerPx) || mmPerPx <= 0) return [];
+  const hints: Array<SuspectSegmentHint & { priority: number; magnitude: number }> = [];
+
+  const analyzeRing = (ring: Ring, contourIndex: number, holeIndex?: number) => {
+    const n = ring.length;
+    if (n < 4) return;
+    const covered = new Set<number>();
+
+    const edgeLenMm = (i: number) => pointDist(ring[i], ring[(i + 1) % n]) * mmPerPx;
+    const edgeUnit = (i: number): Point | null => {
+      const a = ring[i];
+      const b = ring[(i + 1) % n];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      return len > 1e-6 ? { x: (b.x - a.x) / len, y: (b.y - a.y) / len } : null;
+    };
+
+    // 1. Fold-backs: opposing non-adjacent edges running within a razor-thin corridor
+    // (<= max(1.5 mm, 4 px)) over a bounded span (excludes real wide open gaps).
+    const maxCorridorMm = Math.max(1.5, 4 * mmPerPx);
+    const maxFoldSpan = Math.min(80, Math.floor(n / 2));
+    const foldIntervals: Array<{ from: number; to: number; count: number; minDistMm: number }> = [];
+
+    if (n <= 1200) {
+      for (let i = 0; i < n; i++) {
+        const lenI = edgeLenMm(i);
+        if (lenI < 0.8) continue;
+        const uI = edgeUnit(i);
+        if (!uI) continue;
+        for (let step = 2; step <= maxFoldSpan; step++) {
+          const j = (i + step) % n;
+          if (j === (i - 1 + n) % n) continue;
+          const lenJ = edgeLenMm(j);
+          if (lenJ < 0.8) continue;
+          const uJ = edgeUnit(j);
+          if (!uJ) continue;
+          const dot = uI.x * uJ.x + uI.y * uJ.y;
+          if (dot > -0.75) continue;
+          const distMm = segmentToSegmentDist(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n]) * mmPerPx;
+          if (distMm > maxCorridorMm) continue;
+          // Check that the enclosed span forms a thin fold-back rather than two sides of a wide tool.
+          const spanIdx = cyclicIndices(n, (i + 1) % n, j);
+          let spanPerimMm = 0;
+          for (let k = 0; k + 1 < spanIdx.length; k++) {
+            spanPerimMm += pointDist(ring[spanIdx[k]], ring[spanIdx[k + 1]]) * mmPerPx;
+          }
+          if (spanPerimMm < 2.0) continue;
+          const subPoly = [ring[i], ...spanIdx.map(idx => ring[idx]), ring[(j + 1) % n]];
+          const subAreaMm2 = Math.abs(ringArea(subPoly)) * mmPerPx * mmPerPx;
+          const avgWidthMm = (2 * subAreaMm2) / Math.max(spanPerimMm, 1e-6);
+          if (avgWidthMm > 2.2) continue;
+          foldIntervals.push({ from: (i + 1) % n, to: j, count: spanIdx.length, minDistMm: distMm });
+        }
+      }
+    }
+
+    // Greedily retain largest non-overlapping fold-back spans.
+    foldIntervals.sort((a, b) => b.count - a.count || a.minDistMm - b.minDistMm);
+    for (const f of foldIntervals) {
+      const idxs = cyclicIndices(n, f.from, f.to);
+      if (idxs.some(idx => covered.has(idx))) continue;
+      for (const idx of idxs) covered.add(idx);
+      hints.push({
+        kind: "fold-back",
+        contourIndex,
+        ...(holeIndex !== undefined ? { holeIndex } : {}),
+        fromIndex: f.from,
+        toIndex: f.to,
+        boundsPx: spanBoundsPx(ring, f.from, f.to),
+        detail: `Narrow fold-back span (${idxs.length} vertices, ~${round1(f.minDistMm)} mm separation).`,
+        priority: 0,
+        magnitude: idxs.length,
+      });
+    }
+
+    // 2. Sharp reversals / spikes: turn angle >= 150 deg (dot <= -0.866) at a vertex with >= 1 mm edges.
+    for (let i = 0; i < n; i++) {
+      if (covered.has(i)) continue;
+      const prev = (i - 1 + n) % n;
+      const next = (i + 1) % n;
+      const lenIn = edgeLenMm(prev);
+      const lenOut = edgeLenMm(i);
+      if (lenIn < 1.0 || lenOut < 1.0) continue;
+      const uIn = edgeUnit(prev);
+      const uOut = edgeUnit(i);
+      if (!uIn || !uOut) continue;
+      const dot = uIn.x * uOut.x + uIn.y * uOut.y;
+      if (dot > -0.866) continue;
+      const turnDeg = Math.round(Math.acos(Math.max(-1, Math.min(1, dot))) * (180 / Math.PI));
+      covered.add(i);
+      hints.push({
+        kind: "sharp-reversal",
+        contourIndex,
+        ...(holeIndex !== undefined ? { holeIndex } : {}),
+        fromIndex: prev,
+        toIndex: next,
+        boundsPx: spanBoundsPx(ring, prev, next),
+        detail: `Sharp ${turnDeg}° reversal at vertex ${i} (edges ${round1(lenIn)} mm / ${round1(lenOut)} mm).`,
+        priority: 1,
+        magnitude: turnDeg,
+      });
+    }
+
+    // 3. Isolated nubs / spurs: 1..6 consecutive vertices protruding 1.2..10 mm from a <= 8 mm chord.
+    const nubCandidates: Array<{ from: number; to: number; peakMm: number; chordMm: number; count: number }> = [];
+    for (let start = 0; start < n; start++) {
+      for (let count = 1; count <= Math.min(6, n - 3); count++) {
+        const end = (start + count - 1) % n;
+        const idxs = cyclicIndices(n, start, end);
+        if (idxs.some(idx => covered.has(idx))) continue;
+        const before = (start - 1 + n) % n;
+        const after = (end + 1) % n;
+        const a = ring[before];
+        const b = ring[after];
+        const chordMm = pointDist(a, b) * mmPerPx;
+        if (chordMm < 0.4 || chordMm > 8.0) continue;
+        let pathMm = pointDist(a, ring[start]) * mmPerPx + pointDist(ring[end], b) * mmPerPx;
+        for (let k = 0; k + 1 < idxs.length; k++) {
+          pathMm += pointDist(ring[idxs[k]], ring[idxs[k + 1]]) * mmPerPx;
+        }
+        if (pathMm / chordMm < 1.75) continue;
+        let peakMm = 0;
+        for (const idx of idxs) {
+          const d = distanceToSegment(ring[idx], a, b) * mmPerPx;
+          if (d > peakMm) peakMm = d;
+        }
+        if (peakMm < 1.2 || peakMm > 10.0) continue;
+        // Require a sharp entry or exit angle relative to the base chord (>= 65 deg, |dot| <= 0.422).
+        const chordUnit = { x: (b.x - a.x) / Math.hypot(b.x - a.x, b.y - a.y), y: (b.y - a.y) / Math.hypot(b.x - a.x, b.y - a.y) };
+        const entryUnit = edgeUnit(before);
+        const exitUnit = edgeUnit(end);
+        const entryDot = entryUnit ? entryUnit.x * chordUnit.x + entryUnit.y * chordUnit.y : 1;
+        const exitDot = exitUnit ? exitUnit.x * chordUnit.x + exitUnit.y * chordUnit.y : 1;
+        if (entryDot > 0.422 && exitDot > 0.422) continue;
+        nubCandidates.push({ from: start, to: end, peakMm, chordMm, count });
+      }
+    }
+
+    nubCandidates.sort((a, b) => b.peakMm - a.peakMm || a.count - b.count);
+    for (const nub of nubCandidates) {
+      const idxs = cyclicIndices(n, nub.from, nub.to);
+      if (idxs.some(idx => covered.has(idx))) continue;
+      for (const idx of idxs) covered.add(idx);
+      hints.push({
+        kind: "nub",
+        contourIndex,
+        ...(holeIndex !== undefined ? { holeIndex } : {}),
+        fromIndex: nub.from,
+        toIndex: nub.to,
+        boundsPx: spanBoundsPx(ring, nub.from, nub.to),
+        detail: `Protruding nub (~${round1(nub.peakMm)} mm across ${round1(nub.chordMm)} mm base).`,
+        priority: 2,
+        magnitude: nub.peakMm,
+      });
+    }
+  };
+
+  for (let c = 0; c < outline.length; c++) {
+    analyzeRing(outline[c].outer, c);
+    for (let h = 0; h < outline[c].holes.length; h++) {
+      analyzeRing(outline[c].holes[h], c, h);
+    }
+  }
+
+  hints.sort((a, b) => a.priority - b.priority || b.magnitude - a.magnitude || a.contourIndex - b.contourIndex || a.fromIndex - b.fromIndex);
+  return hints.slice(0, MAX_SUSPECT_SEGMENTS).map(({ priority: _p, magnitude: _m, ...hint }) => hint);
 }
 
 /** Serialize an Outline into compact 0-based indexed working-pixel vertex lists. */

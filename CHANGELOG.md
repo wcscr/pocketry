@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.40.0 — 2026-12-14
+
+- Local photo tracing and outline editing now flag possible fold-backs, sharp reversals and small protrusions in `suspectSegments`.
+- Use `viewCropPx` in `edit_trace_outline` to zoom in on a feature without changing the traced region or the saved outline.
+
 ## 1.39.0 — 2026-12-14
 
 - The single-SVG bin planner now tries a crossing finger scoop, then an end scoop. It preserves enclosed islands and warns when neither option fits the smallest bin.
