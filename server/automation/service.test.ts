@@ -2982,6 +2982,7 @@ describe("local automation commands", () => {
       library,
       {
         write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        writeOverlay: (extension, bytes, s) => folder.publishOverlay(extension, bytes, s),
         remove: (artifactPath) => folder.removeArtifact(artifactPath),
         model: async () => { throw new Error("Geometry is qualified separately."); },
       },
@@ -3067,8 +3068,16 @@ describe("local automation commands", () => {
     });
     expect(traced.savedSvg).toMatchObject({ svgRef: "traced-driver.svg" });
 
+    const overlayCacheDir = join(folder.root, ".pocketry-cache", "overlays");
+    const listCachedOverlays = async () =>
+      (await readdir(overlayCacheDir).catch(() => [])).filter(n => n.startsWith("pocketry-overlay-") && n.endsWith(".png"));
+
+    // Overlays are stored in .pocketry-cache/overlays/ and do not clutter the library root.
+    expect((await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"))).toEqual([]);
+    expect((traced.overlayArtifact as { path: string }).path.startsWith(overlayCacheDir)).toBe(true);
+
     // Re-saving to the same saveSvgName fails fast with conflict without writing an orphaned overlay PNG.
-    const entriesBeforeConflict = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const entriesBeforeConflict = await listCachedOverlays();
     await expect(traceService.commands.trace_photo.execute({
       photoRef: "driver-photo.png",
       roi: { x: 50, y: 40, width: 220, height: 160 },
@@ -3076,11 +3085,11 @@ describe("local automation commands", () => {
       boundary: "color",
       saveSvgName: "traced-driver.svg",
     }, signal)).rejects.toMatchObject({ code: "conflict" });
-    const entriesAfterConflict = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const entriesAfterConflict = await listCachedOverlays();
     expect(entriesAfterConflict).toEqual(entriesBeforeConflict);
 
     // Concurrent trace_photo calls racing on the same new saveSvgName publish exactly one SVG and one overlay PNG.
-    const pngsBeforeRace = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const pngsBeforeRace = await listCachedOverlays();
     const raceResults = await Promise.allSettled([
       traceService.commands.trace_photo.execute({
         photoRef: "driver-photo.png",
@@ -3102,7 +3111,7 @@ describe("local automation commands", () => {
     expect(fulfilledRace).toHaveLength(1);
     expect(rejectedRace).toHaveLength(1);
     expect(rejectedRace[0].reason).toMatchObject({ code: "conflict" });
-    const pngsAfterRace = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const pngsAfterRace = await listCachedOverlays();
     expect(pngsAfterRace.length).toBe(pngsBeforeRace.length + 1);
 
     // Failed overlay write must NOT leave the SVG behind, so an identical retry succeeds after the limit is lifted.
@@ -3110,12 +3119,13 @@ describe("local automation commands", () => {
     const retryService = new AutomationService(
       library,
       {
-        write: (extension, bytes) => {
-          if (extension === "png" && failOverlayOnce) {
+        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        writeOverlay: (extension, bytes, s) => {
+          if (failOverlayOnce) {
             failOverlayOnce = false;
             return Promise.reject(new LibraryError("storage", "The configured library folder could not be accessed."));
           }
-          return folder.publishArtifact(extension, bytes);
+          return folder.publishOverlay(extension, bytes, s);
         },
         remove: (artifactPath) => folder.removeArtifact(artifactPath),
         model: async () => { throw new Error("Geometry is qualified separately."); },
@@ -3130,7 +3140,7 @@ describe("local automation commands", () => {
       },
     );
     try {
-      const pngsBeforeRetry = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+      const pngsBeforeRetry = await listCachedOverlays();
       await expect(retryService.commands.trace_photo.execute({
         photoRef: "driver-photo.png",
         roi: { x: 50, y: 40, width: 220, height: 160 },
@@ -3139,7 +3149,7 @@ describe("local automation commands", () => {
         saveSvgName: "retry-after-overlay-fail.svg",
       }, signal)).rejects.toMatchObject({ code: "storage" });
       expect(await folder.svgImportExists("retry-after-overlay-fail.svg")).toBe(false);
-      expect((await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"))).toEqual(pngsBeforeRetry);
+      expect(await listCachedOverlays()).toEqual(pngsBeforeRetry);
 
       const retried = await retryService.commands.trace_photo.execute({
         photoRef: "driver-photo.png",
@@ -3274,14 +3284,15 @@ describe("local automation commands", () => {
     }, signal);
     expect(replaced.savedSvg).toMatchObject({ svgRef: "traced-driver.svg", replaced: true });
 
-    const pngsBeforeStaleCas = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const pngsBeforeStaleCas = await listCachedOverlays();
     await expect(traceService.commands.edit_trace_outline.execute({
       svgRef: "traced-driver.svg",
       edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.6 }],
       replaceSvg: { svgRef: "traced-driver.svg", expectedSha256: "0".repeat(64) },
     }, signal)).rejects.toMatchObject({ code: "conflict" });
-    const pngsAfterStaleCas = (await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"));
+    const pngsAfterStaleCas = await listCachedOverlays();
     expect(pngsAfterStaleCas).toEqual(pngsBeforeStaleCas);
+    expect((await readdir(root)).filter(n => n.startsWith("pocketry-export-") && n.endsWith(".png"))).toEqual([]);
     } finally {
       traceService.close();
     }

@@ -1772,7 +1772,7 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
     outline: exportOutline,
     outlineSizeMm: { widthMm, heightMm },
     crop: overlayCropPx,
-    annotateVertices: input.annotateVertices ?? true,
+    annotateVertices: input.annotateVertices ?? (input.edits.length > 0),
   });
   const overlayPng = await encodePng(overlayRgba);
   const inlineOverlayJpegBase64 = input.includeInlineJpeg

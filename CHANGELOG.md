@@ -1,9 +1,18 @@
 # Changelog
 
-## 1.39.0 — 2026-12-13
+## 1.40.0 — 2026-12-14
 
-- Return `suspectSegments` geometry hints (zero-width fold-backs, sharp reversals, and isolated nubs with vertex index spans and padded `boundsPx`) from `trace_photo` and `edit_trace_outline`.
-- Add optional `viewCropPx` to `edit_trace_outline` to render zoomed local verification overlays on small features without changing the ROI or contour coordinates.
+- Local photo tracing and outline editing now flag possible fold-backs, sharp reversals and small protrusions in `suspectSegments`.
+- Use `viewCropPx` in `edit_trace_outline` to zoom in on a feature without changing the traced region or the saved outline.
+
+## 1.39.0 — 2026-12-14
+
+- The single-SVG bin planner now tries a crossing finger scoop, then an end scoop. It preserves enclosed islands and warns when neither option fits the smallest bin.
+
+## 1.38.1 — 2026-12-13
+
+- Store local CLI/MCP diagnostic photo overlays under `.pocketry-cache/overlays/` with bounded pruning (32 newest files / 32 MiB total) instead of accumulating PNGs in the library root.
+- Hide vertex labels by default in `edit_trace_outline` when reopening an outline with `edits: []` so final visual review matches the tracing guide without extra flags.
 
 ## 1.38.0 — 2026-12-11
 
