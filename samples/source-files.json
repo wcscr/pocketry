@@ -975,12 +975,53 @@
           "sha256": "b6271421053f348a880ada225da878be44f3c72318fb388ffcbd2c28914c8610"
         }
       ]
+    },
+    {
+      "directory": "ultim8-accessory-bin",
+      "model": {
+        "file": "ultim8-accessory-bin.3mf",
+        "sourceFile": "ultim8-accessory-bin.pocketry.json",
+        "processing": "Exported in Pocketry 1.40.0 as a single painted object with the Bambu 3MF option. The geometry and paint assignments match the original November 16 export. Only the two palette colors changed.",
+        "sha256": "38b9592289201211479b03784eb621ccdd2432a1264cfa7418e4465dc0e96269"
+      },
+      "project": {
+        "file": "ultim8-accessory-bin.pocketry.json",
+        "sourceFile": "ULTIM8-Deluxe-Wide-shallow-bin-14x12x6-half-compatible-multicolor-2026-11-16_13-16-02-044.pocketry.json",
+        "processing": "Migrated the supplied project to schema 69, renamed it, removed editing history and transform origins, and matched the colors to the print photos. Pocket geometry and lettering are unchanged.",
+        "sha256": "4263f840c49dd58557c2dfcfa68c852ea16f0c6e52dade77fd6d66646d9135f0"
+      },
+      "photos": [
+        {
+          "file": "photos/printed-bin-loaded.jpg",
+          "sourceFile": "20261214_093408.jpg",
+          "processing": "Oriented for upright viewing and resized to 2400 × 1800 pixels. JPEG without embedded metadata. No generative edits.",
+          "sha256": "ab92e0557349456522b16b42195d2cc8d0e3dcb50ce31a696bf4facba7e53bb3"
+        },
+        {
+          "file": "photos/printed-bin-overhead.jpg",
+          "sourceFile": "20261119_083420.jpg",
+          "processing": "Oriented for upright viewing and resized to 2400 × 1800 pixels. JPEG without embedded metadata. No generative edits.",
+          "sha256": "652a304ec2cca69b7b15732591cda89b8aa9c40c3f05c6329eeab962dbf65c82"
+        },
+        {
+          "file": "photos/printed-bin-empty.jpg",
+          "sourceFile": "20261119_082458.jpg",
+          "processing": "Oriented for upright viewing and resized to 2400 × 1800 pixels. JPEG without embedded metadata. No generative edits.",
+          "sha256": "57fe347e27193dcbd942dee86d748bff44ad4cb0e0d568541651067e29bec59f"
+        },
+        {
+          "file": "photos/printed-bin-drawer.jpg",
+          "sourceFile": "20261214_093327.jpg",
+          "processing": "Oriented for upright viewing and resized to 2400 × 1800 pixels. JPEG without embedded metadata. No generative edits.",
+          "sha256": "08f98e488933a73fddc716998d12300e2e23f83bde626da618398f58bdc5fad7"
+        }
+      ]
     }
   ],
   "library": {
     "file": "pocketry-sample-library.json",
-    "projectCount": 17,
-    "description": "All 17 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "f6619b1ca4ee2ed17e908b067c9f96dae7bcf6096883d92b54dfeda616263c47"
+    "projectCount": 18,
+    "description": "All 18 sample project JSONs, included verbatim in Pocketry library-backup format.",
+    "sha256": "a6afcf62599e98395d696375cb636802053bac543cc20bbb7cbb4de09fd69234"
   }
 }

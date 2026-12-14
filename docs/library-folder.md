@@ -206,11 +206,12 @@ files or remove old ones.
 ## Scan costs
 
 Run `node --import tsx scripts/measure-library-folder.ts 12` from a checkout
-to measure a directory with the 17 checked-in sample designs, 40 folder
+to measure a directory with the checked-in sample designs, 40 folder
 revisions per design, and 12 retained editor-history entries per snapshot.
-On the qualification Mac with Node 26.13.1, the 680-revision, 20.5 MiB fixture
-took 1.62 seconds on the first list. Median cached-filesystem times from the
-following four runs were about 189 ms to list, 185 ms to read one project,
+On the qualification Mac with Node 26.13.1, the original 17-design fixture
+(680 revisions, 20.5 MiB) took 1.62 seconds on the first list. Median
+cached-filesystem times from the following four runs were about 189 ms
+to list, 185 ms to read one project,
 and 405 ms for a checked save. These are Node filesystem timings.
 The journal keeps snapshots for changed projects and reads revision files
 for each scan. It is suited to named saves and batched changes within the

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a [Wham Bam Systems ULTIM8 JIG accessory bin](samples/ultim8-accessory-bin/) with an editable project, a two-color 3MF, and four print photos.
+
 ## 1.40.0 — 2026-12-14
 
 - Local photo tracing and outline editing now flag possible fold-backs, sharp reversals and small protrusions in `suspectSegments`.
