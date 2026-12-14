@@ -265,6 +265,9 @@ it("keeps Editable curves and Symmetry & straighten available while advanced out
   expect(host.querySelector("#editable-curves")).not.toBeNull();
   expect(symmetry()?.disabled).toBe(false);
   expect(symmetry()?.closest("[hidden]")).toBeNull();
+  const resize = host.querySelector<HTMLButtonElement>('#trace-settings-detect [data-testid="button-resize-outline"]')!;
+  expect(resize.disabled).toBe(false);
+  expect(resize.closest("[hidden]")).toBeNull();
   expect(tools()).toEqual([null, null]);
   const history = trace.history;
   setExperimentalTools(true);
@@ -314,6 +317,7 @@ it("offers focused action hints without opening tools or changing the outline", 
   expect(host.querySelector('[data-testid="button-position-contour"]')?.textContent).toBe("Move & rotate outline");
   const { outline, history, mode } = trace;
   const hints = [
+    ["resizing the outline", "ruler or calipers"],
     ["symmetry and straightening", "straighten the photo and outline together"],
     ["adding a manual contour", "different pocket depth in Bin"],
     ["importing an outline from file", "Load a closed SVG outline"],
