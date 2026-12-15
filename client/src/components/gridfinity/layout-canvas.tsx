@@ -2424,7 +2424,7 @@ function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBand
                 : isMobile ? "Drag the object to move. Drag corners to resize or the round handle to rotate." : "Drag to move · Option skips position snap · corners resize (Option from center) · round handle rotates"
               : spec.surfaceTexts.length > 0
                 ? isMobile ? "Drag text to move. Drag the round handle to rotate. Tap text to edit it." : "Drag text to move · Drag the round handle to rotate · Double-click to edit text"
-              : isMobile ? "Tap an object to select it. Use the hand to pan and pinch to zoom." : "Click an object to select · Shift-drag pans · Ctrl-scroll zooms"}
+              : touchControls ? "Tap an object to select it. Use the hand to pan and pinch to zoom." : "Click an object to select · Shift-drag pans · Ctrl-scroll zooms"}
       </WorkflowHint>
       )}
       {selected && magnifiedPoint && (() => {

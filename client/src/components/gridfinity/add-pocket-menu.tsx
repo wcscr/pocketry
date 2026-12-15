@@ -3,6 +3,7 @@ import { useExperimentalFeatures } from "@/state/experimental-features";
 import { useState } from "react";
 import { SvgPocketDialog } from "./svg-pocket-dialog";
 import { BasicPocketDialog } from "./basic-pocket-dialog";
+import { HollowPocketDialog } from "./hollow-pocket";
 import { ChevronDown, CircleDot, Circle, RectangleHorizontal, Square, Type, Upload } from "lucide-react";
 import { AddObjectButton } from "./add-object-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -27,6 +28,7 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
   const addFingerAccess = useAddFingerAccess(onStart);
   const hasTouch = useHasTouchInput();
   const [svgOpen, setSvgOpen] = useState(false);
+  const [needsSolid, setNeedsSolid] = useState(false);
   const [dimensionKind, setDimensionKind] = useState<BasicPocketShape | null>(null);
   const draw = (kind: BasicPocketShape, drawDepthMm?: number) => {
     onStart?.();
@@ -44,6 +46,7 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
       {(["rectangle", "square", "circle"] as const).map((kind: BasicPocketShape) => {
         const Icon = kind === "circle" ? Circle : kind === "square" ? Square : RectangleHorizontal;
         return <DropdownMenuItem key={kind} className="[@media(pointer:coarse)]:min-h-11" onSelect={() => {
+          if (spec.fill !== "solid") { setNeedsSolid(true); return; }
           onStart?.();
           if (isMobile || hasTouch) setDimensionKind(kind);
           else draw(kind);
@@ -64,6 +67,7 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
       </>}
     </DropdownMenuContent>
   </DropdownMenu>
+    {needsSolid && <HollowPocketDialog onClose={() => setNeedsSolid(false)} />}
     {svgOpen && <SvgPocketDialog onClose={() => { setSvgOpen(false); if (isMobile) setPanelOpen(false); }} />}
     {dimensionKind && <BasicPocketDialog key={dimensionKind} kind={dimensionKind}
       onClose={() => { setDimensionKind(null); if (isMobile) setPanelOpen(false); }}

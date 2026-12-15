@@ -1,4 +1,4 @@
-import { EMPTY_PROJECT, flushHydration, openSettingsSection, rectangularShape, renderPage, selectPocket } from "./bin-designer.test-support";
+import { EMPTY_PROJECT, clickBinHistory, flushHydration, openSettingsSection, rectangularShape, renderPage, selectPocket } from "./bin-designer.test-support";
 import * as React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { parseBinSpec } from "@shared/gridfinity/types";
@@ -37,6 +37,63 @@ function resize(mobile: boolean) {
     window.dispatchEvent(new Event("resize"));
   });
 }
+
+it("settles a pending dimension once before following an Interior warning", async () => {
+  window.history.replaceState(null, "", "/bin?layout=workflow");
+  const shape = rectangularShape("tool", "Driver");
+  const cutout = parseCutoutPlacement({ id: "cut", shapeId: shape.id, position: { x: 0, y: 0 } });
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "none" });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec, shapes: [shape], cutouts: [cutout] });
+  const { container, unmount } = renderPage();
+  try {
+    await flushHydration();
+    openSettingsSection(container, "size");
+    const height = container.querySelector<HTMLInputElement>("#bin-height-units")!;
+    React.act(() => {
+      height.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(height, "7");
+      height.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click(container, '[data-active-issue="cutouts-require-solid-fill"]');
+    await finishNavigation();
+    expect(document.activeElement?.id).toBe("bin-solid-fill");
+    expect(currentSpec()).toEqual({ ...spec, heightUnits: 7 });
+    clickBinHistory(container, "undo");
+    expect(currentSpec()).toEqual(spec);
+  } finally { unmount(); }
+});
+
+it.each([
+  { shape: "Rectangle", mobile: false }, { shape: "Square", mobile: true }, { shape: "Circle", mobile: false },
+])("preflights $shape in Hollow before starting a tool or creating a pocket", async ({ shape, mobile }) => {
+  window.history.replaceState(null, "", "/bin?layout=workflow");
+  viewport.mobile = mobile;
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "none" });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  const { container, unmount } = renderPage({ mobile });
+  try {
+    await flushHydration();
+    const canvas = container.querySelector('[data-testid="bin-viewport-stub"]');
+    const open = () => {
+      React.act(() => container.querySelector('[data-testid="toolbar-add-object"]')!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      React.act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === shape + " pocket")!.click());
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Pockets need a solid interior");
+    };
+    const choose = (name: string) => React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+      .find(button => button.textContent === name)!.click());
+    open();
+    choose("Cancel");
+    expect(currentSpec()).toEqual(spec);
+    open();
+    choose("Go to Interior");
+    await finishNavigation();
+    expect(document.activeElement?.id).toBe("bin-solid-fill");
+    expect(currentSpec()).toEqual(spec);
+    expect(vi.mocked(useBinGeometry).mock.lastCall![2]!.cutouts).toEqual([]);
+    expect(container.querySelector('[data-testid="bin-viewport-stub"]')).toBe(canvas);
+  } finally { unmount(); }
+});
 
 it.each([
   { layout: "standard", mobile: false }, { layout: "workflow", mobile: false },

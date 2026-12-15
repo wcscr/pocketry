@@ -22,7 +22,7 @@ import { labelTabSurfaces, surfaceTextTabKey } from "@shared/gridfinity/label-ta
 import { LabelLocationPicker, LabelPositionFields, labelRowColumns } from "./label-placement-controls";
 import { useBin } from "@/state/bin-store";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { placeSurfaceTextOnTab } from "@/lib/gridfinity/surface-text";
+import { LabelRecovery, useLabelLocation } from "./label-recovery";
 
 type SurfaceTextNumberKey = "sizeMm" | "symbolSizeMm" | "symbolGapMm" | "symbolRotationDeg" | "heightMm" | "rotationDeg";
 
@@ -39,6 +39,7 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
   const inspector = useSelectionInspector();
   const openObjectMenu = useBinObjectContextMenu();
   const addText = useAddSurfaceText(onPositionText);
+  const move = useLabelLocation();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const update = (labels: SurfaceText[], historyLabel: string, transient = false) =>
     dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: labels }, historyLabel, transient });
@@ -63,13 +64,9 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
         data-testid={`surface-text-row-${label.id}`} onContextMenu={event => { if (!usesNativeEditingMenu(event.target) && openObjectMenu?.({ kind: "text", id: label.id }, contextMenuPoint(event))) event.preventDefault(); }}>
         <span aria-hidden="true" className="w-4 text-center text-xs tabular-nums text-muted-foreground">{index + 1}</span>
         <LabelLocationPicker label={`Location for ${name}`}
+          placeholder={spec.fill === "solid" ? "Choose location" : "Place"}
           location={onTab ? surfaceTextTabKey(spec, label, shelves) : "bin"}
-          locations={locations} onChange={location => {
-            const { orphanedTab: _anchor, ...placed } = label;
-            const next = location === "bin" ? { ...placed, surface: "bin" as const }
-              : placeSurfaceTextOnTab(spec, label, location);
-            update(spec.surfaceTexts.map(item => item.id === label.id ? next : item), "Move surface text");
-          }} />
+          locations={locations} onChange={key => move(label.id, key === "bin" ? { surface: "bin" } : { surface: "label-tab", key })} />
         {renamingId === label.id ? <EditableObjectName key={label.id} kind="surface-text" name={name}
           onRename={name => update(spec.surfaceTexts.map(item => item.id === label.id ? { ...item, name } : item), "Rename surface text")}
           onDone={() => setRenamingId(null)} /> : <button type="button" className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
@@ -83,6 +80,7 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
         <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Remove ${name}`}
           onClick={() => update(spec.surfaceTexts.filter(item => item.id !== label.id), "Remove surface text")}><Trash2 className="h-3.5 w-3.5" /></Button>
         </ObjectActions>
+        {onTab && spec.fill === "solid" && <LabelRecovery id={label.id} />}
       </div>; })}
     </div>
     {canAddFixedText && <AddObjectButton className="w-full" disabled={labels.length >= 32} onClick={addText} data-testid="button-add-surface-text">Add text</AddObjectButton>}
@@ -171,6 +169,7 @@ function TextEditor({ label, index, onChange, onRemove }: {
   const id = useId();
   const { spec } = useBin();
   const { draft, error, change, commit, changeSymbol } = useSurfaceTextWording(label);
+  const move = useLabelLocation();
   const numeric = (key: SurfaceTextNumberKey,
     name: string, unit: "mm" | "°", min: number, max: number, step: number, caption = name) =>
     <Label className="block min-w-0 space-y-1 text-xs">
@@ -202,7 +201,7 @@ function TextEditor({ label, index, onChange, onRemove }: {
       <div className="flex items-center gap-2">
         <Label htmlFor={`${id}-surface`} className="shrink-0 text-xs">Surface</Label>
         <Select value={surfaceTextSurface(spec, label)} disabled={spec.fill === "none"} onValueChange={(surface: "bin" | "label-tab") => {
-          onChange(surface === "label-tab" ? placeSurfaceTextOnTab(spec, { ...label, surface }) : { surface });
+          move(label.id, { surface });
         }}>
           <SelectTrigger id={`${id}-surface`} aria-label="Text surface" className="h-8 min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>

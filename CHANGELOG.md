@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.40.4 — 2026-12-15
+
+- Added recovery for labels moved by an interior change and a shortcut to Interior when a hollow bin cannot accept pockets.
+- Added Fit to the 3D view and kept automatic framing through layout changes until you pan or zoom.
+
 ## 1.40.3 — 2026-12-15
 
 - Kept the photo still while selecting a Trace region and added a warning when the outline may be clipped.

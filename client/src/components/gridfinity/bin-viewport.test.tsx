@@ -10,13 +10,14 @@ import { surfaceTextSchema } from "@shared/gridfinity/surface-text";
 import { OrbitControls, type OrbitControlsProps } from "@react-three/drei";
 
 const canvasFailure = vi.hoisted(() => ({ active: false, children: null as React.ReactNode }));
+const scene = vi.hoisted(() => ({ current: null as null | { camera: PerspectiveCamera; controls: OrbitController; size: { width: number; height: number } } }));
 vi.mock("@react-three/fiber", () => ({
   Canvas: ({ children }: { children: React.ReactNode }) => {
     if (canvasFailure.active) throw new Error("WebGL context lost");
     canvasFailure.children = children;
     return <div data-testid="canvas-stub" />;
   },
-  useThree: vi.fn(),
+  useThree: (select: (state: NonNullable<typeof scene.current>) => unknown) => select(scene.current!),
 }));
 
 vi.mock("@react-three/drei", () => ({
@@ -32,10 +33,72 @@ import { parseCutoutPlacement } from "@shared/gridfinity/cutout";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { createBasicPocket } from "@/lib/gridfinity/basic-shape";
 import type { PocketEditor } from "./pocket-transform-scene";
-import { BinViewport, type MaterialColorTarget, type BinViewportProps } from "./bin-viewport";
+import { BinViewport, CameraFit, type MaterialColorTarget, type BinViewportProps } from "./bin-viewport";
+import { fitDistanceMm } from "@/lib/gridfinity/camera-fit";
 import type { Outline } from "@shared/geometry/types";
 
 const mounted: Array<() => void> = [];
+
+it("fits actual panel sizes and peg bottoms after orbit, respects dolly and pan until Fit or a new project", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const root = createRoot(document.createElement("div"));
+  const element = document.createElement("canvas");
+  const size = { widthMm: 300, lengthMm: 50, heightMm: 20, bottomZMm: -8 };
+  const camera = new PerspectiveCamera(40, 1, 1, 6000);
+  camera.position.set(150, -170, 130);
+  const controls = new OrbitController(camera, element);
+  let project = Symbol("A"), fitRequest = 0;
+  const render = (width: number, height: number) => {
+    scene.current = { camera, controls, size: { width, height } };
+    React.act(() => root.render(<CameraFit size={size} fitRequest={fitRequest} projectVisit={project} />));
+    React.act(() => vi.advanceTimersByTime(34));
+  };
+  const distance = () => camera.position.distanceTo(controls.target);
+  const direction = () => camera.position.clone().sub(controls.target).normalize();
+  try {
+    render(1024, 768);
+    expect(controls.target.z).toBe(2);
+    expect(distance()).toBeCloseTo(fitDistanceMm(size, 40, 1024 / 768));
+    controls.dispatchEvent({ target: controls, type: "start" });
+    const before = distance();
+    const reverse = direction().negate();
+    camera.position.copy(controls.target).addScaledVector(reverse, before);
+    controls.update();
+    const rotated = direction();
+    render(768, 1024); render(390, 800);
+    expect(distance()).toBeCloseTo(before);
+    controls.dispatchEvent({ target: controls, type: "end" });
+    vi.advanceTimersByTime(34);
+    expect(distance()).toBeCloseTo(fitDistanceMm(size, 40, 390 / 800));
+    expect(direction().distanceTo(rotated)).toBeLessThan(1e-6);
+    controls.dispatchEvent({ target: controls, type: "start" });
+    camera.position.lerp(controls.target, 0.75);
+    controls.dispatchEvent({ target: controls, type: "end" });
+    const manual = distance();
+    render(1024, 768);
+    expect(distance()).toBeCloseTo(manual);
+    fitRequest++;
+    render(0, 0);
+    expect(distance()).toBeCloseTo(manual);
+    render(1024, 768);
+    expect(distance()).toBeCloseTo(before);
+    controls.dispatchEvent({ target: controls, type: "start" });
+    controls.target.x += 10;
+    camera.position.x += 10;
+    controls.dispatchEvent({ target: controls, type: "end" });
+    render(768, 1024);
+    expect(controls.target.x).toBe(10);
+    project = Symbol("B");
+    render(768, 1024);
+    expect(controls.target.x).toBe(0);
+    expect(distance()).toBeCloseTo(fitDistanceMm(size, 40, 768 / 1024));
+  } finally {
+    React.act(() => root.unmount());
+    controls.dispose();
+    scene.current = null;
+  }
+});
 
 afterEach(() => {
   experimental.enabled = true;

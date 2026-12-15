@@ -15,6 +15,37 @@ import type { HandlerContext, TransferableResult } from "@/lib/worker/host";
 import { placeSurfaceTextOnTab } from "./surface-text";
 import { createBasicPocket } from "./basic-shape";
 import { surfaceTextIssueText } from "./surface-text.test-support";
+import { fingerHoleSchema } from "@shared/gridfinity/cutout";
+import { relocateLabel } from "./label-location";
+
+it("blocks stranded SOCKETS, exports the explicit repair, and rechecks actual pocket intersections", async () => {
+  const label = surfaceTextSchema.parse({ id: "sockets", text: "SOCKETS", sizeMm: 5, surface: "bin",
+    position: { x: 0, y: 24 }, rotationDeg: 5 });
+  const solid = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, surfaceTexts: [label] });
+  const hollow = parseBinSpec({ ...solid, fill: "none" });
+  const returned = parseBinSpec({ ...hollow, fill: "solid" });
+  const pocket = createBasicPocket("rectangle", { x: -15, y: -20 }, { x: 15, y: 10 }, "socket")!;
+  const fingerHoles = [fingerHoleSchema.parse({ id: "access", center: { x: 15, y: -10 } })];
+  const cutouts = [pocket.cutout];
+  const layout = { cutouts, fingerHoles, shapesById: new Map([[pocket.shape.id, pocket.shape]]) };
+  const stack = [solid, hollow, returned].map(spec => ({ doc: { spec, cutouts, fingerHoles }, label: "Interior" }));
+  const repaired = { ...returned, surfaceTexts: relocateLabel({ index: 2, stack }, label.id, { surface: "bin", restore: true })! };
+  await withKernel(kernel => {
+    expect(surfaceTextIssueText(buildBinWithCutouts(kernel, returned, layout, PREVIEW_QUALITY))).toContain("needs a label tab");
+    const result = buildBinWithCutouts(kernel, repaired, layout, EXPORT_QUALITY);
+    expect(result.textParts.map(part => part.label)).toEqual([label]);
+    expectClosedStl(extractPrintableMeshData(kernel, result.solid));
+    const archive = writeThreeMf([
+      { name: "Bin", mesh: extractPrintableMeshData(kernel, result.bodySolid) },
+      { name: label.text, mesh: extractPrintableMeshData(kernel, result.textParts[0].solid) },
+    ], { assemble: true });
+    const model = strFromU8(unzipSync(archive)["3D/3dmodel.model"]);
+    expect(model).toContain('name="SOCKETS"');
+    expect(model.match(/<component /g)).toHaveLength(2);
+    const moved = { ...layout, cutouts: [{ ...pocket.cutout, position: label.position }] };
+    expect(surfaceTextIssueText(buildBinWithCutouts(kernel, repaired, moved, PREVIEW_QUALITY))).toContain("clear of pockets");
+  });
+});
 
 const reported = parseBinSpec({ gridX: 4, gridY: 4, gridPitch: "half", heightUnits: 5.5, lip: "none", fill: "none",
   wallSlant: { axis: "y", angleDeg: 30 }, bottomFilletRadiusMm: 8,
