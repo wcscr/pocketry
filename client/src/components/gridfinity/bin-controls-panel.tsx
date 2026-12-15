@@ -208,7 +208,8 @@ import { PocketSplitControls } from "./pocket-split-controls";
 import { changeBinGridPitchPreservingSize } from "@shared/gridfinity/grid-pitch";
 import { PocketDepthSummary, PocketInsertionControls, PocketMeasurements, PocketSizeInputs, PositionInputs } from "./pocket-measurements";
 import { ObjectGroupControls } from "./object-group-controls";
-import { ExportConfirmationDialog, ProjectBackupOption } from "./export-confirmation-dialog";
+import { ExportConfirmationDialog } from "./export-confirmation-dialog";
+import { ThreeMfDialog, type ThreeMfFormat } from "./three-mf-dialog";
 import { FingerAccessShapeControls } from "./finger-access-shape-controls";
 import { INITIAL_BIN_SPEC, binReducer, useBin, type BinState } from "@/state/bin-store";
 import { useShapeLibrary } from "@/state/shape-library";
@@ -257,7 +258,7 @@ export interface BinControlsPanelProps {
   building: boolean;
   previewIsDraft?: boolean;
   exporting: boolean;
-  onExport: (format: "3mf" | "3mf-multicolor" | "3mf-bambu" | "3mf-prusa" | "stl", includeProject: boolean) => void;
+  onExport: (format: ThreeMfFormat | "stl", includeProject: boolean) => void;
   onExportSnapLabels: () => void;
   onExportFitCheck: (cutoutId: string, depthMm: number, includeProject: boolean) => void;
   onExportSurfaceFitCheck: (thicknessMm: number, includeProject: boolean, style: SurfaceFitCheckStyle) => void;
@@ -578,8 +579,7 @@ export function BinControlsPanel({
   const [projectNameOpen, setProjectNameOpen] = useState(false);
   const projectNameButtonRef = useRef<HTMLButtonElement>(null);
   const projectNameReturnFocusRef = useRef<HTMLButtonElement | null>(null);
-  const threeMfTitleRef = useRef<HTMLHeadingElement>(null);
-  const [includeThreeMfProject, setIncludeThreeMfProject] = useState(false);
+  const threeMfTrigger = useRef<HTMLButtonElement>(null);
   const [pendingExport, setPendingExport] = useState<{
     title: string;
     description: string;
@@ -798,8 +798,12 @@ export function BinControlsPanel({
             className="space-y-3 rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-3"
             data-testid="export-preview-layout"
           >
-            <div>
-              <SettingLabel label="Export fit check" hint="Print a thin template and try the actual tools before printing the full bin. Choose the full pocket-layout surface or 5 mm wide bands around tool openings. Tool outlines omit the bin perimeter and separate finger access features; widely spaced tools print as separate pieces. Thickness sets the printed height. Surface templates omit the base, walls, label tab, and stacking lip, so they do not test pocket depth or baseplate fit." />
+            <div className="flex items-center gap-2">
+              <FitDiagram surface />
+              <div className="min-w-0">
+                <SettingLabel label="Surface fit test" hint="Check the whole surface or 5 mm wide bands around openings. Tool outlines omit the bin perimeter and separate finger access. Widely spaced tools print as separate pieces. This test omits the base, walls, label tab and stacking lip. Check depth and baseplate fit separately." />
+                <p className="text-xs">Try your tools in the printed openings.</p>
+              </div>
             </div>
 
             {(cutouts.length > 0 || fingerHoles.length > 0) && (
@@ -864,11 +868,15 @@ export function BinControlsPanel({
 
             {selectedCutout && selectedShape ? (
               <div className="space-y-2 border-t pt-2.5">
-                <div>
+                <div className="flex items-center gap-2">
+                  <FitDiagram />
+                  <div className="min-w-0">
                   <SettingLabel label="Tool fit template" hint={selectedCutout.profileBottom
                     ? "The source silhouette, including its Trace margin and profile scale. Use a surface fit test to check the straight slot width."
                     : "A filled tool outline without the bin or finger access features. Includes its Trace margin, signed pocket clearance, and outline corner rounding."} />
+                  <p className="text-xs">Print a solid silhouette of the selected tool.</p>
                   <p className="truncate text-xs font-medium" title={pocketName(selectedCutout, selectedShape)}>{pocketName(selectedCutout, selectedShape)}</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Label className="w-20 shrink-0 text-xs">Thickness</Label>
@@ -2812,7 +2820,8 @@ export function BinControlsPanel({
                 className="flex-1"
                 size="sm"
                 disabled={exporting || hasErrors}
-                onClick={() => { setIncludeThreeMfProject(false); setThreeMfDialogOpen(true); }}
+                ref={threeMfTrigger}
+                onClick={() => setThreeMfDialogOpen(true)}
                 id="save-3mf" data-testid="button-export-3mf"
               >
                 <Box className="h-4 w-4" />
@@ -3057,123 +3066,17 @@ export function BinControlsPanel({
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={threeMfDialogOpen} onOpenChange={setThreeMfDialogOpen}>
-        <DialogContent className="max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] grid-cols-1 overflow-y-auto sm:max-w-md" onOpenAutoFocus={(event) => {
-          // Start at the dimensions, even when the export choices need scrolling.
-          event.preventDefault();
-          threeMfTitleRef.current?.focus({ preventScroll: true });
-        }}>
-          <DialogHeader className="min-w-0 pr-6 text-left">
-            <DialogTitle ref={threeMfTitleRef} tabIndex={-1}>Include multiple colors in the 3MF?</DialogTitle>
-            <DialogDescription>
-              {exportDimensions}{" "}
-              Choose a single printable body or preserve the material colors
-              selected in Materials &amp; Colors.
-            </DialogDescription>
-          </DialogHeader>
-          {hasFloorMaterialWarning && (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-floor-color-warning">
-              <p className="font-medium">Floor color may show on the underside.</p>
-              <p className="mt-1">Review the warnings on the canvas before exporting multiple colors. A shallower pocket or thinner color layer can keep the color inside the bin.</p>
-            </div>
-          )}
-          <ProjectBackupOption checked={includeThreeMfProject} onChange={setIncludeThreeMfProject} />
-          <div className="grid min-w-0 grid-cols-1 gap-2">
-            <Button
-              variant="outline"
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf", includeThreeMfProject);
-              }}
-              data-testid="button-export-single-color-3mf"
-            >
-              <Box className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Single-color 3MF</span>
-                <span className="block text-[11px] font-normal text-muted-foreground">
-                  {fixedTextCount ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
-                </span>
-              </span>
-            </Button>
-            {hasSelectedMulticolor && (
-              <div id="bambu-multicolor-import-warning" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-bambu-color-warning">
-                <p className="font-medium">Bambu Studio 2.9.1.70: separate-part color issue</p>
-                <p className="mt-1">Regular Multi-color 3MF loses colors on separate parts in this version. Use Bambu 3MF below to keep colors in one model. A fix for separate-part imports is in progress. <a href="https://github.com/wcscr/pocketry/issues/211" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Follow the fix</a>.</p>
-              </div>
-            )}
-            <Button
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              aria-describedby={hasSelectedMulticolor ? "bambu-multicolor-import-warning" : undefined}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf-multicolor", includeThreeMfProject);
-              }}
-              data-testid="button-export-multicolor-3mf"
-            >
-              <Palette className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Multi-color 3MF</span>
-                <span className="block text-[11px] font-normal opacity-80">
-                  {hasSelectedMulticolor
-                    ? `Separate ${[
-                        hasSelectedFloorColor
-                          ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)`
-                          : null,
-                        hasSelectedRimColor
-                          ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
-                          : null,
-                        hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
-                        fixedTextCount ? "colored text parts" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" and ")} for slicer assignment.`
-                    : "Add surface text, or choose a label background, floor, rim, or border color in Materials & Colors first."}
-                </span>
-              </span>
-            </Button>
-            <Button
-              variant="outline"
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf-bambu", includeThreeMfProject);
-              }}
-              data-testid="button-export-bambu-3mf"
-            >
-              <Palette className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Bambu 3MF</span>
-                <span className="block text-[11px] font-normal text-muted-foreground">One model with painted color regions; body, labels, and text are no longer separate named parts.</span>
-              </span>
-            </Button>
-            <Button
-              variant="outline"
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf-prusa", includeThreeMfProject);
-              }}
-              data-testid="button-export-prusa-3mf"
-            >
-              <Palette className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Prusa color preview 3MF</span>
-                <span className="block text-[11px] font-normal text-muted-foreground">Open as a project to set up filament slots and colors automatically in PrusaSlicer 2.9 and 3.0 alpha. Includes a preview printer setup; select your actual printer and print settings before printing.</span>
-              </span>
-            </Button>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setThreeMfDialogOpen(false)}>
-              Cancel
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {threeMfDialogOpen && <ThreeMfDialog trigger={threeMfTrigger} dimensions={exportDimensions}
+        hasText={!!fixedTextCount} floorWarning={hasFloorMaterialWarning} disabled={exporting || hasErrors}
+        onClose={() => setThreeMfDialogOpen(false)} onExport={onExport}
+        parts={hasSelectedMulticolor ? [
+          hasSelectedFloorColor ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)` : null,
+          hasSelectedRimColor
+            ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
+            : null,
+          hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
+          fixedTextCount ? "colored text parts" : null,
+        ].filter(Boolean).join(" and ") : null} />}
 
       {pendingExport && (
         <ExportConfirmationDialog
@@ -4423,4 +4326,14 @@ function AdvancedLinks({ linked, children }: { linked: boolean; children: ReactN
   const { enabled } = useExperimentalFeatures();
   if (!enabled && !linked) return null;
   return linked ? <>{children}</> : <details className="group/links border-t pt-1 text-xs" data-testid="linked-copies-disclosure"><summary className="flex cursor-pointer items-center justify-between gap-2 py-2 font-medium">Linked copies<ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open/links:rotate-180" /></summary>{children}</details>;
+}
+
+/** A cut-through surface and its filled counterpart use the same silhouette. */
+function FitDiagram({ surface = false }: { surface?: boolean }) {
+  const tool = "M18 10h13a8 8 0 0 1 0 16H18a8 8 0 0 1 0-16Z";
+  return <svg aria-hidden data-fit-diagram={surface ? "surface" : "tool"} width="58" height="36" viewBox="0 0 58 36"
+    className="shrink-0 text-indigo-700 dark:text-indigo-300" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+    <path fillRule="evenodd" fill="currentColor" fillOpacity={surface ? 0.18 : 0.8}
+      d={surface ? "M7 3H51Q55 3 55 7V29Q55 33 51 33H7Q3 33 3 29V7Q3 3 7 3Z M44 12h6v12h-6Z " + tool : tool} />
+  </svg>;
 }

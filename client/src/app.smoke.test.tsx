@@ -421,7 +421,8 @@ describe("App", () => {
     });
     const help = document.querySelector<HTMLElement>('[role="dialog"]');
     expect(help?.querySelectorAll("ol > li")).toHaveLength(7);
-    expect(help?.textContent).toContain("Workflow + properties");
+    expect(help?.textContent).toContain("Two panels");
+    expect(help?.textContent).toContain("One panel");
     expect(help?.textContent).toContain("Confirm scale");
     expect(help?.textContent).toContain("Add to Bin");
     expect(help?.textContent).toContain("Export Tool Outline");

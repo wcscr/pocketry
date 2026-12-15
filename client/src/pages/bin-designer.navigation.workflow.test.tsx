@@ -1,4 +1,4 @@
-import { EMPTY_PROJECT, clickBinHistory, flushHydration, openSettingsSection, rectangularShape, renderPage, selectPocket } from "./bin-designer.test-support";
+import { EMPTY_PROJECT, clickBinHistory, experimentalSettings, flushHydration, openSettingsSection, rectangularShape, renderPage, selectPocket } from "./bin-designer.test-support";
 import * as React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { parseBinSpec } from "@shared/gridfinity/types";
@@ -215,6 +215,33 @@ it.each([
     expect(currentSpec()).toEqual(spec);
     expect(vi.mocked(useBinGeometry).mock.lastCall![2]!.cutouts).toEqual([cutout]);
     expect(container.querySelector('[data-testid="bin-viewport-stub"]')).toBe(canvas);
+  } finally { unmount(); }
+});
+
+it("keeps the active label and committed edit while switching between One panel and Two panels", async () => {
+  window.history.replaceState(null, "", "/bin?layout=workflow");
+  const label = surfaceTextSchema.parse({ id: "layout-label", text: "M3", position: { x: 0, y: 0 } });
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, surfaceTexts: [label] });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  const { container, unmount } = renderPage();
+  try {
+    await flushHydration();
+    click(container, '[data-testid="button-select-text-3d-layout-label"]');
+    const size = document.querySelector<HTMLInputElement>('[aria-label="Text size (mm)"]')!;
+    React.act(() => {
+      size.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(size, "7.5");
+      size.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    React.act(() => size.blur());
+    const edited = currentSpec();
+    expect(edited.surfaceTexts[0].sizeMm).toBe(7.5);
+    for (const layout of ["standard", "workflow"] as const) {
+      React.act(() => experimentalSettings.setEditorLayout(layout));
+      expect(localStorage.getItem("pocketry:editor-layout")).toBe(layout);
+      expect(currentSpec()).toEqual(edited);
+      expect(container.querySelector('[data-testid="button-select-surface-text-layout-label"]')?.getAttribute("aria-pressed")).toBe("true");
+    }
   } finally { unmount(); }
 });
 

@@ -367,6 +367,8 @@ describe("BinDesignerPage", () => {
       openSettingsSection(container, "export");
       if (kind.startsWith("surface-") || kind === "fit-check") {
         await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-export-open-fit-check"]')!.click());
+        expect(container.querySelector('[data-fit-diagram="surface"]')).not.toBeNull();
+        if (kind === "fit-check") expect(container.querySelector('[data-fit-diagram="tool"]')).not.toBeNull();
       }
       if (kind === "surface-fit-test") {
         React.act(() => container.querySelector('[data-testid="select-surface-fit-test-style"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
@@ -381,11 +383,11 @@ describe("BinDesignerPage", () => {
       const bambuWarning = document.querySelector('[data-testid="export-bambu-color-warning"]');
       if (kind.endsWith("3mf")) {
         expect(bambuWarning?.textContent).toContain("Bambu Studio 2.9.1.70");
-        expect(bambuWarning?.textContent).toContain("Regular Multi-color 3MF loses colors on separate parts");
-        expect(bambuWarning?.textContent).toContain("Use Bambu 3MF below to keep colors in one model");
+        expect(bambuWarning?.textContent).toContain("loses colors on separate parts");
+        expect(bambuWarning?.textContent).toContain("Painted model for Bambu");
         expect(bambuWarning?.textContent).toContain("A fix for separate-part imports is in progress");
         expect(bambuWarning?.querySelector("a")?.getAttribute("href")).toBe("https://github.com/wcscr/pocketry/issues/211");
-        expect(document.querySelector('[data-testid="button-export-multicolor-3mf"]')?.getAttribute("aria-describedby")).toBe(bambuWarning?.id);
+        expect(document.querySelector('[data-testid="button-export-multicolor-3mf"]')?.getAttribute("aria-describedby")?.split(" ")).toContain(bambuWarning?.id);
         expect(document.querySelector('[data-testid="button-export-bambu-3mf"]')?.textContent).toContain("no longer separate named parts");
         expect(document.querySelector('[data-testid="button-export-prusa-3mf"]')?.textContent).toContain("select your actual printer and print settings before printing");
       } else {
@@ -485,7 +487,7 @@ describe("BinDesignerPage", () => {
     unmount();
   });
 
-  it("asks about 3MF colors and warns before discarding them in STL", () => {
+  it("shows all four 3MF outcomes, returns focus on cancel and warns before discarding colors in STL", async () => {
     const { container, unmount } = renderPage();
     openSettingsSection(container, "export");
 
@@ -497,8 +499,16 @@ describe("BinDesignerPage", () => {
       ).click();
     });
     expect(document.body.textContent).toContain(
-      "Include multiple colors in the 3MF?",
+      "Choose a 3MF format",
     );
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const choices = [...dialog.querySelectorAll<HTMLButtonElement>('button[data-testid^="button-export-"]')];
+    expect(choices.map(choice => choice.getAttribute("aria-label"))).toEqual([
+      "One color", "Separate parts", "Painted model for Bambu", "Prusa project preview",
+    ]);
+    expect(choices[0].textContent).toContain("discards");
+    expect(choices[3].textContent).toContain("PrusaSlicer 2.9 and 3.0 alpha");
+    expect(dialog.querySelectorAll("[data-format-overview] li")).toHaveLength(4);
     expect(
       document.querySelector('[data-testid="button-export-single-color-3mf"]'),
     ).not.toBeNull();
@@ -513,6 +523,7 @@ describe("BinDesignerPage", () => {
     React.act(() => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Cancel")!.click();
     });
+    await vi.waitFor(() => expect(document.activeElement).toBe(container.querySelector('[data-testid="button-export-3mf"]')));
     React.act(() => {
       (
         container.querySelector(
@@ -565,7 +576,9 @@ describe("BinDesignerPage", () => {
       expect(document.querySelector('[data-testid="export-bambu-color-warning"]')).toBeNull();
       const multicolorButton = document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!;
       expect(multicolorButton.disabled).toBe(true);
-      expect(multicolorButton.getAttribute("aria-describedby")).toBeNull();
+      expect(multicolorButton.getAttribute("aria-describedby")).not.toContain("bambu-multicolor-import-warning");
+      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-bambu-3mf"]')?.disabled).toBe(true);
+      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-prusa-3mf"]')?.disabled).toBe(true);
     } finally {
       unmount();
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.1 — 2026-12-15
+
+- Explained the four 3MF choices, illustrated both fit tests and added diagrams for the editor layouts.
+- Added a task index to Help and updated the quick start and mobile instructions.
+
 ## 1.42.0 — 2026-12-15
 
 - Made photo selection available directly from Welcome and simplified the empty Trace screen.

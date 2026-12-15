@@ -153,6 +153,7 @@ function sampleIndex(entries: CatalogEntry[]): string {
     "Search editable Pocketry sample designs by tool, brand, model, or feature. Browse fitted tool bins, print photos, and 3MF downloads.", `
   <h1>Pocketry sample projects</h1>
   <p>Open a sample to save an editable copy in Pocketry or download a 3MF to print. If a design is open, choose Save and open to keep it.</p>
+  <p>Choose <strong>Download editable backup</strong> to keep a project file. Check the fit with your own tools before printing a full bin.</p>
   <p><a href="${rawSamples}/pocketry-sample-library.json">Download the entire editable library</a> to import all designs in <a href="/bin">Bin</a> via <strong>Library → Import library</strong>.</p>
   <h2>Designs and downloads</h2>
   <div id="sample-search" class="sample-search" hidden>

@@ -162,7 +162,7 @@ describe("first-use welcome", () => {
     expect(storage.setItem).not.toHaveBeenCalled();
     await React.act(async () => dialog()!.querySelector<HTMLButtonElement>('[aria-label="About project storage"]')!.click());
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Projects save in this browser by default.");
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Export project");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Download editable backup");
   });
 
   it("welcomes desktop and phone users while keeping other routes unobstructed", async () => {

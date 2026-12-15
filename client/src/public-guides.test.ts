@@ -34,6 +34,16 @@ describe("public Pocketry guides", () => {
     expect(read("../README.md")).toContain(`[TUTORIAL: Your first Gridfinity bin](${video})`);
   });
 
+  it("matches the editor's current fit, export and backup choices", () => {
+    const guide = parseHtml(read("public/quick-start/index.html")).body.textContent;
+    for (const label of ["Extra pocket clearance", "Save 3MF", "One color", "Separate parts", "Painted model for Bambu",
+      "Prusa project preview", "Download editable backup", "Save to Library", "All settings"]) expect(guide).toContain(label);
+    expect(guide).toContain("Library → Open a sample");
+    expect(sampleIndex().body.textContent).toContain("Save and open");
+    expect(sampleIndex().body.textContent).not.toContain("Save to Library");
+    expect(sampleIndex().body.textContent).toContain("Download editable backup");
+    expect(sampleIndex().body.textContent).toContain("Import library");
+  });
   it.each(guides)("serves indexable guide content and editor links at %s", (route) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
     expect(guide.title).toContain("Pocketry");

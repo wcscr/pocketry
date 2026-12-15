@@ -36,6 +36,8 @@
           alt="Printed Gridfinity bin holding a Wolfbox air duster, nozzle adapters, and USB cable" width="1200" height="1029" />
         <figcaption>Printed Wolfbox MF70 air duster bin. <a href="/samples/wolfbox-mf70-airduster-kit/">Open the design or download the 3MF</a>.</figcaption>
       </figure>
+      <p>To start from an example, choose <strong>Library → Open a sample</strong>. A direct sample link opens an editable copy automatically in an empty editor. If a design is open, choose <strong>Save and open</strong> to keep it or <strong>Cancel</strong> to stay.</p>
+      <p>On a desktop, use <strong>Search</strong> or Ctrl/⌘+K to find a tool. On a phone, choose <strong>More options → Find tools and settings</strong>. In <strong>App settings → Editor layout</strong>, choose <strong>Two panels</strong> for separate steps and properties or <strong>One panel</strong> to keep them together.</p>
       <ol>
         <li>
           <h2>Photograph and scale the tool</h2>
@@ -43,15 +45,24 @@
         </li>
         <li>
           <h2>Trace the outline</h2>
-          <p>Choose <strong>Region → Set region</strong> and box the tool. Use <strong>Tool edges · white sheet</strong> on white paper or <strong>Color contrast</strong> for other backgrounds. Inspect the result with <strong>Edit outline</strong>. When it follows the tool, choose <strong>Add to Bin</strong>.</p>
+          <p>Choose <strong>Region → Set region</strong> and draw a box around the entire tool. Use <strong>Tool edges · white sheet</strong> on white paper or <strong>Color contrast</strong> for other backgrounds. Check the tip and any amber estimated edges against the photo. Use <strong>Edit outline</strong> to make corrections. When the outline follows the tool, choose <strong>Add to Bin</strong>.</p>
         </li>
         <li>
           <h2>Arrange the pockets</h2>
           <p>Set <strong>Bin size</strong> and arrange the pockets in <strong>Layout</strong>. Set each pocket’s depth and add finger access where you need room to lift the tool. For a standalone bin, choose <strong>Construction → Base &amp; mounting → Bottom → Flat bottom</strong>.</p>
+          <p>A traced outline already includes its <strong>Margin</strong>. Use <strong>Extra pocket clearance</strong> to adjust the space per edge after scaling. On a phone, tap the object and choose <strong>Adjust</strong> for common changes or <strong>All settings</strong> for the full editor.</p>
         </li>
         <li>
           <h2>Check the fit and export</h2>
-          <p>Use <strong>Check fit</strong> to export a thin fit-check STL. Print it at 100% scale and try your tools in the openings. Review pocket depth and floor thickness in <strong>3D</strong>. When the design is ready, choose <strong>Export → Save 3MF</strong> or <strong>Save STL</strong>. Use <strong>Project → Export project</strong> to keep an editable backup.</p>
+          <p>Use <strong>Check fit → Surface fit test</strong> to export a thin STL. Print it at 100% scale and try your tools in the openings. Review pocket depth and floor thickness in <strong>3D</strong>.</p>
+          <p>Choose <strong>Export → Save STL</strong> for a model without colors or <strong>Save 3MF</strong> for these options.</p>
+          <ul>
+            <li><strong>One color</strong> uses the body color.</li>
+            <li><strong>Separate parts</strong> keeps named parts for assigning colors in a slicer.</li>
+            <li><strong>Painted model for Bambu</strong> saves the colors in one model and discards the separate part names.</li>
+            <li><strong>Prusa project preview</strong> sets up filament slots and colors. Select your actual printer and print settings.</li>
+          </ul>
+          <p>Use <strong>Project → Save to Library</strong> to name your project. Choose <strong>Download editable backup</strong> to keep a .pocketry.json file. Keep the original photo separately.</p>
         </li>
       </ol>
       <p>The <a href="https://github.com/wcscr/pocketry#basic-process">photo-to-bin tutorial on GitHub</a> walks through the Wolfbox example with screenshots.</p>

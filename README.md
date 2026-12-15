@@ -141,11 +141,14 @@ depth or baseplate fit. The older screenshot shows a 1.2 mm test.
 ### 5. Export and print the finished bin
 
 Set every pocket's depth, then choose **Export → Save 3MF** or **Save STL**.
-Open it in your slicer at **100% scale** and check the layer preview. For color,
-choose **Multi-color 3MF**, **Bambu 3MF**, or **Prusa color preview 3MF**.
-Select your printer and materials before printing.
+STL saves geometry without colors. Choose the 3MF format that fits your slicer.
 
-![Current 3MF choices: Single-color, Multi-color, Bambu, and Prusa color preview](docs/images/export-3mf.jpg)
+- **One color** uses the body color.
+- **Separate parts** keeps named parts for assigning colors.
+- **Painted model for Bambu** keeps colors in one model and discards separate part names.
+- **Prusa project preview** sets up colors and filament slots. Select your actual printer and print settings.
+
+Open the file in your slicer at **100% scale** and check the layer preview before printing.
 
 ![The original printed black-and-orange Wolfbox bin with the duster, nozzles, and cable in place](docs/images/printed-bin-loaded.jpg)
 
@@ -161,7 +164,7 @@ It does not read project names or send queries anywhere. Escape returns to the e
 
 Choose **Save to Library** to keep named projects in this browser. Enable experimental
 features in **App settings** to choose **Local folder** in Library Settings.
-Use **Download editable backup** for a `.pocketry.json` backup. Keep the original photo
+Use **Download editable backup** for a `.pocketry.json` copy. Keep the original photo
 separately from the backup.
 
 To share an editable design, use [Open in Pocketry links](docs/open-in-pocketry.md)
