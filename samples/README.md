@@ -9,7 +9,8 @@ open in your slicer.
 
 [Open Pocketry](https://pocketry.xyz) · [Sample downloads](https://pocketry.xyz/samples/) · [Back to the project](../README.md)
 
-A direct sample link opens an editable copy automatically when the editor is empty.
+With an empty editor, a direct sample link opens an editable copy automatically
+in browser storage. If you use a connected folder, choose **Open a copy** to save it there.
 If you already have a design open, choose **Save and open** to keep it or **Cancel** to stay.
 For an unsaved draft, **Discard draft and open** skips saving it.
 To browse designs in Pocketry, choose **Library → Open a sample**. You can also add all 18 projects together.

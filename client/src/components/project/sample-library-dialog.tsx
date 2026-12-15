@@ -13,6 +13,7 @@ interface SampleLibraryDialogProps {
   link?: {
     current: string | null;
     draft: boolean;
+    writesToFolder: boolean;
     blocked: boolean;
     busy: boolean;
     open: (project: SampleProject) => Promise<boolean>;
@@ -130,14 +131,16 @@ function LinkedSample({ project, link, destination, busy, onCancel }: {
     setFailed(true);
     started.current = false;
   };
-  useEffect(() => {
-    if (!link.current && !failed) void run();
-  }, [link.current, failed, busy, link.blocked]);
   const switching = !!link.current;
+  // Only an empty browser library may import without a deliberate action.
+  const confirm = switching || link.writesToFolder;
+  useEffect(() => {
+    if (!confirm && !failed) void run();
+  }, [confirm, failed, busy, link.blocked]);
   return <Dialog open onOpenChange={next => { if (!next && !busy) onCancel(); }}>
     <DialogContent className="max-w-md">
       <DialogHeader>
-        <DialogTitle>{switching || failed || link.blocked ? `Open “${project.name}”?` : `Opening “${project.name}”…`}</DialogTitle>
+        <DialogTitle>{confirm || failed || link.blocked ? `Open “${project.name}”?` : `Opening “${project.name}”…`}</DialogTitle>
         <DialogDescription>
           {switching && <>Save “{link.current}” before switching. </>}
           An editable copy of the sample will be saved to {destination}.
@@ -146,8 +149,8 @@ function LinkedSample({ project, link, destination, busy, onCancel }: {
       {link.blocked && <p role="alert" className="text-sm">Cancel and check storage in Library before opening this sample.</p>}
       {failed && <p role="alert" className="text-sm text-destructive">Could not open the sample. Your current work is still open. Check storage in Library or download a backup.</p>}
       <div className="flex flex-col gap-2">
-        {!link.blocked && (switching || failed) && <Button className="min-h-11" disabled={busy} onClick={() => void run()}>
-          {switching ? "Save and open" : "Try again"}
+        {!link.blocked && (confirm || failed) && <Button className="min-h-11" disabled={busy} onClick={() => void run()}>
+          {switching ? "Save and open" : failed ? "Try again" : "Open a copy"}
         </Button>}
         {link.draft && !link.blocked && <Button className="min-h-11 text-destructive" variant="outline" disabled={busy}
           onClick={() => void run(true)}>Discard draft and open</Button>}

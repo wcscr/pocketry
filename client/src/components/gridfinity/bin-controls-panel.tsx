@@ -3330,6 +3330,8 @@ export function ProjectControls({
     const params = new URLSearchParams(search);
     params.delete("source");
     params.delete("project");
+    // A handled source must not turn into a second import when its dialog closes.
+    params.delete("sample");
     const remaining = params.toString();
     navigate(`${location}${remaining ? `?${remaining}` : ""}${fromFragment ? "" : hash}`, { replace: true });
   };
@@ -4088,6 +4090,7 @@ export function ProjectControls({
         link={linkedSampleId === null ? undefined : {
           current: activeProjectId || hasDraftWork ? currentProjectName || "Untitled project" : null,
           draft: unsavedDraft && !folderStatus?.confirmed,
+          writesToFolder: usingFolder,
           blocked: folderSaveBlocked || !!libraryError,
           busy: folderBusy,
           open: project => {
@@ -4181,7 +4184,8 @@ export function ProjectControls({
         <DialogContent className="max-h-[85dvh] overflow-y-auto" data-testid="open-link-dialog">
           <DialogHeader>
             <DialogTitle>{openLinkState?.kind === "confirm" ? "Open a linked design?" : openLinkState?.kind === "picker" ? "Choose a design to open" : openLinkState?.kind === "error" ? "Could not open this link" : "Opening linked design…"}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription role={openLinkState?.kind === "error" ? "alert" : undefined}
+              className={openLinkState?.kind === "error" ? "break-words text-destructive" : undefined}>
               {openLinkState?.kind === "confirm" ? <>Download the Pocketry file from <strong className="break-all">{openLinkState.origin}</strong>?</>
                 : openLinkState?.kind === "picker" ? "Choose a design from this library to open as an editable copy."
                 : openLinkState?.kind === "error" ? openLinkState.message : "Loading and checking the Pocketry JSON file."}
@@ -4193,7 +4197,6 @@ export function ProjectControls({
               {project.name}
             </Button>)}
           </div>}
-          {openLinkState?.kind === "error" && <p role="alert" className="text-sm text-destructive">{openLinkState.message}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setOpenLinkState(null); clearOpenLink(); }}>Close</Button>
             {openLinkState?.kind === "confirm" && <Button data-testid="button-confirm-link-download" onClick={() => {

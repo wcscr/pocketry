@@ -779,7 +779,8 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   editable sample designs across 16 example pages (including print photos and
   derived variants) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
-  Direct sample links open an editable copy automatically in an empty editor.
+  Direct sample links open an editable copy automatically in an empty editor
+  using browser storage. For a connected folder, choose **Open a copy** first.
   With a project open, choose **Save and open** or **Cancel**. Only discard
   an unsaved draft when the person explicitly asks you to.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
