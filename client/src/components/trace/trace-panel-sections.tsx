@@ -39,7 +39,7 @@ export function TracePanelSections({ children, onStartOver }: { children: ReactN
         const { id, summary, disabled } = child.props;
         const step = TRACE_WORKFLOW_SECTIONS.find(item => item.id === id);
         if (!step) return null;
-        if (id === "trace-settings-output") return <div key={id} data-property-tone={step.tone}
+        if (id === "trace-settings-output") return <div key={id} id={id} tabIndex={-1} data-property-tone={step.tone}
           className="property-heading flex w-full items-start gap-2 border-b border-l-2 px-3 py-3" role="group" aria-label="6. Add or Export">
           <span className="mt-3 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px]" aria-hidden>6</span>
           <div className="min-w-0 flex-1 space-y-2">{child.props.children}</div>

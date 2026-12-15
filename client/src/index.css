@@ -344,3 +344,9 @@ details[open] > .disclosure-summary .disclosure-chevron { transform: rotate(90de
   .property-surface input:not([type="checkbox"]):not([type="radio"]),
   .property-surface select, .property-surface [role="combobox"] { min-height: 2.75rem; }
 }
+
+[data-found-tool] {
+  outline: 3px solid hsl(var(--ring));
+  outline-offset: -2px;
+  border-radius: 0.375rem;
+}

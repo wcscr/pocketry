@@ -86,6 +86,7 @@ import { binWorkflowSections } from "./bin-workflow";
 import { PropertySurface } from "@/components/layout/property-surface";
 import { InspectorPanelSections } from "./inspector-panel-sections";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { projectActivityLabel, projectActionLabel, type FolderStatus } from "@/state/project-activity";
 import { usePanelState, useProjectStatusHost } from "@/components/layout/panel-context";
 import { Ultim8Link } from "@/components/ui/ultim8-link";
 import { FillHeightControl } from "./fill-height-control";
@@ -259,7 +260,7 @@ export interface BinControlsPanelProps {
   onExportLayout: (format: "dxf" | "svg", includeProject: boolean) => void;
   onAutoArrange: () => void;
   onExportProject: () => void;
-  onImportProject: (doc: ProjectDoc) => Promise<boolean>;
+  onImportProject: (doc: ProjectDoc, source?: "sample", saveDraft?: boolean) => Promise<boolean>;
   onOpenLinkedProject: (doc: ProjectDoc, name: string) => Promise<boolean>;
   projectLibraryReady: boolean;
   projectLibraryError?: string | null;
@@ -276,6 +277,7 @@ export interface BinControlsPanelProps {
   libraryStorage?: LibraryStorageControls;
   renderFolderLibrary?: (options: FolderLibraryActions) => React.ReactNode;
   renderFolderLibrarySettings?: (onRecovered: () => void) => React.ReactNode;
+  folderStatus?: FolderStatus;
   openedInFolder?: boolean;
   onExportLibrary: () => void;
   onExportCompactLibrary: () => void;
@@ -364,6 +366,7 @@ export function BinControlsPanel({
   libraryStorage,
   renderFolderLibrary,
   renderFolderLibrarySettings,
+  folderStatus,
   openedInFolder,
   onExportLibrary,
   onExportCompactLibrary,
@@ -513,6 +516,11 @@ export function BinControlsPanel({
     stopPocketInspection();
     const { id, focusId: requestedFocusId } = settingsSectionRequest;
     const focusId = requestedFocusId?.startsWith("bin-label-tab") && isJig ? "select-bin-bottom" : requestedFocusId;
+    if (focusId === "pocket-extra" && inspector) {
+      inspector.setTool("properties");
+      inspector.openInspector();
+      return;
+    }
     if (id === "bin-settings-text" && selectedSurfaceTextId && !focusId) inspector?.setTool("properties");
     else inspector?.showSection(id);
     if (!inspector) return revealPanelSection(id, BIN_SETTINGS_SECTIONS, focusId);
@@ -1098,7 +1106,7 @@ export function BinControlsPanel({
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open/clearance:rotate-180" />
                 </summary>
-                <div className="space-y-2 pb-2" key={selectedCutout.id}>
+                <div className="space-y-2 pb-2" id="pocket-extra" tabIndex={-1} key={selectedCutout.id}>
                   <MmSlider
                     label={selectedCutout.role === "hole" ? "Hole offset" : "Extra pocket clearance"}
                     value={selectedCutout.clearanceMm}
@@ -1615,16 +1623,14 @@ export function BinControlsPanel({
             </PropertySurface>
             );
 
-  const { setLibraryRequested } = usePanelState();
+  const { requestLibrary } = usePanelState();
   const savingToFolder = libraryStorage?.mode === "folder";
-  const projectNameAction = savingToFolder ? "Save to local folder" : "Edit project name";
+  const projectNameAction = projectActionLabel(savingToFolder, !!activeProjectId);
   const openProjectName = () => {
     if (!hydrated || !projectLibraryReady || projectBusy || (savingToFolder && libraryStorage?.busy)) return;
-    if (savingToFolder && !libraryStorage?.canSave) { setLibraryRequested(true); return; }
+    if (savingToFolder && !libraryStorage?.canSave) { requestLibrary(); return; }
     libraryStorage?.clearFeedback?.();
     projectNameReturnFocusRef.current = projectNameButtonRef.current;
-    if (inspector) inspector.showSection("bin-settings-project");
-    else revealPanelSection("bin-settings-project", BIN_SETTINGS_SECTIONS);
     setProjectNameOpen(true);
   };
 
@@ -1634,18 +1640,19 @@ export function BinControlsPanel({
           <p className="cursor-text truncate text-sm font-medium" data-testid="project-status-title"
             title={`${currentProjectName ?? "Untitled project"} — double-click to ${savingToFolder ? "save to folder" : "rename"}`}
             onDoubleClick={openProjectName}>{currentProjectName ?? "Untitled project"}</p>
-          <Button type="button" variant="ghost" size="icon"
+          <Button type="button" variant={activeProjectId ? "ghost" : "outline"} size="sm"
             ref={projectNameButtonRef}
-            className="h-8 w-8 shrink-0 text-muted-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="min-h-8 shrink-0 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
             aria-label={projectNameAction} title={projectNameAction}
             data-testid="button-edit-project-name"
             disabled={!hydrated || !projectLibraryReady || projectBusy}
             onClick={openProjectName}>
-            {savingToFolder ? <Save aria-hidden /> : <Pencil aria-hidden />}
+            {projectNameAction}
           </Button>
         </div>
-        <p className="text-[13px] font-medium" role="status">{!hydrated ? "Opening project…" : projectBusy ? "Working…" : saveStatus === "saving" ? activeProjectId ? "Saving to browser library…" : "Draft — saving locally…" : saveStatus === "error" ? "Could not save. Export this project to keep your work." : activeProjectId ? "Saved to Library in this browser"
-          : openedInFolder ? "Folder project · Draft autosaved in this browser" : "Draft autosaved in this browser · not in Library"}</p>
+        <p className="text-[13px] font-medium" role="status">{projectActivityLabel({
+          status: !hydrated ? "loading" : projectBusy ? "saving" : saveStatus, activeProjectId, hasDocument: hydrated, folder: folderStatus,
+        })}</p>
       </div>
   );
 
@@ -1897,7 +1904,7 @@ export function BinControlsPanel({
           defaultOpen={false}
           className="scroll-mt-16"
         >
-          <section aria-label="Interior" className="space-y-3 pb-1">
+          <section id="bin-interior" tabIndex={-1} aria-label="Interior" className="space-y-3 pb-1">
             <h3 className="text-sm font-semibold">Interior</h3>
             <RadioGroup aria-label="Interior" value={spec.fill} className="grid grid-cols-2 gap-2"
               onValueChange={fill => patchSpec({ fill: fill === "solid" ? "solid" : "none" })}>
@@ -2133,7 +2140,7 @@ export function BinControlsPanel({
           {!hasSmoothBase(spec) && (
             <>
               <FeatureSwitch
-                label="Magnet holes"
+                id="magnet-holes" label="Magnet holes"
                 description={
                   spec.gridPitch === "full"
                     ? spec.magnetStyle === "refined" ? "Side entry with retaining skin" : "⌀6.5 × 2.4 mm, four per cell"
@@ -2176,7 +2183,7 @@ export function BinControlsPanel({
           </SettingsGroup>
           {!isJig && <SettingsGroup title="Label tabs" {...constructionGroup("labels")}
             summary={issues.some(issue => issue.code.startsWith("label-tab-")) ? "Check label tab" : spec.labelTab ? `${({ full: "Full width", center: "Center", left: "Left", right: "Right" } as const)[spec.labelTab.width]} · ${spec.labelTab.autoWall ? "Auto" : labelWallNames[spec.labelTab.wall]}` : "Off"}>
-          <FeatureSwitch label="Label tab"
+          <FeatureSwitch id="bin-tab-switch" label="Label tab"
             description="A sloped shelf under the rim for labeling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
             checked={spec.labelTab !== null}
             disabled={Boolean(savedSnap) && !experimentalEnabled}
@@ -2798,7 +2805,7 @@ export function BinControlsPanel({
                 size="sm"
                 disabled={exporting || hasErrors}
                 onClick={() => { setIncludeThreeMfProject(false); setThreeMfDialogOpen(true); }}
-                data-testid="button-export-3mf"
+                id="save-3mf" data-testid="button-export-3mf"
               >
                 <Box className="h-4 w-4" />
                 {exporting ? "Exporting…" : "Save 3MF"}
@@ -2884,7 +2891,7 @@ export function BinControlsPanel({
                 onClick={onExportProject}
                 data-testid="button-export-current-project-backup"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" />Export current project
+                <Download className="h-3.5 w-3.5 shrink-0" />Download editable backup
               </Button>
               <HelpHint label="current project export">
                 Download this design, tools, and settings as an editable .pocketry.json file.
@@ -2902,7 +2909,7 @@ export function BinControlsPanel({
                 <Download className="h-3.5 w-3.5 shrink-0" />{libraryStorage?.mode === "folder" ? "Export folder library" : "Export library"}
               </Button>
               <HelpHint label="library export">
-                {libraryStorage?.mode === "folder" ? "Download all named projects in the connected folder as JSON." : "Download all named projects saved in this browser as JSON."} Unnamed drafts are not included. Use Export current project to keep a draft.
+                {libraryStorage?.mode === "folder" ? "Download all named projects in the connected folder as JSON." : "Download all named projects saved in this browser as JSON."} Unnamed drafts are not included. Use Download editable backup to keep a draft.
               </HelpHint>
             </div>
           </div>
@@ -2944,6 +2951,7 @@ export function BinControlsPanel({
             libraryStorage={libraryStorage}
             renderFolderLibrary={renderFolderLibrary}
             renderFolderLibrarySettings={renderFolderLibrarySettings}
+            folderStatus={folderStatus}
             openedInFolder={openedInFolder}
             onExportLibrary={onExportLibrary}
             onExportCompactLibrary={onExportCompactLibrary}
@@ -3205,7 +3213,7 @@ interface FolderLibraryActions {
   onSave: () => void;
 }
 
-interface ProjectControlsProps {
+export interface ProjectControlsProps {
   ultim8Entry: boolean;
   isJig: boolean;
   onUltim8EntryComplete?: () => void;
@@ -3230,6 +3238,7 @@ interface ProjectControlsProps {
   libraryStorage?: LibraryStorageControls;
   renderFolderLibrary?: (options: FolderLibraryActions) => React.ReactNode;
   renderFolderLibrarySettings?: (onRecovered: () => void) => React.ReactNode;
+  folderStatus?: FolderStatus;
   openedInFolder?: boolean;
   onExportLibrary: () => void;
   onExportCompactLibrary: () => void;
@@ -3237,7 +3246,7 @@ interface ProjectControlsProps {
   onImportLibrary: (file: File, mode: LibraryImportMode) => Promise<boolean>;
   onNewProject: (saveDraftName?: string, fixture?: boolean) => Promise<boolean>;
   onExportProject: () => void;
-  onImportProject: (doc: ProjectDoc) => Promise<boolean>;
+  onImportProject: (doc: ProjectDoc, source?: "sample", saveDraft?: boolean) => Promise<boolean>;
   onOpenLinkedProject: (doc: ProjectDoc, name: string) => Promise<boolean>;
 }
 
@@ -3255,7 +3264,7 @@ type OpenLinkState =
 
 const projectActionClass = "h-auto min-h-11 min-w-0 gap-1.5 whitespace-normal px-2 py-2 text-xs";
 
-function ProjectControls({
+export function ProjectControls({
   ultim8Entry,
   isJig,
   onUltim8EntryComplete,
@@ -3279,6 +3288,7 @@ function ProjectControls({
   libraryStorage,
   renderFolderLibrary,
   renderFolderLibrarySettings,
+  folderStatus,
   openedInFolder,
   onExportLibrary,
   onExportCompactLibrary,
@@ -3298,12 +3308,13 @@ function ProjectControls({
   const hasLibraryProjects = usingFolder ? libraryStorage.folderHasProjects : projects.length > 0;
   const [location, navigate] = useLocation();
   const search = useSearch();
-  const linkedSampleId = /^\/bin\/?$/.test(location) ? new URLSearchParams(search).get("sample") : null;
   const hash = useLocationProperty(() => window.location.hash, () => "");
   const hashParams = new URLSearchParams(hash.slice(1));
   const fromFragment = hashParams.has("source");
   const linkParams = fromFragment ? hashParams : new URLSearchParams(search);
   const linkedSource = /^\/bin\/?$/.test(location) ? linkParams.get("source") : null;
+  // Never let a sample parameter bypass the external file trust checks.
+  const linkedSampleId = /^\/bin\/?$/.test(location) && linkedSource === null ? new URLSearchParams(search).get("sample") : null;
   const linkedProjectId = linkParams.get("project");
   const linkedKey = linkedSource === null ? null : JSON.stringify([linkedSource, linkedProjectId, fromFragment]);
   const approvedLinkedKey = useRef<string | null>(null);
@@ -3319,6 +3330,8 @@ function ProjectControls({
     const params = new URLSearchParams(search);
     params.delete("source");
     params.delete("project");
+    // A handled source must not turn into a second import when its dialog closes.
+    params.delete("sample");
     const remaining = params.toString();
     navigate(`${location}${remaining ? `?${remaining}` : ""}${fromFragment ? "" : hash}`, { replace: true });
   };
@@ -3337,7 +3350,7 @@ function ProjectControls({
     const params = new URLSearchParams(search);
     params.delete("sample");
     const remaining = params.toString();
-    navigate(remaining ? `${location}?${remaining}` : location, { replace: true });
+    navigate(`${location}${remaining ? `?${remaining}` : ""}${hash}`, { replace: true });
   };
   const [removeProject, setRemoveProject] = useState<ProjectLibraryItem | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -3397,14 +3410,20 @@ function ProjectControls({
   const keepDraftButtonRef = useRef<HTMLButtonElement>(null);
   const { toast } = useToast();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const { libraryRequested, setLibraryRequested, sampleLibraryRequested, setSampleLibraryRequested, newProjectRequested, setNewProjectRequested } = usePanelState();
+  const { dialogs, sampleLibraryRequested, setSampleLibraryRequested, newProjectRequested, setNewProjectRequested } = usePanelState();
+  const visit = dialogs.layer?.kind === "library" ? dialogs.layer : null;
+  const handledVisit = useRef<string | null>(null);
+  const openedProject = () => {
+    setLibraryOpen(false);
+    if (visit) dialogs.finish(/^\/(bin|ultim8)\/?$/.test(location) ? undefined : "/bin", false);
+  };
   useEffect(() => {
-    if (!libraryRequested || !libraryReady || busy) return;
+    if (!visit || handledVisit.current === visit.token || !libraryReady || busy) return;
+    handledVisit.current = visit.token;
     setLibraryOpen(true);
     setSelectedProjectId(activeProjectId);
-    setLibraryRequested(false);
     refreshSelectedLibrary();
-  }, [libraryRequested, libraryReady, busy, activeProjectId, setLibraryRequested, onRefreshProjects, usingFolder]);
+  }, [visit, libraryReady, busy, activeProjectId, onRefreshProjects, usingFolder]);
   useEffect(() => {
     if (!sampleLibraryRequested || !ready || busy) return;
     setLibraryOpen(false);
@@ -3420,16 +3439,18 @@ function ProjectControls({
     setNewProjectRequested(false);
   }, [newProjectRequested, ready, busy, currentProjectName, setNewProjectRequested]);
 
-  const completeSampleAction = async (action: NonNullable<typeof sampleAction>) => {
-    if (!ready || busy) return;
+  const completeSampleAction = async (action: NonNullable<typeof sampleAction>, saveDraft = false) => {
+    if (!ready || busy) return false;
     const opened = action.kind === "project"
-      ? await onImportProject(action.doc)
+      ? await onImportProject(action.doc, "sample", saveDraft)
       : await onImportLibrary(new File([JSON.stringify(action.library)], "pocketry-sample-library.json", { type: "application/json" }), "merge");
-    if (!opened) return;
+    if (!opened) return false;
     setSampleAction(null);
     setSamplesOpen(false);
     clearSampleLink();
-    setLibraryOpen(action.kind === "library");
+    if (action.kind === "library") setLibraryOpen(true);
+    else openedProject();
+    return true;
   };
   const chooseSampleAction = (action: NonNullable<typeof sampleAction>) => {
     if (!ready || busy) return;
@@ -3470,7 +3491,7 @@ function ProjectControls({
       : target.kind === "link" ? await onOpenLinkedProject(target.doc, target.name) : await onImportProject(target.doc);
     if (opened) {
       setPendingOpenProject(null);
-      setLibraryOpen(false);
+      openedProject();
       if (target.kind === "link" && currentLinkedKey.current === target.key) {
         setOpenLinkState(null);
         clearOpenLink();
@@ -3572,7 +3593,7 @@ function ProjectControls({
     const renaming = !!project || (!usingFolder && !!activeProjectId);
     const updatingFolderProject = usingFolder && openedInFolder && !project;
     const staleFolderBase = updatingFolderProject && !!libraryStorage?.staleFolderBase;
-    const saveAction = usingFolder ? "Save to local folder" : renaming ? "Rename project" : "Save to library";
+    const saveAction = projectActionLabel(usingFolder, renaming);
     const setOpen = (open: boolean) => {
       if (project) setRenameProjectId(open ? project.id : null);
       else if (open) requestSave();
@@ -3662,10 +3683,27 @@ function ProjectControls({
 
   const librarySubdialogOpen = samplesOpen || sampleAction || saveOpen || renameProjectId || removeProject || pendingLibraryFile || pendingOpenProject || openLinkState || settingsOpen;
 
+  useEffect(() => {
+    if (!visit) return;
+    visit.onBack = () => {
+      if (busy || folderBusy || librarySettingsOpen || librarySubdialogOpen) {
+        // Back belongs to the topmost confirmation. Retain the outer visit.
+        history.pushState({ pocketryDialog: visit.token }, "", visit.url);
+        if (!busy && !folderBusy) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        return;
+      }
+      setLibraryOpen(false);
+      dialogs.finish();
+    };
+    return () => { delete visit.onBack; };
+  }, [visit, dialogs.finish, busy, folderBusy, librarySettingsOpen, librarySubdialogOpen]);
+
   const renderLibraryDialog = (): JSX.Element => (
     <Dialog
       open={libraryOpen && !librarySettingsOpen && !librarySubdialogOpen}
       onOpenChange={(open) => {
+        if (!open && (busy || folderBusy)) return;
+        if (!open && visit) dialogs.finish();
         setLibraryOpen(open);
         if (open) { setSelectedProjectId(activeProjectId); refreshSelectedLibrary(); }
         else setLibrarySettingsOpen(false);
@@ -3688,7 +3726,7 @@ function ProjectControls({
       <DialogContent
         aria-describedby={undefined}
         ref={libraryDialogRef}
-        onCloseAutoFocus={event => { if (librarySettingsOpen || librarySubdialogOpen) event.preventDefault(); }}
+        onCloseAutoFocus={event => { if (visit || librarySettingsOpen || librarySubdialogOpen) event.preventDefault(); }}
         className="flex max-h-[85dvh] flex-col overflow-hidden p-4 sm:p-6 [&>button]:hidden [@media(max-height:500px)]:max-h-[calc(100dvh_-_2rem)] [@media(max-height:500px)]:overflow-y-auto [@media(max-height:500px)]:scroll-pt-[var(--library-header-height)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -3714,6 +3752,10 @@ function ProjectControls({
         <DialogHeader data-testid="library-manager-header" className="relative shrink-0 pr-10 bg-background before:pointer-events-none before:absolute before:-inset-x-4 before:-top-4 before:h-4 before:bg-background [@media(max-height:500px)]:sticky [@media(max-height:500px)]:top-0 [@media(max-height:500px)]:z-10">
           <div className="flex flex-wrap items-center justify-between gap-x-2">
             <DialogTitle>Project Library</DialogTitle>
+            <Button type="button" size="sm" variant="outline" className="min-h-11" disabled={!ready || busy || folderBusy || folderSaveBlocked}
+              id="library-import" data-testid="button-import-library-direct" onClick={() => libraryImportInputRef.current?.click()}>Import library</Button>
+            <Button id="library-samples" type="button" size="sm" variant="outline" className="min-h-11"
+              disabled={!ready || busy} onClick={() => setSamplesOpen(true)}>Open a sample</Button>
             <Button type="button" variant="ghost" size="sm" className="min-h-11" aria-haspopup="dialog"
               data-testid="button-library-settings" onClick={() => setLibrarySettingsOpen(true)}>
               <Settings className="h-4 w-4" aria-hidden />Settings
@@ -3739,7 +3781,7 @@ function ProjectControls({
         >
         {usingFolder ? renderFolderLibrary?.({
           hasDraft: unsavedDraft,
-          onOpened: () => setLibraryOpen(false),
+          onOpened: openedProject,
           onSave: saveDraftFromLibrary,
         }) : <>
         {!libraryError && projects.length > 0 && <p className="mb-2 text-xs text-muted-foreground">{projects.length} saved {projects.length === 1 ? "project" : "projects"}</p>}
@@ -3752,7 +3794,7 @@ function ProjectControls({
           ) : projects.length === 0 ? (
             <div className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">
               <p>No named projects yet.</p>
-              <Button className="mt-3 min-h-11 h-auto w-full whitespace-normal" data-testid="button-save-draft-library" disabled={!ready || busy} onClick={saveDraftFromLibrary}>Save this draft to Library</Button>
+              <Button className="mt-3 min-h-11 h-auto w-full whitespace-normal" data-testid="button-save-draft-library" disabled={!ready || busy} onClick={saveDraftFromLibrary}>Save to Library</Button>
             </div>
           ) : (
             projects.map((project) => {
@@ -3904,17 +3946,10 @@ function ProjectControls({
             </Button>
           </div>
         </div>}
-        <input ref={libraryImportInputRef} type="file" accept=".json,application/json"
-          className="hidden" aria-label="Import library JSON" data-testid="input-import-library"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file && !busy) { setLibraryImportMode("merge"); setPendingLibraryFile(file); }
-          }} />
         <DialogFooter className="sm:justify-between">
           <Button size="sm" variant="ghost" className={projectActionClass} disabled={!ready || busy}
             data-testid="button-open-sample-library" onClick={() => { setLibrarySettingsOpen(false); setSamplesOpen(true); }}>
-            <LibraryBig className="h-3.5 w-3.5 shrink-0" />Sample Library
+            <LibraryBig className="h-3.5 w-3.5 shrink-0" />Open a sample
           </Button>
           <DialogClose asChild><Button type="button" className="min-h-11" data-testid="button-close-library-settings">Done</Button></DialogClose>
         </DialogFooter>
@@ -3948,7 +3983,9 @@ function ProjectControls({
         </div>
         {renderNameDialog()}
         </div>
-        {saveStatus === "error" && <p className="text-[11px] text-destructive" role="status">Autosave is unavailable. Export this project to keep your work.</p>}
+        <p className="text-[11px] text-muted-foreground">{projectActivityLabel({
+          status: !ready ? "loading" : busy ? "saving" : saveStatus, activeProjectId, hasDocument: hydrated, folder: folderStatus,
+        })}</p>
       </div>
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Project actions">
         <AlertDialog open={newProjectOpen} onOpenChange={open => {
@@ -4030,19 +4067,41 @@ function ProjectControls({
           disabled={!ready || busy}
           onClick={onExportProject}
           title="Download this design as an editable .pocketry.json file"
-          data-testid="button-export-project"
+          id="project-backup" data-testid="button-export-project"
         >
-          <Download className="h-3.5 w-3.5 shrink-0" />Export project
+          <Download className="h-3.5 w-3.5 shrink-0" />Download editable backup
         </Button>
       </div>
       {(!activeProjectId || usingFolder) && <Button variant="outline" className="min-h-11 h-auto w-full whitespace-normal"
         disabled={!ready || busy || folderBusy} onClick={requestSave}>
-        {usingFolder ? folderSaveBlocked ? "Set up local storage" : "Save to local folder" : "Save this draft to Library"}
+        {usingFolder ? folderSaveBlocked ? "Set up local storage" : "Save to local folder" : "Save to Library"}
       </Button>}
       {renderLibraryDialog()}
       {renderLibrarySettings()}
-      <SampleLibraryDialog open={(samplesOpen || (linkedSampleId !== null && ready)) && !sampleAction && !settingsOpen} busy={busy}
+        <input ref={libraryImportInputRef} type="file" accept=".json,application/json"
+          className="hidden" aria-label="Import library JSON" data-testid="input-import-library"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file && !busy) { setLibraryImportMode("merge"); setPendingLibraryFile(file); }
+          }} />
+      <SampleLibraryDialog destination={usingFolder ? libraryStorage.folderName ? `the local folder “${libraryStorage.folderName}”` : "a local folder after setup" : undefined} open={(samplesOpen || (linkedSampleId !== null && ready)) && !sampleAction && !settingsOpen} busy={busy}
         sampleId={linkedSampleId}
+        link={linkedSampleId === null ? undefined : {
+          current: activeProjectId || hasDraftWork ? currentProjectName || "Untitled project" : null,
+          draft: unsavedDraft && !folderStatus?.confirmed,
+          writesToFolder: usingFolder,
+          blocked: folderSaveBlocked || !!libraryError,
+          busy: folderBusy,
+          open: project => {
+            projectFileReadRevision.current += 1;
+            return completeSampleAction({ kind: "project", doc: project.doc }, unsavedDraft);
+          },
+          discard: project => {
+            projectFileReadRevision.current += 1;
+            return completeSampleAction({ kind: "project", doc: project.doc });
+          },
+        }}
         onBrowseAll={() => { setSamplesOpen(true); clearSampleLink(); }}
         onOpenChange={open => { setSamplesOpen(open); if (!open) clearSampleLink(); }}
         onOpenSample={project => chooseSampleAction({ kind: "project", doc: project.doc })}
@@ -4100,7 +4159,7 @@ function ProjectControls({
           {(hasDraftWork || activeProjectId || hasLibraryProjects) && <div className="space-y-2 rounded-md border p-3">
             <p className="text-sm">Would you like to export a backup before importing?</p>
             <div className="flex flex-wrap gap-2">
-              {(hasDraftWork || activeProjectId) && <Button variant="outline" disabled={busy} onClick={onExportProject}>Export current project</Button>}
+              {(hasDraftWork || activeProjectId) && <Button variant="outline" disabled={busy} onClick={onExportProject}>Download editable backup</Button>}
               {hasLibraryProjects && <Button variant="outline" disabled={busy} onClick={onExportLibrary}>Export existing library</Button>}
             </div>
           </div>}
@@ -4125,7 +4184,8 @@ function ProjectControls({
         <DialogContent className="max-h-[85dvh] overflow-y-auto" data-testid="open-link-dialog">
           <DialogHeader>
             <DialogTitle>{openLinkState?.kind === "confirm" ? "Open a linked design?" : openLinkState?.kind === "picker" ? "Choose a design to open" : openLinkState?.kind === "error" ? "Could not open this link" : "Opening linked design…"}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription role={openLinkState?.kind === "error" ? "alert" : undefined}
+              className={openLinkState?.kind === "error" ? "break-words text-destructive" : undefined}>
               {openLinkState?.kind === "confirm" ? <>Download the Pocketry file from <strong className="break-all">{openLinkState.origin}</strong>?</>
                 : openLinkState?.kind === "picker" ? "Choose a design from this library to open as an editable copy."
                 : openLinkState?.kind === "error" ? openLinkState.message : "Loading and checking the Pocketry JSON file."}
@@ -4137,7 +4197,6 @@ function ProjectControls({
               {project.name}
             </Button>)}
           </div>}
-          {openLinkState?.kind === "error" && <p role="alert" className="text-sm text-destructive">{openLinkState.message}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setOpenLinkState(null); clearOpenLink(); }}>Close</Button>
             {openLinkState?.kind === "confirm" && <Button data-testid="button-confirm-link-download" onClick={() => {
@@ -4170,7 +4229,7 @@ function ProjectControls({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="min-h-11" disabled={busy} onClick={onExportProject}>Export current project</Button>
+            <Button variant="outline" className="min-h-11" disabled={busy} onClick={onExportProject}>Download editable backup</Button>
             {hasLibraryProjects && <Button variant="outline" className="min-h-11" disabled={busy} onClick={onExportLibrary}>Export existing library</Button>}
           </div>
           <AlertDialogFooter>

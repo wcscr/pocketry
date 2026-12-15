@@ -161,6 +161,7 @@ describe("trace workflow and properties", () => {
     const actions = host.querySelector('[aria-label="6. Add or Export"]')!;
     expect(actions.contains(button("button-add-to-bin"))).toBe(true);
     expect(actions.contains(button("button-export-outline"))).toBe(true);
+    expect(host.querySelector("#trace-settings-output")).toBe(actions);
     expect(button("button-add-to-bin").disabled).toBe(false);
     expect(button("button-export-outline").disabled).toBe(false);
     await act(() => trace.dispatch({ type: "SET_MODE", mode: "calibrate" }));

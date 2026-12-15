@@ -473,7 +473,7 @@ const browseSamples = async (container: HTMLElement) => {
   openSettingsSection(container, "project");
   await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
   openLibrarySettings();
-  await React.act(async () => sampleButton("Sample Library").click());
+  await React.act(async () => sampleButton("Open a sample").click());
 };
 
 const pocketFieldCases = [

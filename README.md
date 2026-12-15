@@ -71,7 +71,7 @@ for tracing and editing.
 ### 1. Trace the tools
 
 This example uses the [Wolfbox MF70 Airduster Kit](samples/wolfbox-mf70-airduster-kit/).
-To skip tracing, open it from **Library → Sample Library**. The screenshots
+To skip tracing, open it from **Library → Open a sample**. The screenshots
 show version 1.12.0; see [image sources](docs/images/README.md).
 
 Photograph each tool from above on contrasting paper. Print the optional
@@ -135,11 +135,17 @@ Select your printer and materials before printing.
 
 ![The original printed bin with the duster removed, showing its shaped pocket and orange floor](docs/images/printed-bin-pocket.jpg)
 
+### Find a tool or setting
+
+Choose **Search** or press Ctrl+K (⌘K on Mac). On a phone, open **More options → Find tools and settings**.
+Try “too tight” for pocket clearance or a Trace margin. Search uses a local list of controls.
+It does not read project names or send queries anywhere. Escape returns to the editor.
+
 ### Save an editable copy
 
-Save to **Library** to keep named projects in this browser. Enable experimental
+Choose **Save to Library** to keep named projects in this browser. Enable experimental
 features in **App settings** to choose **Local folder** in Library Settings.
-Use **Export project** for a `.pocketry.json` backup. Keep the original photo
+Use **Download editable backup** for a `.pocketry.json` backup. Keep the original photo
 separately from the backup.
 
 To share an editable design, use [Open in Pocketry links](docs/open-in-pocketry.md)
@@ -278,7 +284,7 @@ accessible only on this computer by default. Stop it with `docker compose down`.
 
 Follow the [self-hosting guide](docs/self-hosting.md) for access from other devices,
 HTTPS, static hosting, upgrades, and backup/restore instructions. Projects remain
-in each user's browser. Use **Export project** and **Export library** for
+in each user's browser. Use **Download editable backup** and **Export library** for
 backups—copying the server or container does not back up your designs.
 
 ### Command-line export

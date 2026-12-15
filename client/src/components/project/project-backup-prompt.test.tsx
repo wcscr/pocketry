@@ -26,10 +26,10 @@ it("lets users save and export both backups before explicitly continuing", async
   await render();
   await click("Save project to Library"); expect(save).toHaveBeenCalledWith("My tools");
   expect(document.querySelector('[role="status"]')?.textContent).toContain("Project saved");
-  await click("Export current project"); await click("Export existing library");
+  await click("Download editable backup"); await click("Export existing library");
   expect(projectExport).toHaveBeenCalledOnce(); expect(libraryExport).toHaveBeenCalledOnce();
   expect(advance).not.toHaveBeenCalled();
-  await click("Open sample"); expect(advance).toHaveBeenCalledOnce();
+  await click("Open a copy"); expect(advance).toHaveBeenCalledOnce();
 });
 it("keeps the choice open when saving fails and lets the user cancel", async () => {
   save.mockResolvedValue(false);

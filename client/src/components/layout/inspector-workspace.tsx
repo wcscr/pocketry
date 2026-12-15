@@ -10,10 +10,11 @@ import { CollapsedPanelRail } from "./collapsed-panel-rail";
 
 /** Objects and properties have stable homes. Mobile sheets are siblings of the
  * canvas: resizing or opening a sheet never remounts or transforms the canvas. */
-export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPanelOpenChange, inspectorRequest, header, toolbar, canvasEditingMode, panelTitle = "Workflow", mobileActions }: {
+export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPanelOpenChange, controlsRequest, inspectorRequest, header, toolbar, canvasEditingMode, panelTitle = "Workflow", mobileActions }: {
   panel: ReactNode; canvas: ReactNode; inspector: ReactNode; header?: ReactNode; toolbar?: ReactNode;
   panelOpen: boolean; onPanelOpenChange: (open: boolean) => void;
   panelTitle?: string;
+  controlsRequest?: unknown;
   inspectorRequest: number; canvasEditingMode?: string;
   mobileActions?: ReactNode;
 }): JSX.Element {
@@ -27,6 +28,9 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
     if (previousPanelOpen.current !== panelOpen) setCompactPane(pane => panelOpen ? "objects" : pane === "objects" ? null : pane);
     previousPanelOpen.current = panelOpen;
   }, [panelOpen]);
+  // Back to Canvas closes a compact sheet without changing the desktop
+  // preference. A fresh request must reopen it even when panelOpen is true.
+  useEffect(() => { if (controlsRequest) setCompactPane("objects"); }, [controlsRequest]);
   useEffect(() => { if (inspectorRequest) { setRightOpen(true); setCompactPane("properties"); } }, [inspectorRequest]);
   useEffect(() => { if (canvasEditingMode && canvasEditingMode !== "placement") setCompactPane(null); }, [canvasEditingMode]);
   const leftVisible = compact ? compactPane === "objects" : panelOpen;

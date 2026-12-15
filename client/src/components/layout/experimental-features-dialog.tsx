@@ -1,3 +1,4 @@
+import { useDialogReturn } from "@/components/layout/panel-context";
 import { STRAIGHT_RUN_TOLERANCES_MM, straightRunToleranceMm } from "@shared/geometry/edit-point-spacing";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
@@ -5,14 +6,15 @@ import { Label } from "@/components/ui/label";
 import { EDITOR_LAYOUTS, useExperimentalFeatures } from "@/state/experimental-features";
 
 export function ExperimentalFeaturesDialog(): JSX.Element {
+  const restoreFocus = useDialogReturn();
   const { enabled, setEnabled, editorLayout, setEditorLayout, straightRunTolerance, setStraightRunTolerance, settingsOpen, setSettingsOpen, persistenceUnavailable } = useExperimentalFeatures();
   return <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+    <DialogContent onCloseAutoFocus={restoreFocus} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
       <DialogHeader>
         <DialogTitle>App settings</DialogTitle>
         <DialogDescription>Choose your editor layout and optional tools.</DialogDescription>
       </DialogHeader>
-      <fieldset className="space-y-2">
+      <fieldset id="editor-layout" tabIndex={-1} className="space-y-2">
         <legend className="mb-2 text-sm font-semibold">Editor layout</legend>
         {EDITOR_LAYOUTS.map(layout => <label key={layout.value} className="flex min-h-14 cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
           <input type="radio" name="editor-layout" value={layout.value} checked={editorLayout === layout.value} onChange={() => setEditorLayout(layout.value)} className="mt-1 h-4 w-4 shrink-0 accent-primary" />

@@ -1,3 +1,5 @@
+import { highlightTool } from "@/components/layout/tool-search";
+import { resolveTool } from "@/components/layout/tool-index";
 import type { DetectionSettings } from "@/components/trace/trace-detection-controls";
 import type { DetectionHint } from "@shared/geometry/detection-hints";
 import { affineHomography, composeHomography, inverseHomography, workingToPhoto } from "@shared/geometry/projective";
@@ -135,6 +137,24 @@ function TraceWorkspace(): JSX.Element {
   }, [isMobile, editingOutline, setPanelOpen]);
   const handoff = useTraceHandoff(() => setPanelOpen(!isMobile));
   const [settingsSectionRequest, setSettingsSectionRequest] = useState<{ id: string }>();
+  const { searchTarget, setSearchTarget, setSearchContext } = usePanelState();
+  const photo = !!store.imageUrl;
+  const outline = store.outline.length > 0;
+  const scaled = !!store.calibration && !store.pendingAutoCalibration && !hasPendingManualCalibration(store);
+  const region = !!store.region && store.region.width > 5 && store.region.height > 5;
+  useEffect(() => { setSearchContext({ photo, scaled, region, outline }); }, [photo, scaled, region, outline, setSearchContext]);
+  useEffect(() => {
+    if (searchTarget?.area !== "Trace" || store.draftSaveStatus === "loading") return;
+    const target = resolveTool(searchTarget, { photo, scaled, region, outline });
+    if (target.hint && target !== searchTarget && target.label !== "Photo") toast({ title: target.hint });
+    const id = target.section ? `trace-settings-${target.section}` : undefined;
+    if (id) {
+      setSettingsSectionRequest({ id });
+      setPanelOpen(true);
+    } else setPanelOpen(false);
+    setSearchTarget(undefined);
+    highlightTool(target.focus ?? id!, id);
+  }, [searchTarget, photo, scaled, region, outline, store.draftSaveStatus, setSearchTarget, setPanelOpen, toast]);
   const [outlineToolRequest, setOutlineToolRequest] = useState<OutlineToolRequest>();
   const requestOutlineTool = (tool: OutlineToolRequest["tool"]) => {
     if (!advancedEditing) return;
@@ -1000,6 +1020,7 @@ function TraceWorkspace(): JSX.Element {
       <TraceEditingWorkspace
         enabled={workflowLayout}
         autoSaveId="tooltrace:trace"
+        controlsRequest={settingsSectionRequest?.id === "trace-settings-output" ? settingsSectionRequest : undefined}
         panelOpen={panelOpen}
         onPanelOpenChange={setPanelOpen}
         panelTitle="Trace controls"
