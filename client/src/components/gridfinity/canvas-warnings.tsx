@@ -22,14 +22,24 @@ export function CanvasWarnings({ issues, holeIds, selectedCutoutId, selectedFing
 }): JSX.Element | null {
   const [expanded, setExpanded] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcements, setAnnouncements] = useState<{ key: string; text: string }[]>([]);
   const known = useRef(new Set<string>());
   useEffect(() => {
     const blockers = issues.filter(issue => issue.severity === "error");
     const added = blockers.filter(issue => !known.current.has(issueKey(issue)));
     known.current = new Set(blockers.map(issueKey));
-    if (added.length) setAnnouncement(added.map(issue => [issueObjects?.(issue), issue.message].filter(Boolean).join(". ")).join(" "));
-    else if (!blockers.length) { setAnnouncement(""); setDismissed(null); }
+    const activeKeys = known.current;
+    setDismissed(key => key && activeKeys.has(key) ? key : null);
+    // Keep value-only changes quiet, but retire resolved blockers individually.
+    if (added.length) {
+      setAnnouncements(added.map(issue => ({
+        key: issueKey(issue),
+        text: [issueObjects?.(issue), issue.message].filter(Boolean).join(". "),
+      })));
+    } else {
+      setAnnouncements(previous => previous.every(item => activeKeys.has(item.key))
+        ? previous : previous.filter(item => activeKeys.has(item.key)));
+    }
   }, [issues, issueObjects]);
 
   const errors = issues.filter((issue) => issue.severity === "error").length;
@@ -55,9 +65,9 @@ export function CanvasWarnings({ issues, holeIds, selectedCutoutId, selectedFing
       {issueActions?.(issue)}
     </div>
   );
-  const status = <span role="status" className="sr-only" aria-atomic="true">{announcement}</span>;
-  if (!active) return status;
-  return (
+  const status = <span role="status" className="sr-only" aria-atomic="true">{announcements.map(item => item.text).join(" ")}</span>;
+  // Mount the live region before the first error and keep it through transitions.
+  return <>{status}{active && (
     // Expanded details leave room for guidance; the collapsed phone icon sits at the bottom.
     <section
       className={cn(
@@ -86,7 +96,6 @@ export function CanvasWarnings({ issues, holeIds, selectedCutoutId, selectedFing
       {!expanded && showActive && <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label="Minimize issue details"
         onClick={() => setDismissed(issueKey(active))}><X aria-hidden className="h-4 w-4" /></Button>}
       </div>
-      {status}
       {!expanded && showActive && <div className="min-h-0 overflow-y-auto overscroll-contain border-t p-2">{row(active, true)}</div>}
       {expanded && (
         <div id="canvas-warning-list" className="min-h-0 space-y-1 overflow-y-auto overscroll-contain border-t p-2">
@@ -102,7 +111,7 @@ export function CanvasWarnings({ issues, holeIds, selectedCutoutId, selectedFing
         </div>
       )}
     </section>
-  );
+  )}</>;
 }
 
 /** Same readable foreground and destination on the canvas and in the inspector. */
