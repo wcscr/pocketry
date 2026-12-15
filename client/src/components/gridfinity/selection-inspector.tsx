@@ -1,3 +1,5 @@
+import { MobileBackToObjects, type ObjectOrigin } from "./mobile-object-navigation";
+import { ObjectName } from "./object-list-controls";
 import { groupForSelection } from "@shared/gridfinity/object-groups";
 import { BinObjectMenuProvider, type BinContextTarget } from "./object-context-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +26,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 /** Both layouts reuse the editor, geometry, persistence and history. */
 export function BinEditingWorkspace({ enabled, onObjectProperties, ...props }: WorkspaceLayoutProps & { enabled: boolean; onObjectProperties: (kind: BinContextTarget["kind"]) => void }): JSX.Element {
   const isMobile = useIsMobile();
+  const origin = useRef<ObjectOrigin | null>(null);
   const [mobileControls, setMobileControls] = useState<HTMLDivElement | null>(null);
   const [activeSection, setActiveSection] = useState<string | null>("bin-settings-size");
   const [properties, setProperties] = useState<HTMLDivElement | null>(null);
@@ -69,7 +72,7 @@ export function BinEditingWorkspace({ enabled, onObjectProperties, ...props }: W
   useEffect(() => { if (props.inspectorRequest) setActiveSection(null); }, [props.inspectorRequest]);
   const targets = useMemo(() => ({ activeSection, properties, transforms, settings, projectHeader, toolbar, showSection, tool, setTool, openInspector, keepObjectsOpen }),
     [activeSection, properties, transforms, settings, projectHeader, toolbar, showSection, tool, setTool, openInspector, keepObjectsOpen]);
-  return <MobileObjectToolsContext.Provider value={isMobile ? { tool, setTool, controls: mobileControls, setControls: setMobileControls } : null}>
+  return <MobileObjectToolsContext.Provider value={isMobile ? { tool, setTool, origin, controls: mobileControls, setControls: setMobileControls } : null}>
     {!enabled ? <ObjectToolbarContext.Provider value={{ toolbar, tool, setTool }}><BinObjectMenuProvider onProperties={onObjectProperties}><WorkspaceLayout {...props}
       inspectorToolbar={<div ref={setToolbar} className={isMobile ? "flex w-full min-w-0 items-center justify-between" : "flex w-full min-w-0 items-center gap-1"} />} /></BinObjectMenuProvider></ObjectToolbarContext.Provider> : <SelectionInspectorContext.Provider value={targets}><BinObjectMenuProvider onProperties={onObjectProperties}>
     <WorkspaceLayout {...props} autoSaveId={`${props.autoSaveId}:inspector`} inspectorPanelTitle="Workflow"
@@ -118,6 +121,7 @@ export function SelectionInspector({ propertiesRef, transformsRef, settingsRef }
   settingsRef: (node: HTMLDivElement | null) => void;
 }): JSX.Element {
   const bin = useBin();
+  const mobile = useIsMobile();
   const selectedText = bin.spec.surfaceTexts.find(label => label.id === bin.selectedSurfaceTextId);
   const inspector = useSelectionInspector();
   const { shapes } = useShapeLibrary();
@@ -144,8 +148,9 @@ export function SelectionInspector({ propertiesRef, transformsRef, settingsRef }
     <header data-property-tone={tone} className="property-heading flex min-h-14 shrink-0 items-center gap-1 border-b py-2 pl-3 pr-12" data-testid="inspector-properties-header">
       <div className="mr-auto min-w-0" aria-live="polite">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{section ? "Workflow properties" : selectedText ? "Surface text" : single ? single.kind === "pocket" ? single.cutout.role === "hole" ? "Hole" : "Pocket" : "Finger access" : chosen.length ? "Selection" : "Properties"}</p>
-        <h3 className="truncate text-sm font-semibold" title={title}>{title}</h3>
+        <h3 tabIndex={-1} className="truncate text-sm font-semibold" title={title}><ObjectName name={title} /></h3>
       </div>
+      {mobile && hasSelection && <MobileBackToObjects kind={selectedText ? "text" : bin.selectedFingerHoleId ? "finger" : "pocket"} />}
       {!showingSection && (chosen.length > 1 || single?.kind === "finger") && <Button size="icon" variant="ghost" className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => bin.dispatch({ type: "DUPLICATE_SELECTION", labels: new Map(objects.map(o => [objectRef(o).id, o.kind === "pocket" ? pocketName(o.cutout, o.shape) : o.hole.name ?? `Finger access ${bin.fingerHoles.indexOf(o.hole) + 1}`])), ids: chosen.map(o => ({ source: objectRef(o), id: crypto.randomUUID() })) })}><Copy /></Button>}
       {!showingSection && chosen.length > 1 && <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive [@media(pointer:coarse)]:ml-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" title="Delete selection" aria-label="Delete selection" onClick={() => bin.dispatch({ type: "REMOVE_SELECTION" })}><Trash2 /></Button>}
     </header>

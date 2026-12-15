@@ -60,8 +60,9 @@ This is synthetic test data; importing uses the normal browser-local project flo
   clicking away saves, and Escape cancels. Row menus also contain rename,
   duplicate, and remove actions. Checkboxes and
   Shift/Command/Control-click build a selection without closing the mobile
-  object pane. Phone selection updates the summary or the already-open Adjust
-  tray without opening full properties. Use All properties explicitly.
+  object pane. Tapping the canvas on a phone updates the selection or the open
+  Adjust tray. Tapping a name opens its properties, and Back to objects returns
+  to the same row. All settings opens the selected object's full editor.
 - **Properties** occupies the right pane. Its heading always identifies the
   selected object, including while moving or rotating. The shaded panel keeps
   its properties heading without a separate Properties row above it. No object selected means
@@ -99,7 +100,7 @@ This is synthetic test data; importing uses the normal browser-local project flo
   Select, Move, Rotate, Undo, ruler, and Tools in one icon row. The overflow menu
   holds redo, history, navigation, Arrange, and Link. Move and Rotate leave the
   canvas clear; Adjust explicitly opens numeric values in the mobile dock.
-  Done closes the values without changing tools, and All properties opens the
+  Done closes the values without changing tools, and All settings opens the
   full editor explicitly. Touch axis labels have padded picking targets and
   retain their screen size as canvas height changes. The 3D viewport keeps
   touch-action disabled on its stable parent so a handle release cannot turn
@@ -140,8 +141,8 @@ In Workflow layout, wide screens show workflow sections, canvas, and properties 
 Either panel can collapse. On desktop, each hidden panel leaves a narrow,
 full-height strip on its side of the canvas. Its expand icon stays at the same
 height as the panel's top collapse control. The same strip restores controls in
-the Single panel layout. Below 768 px, Workflow/Adjust/Export remain reachable.
-Adjust is a compact tray; All properties explicitly opens the full scrolling
+the Single panel layout. Below 768 px, All settings, Adjust and Export remain reachable.
+Adjust opens a compact tray. All settings opens the full scrolling
 editor. Short landscape phones place adjustments beside the canvas when at least
 320 px of canvas width remains. From 768–1099 px, one workflow/properties pane is
 visible at a time and leaves at least 480 px for the canvas. Desktop starts at

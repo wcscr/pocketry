@@ -47,7 +47,9 @@ function MobileNotice() {
 export function AppWelcome(): JSX.Element {
   const [location, navigate] = useLocation();
   const search = useSearch();
-  const { setSampleLibraryRequested } = usePanelState();
+  const { setSampleLibraryRequested, traceEntry, setFocusPhotoRequested } = usePanelState();
+  const entry = location === "/" ? traceEntry : null;
+  const focusPhotoAfterClose = useRef(false);
   const mobileLayout = useIsMobile();
   const touch = useHasTouchInput();
   const onPhone = mobileLayout && touch;
@@ -90,7 +92,8 @@ export function AppWelcome(): JSX.Element {
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
+          if (focusPhotoAfterClose.current) setFocusPhotoRequested(true);
+          else if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
         }}
       >
         {noticeOnly ? <>
@@ -113,7 +116,13 @@ export function AppWelcome(): JSX.Element {
           </DialogHeader>
           <div className="my-4">
             <StartDesignActions
-              onTracePhoto={() => start("/")}
+              photoLabel={entry === "continue" ? "Continue Trace" : entry ? "Choose a photo" : "Open Trace"}
+              onTracePhoto={() => {
+                // Keep the input click in the user's activation, even on iOS.
+                if (typeof entry === "function") entry();
+                focusPhotoAfterClose.current = entry !== "continue";
+                start("/");
+              }}
               onDesignBin={() => start("/bin")}
               onOpenSamples={() => { setSampleLibraryRequested(true); start("/bin"); }} />
           </div>

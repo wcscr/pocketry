@@ -1,3 +1,7 @@
+import { simplePocketSize } from "@/lib/gridfinity/basic-shape";
+import { clearanceSummary } from "@/lib/gridfinity/clearance-summary";
+import { useMobileObjectTools } from "./mobile-object-tools-context";
+import { MobileObjectHeading, useOpenObject, useRestoreDeletedRow, objectHeadingId } from "./mobile-object-navigation";
 import type { FolderRefreshOptions, LibraryStorage } from "@/hooks/use-folder-library";
 import { groupForSelection } from "@shared/gridfinity/object-groups";
 import { expandGroupSelection, type GroupRef } from "@shared/gridfinity/object-groups";
@@ -22,7 +26,7 @@ import { ProjectBackupPrompt } from "@/components/project/project-backup-prompt"
 import { LibraryProjectAction } from "@/components/project/library-project-action";
 import type { SampleLibrary } from "@/lib/project/samples";
 import { canOpenLinkAutomatically, loadOpenLinkSource, openLinkNeedsFragment, parseOpenLinkSourceUrl } from "@/lib/project/open-link";
-import { EditableObjectName, ObjectActions } from "./object-list-controls";
+import { EditableObjectName, ObjectActions, ObjectName } from "./object-list-controls";
 import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
 import { pocketDepthChangePatch } from "@shared/gridfinity/pocket-depth-change";
 import { MaterialColorSwatch } from "./material-color-swatch";
@@ -475,11 +479,14 @@ export function BinControlsPanel({
   const { shapes } = useShapeLibrary();
   const [renamingFingerId, setRenamingFingerId] = useState<string | null>(null);
   const [renamingPocketId, setRenamingPocketId] = useState<string | null>(null);
+  const mobile = !!useMobileObjectTools();
+  const openObject = useOpenObject();
+  useRestoreDeletedRow();
   const selectingPocketFromList = useRef(false);
   useEffect(() => {
     const keepListPosition = selectingPocketFromList.current;
     selectingPocketFromList.current = false;
-    if (keepListPosition || inspector || !selectedCutoutId || renamingPocketId === selectedCutoutId) return;
+    if (mobile || keepListPosition || inspector || !selectedCutoutId || renamingPocketId === selectedCutoutId) return;
     // Selection brings the fixed Pockets section into view. Re-selecting the
     // same canvas pocket increments the request so it is reachable from any section.
     revealPanelSection("bin-settings-pockets", BIN_SETTINGS_SECTIONS, "pocket-properties");
@@ -523,7 +530,7 @@ export function BinControlsPanel({
     }
     if (id === "bin-settings-text" && selectedSurfaceTextId && !focusId) inspector?.setTool("properties");
     else inspector?.showSection(id);
-    if (!inspector) return revealPanelSection(id, BIN_SETTINGS_SECTIONS, focusId);
+    if (!inspector) return revealPanelSection(id, BIN_SETTINGS_SECTIONS, focusId ?? (mobile ? objectHeadingId(id) : undefined));
     // Wait for the section and mobile drawer to mount before moving keyboard focus.
     let frame = 0;
     let cancelReveal = () => {};
@@ -948,7 +955,7 @@ export function BinControlsPanel({
                     "flex items-center rounded-md border text-xs",
                     isSelected ? "border-violet-500/50 bg-violet-500/10" : "border-transparent hover:bg-accent",
                   )}>
-                    {<label className="ml-1 flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
+                    {<label className="ml-1 flex h-8 w-6 max-md:h-11 max-md:w-11 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
                       onChange={() => { inspector?.keepObjectsOpen(); dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: true }); }} /></label>}
                     {renamingPocketId === cutout.id && shape ? (
                       <EditableObjectName key={cutout.id} name={name} kind="shape" onRename={(name) => dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { name }, historyLabel: cutout.role === "hole" ? "Rename hole" : "Rename pocket" })} onDone={() => setRenamingPocketId(null)} />
@@ -964,12 +971,12 @@ export function BinControlsPanel({
                         <>
                           <button
                             type="button"
-                            className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                            className="flex min-h-8 max-md:min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
                             aria-label={`${name} — edit ${cutout.role === "hole" ? "hole" : "pocket"} properties`}
                             aria-describedby={statusId}
                             aria-pressed={isSelected}
                             aria-controls="pocket-properties"
-                            data-testid={`button-select-${cutout.id}`}
+                            data-object-id={cutout.id} data-testid={`button-select-${cutout.id}`}
                             title="Double-click to rename"
                             onDoubleClick={startRenaming}
                             onClick={event => {
@@ -977,10 +984,10 @@ export function BinControlsPanel({
                               selectingPocketFromList.current = selectedCutoutId !== cutout.id;
                               dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) });
                               if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen();
-                              else inspector?.setTool("properties");
+                              else openObject("pocket", cutout.id, event.currentTarget);
                             }}
                           >
-                            <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}>{name}</span>
+                            <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}><ObjectName name={name} /></span>
                             {cutout.role === "hole" && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Hole</span>}
                             {cutout.depthPending && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Depth needed</span>}
                             {cutout.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
@@ -1020,7 +1027,7 @@ export function BinControlsPanel({
                       "flex items-center rounded-md border text-xs",
                       isSelected ? "border-cyan-500/50 bg-cyan-500/10" : "border-transparent hover:bg-accent",
                     )}>
-                      {<label className="ml-1 flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
+                      {<label className="ml-1 flex h-8 w-6 max-md:h-11 max-md:w-11 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
                         onChange={() => { inspector?.keepObjectsOpen(); dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: true }); }} /></label>}
                       {renamingFingerId === hole.id ? (
                         <EditableObjectName key={hole.id} name={name} kind="finger-hole"
@@ -1037,11 +1044,11 @@ export function BinControlsPanel({
                             <button type="button"
                               className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-label={`${name} — edit finger access properties`} aria-describedby={statusId} aria-pressed={isSelected} aria-controls="finger-access-properties"
-                              data-testid={`button-select-finger-hole-${hole.id}`}
+                              data-object-id={hole.id} data-testid={`button-select-finger-hole-${hole.id}`}
                               title="Double-click to rename"
                               onDoubleClick={startRenaming}
-                              onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else inspector?.setTool("properties"); }}>
-                              <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}>{name}</span>
+                              onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else openObject("finger", hole.id, event.currentTarget); }}>
+                              <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}><ObjectName name={name} /></span>
                               {hole.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
                               {hole.designLink && <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
                             </button>
@@ -1090,19 +1097,13 @@ export function BinControlsPanel({
   const pocketClearance = selectedCutout && selectedShape && (
               <details className="group/clearance border-t pt-1 text-xs" data-testid="pocket-clearance-settings">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2 font-medium [&::-webkit-details-marker]:hidden">
-                  <span className="flex items-center gap-1">{selectedCutout.role === "hole" ? "Hole offset" : "Extra pocket clearance"}
-                    <HelpHint label={selectedCutout.role === "hole" ? "hole offset" : "extra pocket clearance"}>
-                      {selectedCutout.role === "hole" ? "Adjusts the kept outline after scaling. Positive values enlarge the kept area and reduce the surrounding pocket opening; negative values shrink the kept area. Zero keeps the original outline size. Narrow features can disappear when shrunk." : "Adjusts each edge after scaling. Negative values shrink the pocket; positive values enlarge it. Zero keeps the original outline size. Narrow features can disappear when shrunk."}
-                      <span className="mt-1 block">{selectedCutout.role === "hole"
-                        ? selectedShape.source === "basic-shape" ? `Drawn in millimeters. Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : selectedShape.traceMarginMm === undefined ? `Original trace margin unknown (older project). Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                        : selectedShape.source === "basic-shape"
-                          ? `Drawn in millimeters. Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : selectedShape.traceMarginMm === undefined
-                          ? `Original trace margin unknown (older project). Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional pocket clearance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`}</span>
-                    </HelpHint>
+                  <span className="min-w-0 space-y-1">
+                    <span className="flex items-center gap-1">{selectedCutout.role === "hole" ? "Hole offset" : "Extra pocket clearance"}
+                      <HelpHint label={selectedCutout.role === "hole" ? "hole offset" : "extra pocket clearance"}>
+                        {selectedCutout.role === "hole" ? "A positive offset keeps more material and narrows the surrounding pocket. A negative offset keeps less." : "Positive values enlarge the pocket. Negative values shrink it. Narrow features can disappear when shrunk."}
+                      </HelpHint>
+                    </span>
+                    <span className="block font-normal text-muted-foreground">{clearanceSummary(selectedShape, selectedCutout)}</span>
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open/clearance:rotate-180" />
                 </summary>
@@ -1128,11 +1129,15 @@ export function BinControlsPanel({
                 </div>
               </details>
   );
+  const basicSize = selectedCutout && selectedShape && simplePocketSize(spec, selectedShape, selectedCutout);
   const pocketProperties = selectedCutout && selectedShape && (
             <PropertySurface tone="violet" id="pocket-properties" role="region" aria-label={selectedCutout.role === "hole" ? "Selected hole properties" : "Selected pocket properties"}>
               <div className="property-heading -mx-3 -mt-3 flex min-w-0 flex-wrap items-center gap-2 rounded-t-lg border-b px-3 py-2" data-testid="pocket-properties-heading">
-                <h3 className="text-xs font-semibold">{selectedCutout.role === "hole" ? "Hole properties" : "Pocket properties"}</h3>
+                {mobile && !inspector ? <MobileObjectHeading kind="pocket" name={pocketName(selectedCutout, selectedShape)} /> : <>
+                <h3 className={mobile && inspector && basicSize ? "sr-only" : "text-xs font-semibold"}>{selectedCutout.role === "hole" ? "Hole properties" : "Pocket properties"}</h3>
                 <span className={inspector ? "sr-only" : "min-w-0 flex-1 truncate text-xs"} title={pocketName(selectedCutout, selectedShape)}>{pocketName(selectedCutout, selectedShape)}</span>
+                </>}
+                {basicSize && <p className="min-w-[6rem] flex-1 text-xs text-muted-foreground" data-testid="basic-pocket-dimensions">{basicSize}</p>}
                 <Button
                   variant={editorMode === "contour" ? "default" : "outline"}
                   size="sm"
@@ -1347,8 +1352,10 @@ export function BinControlsPanel({
   const fingerProperties = selectedFingerHole && fingerSizeLimits && (
               <PropertySurface tone="cyan" id="finger-access-properties" role="region" aria-label="Selected finger access properties">
                 <div className="property-heading -mx-3 -mt-3 flex min-w-0 flex-wrap items-center gap-2 rounded-t-lg border-b px-3 py-2" data-testid="finger-access-properties-heading">
+                  {mobile && !inspector ? <MobileObjectHeading kind="finger" name={selectedFingerHole.name ?? `Finger access ${fingerHoles.indexOf(selectedFingerHole) + 1}`} /> : <>
                   <h3 className="text-xs font-semibold">Finger access properties</h3>
                   <span className={inspector ? "sr-only" : "min-w-0 flex-1 truncate text-xs"}>{selectedFingerHole.name ?? `Finger access ${fingerHoles.indexOf(selectedFingerHole) + 1}`}</span>
+                  </>}
                 </div>
               {issueList(selectedIssues, "panel")}
               {!inspector && <ObjectGroupControls />}
@@ -1672,9 +1679,10 @@ export function BinControlsPanel({
       </div> : !projectStatusHost && projectStatus}
       {/* On short screens the section headers remain reachable by scrolling;
           reserve the limited height for editable fields instead of shortcuts. */}
-      {!inspector && <div className={exportOnly ? "hidden" : "shrink-0 [@media(max-height:500px)]:hidden"}>
+      {!inspector && <div className={exportOnly ? "hidden" : mobile ? "shrink-0" : "shrink-0 [@media(max-height:500px)]:hidden"}>
         <PanelSettingsIndex
           ariaLabel={`Find ${bodyNoun} settings`}
+          compact={mobile}
           testIdPrefix="bin"
           items={BIN_SETTINGS_SECTIONS}
           onNavigate={id => { stopPocketInspection(); revealPanelSection(id, BIN_SETTINGS_SECTIONS); }}

@@ -55,13 +55,13 @@ export function AppHeader({
   const isMobile = useIsMobile();
   const route = useAppRoute();
   const isAbout = route === "about";
-  const { requestLibrary, dialogFocus, dialogs } = usePanelState();
+  const { traceEntry, requestLibrary, dialogFocus, dialogs } = usePanelState();
   const trigger = (name: string) => document.querySelector<HTMLElement>(`[data-header-action="${isMobile ? "menu" : name}"]`);
   const help = () => { dialogFocus.remember(trigger("help")); onHelpClick(); };
   const settings = () => { dialogFocus.remember(trigger("settings")); setSettingsOpen(true); };
   const feedback = (kind: FeedbackKind) => { dialogFocus.remember(trigger("feedback")); onFeedbackClick?.(kind); };
   const search = () => dialogs.present("search", trigger("search"));
-  const { enabled: experimentalEnabled, inspectorEnabled, setSettingsOpen } = useExperimentalFeatures();
+  const { enabled: experimentalEnabled, setSettingsOpen } = useExperimentalFeatures();
   const isBinRoute = route === "bin" || route === "fixture";
   const currentWorkspace = WORKSPACES.find(workspace =>
     workspace.path === (isBinRoute ? BIN_PATH : route === "trace" ? TRACE_PATH : undefined));
@@ -148,7 +148,7 @@ export function AppHeader({
             if (document.querySelector('[role="dialog"][data-state="open"]')) event.preventDefault();
           }}>
             <DropdownMenuItem className="min-h-11" onSelect={search}><Search className="mr-2 h-4 w-4" />Find tools and settings</DropdownMenuItem>
-            {currentWorkspace && !(isBinRoute && inspectorEnabled) && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
+            {!isBinRoute && currentWorkspace && traceEntry === "continue" && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
             <DropdownMenuItem className="min-h-11" onSelect={settings}><Settings className="mr-2 h-4 w-4" />App settings{experimentalEnabled && <span className="ml-auto pl-3 text-xs text-muted-foreground">Experimental on</span>}</DropdownMenuItem>
             <DropdownMenuItem className="min-h-11" onSelect={help}><CircleHelp className="mr-2 h-4 w-4" />Help</DropdownMenuItem>
             <DropdownMenuItem asChild className="min-h-11"><Link href="/about"><Info className="mr-2 h-4 w-4" />About Pocketry</Link></DropdownMenuItem>

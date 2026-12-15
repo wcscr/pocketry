@@ -321,7 +321,7 @@ describe("Trace detection workflow", () => {
   });
 
   it.each([
-    ["Trace a Photo", false, "/"],
+    ["Choose a photo", false, "/"],
     ["Design a Bin", false, "/bin"],
     ["Open Sample Projects", true, "/bin"],
   ])("uses %s from the initial screen (browse samples=%s)", async (label, browseSamples, destination) => {
@@ -334,13 +334,15 @@ describe("Trace detection workflow", () => {
       return null;
     }
     await React.act(async () => root.render(<Router hook={route.hook}><PanelProvider><TraceProvider><SampleRequestProbe /><TracePage /></TraceProvider></PanelProvider></Router>));
-    expect(document.querySelector('[aria-label="Get started"] [aria-current="page"]')?.textContent).toBe("Trace a Photo");
-    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"][aria-label="Choose another photo"]')!;
+    expect(document.querySelectorAll('[role="button"][aria-label="Choose a photo"]')).toHaveLength(1);
+    expect(document.querySelector('[data-testid="mobile-trace-actions"]')).toBeNull();
+    const target = document.querySelector<HTMLElement>('[role="button"][aria-label="Choose a photo"]')!;
+    const fileInput = target.querySelector<HTMLInputElement>('input')!;
     const clickSpy = vi.spyOn(fileInput, "click").mockImplementation(() => {});
-    const button = [...document.querySelectorAll("button")].find(button => button.textContent === label)!;
+    const button = label === "Choose a photo" ? target : [...document.querySelectorAll("button")].find(button => button.textContent === label)!;
     expect(button).toBeDefined();
     await React.act(async () => button.click());
-    expect(clickSpy).toHaveBeenCalledTimes(label === "Trace a Photo" ? 1 : 0);
+    expect(clickSpy).toHaveBeenCalledTimes(label === "Choose a photo" ? 1 : 0);
     expect(requested).toBe(browseSamples);
     expect(location).toBe(destination);
   });
@@ -962,21 +964,40 @@ describe("Trace detection workflow", () => {
     expect(host.querySelector('[data-testid="trace-photo-error"]')).toBeNull();
   });
 
+  it("focuses a usable drop target after a failed recovery without opening a chooser", async () => {
+    let failRecovery!: (reason: Error) => void;
+    vi.mocked(loadTraceDraft).mockReturnValueOnce(new Promise((_, reject) => { failRecovery = reject; }));
+    let panel!: ReturnType<typeof usePanelState>;
+    function Probe() { panel = usePanelState(); return null; }
+    await React.act(async () => root.render(<PanelProvider><TraceProvider persist><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    const click = vi.spyOn(host.querySelector<HTMLInputElement>('[aria-label="Choose another photo"]')!, "click");
+    await React.act(async () => panel.setFocusPhotoRequested(true));
+    expect(panel.traceEntry).toBeNull();
+    await React.act(async () => failRecovery(new Error("Unreadable")));
+    expect(host.textContent).toContain("Couldn’t restore");
+    expect(typeof panel.traceEntry).toBe("function");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Choose a photo");
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("waits for recovery before reviewing a chosen photo (valid=%s)", async (valid) => {
     let finishRecovery!: (draft: TraceDraft) => void;
     vi.mocked(loadTraceDraft).mockReturnValueOnce(new Promise(resolve => { finishRecovery = resolve; }));
     let current!: ReturnType<typeof useTrace>;
-    function Probe(): null { current = useTrace(); return null; }
+    let panel!: ReturnType<typeof usePanelState>;
+    function Probe(): null { current = useTrace(); panel = usePanelState(); return null; }
     const recovered = traceDraftSnapshot({ ...initialTraceState, imageUrl: "data:image/png;base64,recovered", fileName: "Recovered", imageSize: { width: 800, height: 600 }, outline: exportOutline })!;
     if (valid) decodeImageFileMock.mockResolvedValueOnce({ imageUrl: "replacement", naturalSize: { width: 800, height: 600 } });
     else decodeImageFileMock.mockRejectedValueOnce(new Error("Invalid photo"));
     await React.act(async () => root.render(<PanelProvider><TraceProvider persist><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    expect(panel.traceEntry).toBeNull();
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, "files", { configurable: true, value: [new File(["replacement"], "replacement.png", { type: "image/png" })] });
     await React.act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
     expect(decodeImageFileMock).not.toHaveBeenCalled();
     await React.act(async () => finishRecovery(recovered));
     expect(decodeImageFileMock).toHaveBeenCalledOnce();
+    expect(panel.traceEntry).toBe("continue");
     expect(current.imageUrl).toBe(recovered.state.imageUrl);
     expect(current.outline).toEqual(exportOutline);
     if (valid) {
@@ -1014,27 +1035,21 @@ describe("Trace detection workflow", () => {
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 
-  it("keeps photo and scale tips collapsed with calibration downloads available inside", async () => {
-    await React.act(async () => {
-      root.render(<PanelProvider><TraceProvider><TracePage /></TraceProvider></PanelProvider>);
-    });
-    const tips = host.querySelector<HTMLDetailsElement>("details")!;
-    expect(tips.open).toBe(false);
-    expect(tips.querySelector("summary")?.textContent).toBe("Photo & scale tips");
-    await React.act(async () => tips.querySelector("summary")!.click());
-    expect(tips.open).toBe(true);
-    expect(tips.textContent).toContain("Put your tool on a plain, contrasting background and photograph it from above.");
-    expect(host.textContent).toContain("Set the scale using:");
-    expect(host.textContent).toContain("A measurement");
-    expect(host.textContent).toContain("The corners of a sheet of paper");
-    expect(host.textContent).toContain("A calibration sheet or aid (optional)");
-    expect(host.textContent).not.toContain("You don’t need a photo");
-    expect(host.textContent).not.toContain("Paper sheets and");
-    expect(host.querySelector('[aria-label="Download a measurement aid as 3MF"]')).toBeNull();
-    expect(host.textContent).not.toContain("A4 PDF");
-    expect([...host.querySelectorAll("button")].filter((button) => button.textContent === "Download optional calibration aids")).toHaveLength(1);
-    await React.act(async () => tips.querySelector("summary")!.click());
-    expect(tips.open).toBe(false);
+  it("offers a single ready chooser and focuses the empty target after navigation", async () => {
+    let panel!: ReturnType<typeof usePanelState>;
+    function Probe() { panel = usePanelState(); return null; }
+    await React.act(async () => root.render(<PanelProvider><Probe /><TraceProvider><TracePage /></TraceProvider></PanelProvider>));
+    const click = vi.spyOn(host.querySelector<HTMLInputElement>('[aria-label="Choose another photo"]')!, "click").mockImplementation(() => {});
+    await React.act(async () => panel.setFocusPhotoRequested(true));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Choose a photo");
+    expect(click).not.toHaveBeenCalled();
+    if (typeof panel.traceEntry !== "function") throw new Error("Expected a ready photo input");
+    panel.traceEntry();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain("a known measurement");
+    expect([...host.querySelectorAll("button")].filter(button => button.textContent === "Download optional calibration aids")).toHaveLength(1);
+    await React.act(async () => root.render(<PanelProvider><Probe /></PanelProvider>));
+    expect(panel.traceEntry).toBeNull();
   });
 
   it("keeps the current photo visible until its replacement is decoded", async () => {

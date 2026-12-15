@@ -10,9 +10,9 @@ import type { Calibration } from "@shared/geometry/scale";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { downloadBlob } from "@/lib/download";
 import { ShapeLibraryProvider } from "@/state/shape-library";
-import { TraceProvider, useTrace, type TraceStore } from "@/state/trace-store";
+import { TraceProvider, useTrace, initialTraceState, traceReducer, type TraceStore } from "@/state/trace-store";
 
-import { TraceControlsPanel } from "./trace-controls-panel";
+import { TraceControlsPanel, outlineSummary } from "./trace-controls-panel";
 import { useTraceHandoff } from "./trace-handoff";
 
 vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn() }));
@@ -1151,4 +1151,21 @@ it("shows and gates Save SVG to local folder when a folder handoff is provided",
     await React.act(async () => folderRoot.unmount());
     folderHost.remove();
   }
+});
+
+it("summarizes outline evidence across import, edits and Undo, independently of sensitivity", () => {
+  const outline = [{ outer: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 20 }], holes: [] }];
+  const image = { ...initialTraceState, imageUrl: "photo", imageSize: { width: 200, height: 200 } };
+  expect(outlineSummary(image, false, false)).toBe("Set scale");
+  expect(outlineSummary(image, true, false)).toBe("Select region");
+  expect(outlineSummary({ ...image, sensitivity: 127 }, true, true)).toBe("No outline");
+  expect(outlineSummary({ ...image, processing: true, processingTask: "detecting-outline" }, true, true)).toBe("Detecting…");
+  expect(outlineSummary({ ...image, outline }, true, true)).toBe("Outline ready");
+  const detected = traceReducer(image, { type: "DETECTED", imageUrl: "photo", outline, rawOutline: outline, svg: "", region: null });
+  expect(outlineSummary(detected, true, true)).toBe("Detected");
+  const imported = traceReducer(detected, { type: "OUTLINE_IMPORTED", outline, replace: true });
+  expect(outlineSummary(imported, true, true)).toBe("Imported");
+  const edited = traceReducer(imported, { type: "ADD_CONTOUR" });
+  expect(outlineSummary(edited, true, true)).toBe("Edited");
+  expect(outlineSummary(traceReducer(edited, { type: "UNDO" }), true, true)).toBe("Imported");
 });

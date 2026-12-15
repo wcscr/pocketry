@@ -104,7 +104,7 @@ it.each([
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(height, "0.8");
       height.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    React.act(() => [...tray.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+    React.act(() => [...tray.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
     expect(container.querySelector(".mobile-adjustment-tray")).toBeNull();
     const editor = document.querySelector<HTMLElement>('[data-testid="surface-text-editor"]')!;
     expect(editor.closest("[hidden]")).toBeNull();
@@ -216,7 +216,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (mobile && layout === "standard") {
         React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Adjust")!.click());
-        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "text");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());
@@ -515,7 +515,7 @@ describe("BinDesignerPage", () => {
       expect(container.querySelector('[data-testid="bin-viewport-stub"]')).not.toBeNull();
       if (mobile && layout === "standard") {
         React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Adjust")!.click());
-        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "text");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());
@@ -608,7 +608,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (mobile && layout === "standard") {
         React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Adjust")!.click());
-        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "text");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());

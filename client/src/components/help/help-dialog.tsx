@@ -210,9 +210,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
         <div className="space-y-2 border-t pt-3 text-sm text-muted-foreground">
           <p>
             <strong>On a phone:</strong> open <strong>Library</strong> directly from the top bar, or switch between Trace and Bin
-            using the workspace menu beside it. In Bin, use <strong>Workflow</strong>{" "}
-            to find a section, <strong>Adjust</strong> for quick changes, or
-            <strong> All properties</strong> for the full editor. Use <strong>Back to Canvas</strong> at the top to return. Move and Rotate
+            using the workspace menu beside it. In Bin, use <strong>Adjust</strong> for quick changes or{" "}
+            <strong>All settings</strong> for the full editor. Tap a name to edit it and <strong>Back to objects</strong> to return to the list. Use <strong>Back to Canvas</strong> at the top to return. Move and Rotate
             keep the canvas clear; <strong>Adjust</strong> opens their exact values
             below or beside it. <strong>Done</strong> hides those values while
             keeping the tool active. Redo, navigation, and history are under

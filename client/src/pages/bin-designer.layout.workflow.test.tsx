@@ -939,6 +939,12 @@ it.each([
     choose("Circle pocket");
     if (mobile) React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Draw on canvas")!.click());
     expect(container.textContent).toContain("Draw circle");
+    expect(container.querySelectorAll('[aria-label="Cancel drawing"]')).toHaveLength(1);
+    const drawing = toolbar.textContent;
+    React.act(() => [...toolbar.querySelectorAll("button")].find(button => button.textContent === "Enter dimensions")!.click());
+    React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Cancel")!.click());
+    expect(toolbar.textContent).toBe(drawing);
+    expect(layout().cutouts).toHaveLength(1);
     React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Cancel drawing"]')!.click());
     choose("Finger access");
     expect(container.textContent).not.toContain("Draw circle");
@@ -1103,7 +1109,7 @@ it("prototype renames from the object menu without losing inline focus or changi
   const { container, unmount } = renderPage({ mobile: true });
   try {
     await flushHydration();
-    React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Workflow')!.click());
+    React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'All settings')!.click());
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Actions for Pliers"]')!;
     React.act(() => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     React.act(() => document.querySelector<HTMLElement>('[role="menuitem"][aria-label="Rename Pliers"]')!.click());

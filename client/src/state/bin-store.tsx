@@ -1,3 +1,4 @@
+import type { BasicPocketDraft } from "@/lib/gridfinity/basic-shape";
 import { defaultLabelTabWall } from "@shared/gridfinity/label-tab";
 import { preserveSnapLabelLocations, textsAfterLabelTabEdit } from "@shared/gridfinity/label-tab-surfaces";
 import { rotatePocketVector } from "@shared/gridfinity/pocket-orientation";
@@ -91,7 +92,7 @@ export interface BinState {
   /** Active interaction grammar in the 2D layout view. */
   editorMode: BinEditorMode;
   /** Session-only depth from the dimension dialog; cleared when leaving drawing. */
-  drawDepthMm?: number;
+  drawDraft?: BasicPocketDraft;
   /** True once persistence has had its chance to restore a project. */
   hydrated: boolean;
   history: BinHistory;
@@ -227,7 +228,7 @@ export type BinAction = (
   | { type: "DUPLICATE_SELECTION"; ids: { source: ObjectRef; id: string }[]; labels?: ReadonlyMap<string, string> }
   | { type: "UPDATE_OBJECTS"; edits: ObjectEdits; historyLabel: string; transient?: boolean }
   | { type: "SET_VIEW_MODE"; viewMode: BinViewMode }
-  | { type: "SET_EDITOR_MODE"; editorMode: BinEditorMode; drawDepthMm?: number }
+  | { type: "SET_EDITOR_MODE"; editorMode: BinEditorMode; drawDraft?: BasicPocketDraft }
   | { type: "SET_GRID"; gridX: number; gridY: number; historyLabel?: string }
   | { type: "UNDO" }
   | { type: "REDO" }
@@ -584,7 +585,7 @@ function reduceBin(state: BinState, action: BinAction): BinState {
           ...(action.transformOrigins?.pockets.map(origin => origin.cutout) ?? []),
         ].filter(isInclinedPocket).map(c => c.id))],
         editorMode: "placement",
-        drawDepthMm: undefined,
+        drawDraft: undefined,
         hydrated: true,
         pendingHistoryLabel: null,
         history: action.history ?? {
@@ -960,11 +961,11 @@ function reduceBin(state: BinState, action: BinAction): BinState {
         ...state,
         viewMode: action.viewMode,
         editorMode: action.viewMode === "3d" ? "placement" : state.editorMode,
-        drawDepthMm: action.viewMode === "3d" ? undefined : state.drawDepthMm,
+        drawDraft: action.viewMode === "3d" ? undefined : state.drawDraft,
       };
     case "SET_EDITOR_MODE":
       return { ...state, editorMode: action.editorMode,
-        drawDepthMm: action.editorMode.startsWith("draw-") ? action.drawDepthMm : undefined };
+        drawDraft: action.editorMode.startsWith("draw-") ? action.drawDraft : undefined };
     case "SET_GRID": {
       const spec = parseBinSpec({
         ...state.spec,
