@@ -24,8 +24,8 @@ For GPT-assisted tracing, use GPT-6.2 Sol or GPT-6.2 Astra when available.
   fit clearance later in Bin (or CAD) and confirm with a thin fit-check print.
 - **Report tracing problem** in Browser Trace emails the original photo (with
   metadata unless resized over 5 MiB), settings, outline, and browser details
-  to `feedback@pocketry.xyz`. Always explain what is sent and obtain explicit
-  approval before anyone submits it.
+  to the maintainer (`pocketryapp@gmail.com`). Always explain what is sent
+  and obtain explicit approval before anyone submits it.
 
 ## 2. Photography & calibration
 

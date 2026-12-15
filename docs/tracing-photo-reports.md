@@ -6,7 +6,7 @@ setup, the same button appears below the photo. No account or successful outline
 is required.
 
 The dialog warns that the photo will be sent via email to the project maintainer
-at **feedback@pocketry.xyz**. Review the original-photo preview for personal or
+(**pocketryapp@gmail.com**). Review the original-photo preview for personal or
 sensitive content. Add an optional description and reply email, then choose **Send photo report**.
 This submits the report privately through a Cloudflare Pages form to the fixed
 maintainer inbox. Nothing is sent until the visitor selects Send. The form

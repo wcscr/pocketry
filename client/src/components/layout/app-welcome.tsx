@@ -8,6 +8,7 @@ import { Box, Camera, Monitor, ScanLine } from "lucide-react";
 import { usePanelState } from "./panel-context";
 import { StartDesignActions } from "./start-design-actions";
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
+import { FirstBinTutorial } from "@/components/help/first-bin-tutorial";
 
 const DISMISSAL_KEY = "pocketry:welcome:1.1.1";
 const MOBILE_NOTICE_KEY = "pocketry:mobile-development-welcome:v2";
@@ -117,6 +118,7 @@ export function AppWelcome(): JSX.Element {
               onOpenSamples={() => { setSampleLibraryRequested(true); start("/bin"); }} />
           </div>
 
+          <FirstBinTutorial />
           <details className="text-sm">
             <summary className="w-fit cursor-pointer rounded py-2 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">How photo tracing works</summary>
             <ol aria-label="From photo to bin" className="my-3 space-y-3 rounded-lg bg-muted/30 p-3 text-[13px] leading-[18px] sm:my-4 sm:p-4 sm:text-sm sm:leading-5">
