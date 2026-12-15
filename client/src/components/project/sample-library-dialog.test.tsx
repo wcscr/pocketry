@@ -88,3 +88,14 @@ it("finds a tool by its catalog metadata and keeps an empty search reversible", 
   expect(openSample).not.toHaveBeenCalled();
   expect(importAll).not.toHaveBeenCalled();
 });
+
+it("requires an explicit action before a direct link can write to a local folder", async () => {
+  const open = vi.fn().mockResolvedValue(true);
+  await React.act(async () => root.render(<SampleLibraryDialog open busy={false} destination="the local folder Tools"
+    sampleId="sample" link={{ current: null, draft: false, writesToFolder: true, blocked: false, busy: false, open, discard: vi.fn() }}
+    onOpenChange={changed} onOpenSample={openSample} onImportAll={importAll} />));
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("local folder Tools");
+  expect(open).not.toHaveBeenCalled();
+  await click("Open a copy");
+  expect(open).toHaveBeenCalledExactlyOnceWith(sample);
+});
