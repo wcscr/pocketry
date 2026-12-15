@@ -14,7 +14,7 @@
 
 - Added local search for settings and tools. Use Search or Ctrl+K (⌘K on Mac).
 - Kept the current workspace open while browsing Library, clarified save destinations and restored keyboard focus after dialogs.
-- Added sample search and direct library import. Sample links open an editable copy automatically in an empty editor. With work open, save and switch in one click or explicitly discard an unsaved draft.
+- Added sample search and direct library import. Sample links open an editable copy automatically in an empty editor using browser storage. Folder saves require confirmation. With work open, save and switch in one click or explicitly discard an unsaved draft.
 
 ## 1.40.4 — 2026-12-15
 

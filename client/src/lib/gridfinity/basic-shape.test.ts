@@ -108,3 +108,11 @@ it("uses live floor limits for footed, flat and shallow bins and checks the cut 
   expect(simplePocketSize(flat, shape, { ...cutout, depth: { mode: "mm", value: 12 }, clearanceMm: 0.5 }))
     .toBe("31 × 51 mm · 12 mm deep");
 });
+
+it("accepts the displayed depth limit at partial fill without allowing a thinner magnet floor", () => {
+  const spec = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, fillHeightPercent: 10,
+    magnetHoles: true, magnetStyle: "refined" });
+  const status = (value: number) => pocketDraftStatus(spec, { depth: { mode: "mm", value } });
+  expect(status(3.38).summary).toBe("Cut 3.38 mm deep · 7 mm floor");
+  expect(status(3.381).valid).toBe(false);
+});

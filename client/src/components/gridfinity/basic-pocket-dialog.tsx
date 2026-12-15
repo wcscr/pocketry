@@ -1,5 +1,5 @@
 import { defaultPocketFloorThicknessMm } from "@shared/gridfinity/cutout";
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,6 +14,14 @@ function decimal(text: string) {
   return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) ? Number(normalized) : NaN;
 }
 
+// Some keyboards deliver Enter for the Next action and implicitly submit the form.
+function advanceField(event: KeyboardEvent<HTMLInputElement>, next: HTMLInputElement | null) {
+  if (event.key !== "Enter" || event.nativeEvent.isComposing || !next) return;
+  event.preventDefault();
+  next.focus();
+  next.select();
+}
+
 export function BasicPocketDialog({ kind, initial, onClose, onDraw }: {
   kind: BasicPocketShape; initial?: BasicPocketDraft; onClose: () => void; onDraw: (draft: BasicPocketDraft) => void;
 }) {
@@ -21,6 +29,8 @@ export function BasicPocketDialog({ kind, initial, onClose, onDraw }: {
   const place = usePlaceBasicPocket();
   const keyboard = useKeyboardViewport();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const lengthRef = useRef<HTMLInputElement>(null);
+  const depthRef = useRef<HTMLInputElement>(null);
   const [width, setWidth] = useState("30");
   const [length, setLength] = useState("50");
   const [mode, setMode] = useState(initial?.depth.mode ?? "mm");
@@ -47,9 +57,11 @@ export function BasicPocketDialog({ kind, initial, onClose, onDraw }: {
           <HollowPocketHint onClose={onClose} /></> : <>
         <div className="flex gap-2">
           <label className="min-w-0 flex-1 space-y-1 text-sm">{kind === "circle" ? "Diameter" : kind === "square" ? "Side" : "Width"} (mm)
-            <Input inputMode="decimal" enterKeyHint="next" value={width} onChange={event => setWidth(event.target.value)} /></label>
+            <Input inputMode="decimal" enterKeyHint="next" onKeyDown={event => advanceField(event, lengthRef.current ?? depthRef.current)}
+              value={width} onChange={event => setWidth(event.target.value)} /></label>
           {kind === "rectangle" && <label className="min-w-0 flex-1 space-y-1 text-sm">Length (mm)
-            <Input inputMode="decimal" enterKeyHint="next" value={length} onChange={event => setLength(event.target.value)} /></label>}
+            <Input ref={lengthRef} inputMode="decimal" enterKeyHint="next" onKeyDown={event => advanceField(event, depthRef.current)}
+              value={length} onChange={event => setLength(event.target.value)} /></label>}
         </div>
         {!sizeValid && <p role="status" className="text-xs text-destructive">Use dimensions from 1 to 2000 mm to place in center.</p>}
         <div role="group" aria-label="Depth rule" className="flex gap-1">
@@ -59,7 +71,7 @@ export function BasicPocketDialog({ kind, initial, onClose, onDraw }: {
             className="min-h-11 flex-1 px-2" onClick={() => setMode("remaining")}>Leave floor</Button>
         </div>
         <label className="block space-y-1 text-sm">{mode === "mm" ? "Depth" : "Floor"} (mm)
-          <Input inputMode="decimal" enterKeyHint="done" value={mode === "mm" ? depth : floor}
+          <Input ref={depthRef} inputMode="decimal" enterKeyHint="done" value={mode === "mm" ? depth : floor}
             onChange={event => (mode === "mm" ? setDepth : setFloor)(event.target.value)} /></label>
         <p role="status" className={status.valid ? "text-sm" : "text-xs text-destructive"}>{status.summary}</p>
         <Button type="submit" className="min-h-11 w-full" disabled={!sizeValid || !status.valid}>Place in center</Button>

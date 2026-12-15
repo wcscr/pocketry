@@ -81,3 +81,18 @@ it("shows real cut depth, preserves an inherited floor and allows a different ru
   submit();
   expect(mocks.dispatch.mock.calls[0][0].cutouts[0].depth).toEqual({ mode: "remaining", floorThicknessMm: 8.5 });
 });
+
+it.each(["rectangle", "circle", "square"] as const)("advances through %s dimensions before submitting", kind => {
+  render(kind);
+  const fields = Array.from(document.querySelectorAll("input"));
+  fields[0].focus();
+  for (const [index, field] of fields.slice(0, -1).entries()) {
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    React.act(() => { field.dispatchEvent(enter); });
+    expect(enter.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(fields[index + 1]);
+    expect(mocks.storeShape).not.toHaveBeenCalled();
+  }
+  submit();
+  expect(mocks.storeShape).toHaveBeenCalledOnce();
+});

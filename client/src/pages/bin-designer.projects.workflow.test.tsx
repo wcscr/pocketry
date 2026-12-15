@@ -92,6 +92,21 @@ describe("BinDesignerPage", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it("does not start a sample import when closing a different source on the same link", async () => {
+    vi.mocked(loadSampleLibrary).mockResolvedValue(sampleLibrary);
+    const route = renderSampleLink("sample&source=bad&project=other&layout=workflow");
+    await flushHydration();
+    const dialog = document.querySelector('[data-testid="open-link-dialog"]')!;
+    expect(dialog.textContent).toContain("Could not open this link");
+    const reason = dialog.querySelector('[role="alert"]')!.textContent!;
+    expect(dialog.textContent!.split(reason)).toHaveLength(2);
+    await React.act(async () => dialog.querySelector<HTMLButtonElement>("button")!.click());
+    await flushHydration();
+    expect(route.history).toEqual(["/bin?layout=workflow"]);
+    expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it.each(["Cancel", "Save and open", "Discard draft and open"])("offers one decision on a direct sample link with an unnamed draft: %s", async choice => {
     const draft = { ...EMPTY_PROJECT, spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 3 }) };
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(draft);
