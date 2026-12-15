@@ -17,7 +17,8 @@ export function pocketDraftStatus(spec: BinSpec, { depth }: BasicPocketDraft) {
   const minimum = refinedMagnetsActive(spec) ? defaultPocketFloorThicknessMm(spec) : 0;
   const maximum = Math.max(0, infillTopZ - minimum);
   const valid = spec.fill === "solid" && depthMm !== null && Number.isFinite(depthMm) && depthMm > 0
-    && floorZ !== null && floorZ >= minimum;
+    // Match the refined-magnet check when decimal subtraction lands just below 7 mm.
+    && floorZ !== null && floorZ >= (minimum > 0 ? minimum - 1e-8 : 0);
   const format = (mm: number) => Number(mm.toFixed(3));
   const summary = !valid ? maximum > 0
     ? `Use a positive depth up to ${format(maximum)} mm. Leave at least ${minimum} mm of floor.`
