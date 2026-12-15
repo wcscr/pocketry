@@ -1,3 +1,5 @@
+import { MobileObjectHeading, useOpenObject } from "./mobile-object-navigation";
+import { useMobileObjectTools } from "./mobile-object-tools-context";
 import { activeSnapLabelSettings } from "@shared/gridfinity/snap-label";
 import { useBinObjectContextMenu } from "./object-context-menu";
 import { contextMenuPoint, usesNativeEditingMenu } from "@/components/ui/pointer-context-menu";
@@ -8,7 +10,7 @@ import { AddObjectButton } from "./add-object-button";
 import { useAddSurfaceText } from "./use-add-surface-text";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useId, useState } from "react";
-import { EditableObjectName, ObjectActions } from "./object-list-controls";
+import { EditableObjectName, ObjectActions, ObjectName } from "./object-list-controls";
 import { Pencil, Trash2 } from "lucide-react";
 import { surfaceTextName, surfaceTextSurface, surfaceTextSymbolGap, type SurfaceText } from "@shared/gridfinity/surface-text";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ function numberPatch(label: SurfaceText, key: SurfaceTextNumberKey, value: numbe
 export function SurfaceTextControls({ onPositionText }: { onPositionText: () => void }): JSX.Element {
   const { spec, selectedSurfaceTextId, dispatch } = useBin();
   const inspector = useSelectionInspector();
+  const openObject = useOpenObject();
   const openObjectMenu = useBinObjectContextMenu();
   const addText = useAddSurfaceText(onPositionText);
   const move = useLabelLocation();
@@ -71,9 +74,9 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
           onRename={name => update(spec.surfaceTexts.map(item => item.id === label.id ? { ...item, name } : item), "Rename surface text")}
           onDone={() => setRenamingId(null)} /> : <button type="button" className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
           aria-label={`${name} — edit surface text properties`} title="Double-click to rename" onDoubleClick={startRenaming} aria-pressed={label.id === selectedSurfaceTextId}
-          aria-controls="surface-text-properties" data-testid={`button-select-surface-text-${label.id}`}
-          onClick={() => { dispatch({ type: "SELECT_SURFACE_TEXT", id: label.id }); inspector?.setTool("properties"); }}>
-          <span className="min-w-0 flex-1 truncate">{name}</span>
+          aria-controls="surface-text-properties" data-object-id={label.id} data-testid={`button-select-surface-text-${label.id}`}
+          onClick={event => { dispatch({ type: "SELECT_SURFACE_TEXT", id: label.id }); openObject("text", label.id, event.currentTarget); }}>
+          <ObjectName name={name} />
         </button>}
         <ObjectActions name={name} compact>
         <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Rename ${name}`} onClick={startRenaming}><Pencil className="h-3.5 w-3.5" /></Button>
@@ -94,6 +97,7 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
 
 /** Mounted independently of the list so collapsing it keeps the selected editor available. */
 export function SurfaceTextProperties(): JSX.Element | null {
+  const mobile = useMobileObjectTools();
   const { spec, selectedSurfaceTextId, dispatch } = useBin();
   const inspector = useSelectionInspector();
   const selected = spec.surfaceTexts.find(label => label.id === selectedSurfaceTextId);
@@ -101,6 +105,7 @@ export function SurfaceTextProperties(): JSX.Element | null {
     dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: labels }, historyLabel, transient });
   if (selected && (inspector?.tool === "translate" || inspector?.tool === "rotate")) return <SurfaceTextTransformControls mode={inspector.tool} />;
   return selected ? <PropertySurface id="surface-text-properties" tone="cyan" aria-label="Surface text properties">
+    {mobile && !inspector && <MobileObjectHeading kind="text" name={surfaceTextName(selected)} />}
     <TextEditor key={selected.id} label={selected} index={spec.surfaceTexts.indexOf(selected)}
       onChange={(patch, transient) => update(spec.surfaceTexts.map(item => item.id === selected.id ? { ...item, ...patch } : item), "Edit surface text", transient)}
       onRemove={() => update(spec.surfaceTexts.filter(item => item.id !== selected.id), "Remove surface text")} />

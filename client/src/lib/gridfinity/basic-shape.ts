@@ -1,6 +1,44 @@
 import type { Point } from "@shared/geometry/types";
-import { parseCutoutPlacement, type TracedShape } from "@shared/gridfinity/cutout";
+import { defaultPocketFloorThicknessMm, parseCutoutPlacement, resolvePocketDepth, resolvePlacedPocketDepth, type CutoutPlacement, type DepthSpec, type TracedShape } from "@shared/gridfinity/cutout";
 import { normalizeOutline, outlineBounds, outlinePointCount } from "@/lib/geometry/outline";
+import { hasPocketTilt } from "@shared/gridfinity/pocket-orientation";
+import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
+import type { BinSpec } from "@shared/gridfinity/types";
+import { refinedMagnetsActive } from "@shared/gridfinity/refined-magnet-compatibility";
+
+export type BasicPocketDraft = { depth: Exclude<DepthSpec, { mode: "through" }> };
+
+export function quickPocketDraft(spec: BinSpec): BasicPocketDraft {
+  return { depth: { mode: "remaining", floorThicknessMm: defaultPocketFloorThicknessMm(spec) } };
+}
+
+export function pocketDraftStatus(spec: BinSpec, { depth }: BasicPocketDraft) {
+  const { depthMm, floorZ, infillTopZ } = resolvePocketDepth(spec, depth);
+  const minimum = refinedMagnetsActive(spec) ? defaultPocketFloorThicknessMm(spec) : 0;
+  const maximum = Math.max(0, infillTopZ - minimum);
+  const valid = spec.fill === "solid" && depthMm !== null && Number.isFinite(depthMm) && depthMm > 0
+    && floorZ !== null && floorZ >= minimum;
+  const format = (mm: number) => Number(mm.toFixed(3));
+  const summary = !valid ? maximum > 0
+    ? `Use a positive depth up to ${format(maximum)} mm. Leave at least ${minimum} mm of floor.`
+    : "Increase the bin height or fill to make room for a pocket."
+    : depth.mode === "remaining" ? `Leave ${format(floorZ)} mm floor · ${format(depthMm)} mm deep`
+      : `Cut ${format(depthMm)} mm deep · ${format(floorZ)} mm floor`;
+  return { valid, maximum, summary };
+}
+
+/** The editable dimensions include the placement allowance once, before rotation. */
+export function simplePocketSize(spec: BinSpec, shape: TracedShape, cutout: CutoutPlacement): string | null {
+  if (shape.source !== "basic-shape" || cutout.role === "hole" || cutout.split || cutout.profileBottom ||
+    cutout.depthPending || hasRigidPocket(cutout) || hasPocketTilt(cutout)) return null;
+  const depth = resolvePlacedPocketDepth(spec, cutout.depth, shape, cutout).depthMm;
+  if (depth === null) return null;
+  const bounds = shape.bboxMm;
+  const extent = (size: number, scale: number) => Number(Math.max(0, size * scale + cutout.clearanceMm * 2).toFixed(2));
+  const width = extent(bounds.maxX - bounds.minX, cutout.scaleX);
+  const length = extent(bounds.maxY - bounds.minY, cutout.scaleY);
+  return `${width} × ${length} mm · ${Number(depth.toFixed(2))} mm deep`;
+}
 
 export type BasicPocketShape = "rectangle" | "square" | "circle";
 export type ParametricBasicPocketShape = "rectangle" | "rounded-rectangle" | "circle";

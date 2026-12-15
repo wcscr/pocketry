@@ -1003,7 +1003,7 @@ describe("BinDesignerPage", () => {
         }
         React.act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Back to Canvas')!.click());
         React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Adjust')!.click());
-        React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All properties')!.click());
+        React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All settings')!.click());
         expect(document.querySelector('#bin-settings-pockets')).not.toBeNull();
         expect(document.querySelector('#bin-settings-size')).not.toBeNull();
       }
@@ -1202,7 +1202,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
       React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Adjust')!.click());
-      React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All properties')!.click());
+      React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All settings')!.click());
       openSettingsSection(document.body, "tool-cutouts");
       selectPocket(document.body, "pocket");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-edit-contour"]')!.click());

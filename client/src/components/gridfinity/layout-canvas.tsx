@@ -120,6 +120,7 @@ import {
 } from "@/lib/gridfinity/layout-measure";
 import { resolvePocketSplit, splitSide } from "@shared/gridfinity/pocket-split";
 import { usePocketSplit } from "./use-pocket-split";
+import { BasicPocketToolbar } from "./basic-pocket-dialog";
 import { useBasicPocket } from "./use-basic-pocket";
 import { AddPocketMenu } from "./add-pocket-menu";
 import { cn } from "@/lib/utils";
@@ -2340,16 +2341,16 @@ function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBand
           ...(measurementPoints.length ? [{ label: "Clear measurement", testId: "button-clear-layout-measurement", onSelect: () => setMeasurementPoints([]) }] : []),
         ]} />}
 
-      {basicPocket.kind && <div className="absolute left-3 right-14 top-16 md:top-12 [@media(pointer:coarse)]:top-16 [@media(pointer:coarse)]:right-16 z-20 flex items-center gap-2 rounded border bg-background/95 px-3 py-2 text-xs shadow-sm">
+      {basicPocket.kind && <div className="absolute left-3 right-14 top-16 md:top-12 [@media(pointer:coarse)]:top-16 [@media(pointer:coarse)]:right-16 z-20 flex flex-col gap-2 rounded border bg-background/95 px-3 py-2 text-xs shadow-sm">
         <p className="flex-1" role="status">{basicPocket.draft
           ? basicPocket.kind === "circle" ? `Diameter ${basicPocket.draft.width.toFixed(2)} mm`
             : `${basicPocket.draft.width.toFixed(2)} × ${basicPocket.draft.length.toFixed(2)} mm`
           : basicPocket.kind === "circle" ? "Drag from the center to the edge of the circle. Release to add."
             : `Drag between opposite corners of the ${basicPocket.kind}. Release to add.`}</p>
-        <Button type="button" variant="ghost" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-11" onClick={() => {
+        {!inspector && !toolbar && <BasicPocketToolbar onCancel={() => {
           basicPocket.cancel();
           dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
-        }}>Cancel</Button>
+        }} />}
       </div>}
       {splitEditor.active && <div className="absolute left-3 right-14 top-28 md:top-24 [@media(pointer:coarse)]:top-28 [@media(pointer:coarse)]:right-16 flex items-center gap-2 rounded border bg-background/95 px-3 py-2 text-xs shadow-sm">
         <p className="flex-1" role="status">{splitEditor.error ?? (splitEditor.start ? "Choose the second edge point · Esc cancels" : "Draw from edge to edge, or click two edge points")}</p>

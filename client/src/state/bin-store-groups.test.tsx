@@ -191,10 +191,10 @@ it("keeps fallback and authored pocket names through linking, save/load, unlink 
 
 it("does not leak a drawing dialog depth into later tools or a new project", () => {
   const ui = mount();
-  const draw = () => ui.send({ type: "SET_EDITOR_MODE", editorMode: "draw-rectangle", drawDepthMm: 5 });
-  draw(); expect(ui.state().drawDepthMm).toBe(5);
-  ui.send({ type: "SET_EDITOR_MODE", editorMode: "placement" }); expect(ui.state().drawDepthMm).toBeUndefined();
-  draw(); ui.send({ type: "SET_EDITOR_MODE", editorMode: "draw-circle" }); expect(ui.state().drawDepthMm).toBeUndefined();
-  draw(); ui.send({ type: "SET_VIEW_MODE", viewMode: "3d" }); expect(ui.state().drawDepthMm).toBeUndefined();
-  draw(); ui.send({ type: "HYDRATE", spec: ui.state().spec, cutouts: [] }); expect(ui.state().drawDepthMm).toBeUndefined();
+  const draw = () => ui.send({ type: "SET_EDITOR_MODE", editorMode: "draw-rectangle", drawDraft: { depth: { mode: "mm", value: 5 } } });
+  draw(); expect(ui.state().drawDraft).toEqual({ depth: { mode: "mm", value: 5 } });
+  ui.send({ type: "SET_EDITOR_MODE", editorMode: "placement" }); expect(ui.state().drawDraft).toBeUndefined();
+  draw(); ui.send({ type: "SET_EDITOR_MODE", editorMode: "draw-circle" }); expect(ui.state().drawDraft).toBeUndefined();
+  draw(); ui.send({ type: "SET_VIEW_MODE", viewMode: "3d" }); expect(ui.state().drawDraft).toBeUndefined();
+  draw(); ui.send({ type: "HYDRATE", spec: ui.state().spec, cutouts: [] }); expect(ui.state().drawDraft).toBeUndefined();
 });

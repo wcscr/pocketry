@@ -18,7 +18,7 @@ function openTabs(container: HTMLElement, mobile: boolean): void {
     const properties = container.querySelector<HTMLElement>('#objects-panel, [data-testid="mobile-properties-panel"]');
     const workflow = container.querySelector<HTMLElement>("#workflow-panel");
     if (workflow?.hidden || !workflow && properties?.hidden) {
-      React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Workflow")!.click());
+      React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
     }
   }
   openSettingsSection(container, "construction");

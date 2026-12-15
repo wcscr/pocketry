@@ -83,7 +83,12 @@ Place one paper or 3D measurement aid flat on the raised surface near the
 dimension that matters, without covering the tool's edge; keep both aid markers
 visible. This measures scale at the tool's height instead of the paper.
 
-In **Trace**, open the original photo and accept **Correct perspective & use
+Use **Choose a photo** to open the original. **Open Trace** takes you to the
+photo area when the picker is unavailable. **Continue Trace** keeps a restored
+photo and its edits. After calibration, each outline shows its approximate
+width and length along the photo axes.
+
+Accept **Correct perspective & use
 scale** for the sheet or **Correct perspective & use aid scale** for a detected
 aid. If Pocketry finds the paper corners instead, confirm **A4** or **US Letter**,
 drag any numbered handle that needs adjustment, then apply the correction. If
@@ -103,6 +108,17 @@ In **Bin**, set **Bin size** (the example is **4 × 4 cells**, **6.5u** high).
 Arrange pockets in **Layout**, add finger access, and set depths. Choose
 **Construction → Base & mounting → Bottom → Flat bottom** for a standalone bin.
 To add vector artwork, use **Add pocket → Import SVG pocket** with a closed SVG.
+
+For a rectangle, square or circle, select the shape and drag, or use
+**Enter dimensions**. On touch devices the dimensions dialog opens first.
+**Place in center** uses the entered size. **Draw on canvas** uses the size
+you drag. Both use the chosen cut depth or remaining floor. The clearance
+summary shows the margin already in the Trace outline and any extra allowance
+applied per edge in Bin after scaling.
+
+On a phone, **Adjust** offers quick changes. **All settings** opens the full
+editor. Tap a name to edit that object, then use **Back to objects** to return
+to its row. Use the checkboxes to select several objects together.
 
 ![The four Wolfbox kit pockets and two lifting scoops in Layout, with the 4 by 4 cell and 6.5u bin settings visible](docs/images/bin-layout.jpg)
 

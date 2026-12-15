@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.0 — 2026-12-15
+
+- Made photo selection available directly from Welcome and simplified the empty Trace screen.
+- Added precise dimensions during drawing, easier access to object settings on phones and clearer depth, margin and clearance summaries.
+
 ## 1.41.0 — 2026-12-15
 
 - Added local search for settings and tools. Use Search or Ctrl+K (⌘K on Mac).

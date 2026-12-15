@@ -11,7 +11,6 @@ import { mmPerPixel, type Calibration } from "@shared/geometry/scale";
 import type { Rect, Ring } from "@shared/geometry/types";
 
 import { usePanelState } from "@/components/layout/panel-context";
-import { StartDesignActions } from "@/components/layout/start-design-actions";
 import { TraceEditingWorkspace } from "@/components/trace/trace-editing-workspace";
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { TraceHandoffOptions, useTraceHandoff } from "@/components/trace/trace-handoff";
@@ -122,7 +121,7 @@ function TraceWorkspace(): JSX.Element {
   }, [store.draftSaveStatus]);
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const { panelOpen, setPanelOpen, setSampleLibraryRequested } = usePanelState();
+  const { panelOpen, setPanelOpen, setSampleLibraryRequested, registerTraceEntry, focusPhotoRequested, setFocusPhotoRequested } = usePanelState();
   const { phone: isMobile, width, height } = useWorkspaceViewport();
   const sideActions = isMobile && width >= 560 && width > height && height < 600;
   const { enabled: advancedEditing, inspectorEnabled, straightRunTolerance } = useExperimentalFeatures();
@@ -178,6 +177,17 @@ function TraceWorkspace(): JSX.Element {
   }, [store.calibration, store.outline.length, store.region, dispatch, isMobile, setPanelOpen]);
 
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const photoTarget = useRef<HTMLDivElement>(null);
+  const restoring = store.draftSaveStatus === "loading";
+  useEffect(() => {
+    registerTraceEntry(store.imageUrl ? "continue" : restoring || !photoInputRef.current ? null : () => photoInputRef.current?.click());
+    return () => registerTraceEntry(null);
+  }, [store.imageUrl, restoring, registerTraceEntry]);
+  useEffect(() => {
+    if (!focusPhotoRequested || restoring) return;
+    if (!store.imageUrl) photoTarget.current?.querySelector<HTMLElement>('[role="button"]')?.focus();
+    setFocusPhotoRequested(false);
+  }, [focusPhotoRequested, restoring, store.imageUrl, setFocusPhotoRequested]);
   const detectionRequest = useRef(0);
   const detectionAbort = useRef<AbortController | null>(null);
   const brushDetection = useRef<AbortController | null>(null);
@@ -970,7 +980,7 @@ function TraceWorkspace(): JSX.Element {
 
   const dropzone = (
     <FileUpload onFileSelected={handleFileSelected} onFileRejected={handleFileRejected}
-      className="flex min-h-64 w-full flex-1 flex-col items-center justify-center" />
+      className="flex min-h-52 w-full flex-1 flex-col items-center justify-center p-4" />
   );
 
   return (
@@ -1019,6 +1029,7 @@ function TraceWorkspace(): JSX.Element {
 
       <TraceEditingWorkspace
         enabled={workflowLayout}
+        empty={!store.imageUrl}
         autoSaveId="tooltrace:trace"
         controlsRequest={settingsSectionRequest?.id === "trace-settings-output" ? settingsSectionRequest : undefined}
         panelOpen={panelOpen}
@@ -1087,38 +1098,20 @@ function TraceWorkspace(): JSX.Element {
                   onEstimatedEdgeFocusHandled={() => setEstimatedEdgeFocusRequest(undefined)}
                   onReprocess={(region) => void runDetection(undefined, region)}
                   emptyState={
-                    <div className="flex h-full min-h-[24rem] w-full flex-col gap-3 text-center">
-                      <div className="w-full max-w-2xl self-center">
-                        <StartDesignActions traceActive
-                          onTracePhoto={() => {
-                            showCanvas();
-                            photoInputRef.current?.click();
-                          }}
-                          onDesignBin={() => navigate("/bin")}
-                          onOpenSamples={() => {
-                            setSampleLibraryRequested(true);
-                            navigate("/bin");
-                          }} />
-                      </div>
-                      <details className="text-sm text-muted-foreground">
-                        <summary className="mx-auto w-fit cursor-pointer rounded px-2 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Photo &amp; scale tips</summary>
-                        <div className="space-y-3 pb-2 pt-1">
-                          <p>Put your tool on a plain, contrasting background and photograph it from above.</p>
-                          <div className="space-y-1">
-                            <p>Set the scale using:</p>
-                            <ul className="flex list-inside list-disc flex-wrap justify-center gap-x-4 gap-y-1">
-                              <li>A measurement</li>
-                              <li>The corners of a sheet of paper</li>
-                              <li>A calibration sheet or aid (optional)</li>
-                            </ul>
-                          </div>
-                          <CalibrationDownloads />
-                        </div>
-                      </details>
+                    <div ref={photoTarget} className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-3 text-center text-sm">
                       {(store.draftSaveStatus === "loading" || store.draftSaveStatus === "error") && <p role="status" className={`text-sm ${store.draftSaveStatus === "error" ? "text-destructive" : "text-muted-foreground"}`}>
                         {store.draftSaveStatus === "loading" ? "Restoring trace draft…" : "Couldn’t restore the saved trace. Choose a photo to start again."}
                       </p>}
                       {dropzone}
+                      <p className="text-muted-foreground">Photograph your tool from above on a plain, contrasting background. Include a known measurement or a calibration sheet to set the scale.</p>
+                      <CalibrationDownloads />
+                      <div className="flex flex-wrap justify-center gap-x-2 border-t">
+                        <Button variant="link" className="min-h-11 px-2" onClick={() => navigate("/bin")}>Design a Bin</Button>
+                        <Button variant="link" className="min-h-11 px-2" onClick={() => {
+                          setSampleLibraryRequested(true);
+                          navigate("/bin");
+                        }}>Open Sample Projects</Button>
+                      </div>
                     </div>
                   }
                 />

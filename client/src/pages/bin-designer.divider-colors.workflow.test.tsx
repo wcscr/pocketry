@@ -20,7 +20,7 @@ function openCompartments(container: HTMLElement, mobile: boolean) {
     const properties = container.querySelector<HTMLElement>(workflow ? '#objects-panel' : '[data-testid="mobile-properties-panel"]')!;
     if (workflow?.hidden || !workflow && properties.hidden) {
       if (workflow && !properties.hidden) click(properties, '[data-testid="button-back-to-canvas"]');
-      React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Workflow")!.click());
+      React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "All settings")!.click());
     }
   }
   openSettingsSection(container, "construction");

@@ -34,7 +34,7 @@ function Harness({ enabled = true }: { enabled?: boolean }): JSX.Element {
   trace = useTrace();
   const handoff = useTraceHandoff();
   const [panelOpen, setPanelOpen] = React.useState(true);
-  return <TraceEditingWorkspace enabled={enabled} autoSaveId="test-trace" panelOpen={panelOpen} onPanelOpenChange={setPanelOpen}
+  return <TraceEditingWorkspace empty={false} enabled={enabled} autoSaveId="test-trace" panelOpen={panelOpen} onPanelOpenChange={setPanelOpen}
     panel={<TraceControlsPanel handoff={handoff} active onReplaceImage={() => {}} onStartOver={() => trace.dispatch({ type: "SOURCE_CLEARED" })} onRotateImage={() => {}} onExport={exportTrace}
       onReprocess={reprocess} onDetectMarkers={() => {}} onDetectPaperCorners={() => {}} onApplyPerspective={() => {}} />}
     canvas={<Canvas />} />;

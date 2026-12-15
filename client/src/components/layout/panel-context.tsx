@@ -12,6 +12,8 @@ import { getMobileLayoutSnapshot } from "@/hooks/use-mobile";
  * every route. `WorkspaceLayout` persists the *size* of the panel via
  * `autoSaveId`; this only tracks open/closed for the current session.
  */
+type TraceEntry = "continue" | (() => void) | null;
+
 interface PanelState {
   searchTarget: Destination | undefined;
   setSearchTarget: (target?: Destination) => void;
@@ -19,6 +21,10 @@ interface PanelState {
   setSearchContext: (context: SearchContext) => void;
   dialogs: ReturnType<typeof useWorkspaceDialogs>;
   dialogFocus: ReturnType<typeof useDialogFocus>;
+  traceEntry: TraceEntry;
+  registerTraceEntry: (entry: TraceEntry) => void;
+  focusPhotoRequested: boolean;
+  setFocusPhotoRequested: (value: boolean) => void;
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
   togglePanel: () => void;
@@ -44,6 +50,9 @@ const PanelContext = createContext<PanelState | null>(null);
 
 export function PanelProvider({ children }: { children: ReactNode }): JSX.Element {
   const [panelOpen, setPanelOpen] = useState(() => !getMobileLayoutSnapshot());
+  const [traceEntry, setTraceEntry] = useState<TraceEntry>(null);
+  const registerTraceEntry = useCallback((entry: TraceEntry) => setTraceEntry(() => entry), []);
+  const [focusPhotoRequested, setFocusPhotoRequested] = useState(false);
   const [traceRestart, setTraceRestart] = useState<(() => void) | null>(null);
   const [searchTarget, setSearchTarget] = useState<Destination>();
   const [searchContext, setSearchContext] = useState<SearchContext>({});
@@ -60,6 +69,10 @@ export function PanelProvider({ children }: { children: ReactNode }): JSX.Elemen
       panelOpen,
       setPanelOpen,
       togglePanel: () => setPanelOpen((open) => !open),
+      traceEntry,
+      registerTraceEntry,
+      focusPhotoRequested,
+      setFocusPhotoRequested,
       traceRestart,
       registerTraceRestart,
       sampleLibraryRequested,
@@ -76,7 +89,7 @@ export function PanelProvider({ children }: { children: ReactNode }): JSX.Elemen
       hasWorkspaceProjectStatus,
       setHasWorkspaceProjectStatus,
     }),
-    [searchTarget, searchContext, panelOpen, traceRestart, registerTraceRestart, dialogs, dialogFocus, newProjectRequested, sampleLibraryRequested, projectStatusHost, hasWorkspaceProjectStatus],
+    [searchTarget, searchContext, panelOpen, traceEntry, registerTraceEntry, focusPhotoRequested, traceRestart, registerTraceRestart, dialogs, dialogFocus, newProjectRequested, sampleLibraryRequested, projectStatusHost, hasWorkspaceProjectStatus],
   );
 
   return <PanelContext.Provider value={value}>{children}</PanelContext.Provider>;

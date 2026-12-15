@@ -57,3 +57,16 @@ it.each(["split","draw-circle"])("cancels %s on rotation or pointer cancellation
   pointer("Down",0,-50);pointer("Move",0,50);pointer("Up",0,50,1,true);
   expect(mocks.dispatch).not.toHaveBeenCalled();expect(mocks.storeShape).not.toHaveBeenCalled();
 });
+
+it("ignores tiny touch drags and adds one default-floor pocket for a real gesture", () => {
+  mocks.mode = "draw-rectangle";
+  React.act(() => root.render(<Harness />));
+  pointer("Down", 0, 0); pointer("Up", 5, 4);
+  expect(mocks.dispatch).not.toHaveBeenCalled();
+  pointer("Down", 0, 0); pointer("Up", 30, 50);
+  expect(mocks.storeShape).toHaveBeenCalledOnce();
+  const placements = mocks.dispatch.mock.calls.filter(([action]) => action.type === "ADD_PLACED");
+  expect(placements).toHaveLength(1);
+  expect(placements[0][0].cutouts[0]).toMatchObject({ position: { x: 15, y: 25 },
+    depth: { mode: "remaining", floorThicknessMm: 7 }, clearanceMm: 0 });
+});

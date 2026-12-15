@@ -4,7 +4,7 @@ import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
 import { validateLayout } from "@shared/gridfinity/validate";
 import { reviseTracedShape } from "./contour-edit";
-import { basicPocketDimensions, createBasicPocket, createParametricBasicShape } from "./basic-shape";
+import { basicPocketDimensions, createBasicPocket, createParametricBasicShape, quickPocketDraft, pocketDraftStatus, simplePocketSize } from "./basic-shape";
 
 describe("basic-shape pockets", () => {
   it("centres reverse-drawn rectangles and preserves exact dimensions and sharp corners", () => {
@@ -93,4 +93,18 @@ describe("basic-shape pockets", () => {
     expect(() => createParametricBasicShape({ shape: "rounded-rectangle", widthMm: 20, lengthMm: 10, cornerRadiusMm: 5.5 }, "bad"))
       .toThrow(/cornerRadiusMm/);
   });
+});
+
+it("uses live floor limits for footed, flat and shallow bins and checks the cut against fill height", () => {
+  const feet = parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6 });
+  const flat = parseBinSpec({ ...feet, flatBottom: true });
+  const shallow = parseBinSpec({ ...flat, heightUnits: 1 });
+  expect(pocketDraftStatus(feet, quickPocketDraft(feet)).summary).toBe("Leave 7 mm floor · 33.8 mm deep");
+  expect(pocketDraftStatus(flat, quickPocketDraft(flat)).summary).toContain("Leave 2 mm floor");
+  expect(pocketDraftStatus(shallow, { depth: { mode: "mm", value: 12 } }).valid).toBe(false);
+  expect(pocketDraftStatus(feet, { depth: { mode: "mm", value: 41 } }).valid).toBe(false);
+  const { shape, cutout } = createBasicPocket("rectangle", { x: 0, y: 0 }, { x: 30, y: 50 }, "rect")!;
+  expect(simplePocketSize(feet, shape, cutout)).toBe("30 × 50 mm · 33.8 mm deep");
+  expect(simplePocketSize(flat, shape, { ...cutout, depth: { mode: "mm", value: 12 }, clearanceMm: 0.5 }))
+    .toBe("31 × 51 mm · 12 mm deep");
 });

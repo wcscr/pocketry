@@ -1,13 +1,13 @@
 import { activeSnapLabelSettings, SNAP_LABEL_MAX_COUNT } from "@shared/gridfinity/snap-label";
 import { useExperimentalFeatures } from "@/state/experimental-features";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SvgPocketDialog } from "./svg-pocket-dialog";
 import { BasicPocketDialog } from "./basic-pocket-dialog";
 import { HollowPocketDialog } from "./hollow-pocket";
 import { ChevronDown, CircleDot, Circle, RectangleHorizontal, Square, Type, Upload } from "lucide-react";
 import { AddObjectButton } from "./add-object-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { BASIC_POCKET_LABELS, type BasicPocketShape } from "@/lib/gridfinity/basic-shape";
+import { BASIC_POCKET_LABELS, type BasicPocketDraft, type BasicPocketShape } from "@/lib/gridfinity/basic-shape";
 import { useBin } from "@/state/bin-store";
 import { usePanelState } from "@/components/layout/panel-context";
 import { useHasTouchInput, useIsMobile } from "@/hooks/use-mobile";
@@ -27,12 +27,13 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
   const isMobile = useIsMobile();
   const addFingerAccess = useAddFingerAccess(onStart);
   const hasTouch = useHasTouchInput();
+  const keyboardChoice = useRef(false);
   const [svgOpen, setSvgOpen] = useState(false);
   const [needsSolid, setNeedsSolid] = useState(false);
   const [dimensionKind, setDimensionKind] = useState<BasicPocketShape | null>(null);
-  const draw = (kind: BasicPocketShape, drawDepthMm?: number) => {
+  const draw = (kind: BasicPocketShape, drawDraft?: BasicPocketDraft) => {
     onStart?.();
-    dispatch({ type: "SET_EDITOR_MODE", editorMode: `draw-${kind}`, drawDepthMm });
+    dispatch({ type: "SET_EDITOR_MODE", editorMode: `draw-${kind}`, drawDraft });
     dispatch({ type: "SET_VIEW_MODE", viewMode: "2d" });
     if (isMobile) setPanelOpen(false);
   };
@@ -42,14 +43,17 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
         <span className={iconOnly ? "sr-only" : undefined}>{label}</span>{includeFingerAccess && !iconOnly && <ChevronDown className="h-4 w-4" aria-hidden />}
       </AddObjectButton>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="start">
+    <DropdownMenuContent align="start"
+      onKeyDownCapture={event => { keyboardChoice.current = event.key === "Enter" || event.key === " "; }}
+      onPointerDownCapture={() => { keyboardChoice.current = false; }}>
       {(["rectangle", "square", "circle"] as const).map((kind: BasicPocketShape) => {
         const Icon = kind === "circle" ? Circle : kind === "square" ? Square : RectangleHorizontal;
         return <DropdownMenuItem key={kind} className="[@media(pointer:coarse)]:min-h-11" onSelect={() => {
           if (spec.fill !== "solid") { setNeedsSolid(true); return; }
-          onStart?.();
-          if (isMobile || hasTouch) setDimensionKind(kind);
-          else draw(kind);
+          if (isMobile || hasTouch || keyboardChoice.current) {
+            onStart?.();
+            setDimensionKind(kind);
+          } else draw(kind);
         }}><Icon className="mr-2 h-4 w-4" />{BASIC_POCKET_LABELS[kind]}{includeFingerAccess ? " pocket" : ""}</DropdownMenuItem>;
       })}
       <DropdownMenuSeparator />
@@ -71,6 +75,6 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
     {svgOpen && <SvgPocketDialog onClose={() => { setSvgOpen(false); if (isMobile) setPanelOpen(false); }} />}
     {dimensionKind && <BasicPocketDialog key={dimensionKind} kind={dimensionKind}
       onClose={() => { setDimensionKind(null); if (isMobile) setPanelOpen(false); }}
-      onDraw={depthMm => { draw(dimensionKind, depthMm); setDimensionKind(null); }} />}
+      onDraw={draft => { draw(dimensionKind, draft); setDimensionKind(null); }} />}
   </>;
 }

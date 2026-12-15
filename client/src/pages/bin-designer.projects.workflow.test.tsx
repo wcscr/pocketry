@@ -1879,7 +1879,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (layout === 'standard' && mobile) {
         React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Adjust')!.click());
-        React.act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'All properties')!.click());
+        React.act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'All settings')!.click());
       }
       const before = vi.mocked(useBinGeometry).mock.lastCall;
       const openName = () => {
@@ -2754,7 +2754,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (mobile) {
         React.act(() => [...container.querySelectorAll('button')].find(b => b.textContent === 'Adjust')!.click());
-        React.act(() => [...container.querySelectorAll('button')].find(b => b.textContent === 'All properties')!.click());
+        React.act(() => [...container.querySelectorAll('button')].find(b => b.textContent === 'All settings')!.click());
       }
       openSettingsSection(document.body, "project");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
@@ -2960,7 +2960,7 @@ describe("project history restoration", () => {
       clickBinHistory(container, "undo");
       if (mobile) {
         React.act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Adjust")!.click());
-        React.act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "All properties")!.click());
+        React.act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "project");
       const open = async (id: string) => {

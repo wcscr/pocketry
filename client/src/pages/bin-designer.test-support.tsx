@@ -416,7 +416,7 @@ function jigDialogButton(label: string): HTMLButtonElement {
 function openMobileProperties() {
   const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === text)!;
   if (!document.querySelector('.mobile-adjustment-tray')) React.act(() => button('Adjust').click());
-  React.act(() => button('All properties').click());
+  React.act(() => button('All settings').click());
 }
 
 function toolButton(container: HTMLElement, label: string) {
