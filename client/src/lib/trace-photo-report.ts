@@ -1,11 +1,11 @@
 import { strToU8, zipSync } from "fflate";
 import { version } from "../../../package.json";
 import type { TraceState } from "@/state/trace-store";
+import { FEEDBACK_EMAIL } from "./feedback-contact";
 import { inspectPhotoDimensions } from "./photo-dimensions";
 import { TRACE_REPORT_SEND_DETAILS_MAX_BYTES, TRACE_REPORT_SEND_PHOTO_MAX_BYTES,
   tracePhotoSubmissionSchema, type TracePhotoSubmission } from "@shared/trace-photo-report-schema";
 
-export const TRACE_REPORT_EMAIL = "feedback@pocketry.xyz";
 export const TRACE_REPORT_NOTE_LIMIT = 2000;
 // Match the existing recovery limit, including photos from older app versions.
 const MAX_PHOTO_BYTES = 45_000_000;
@@ -172,5 +172,5 @@ export function createTracePhotoReport(trace: TraceState, note: string, userAgen
 export function traceReportEmailHref(fileName: string): string {
   const subject = `Pocketry ${version}: tracing problem`;
   const body = `Please see my attached photo report for the tracing problem.\n\nAttach the downloaded file before sending: ${fileName}\n\nThe ZIP includes my original photo, tracing settings, and problem description.`;
-  return `mailto:${TRACE_REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }

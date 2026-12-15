@@ -36,8 +36,8 @@ their screen.
 - Recommend a thin printed fit check before every full bin with tool pockets.
   (Compartment bins have no openings to test.)
 - **Report tracing problem** emails the original photo (with any location
-  metadata), the outline, settings and browser details to the maintainer at
-  feedback@pocketry.xyz.
+  metadata), the outline, settings and browser details to the maintainer
+  (pocketryapp@gmail.com).
   Explain that and get their explicit yes before they press **Send photo
   report**. Don't send or post anything for them without approval.
 - Propose, don't dictate: give settings with a one-line reason, then let them

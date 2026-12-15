@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.40.2 — 2026-12-15
+
+- Watch the first Gridfinity bin tutorial from the welcome screen, Help, or the photo-to-bin quick start.
+- Direct feedback emails now go to [pocketryapp@gmail.com](mailto:pocketryapp@gmail.com).
+
 ## 1.40.1 — 2026-12-15
 
 - Restored a one-time notice on phones recommending a desktop or laptop while the mobile editor is in development.

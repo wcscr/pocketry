@@ -69,7 +69,7 @@ it.each([null, "https://example.test/photo.png", "data:image/svg+xml;base64,PHN2
 
 it("opens an addressed draft with an encoded subject and manual attachment reminder", () => {
   const href = traceReportEmailHref("photo & tool.zip");
-  expect(href.startsWith("mailto:feedback@pocketry.xyz?")).toBe(true);
+  expect(href.startsWith("mailto:pocketryapp@gmail.com?")).toBe(true);
   const params = new URLSearchParams(href.split("?")[1]);
   expect(params.get("subject")).toMatch(/Pocketry .*: tracing problem/);
   expect(params.get("body")).toContain("Attach the downloaded file before sending: photo & tool.zip");

@@ -149,6 +149,12 @@ describe("first-use welcome", () => {
     expect(dialog()!.querySelectorAll('ol[aria-label="From photo to bin"] li')).toHaveLength(3);
     expect(dialog()?.textContent).not.toContain("Projects save in this browser by default.");
     expect(dialog()!.querySelectorAll('[aria-label="Get started"] button')).toHaveLength(3);
+    const tutorial = dialog()!.querySelector<HTMLAnchorElement>('a[href="https://youtu.be/0zuNKlrABJk"]');
+    expect(tutorial?.textContent).toContain("TUTORIAL: Your first Gridfinity bin");
+    expect(tutorial?.textContent).toContain("10:41");
+    expect(tutorial?.closest("details")).toBeNull();
+    expect(tutorial?.target).toBe("_blank");
+    expect(tutorial?.relList.contains("noreferrer")).toBe(true);
     expect(dialog()!.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
     expect(document.activeElement?.textContent?.trim()).toBe("Welcome to Pocketry");
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);

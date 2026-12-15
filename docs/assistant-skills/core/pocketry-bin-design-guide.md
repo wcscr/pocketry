@@ -54,7 +54,7 @@ Two kinds of statement appear here:
 - **Report tracing problem** emails the original photo (with embedded metadata
   such as location; photos over 5 MiB go as a resized copy without it), the
   outline and tracing settings, app and browser details, their description and
-  an optional reply address to the maintainer at feedback@pocketry.xyz.
+  an optional reply address to the maintainer (pocketryapp@gmail.com).
   Explain what is sent and get the person's explicit yes before they press
   **Send photo report**. Never send or post anything for them without that yes.
 - Keep it collaborative: propose settings with a one-line reason, then let the

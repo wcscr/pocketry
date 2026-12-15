@@ -121,7 +121,7 @@ continue helping if the user declines.
 Before emailing or otherwise sharing a report, obtain the user's explicit
 approval for the specific photo/report and the destination:
 
-- Recipient: the project maintainer at feedback@pocketry.xyz.
+- Recipient: the project maintainer (pocketryapp@gmail.com).
 - Contents: the source photo or a resized copy; tracing settings, calibration,
   region, and outlines; app version and browser details; and the user's optional
   problem description and reply address.
@@ -149,7 +149,7 @@ sending fails, offer to help the user email the photo directly, with their
 approval. Do not use the
 retired /api/images routes or another upload service.
 For a self-hosted installation, advise the user to email issues or
-recommendations to the maintainer at feedback@pocketry.xyz.
+recommendations to the maintainer at pocketryapp@gmail.com.
 
 ## Report bugs, request improvements, and contribute
 
