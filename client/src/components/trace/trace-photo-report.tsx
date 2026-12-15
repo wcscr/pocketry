@@ -9,7 +9,7 @@ import { Turnstile } from "@/components/help/turnstile";
 import { TRACE_REPORT_SEND_PHOTO_MAX_MIB } from "@shared/trace-photo-report-schema";
 import { createTracePhotoSubmission, traceReportPhoto, traceReportWillResize,
   TRACE_REPORT_EMAIL, TRACE_REPORT_NOTE_LIMIT } from "@/lib/trace-photo-report";
-import { hasPendingManualCalibration, useTrace, type TraceState } from "@/state/trace-store";
+import { useTrace, type TraceState } from "@/state/trace-store";
 
 const CONFIG_ERRORS = {
   timeout: "Connecting to photo reporting took too long.",
@@ -17,8 +17,8 @@ const CONFIG_ERRORS = {
   unsupported: "This installation does not provide in-app photo reporting.",
 };
 
-/** A prominent Outline action, with a fallback before scale or region setup. */
-export function TracePhotoReport({ placement = "fallback" }: { placement?: "controls" | "fallback" }): JSX.Element | null {
+/** One stable action from photo load through outline review. */
+export function TracePhotoReport({ compact }: { compact?: boolean }): JSX.Element | null {
   const trace = useTrace();
   const [snapshot, setSnapshot] = useState<TraceState | null>(null);
   const [note, setNote] = useState("");
@@ -58,9 +58,7 @@ export function TracePhotoReport({ placement = "fallback" }: { placement?: "cont
     return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [snapshot, configAttempt]);
 
-  const outlineControlsReady = !!trace.calibration && !trace.pendingAutoCalibration &&
-    !hasPendingManualCalibration(trace) && !!trace.region && trace.region.width > 5 && trace.region.height > 5;
-  if (!trace.imageUrl || (placement === "fallback" && outlineControlsReady)) return null;
+  if (!trace.imageUrl) return null;
   const preview = snapshot && traceReportPhoto(snapshot);
   const resizeNeeded = traceReportWillResize(preview);
 
@@ -94,13 +92,12 @@ export function TracePhotoReport({ placement = "fallback" }: { placement?: "cont
     setSnapshot(open ? trace : null);
     if (open) { setNote(""); setReplyEmail(""); setSiteKey(""); setConfigError(null); setToken(""); setError(""); setSent(false); }
   }}>
-    <div className={placement === "controls" ? "border-t pt-2" : "order-last flex shrink-0 justify-end px-3 py-2"}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className={placement === "controls" ? "w-full" : "min-h-10 max-md:min-h-11"}>
-          <MessageSquareWarning className="h-4 w-4" aria-hidden />Report tracing problem
-        </Button>
-      </DialogTrigger>
-    </div>
+    <DialogTrigger asChild>
+      <Button variant="ghost" size="sm" className="h-11 min-w-11 shrink-0 px-2" title="Report tracing problem">
+        <MessageSquareWarning className="h-4 w-4" aria-hidden />
+        <span className={compact ? "sr-only" : undefined}>Report tracing problem</span>
+      </Button>
+    </DialogTrigger>
     <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto [&>button:last-child]:h-11 [&>button:last-child]:w-11"
       onOpenAutoFocus={() => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
       onCloseAutoFocus={event => { event.preventDefault(); if (returnFocus.current?.isConnected) returnFocus.current.focus(); }}>

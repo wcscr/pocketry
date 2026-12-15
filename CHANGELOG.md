@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.40.2 — 2026-12-15
+
+- Kept the photo still while selecting a Trace region and added a warning when the outline may be clipped.
+- Added a focused review for estimated edges and moved hints away from canvas controls on small screens.
+
 ## 1.40.1 — 2026-12-15
 
 - Restored a one-time notice on phones recommending a desktop or laptop while the mobile editor is in development.

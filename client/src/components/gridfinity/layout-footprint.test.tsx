@@ -92,6 +92,20 @@ it.each(cases.flatMap(value => (["full", "half", "quarter"] as const).map(pitch 
     expect({ spec: store.spec, cutouts: store.cutouts, fingerHoles: store.fingerHoles }).toEqual(expanded);
   },
 );
+it("keeps the empty-state card and Add out of footprint editing and restores them on Done", () => {
+  load();
+  React.act(() => {
+    store.dispatch({ type: "HYDRATE", spec: parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, fill: "solid" }), cutouts: [], fingerHoles: [] });
+    store.dispatch({ type: "SET_EDITOR_MODE", editorMode: "footprint" });
+  });
+  expect(host.querySelector('[data-testid="layout-empty-state"]')).toBeNull();
+  expect(host.querySelector('[data-testid="layout-add-pocket"]')).toBeNull();
+  clickCell({ x: 1, y: 1 });
+  expect(host.querySelectorAll('[data-testid="footprint-cell"]:not([stroke-dasharray])')).toHaveLength(3);
+  React.act(() => store.dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" }));
+  expect(host.querySelector('[data-testid="layout-empty-state"]')?.textContent).toContain("Draw");
+});
+
 it("shows row and column divider footprints only while hollow", () => {
   React.act(() => store.dispatch({ type: "PATCH_SPEC", patch: { fill: "none", compartments: { rows: 2, columns: 3, dividerThicknessMm: 1.2, scoop: true } } }));
   expect(host.querySelectorAll('[data-testid="layout-dividers"] path')).toHaveLength(3);

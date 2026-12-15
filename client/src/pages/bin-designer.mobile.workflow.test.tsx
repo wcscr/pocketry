@@ -199,7 +199,12 @@ it.each([
     expect(panel.hidden).toBe(true);
     const toolbar = container.querySelector('[aria-label="Editing tools"]')!;
     expect(toolbar.querySelector('[data-testid="button-bin-undo"]')).not.toBeNull();
-    expect(toolbar.querySelector('[data-testid="button-layout-ruler"]')).not.toBeNull();
+    expect(toolbar.querySelector('[data-testid="workflow-hint-slot"]')).not.toBeNull();
+    if (!toolbar.querySelector('[data-testid="button-layout-ruler"]')) {
+      React.act(() => toolbar.querySelector('[aria-label="Tools"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      expect(document.querySelector('[role="menu"] [data-testid="button-layout-ruler"]')).not.toBeNull();
+      React.act(() => document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true})));
+    }
     expect(container.querySelector('[data-testid="bin-history-toolbar"]')).toBeNull();
     expect(container.querySelector('[data-testid="layout-tool-toolbar"]')).toBeNull();
     const dock = () => container.querySelector('[data-testid="mobile-object-tool-controls"]')!;
@@ -376,8 +381,10 @@ it.each(["standard", "workflow"])("mobile canvas selection and inline editing re
     await flushHydration();
     React.act(()=>container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
     React.act(()=>document.querySelector<HTMLButtonElement>('[aria-label="Show current hint"]')!.click());
-    expect(container.querySelector('.workflow-hint')?.textContent).toContain("Tap text to edit it.");
-    expect(container.querySelector('.workflow-hint')?.textContent).not.toContain("Double-click to edit text");
+    expect(document.querySelector('[role=dialog] .workflow-hint')?.textContent).toContain("Tap text to edit it.");
+    expect(document.querySelector('[role=dialog] .workflow-hint')?.textContent).not.toContain("Double-click to edit text");
+    React.act(() => document.querySelector<HTMLButtonElement>('[aria-label="Dismiss hint"]')!.click());
+    expect(container.querySelector('[aria-label="Editing tools"] [aria-label="Show current hint"]')).not.toBeNull();
     const hit=container.querySelector('[data-testid="surface-text-hit-audit-text"]')!;
     const layer = container.querySelector('[data-testid="surface-text-layer"]')!;
     vi.stubGlobal("DOMPoint", class { constructor(public x: number, public y: number) {} matrixTransform() { return this; } });

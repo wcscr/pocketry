@@ -1,8 +1,8 @@
 # Reporting a tracing problem
 
 With a photo loaded on the **Trace** page, choose **Report tracing problem**
-below **Restart outline detection** in the Outline controls. Before scale or region
-setup, the same button appears below the photo. No account or successful outline
+in the status bar below the photo. When space is limited, look for the speech
+bubble with an exclamation mark. No account or successful outline
 is required.
 
 The dialog warns that the photo will be sent via email to the project maintainer

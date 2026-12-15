@@ -77,17 +77,23 @@ export function WorkspaceLayout(props: WorkspaceLayoutProps): JSX.Element {
     host.className = "relative h-full w-full min-h-0 min-w-0";
     return host;
   });
-  const [overlayRoot, setOverlayRoot] = React.useState<HTMLDivElement | null>(null);
+  const [hintSlot, setHintSlot] = React.useState<HTMLDivElement | null>(null);
+  const compact = useIsMobile();
+  const hints = <div ref={setHintSlot} className="shrink-0 empty:hidden" data-testid="workflow-hint-slot" />;
+  const toolbar = props.inspectorToolbar && <>{props.inspectorToolbar}{compact && hints}</>;
   const attach = React.useCallback((slot: HTMLDivElement | null) => { if (slot) slot.appendChild(canvasHost); }, [canvasHost]);
   // The portal's container never changes. Moving its host between responsive
   // slots retains the SVG/WebGL instance, camera and pointer-coordinate state.
-  return <MobileCanvasOverlayContext.Provider value={overlayRoot}>
-    <WorkspaceShell {...props} canvas={<div ref={attach} className="h-full w-full" />} onOverlayRoot={setOverlayRoot} />
+  return <>
+    <WorkspaceShell {...props} inspectorToolbar={toolbar} canvas={<div ref={attach} className="h-full w-full" />} />
     {createPortal(<div className="flex h-full min-h-0 flex-col">
-      {!props.inspector && props.inspectorToolbar && <div className="flex min-h-11 shrink-0 items-center border-b bg-background px-1" aria-label="Editing tools">{props.inspectorToolbar}</div>}
-      <div className="relative min-h-0 flex-1 overflow-hidden">{props.canvas}</div>
+      {!props.inspector && toolbar && <div className="flex min-h-11 shrink-0 items-center border-b bg-background px-1" aria-label="Editing tools">{toolbar}</div>}
+      <MobileCanvasOverlayContext.Provider value={hintSlot}>
+        <div className="relative min-h-0 flex-1 overflow-hidden">{props.canvas}</div>
+      </MobileCanvasOverlayContext.Provider>
+      {toolbar && !compact && hints}
     </div>, canvasHost)}
-  </MobileCanvasOverlayContext.Provider>;
+  </>;
 }
 
 function WorkspaceShell({
@@ -110,16 +116,14 @@ function WorkspaceShell({
   panelTitle = "Controls",
   mobileActions,
   mobileActionsLayout = "bottom",
-  onOverlayRoot,
-}: WorkspaceLayoutProps & { onOverlayRoot: (element: HTMLDivElement | null) => void }): JSX.Element {
+}: WorkspaceLayoutProps): JSX.Element {
   const isMobile = useIsMobile();
   React.useEffect(() => {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && focused.closest('[hidden], [inert]')) focused.blur();
   }, [panelOpen, isMobile]);
   const { availableHeight, width, height } = useWorkspaceViewport();
-  const [overlayRoot, setOverlayRoot] = React.useState<HTMLDivElement | null>(null);
-  React.useEffect(() => { if (!inspector) onOverlayRoot(overlayRoot); }, [overlayRoot, onOverlayRoot, !!inspector]);
+
   const [workspaceRef, workspaceSize] = useElementSize<HTMLDivElement>();
   // Percentage-only limits make tablet controls narrower than their fields.
   // Keep a usable column while retaining collapse and the caller's maximum.
@@ -186,11 +190,10 @@ function WorkspaceShell({
 
   if (inspector) return <InspectorWorkspace panel={panel} canvas={canvas} inspector={inspector}
     panelOpen={panelOpen} onPanelOpenChange={onPanelOpenChange} panelTitle={inspectorPanelTitle}
-    inspectorRequest={inspectorRequest} header={inspectorHeader} toolbar={inspectorToolbar} canvasEditingMode={canvasEditingMode} mobileActions={mobileActions} onOverlayRoot={onOverlayRoot} />;
+    inspectorRequest={inspectorRequest} header={inspectorHeader} toolbar={inspectorToolbar} canvasEditingMode={canvasEditingMode} mobileActions={mobileActions} />;
 
   if (isMobile) {
     return (
-      <MobileCanvasOverlayContext.Provider value={overlayRoot}>
       <div ref={workspaceRef} data-landscape-actions={mobileActionsLayout === "landscape-side" && width >= 560 && width > height || undefined}
         style={{ maxHeight: Math.max(120, availableHeight - 56) }} className="mobile-workspace relative flex h-full w-full flex-col overflow-hidden">
         {/*
@@ -200,7 +203,7 @@ function WorkspaceShell({
           transform, so a canvas inside the drawer would mis-hit for the whole
           animation and stay wrong under `shouldScaleBackground`.
         */}
-        <div className="relative min-h-0 min-w-0 flex-1" data-testid="mobile-workspace-canvas">{canvas}<div ref={setOverlayRoot} className="pointer-events-none absolute inset-0 z-30" /></div>
+        <div className="relative min-h-0 min-w-0 flex-1" data-testid="mobile-workspace-canvas">{canvas}</div>
         <div className="mobile-workspace-actions max-h-[50dvh] shrink-0 overflow-y-auto border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" data-testid="mobile-workspace-actions">
           {mobileActions ?? (
             <Button className="min-h-11 w-full" onClick={() => onPanelOpenChange(true)}>
@@ -217,7 +220,6 @@ function WorkspaceShell({
           <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
         </section>
       </div>
-      </MobileCanvasOverlayContext.Provider>
     );
   }
 

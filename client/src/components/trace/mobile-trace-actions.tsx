@@ -101,7 +101,7 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, onSave
   return <div data-testid="mobile-trace-actions">
     <span className="sr-only" data-testid="trace-current-step">{STEPS.indexOf(step) + 1} / 4 · {step}</span>
     <MobileCanvasOverlay>
-      <WorkflowHint className="absolute left-2 right-2 top-16"
+      <WorkflowHint
         hintKey={`${trace.sourceRevision}:${step}`}>
         {guidance}
       </WorkflowHint>

@@ -47,6 +47,7 @@ export interface TraceSceneProps {
   region: Rect | null;
   /** Keeps the crop boundary prominent only while the region tool is active. */
   regionActive?: boolean;
+  cropEdges?: import("./trace-review").CropEdge[];
   calibration: Calibration | null;
   draftCalibration: DraftCalibration | null;
   /** Known physical length shown after both manual-ruler points are placed. */
@@ -143,6 +144,7 @@ export function TraceScene({
   selection,
   region,
   regionActive = false,
+  cropEdges = [],
   calibration,
   draftCalibration,
   rulerLengthMm,
@@ -317,6 +319,12 @@ export function TraceScene({
           />
         )}
 
+        {region && cropEdges.map(edge => {
+          const x = region.x + (edge === "right" ? region.width : 0);
+          const y = region.y + (edge === "bottom" ? region.height : 0);
+          return <path key={edge} d={`M${x},${y} ${edge === "left" || edge === "right" ? "v" + region.height : "h" + region.width}`}
+            className="pointer-events-none stroke-amber-500" strokeWidth={3} vectorEffect="non-scaling-stroke" />;
+        })}
         {contourOverlay}
         <RulerOverlay
           calibration={calibration}

@@ -67,7 +67,9 @@ export function TraceHandoffOptions({ handoff }: { handoff: TraceHandoff }) {
         : handoff.destinationStatus === "error" ? "Open Bin to resolve the project storage problem."
         : <>Adding to: {handoff.destinationName}</>}
     </p>
-    <p>Pockets and holes stay separate and editable in Bin.</p>
-    <p>Positions from the photo are preserved, including overlaps.</p>
+    <div className="space-y-1 [@media(max-height:700px)_and_(max-width:1023px)]:sr-only">
+      <p>Pockets and holes stay separate and editable in Bin.</p>
+      <p>Positions from the photo are preserved, including overlaps.</p>
+    </div>
   </div>;
 }

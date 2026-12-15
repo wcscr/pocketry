@@ -110,6 +110,8 @@ export interface TraceHistoryEntry {
   detection?: Pick<TraceState, "rawOutline" | "sensitivity" | "boundaryMethod" | "includeInteriorHoles">;
   /** Vertex/ring edits since detection; follows undo/redo, unlike general history. */
   hasManualEdits?: boolean;
+  /** The source rectangle used for this detection, before any margin. */
+  detectedRegion?: Rect;
   /** Review regions belong to this detection and follow its image frame. */
   estimatedEdgeRegions?: Ring[];
   detectionHints?: DetectionHint[];
@@ -349,7 +351,6 @@ export type TraceAction =
   | { type: "SET_MODE"; mode: TraceMode }
   | { type: "CANCEL_MANUAL_CALIBRATION" }
   | { type: "SET_REGION"; region: Rect | null }
-  | { type: "REGION_PREVIEW"; region: Rect | null }
   | { type: "SET_PERSPECTIVE_PAPER"; paper: TemplatePaper | null }
   /** A valid crop drag is complete; return to the normal pointer mode. */
   | { type: "REGION_COMMITTED" }
@@ -413,7 +414,8 @@ function pushHistory(
   // Anything redone-past is discarded, as in every undo stack.
   const stack = [
     ...history.stack.slice(0, history.index + 1),
-    { estimatedEdgeRegions: history.stack[history.index]?.estimatedEdgeRegions,
+    { detectedRegion: history.stack[history.index]?.detectedRegion,
+      estimatedEdgeRegions: history.stack[history.index]?.estimatedEdgeRegions,
       detection: history.stack[history.index]?.detection, ...refinement, outline, label, margin },
   ];
   const trimmed = stack.length > HISTORY_LIMIT ? stack.slice(-HISTORY_LIMIT) : stack;
@@ -550,7 +552,7 @@ function commitPhotoRotation(state: TraceState, radians: number, outline: Outlin
   }
   next.history = pushHistory({ ...state.history, stack: state.history.stack.map(entry => ({ ...entry,
     photoFrame: !entry.photoFrame || samePhotoFrame(entry.photoFrame, before) ? before : entry.photoFrame })) },
-    rotated, label, state.margin, { ...current, autoSimplification: undefined, detection: detectionSnapshot(next), curves: next.curves, estimatedEdgeRegions: next.estimatedEdgeRegions, detectionHints: next.detectionHints, photoFrame: photoFrame(next), hasManualEdits: manual || current?.hasManualEdits,
+    rotated, label, state.margin, { ...current, detectedRegion: current?.detectedRegion && transformImageRect(current.detectedRegion, transform), autoSimplification: undefined, detection: detectionSnapshot(next), curves: next.curves, estimatedEdgeRegions: next.estimatedEdgeRegions, detectionHints: next.detectionHints, photoFrame: photoFrame(next), hasManualEdits: manual || current?.hasManualEdits,
       refinementBase: manual ? rotated : transformOutline(current?.refinementBase ?? state.rawOutline, transform),
       baselineMarginPx: manual ? marginToPixels(state.margin, state.calibration) : current?.baselineMarginPx,
       tolerancePx: state.tolerancePx, smoothing: state.smoothing });
@@ -714,6 +716,7 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
             autoSimplification: undefined,
             detection: entry.detection && { ...entry.detection, rawOutline: rotateImageOutline(
               entry.detection.rawOutline, state.imageSize, imageSize, action.direction) },
+            detectedRegion: entry.detectedRegion && rotateImageRect(entry.detectedRegion, state.imageSize, imageSize, action.direction),
             detectionHints: entry.detectionHints?.map(rotateHint),
             estimatedEdgeRegions: entry.estimatedEdgeRegions?.map(ring => ring.map(p => rotateImagePoint(p, state.imageSize, imageSize, action.direction))),
             curves: entry.curves && mapCurves(entry.curves, point => rotateImagePoint(point, state.imageSize, imageSize, action.direction)),
@@ -821,7 +824,7 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
           ((state.rawOutline.length > 0 || state.detectedImageUrl !== null) && state.detectedImageUrl === action.imageUrl) ||
             state.history.stack[state.history.index]?.hasManualEdits ? history : { stack: [], index: -1 },
           action.outline, action.label ?? "Detected outline", state.margin,
-          { curves: action.curves, autoSimplification: action.autoSimplification, refinementBase: action.refinementBase ?? action.rawOutline, baselineMarginPx: 0, hasManualEdits: false, estimatedEdgeRegions: action.estimatedEdgeRegions ?? [],
+          { detectedRegion: action.region ?? undefined, curves: action.curves, autoSimplification: action.autoSimplification, refinementBase: action.refinementBase ?? action.rawOutline, baselineMarginPx: 0, hasManualEdits: false, estimatedEdgeRegions: action.estimatedEdgeRegions ?? [],
             ...historyPhotoFrame(next), detectionHints: action.detectionHints ?? state.detectionHints,
             tolerancePx: next.tolerancePx, smoothing: next.smoothing },
         ),
@@ -901,7 +904,7 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
       if (!action.replace) return { ...committed, mode: "edit", selection: { shapeIndex: kept.length, ringIndex: OUTER_RING } };
       // Estimated-edge regions describe the detection that was just replaced; Undo brings them back with it.
       const history = { ...committed.history, stack: committed.history.stack.map((entry, index) =>
-        index === committed.history.index ? { ...entry, estimatedEdgeRegions: [] } : entry) };
+        index === committed.history.index ? { ...entry, detectedRegion: undefined, estimatedEdgeRegions: [] } : entry) };
       return { ...committed, estimatedEdgeRegions: [], history, mode: "edit", selection: { shapeIndex: 0, ringIndex: OUTER_RING } };
     }
 
@@ -1094,10 +1097,6 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
 
     case "SET_PERSPECTIVE_PAPER":
       return { ...state, manualPerspectivePaper: action.paper };
-
-    case "REGION_PREVIEW":
-      // A cancelled gesture restores its previous rectangle without clearing edits.
-      return { ...state, region: action.region };
 
     case "SET_REGION":
       if (action.region !== null) return { ...state, region: action.region, detectionHints: [] };

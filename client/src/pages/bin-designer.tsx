@@ -1638,7 +1638,13 @@ function BinDesignerWorkspace(): JSX.Element {
               measurementPlaneZMm={builtDimensions.heightToRimMm}
             />
           ) : (
-            <LayoutCanvas onEditPocket={editSelectedPocket} onSelectSurfaceText={editSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
+            <LayoutCanvas emptyActions={<>
+              <Button variant="outline" size="sm" className="h-11 px-2" onClick={() => navigate("/")}>Trace photo</Button>
+              <Button variant="outline" size="sm" className="order-last h-11 px-2" onClick={() => {
+                setSettingsSectionRequest({ id: "bin-settings-construction", focusId: "bin-hollow-fill" });
+                setPanelOpen(true);
+              }}>Set up hollow bin</Button>
+            </>} onEditPocket={editSelectedPocket} onSelectSurfaceText={editSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
               snapLabelSelection={snapPreviewAvailable ? { index: selectedSnapLabelIndex, select: selectSnapLabel } : undefined}
               invalidSurfaceTextIds={invalidSurfaceTextIds} />
           )}

@@ -55,6 +55,8 @@ export interface UseViewportTransformOptions extends FitInput {
    * two-finger pinch keep working regardless, so navigation is never lost.
    */
   panEnabled?: boolean;
+  /** A drawing gesture owns this coordinate system until it ends or cancels. */
+  suspendFit?: boolean;
 }
 
 interface PointerDownOptions {
@@ -335,6 +337,7 @@ export function useViewportTransform(
   /** Set once the user frames the view by hand; see the auto-fit effect. */
   const userAdjustedRef = React.useRef(false);
   const resizeFitRectRef = React.useRef<(() => FitRect) | null>(null);
+  const suspended = React.useRef(false);
   const previousSizesRef = React.useRef({
     contentWidth: 0,
     contentHeight: 0,
@@ -345,6 +348,8 @@ export function useViewportTransform(
   // Auto-fit policy. A layout effect, not a passive one, so the first painted
   // frame is already framed instead of flashing at 1:1 and snapping.
   useIsomorphicLayoutEffect(() => {
+    suspended.current = !!options.suspendFit;
+    if (suspended.current || !containerWidth || !containerHeight) return;
     const previous = previousSizesRef.current;
     const contentChanged =
       previous.contentWidth !== contentWidth ||
@@ -389,7 +394,7 @@ export function useViewportTransform(
       translateX: current.translateX + dx,
       translateY: current.translateY + dy,
     });
-  }, [fitInput, contentWidth, contentHeight, containerWidth, containerHeight, commit]);
+  }, [fitInput, contentWidth, contentHeight, containerWidth, containerHeight, commit, options.suspendFit]);
 
   // The element gestures are measured against. `attachWheel` sets it; a pointer
   // down on a viewport with no wheel target falls back to its own currentTarget.
@@ -468,6 +473,7 @@ export function useViewportTransform(
   );
 
   const fit = React.useCallback(() => {
+    if (suspended.current) return;
     // Clearing the flag is half the point of the button: the user has asked for
     // the automatic framing back, so resizes should track it again.
     resizeFitRectRef.current = null;
@@ -477,6 +483,7 @@ export function useViewportTransform(
 
   const fitToRect = React.useCallback(
     (rect: FitRect, options?: { followResizes?: boolean; getCurrentRect?: () => FitRect }) => {
+      if (suspended.current) return;
       const next = computeRectFitTransform(rect, live.current);
       if (!next) return;
       // Most callers frame deliberately. Layout supplies current bounds so its
@@ -489,6 +496,7 @@ export function useViewportTransform(
   );
 
   const resetZoom = React.useCallback(() => {
+    if (suspended.current) return;
     resizeFitRectRef.current = null;
     userAdjustedRef.current = true;
     const options = live.current;
@@ -505,6 +513,7 @@ export function useViewportTransform(
 
   const zoomTo = React.useCallback(
     (scale: number, anchorClient?: Point) => {
+      if (suspended.current) return;
       zoomAt(
         scale,
         anchorClient ? toContainerPoint(anchorClient) : containerCentre(),
@@ -526,6 +535,7 @@ export function useViewportTransform(
       // Bound {passive:false} precisely so this wins over page scroll and over
       // the browser's own ctrl+wheel page zoom.
       event.preventDefault();
+      if (suspended.current) return;
       const { wheelMode: mode, containerHeight: height } = live.current;
       const delta = normaliseWheelDelta(event, height);
 

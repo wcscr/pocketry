@@ -56,11 +56,10 @@ describe("BinDesignerPage", () => {
     expect(ruler.getAttribute("aria-pressed")).toBe("false");
     expect(ruler.disabled).toBe(true);
     expect(ruler.title).toContain("Add a tool cutout");
-    expect(
-      container.querySelector('[data-testid="layout-empty-state"]')?.textContent,
-    ).toContain("Use Add pocket to draw a shape");
+    const empty = container.querySelector('[data-testid="layout-empty-state"]')!;
+    expect([...empty.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Trace photo", "Set up hollow bin", "Draw"]);
     expect(container.querySelector('[data-testid="layout-ruler-status"]')).toBeNull();
-    expect(container.textContent).toContain("Choose Add pocket to draw a shape");
+    expect(container.textContent).toContain("Trace a tool from a photo or choose Add to draw a pocket.");
     unmount();
   });
 

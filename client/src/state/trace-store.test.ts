@@ -37,6 +37,21 @@ const detected = (
   region: null,
 });
 
+it("binds a selection boundary to its detected outline and removes it for replacement imports", () => {
+  const region = { x: 0, y: 0, width: 20, height: 20 };
+  const before = run(initialTraceState,
+    { type: "SOURCE_LOADED", imageUrl: "photo", fileName: "Tool" },
+    { type: "SOURCE_READY", imageSize: { width: 100, height: 100 } },
+    { type: "SET_REGION", region },
+    { ...detected(ringA), imageUrl: "photo", region });
+  const imported = run(before, { type: "OUTLINE_IMPORTED", outline: ringB, replace: true });
+  const current = (state: TraceState) => state.history.stack[state.history.index]?.detectedRegion;
+  expect(current(before)).toEqual(region);
+  expect(current(imported)).toBeUndefined();
+  expect(current(run(imported, { type: "UNDO" }))).toEqual(region);
+  expect(current(run(before, { type: "SET_REGION", region: null }))).toBeUndefined();
+});
+
 it.each([false, true])("keeps detection evidence and settings with rotated history (aligned=%s)", aligned => {
   const firstSettings = { sensitivity: 97, boundaryMethod: "teed" as const, includeInteriorHoles: false, tolerancePx: 3, smoothing: 2 };
   const settings = { sensitivity: 128, boundaryMethod: "color" as const, includeInteriorHoles: true, tolerancePx: 1.2, smoothing: 1 };
