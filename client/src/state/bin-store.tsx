@@ -154,6 +154,8 @@ export type BinAction = (
   | {
       type: "PATCH_SPEC";
       patch: Partial<BinSpecInput>;
+      /** A location picker must never overwrite a newer label edit. */
+      expectedHistory?: BinHistory;
       /** Applied and undone atomically with this construction change. */
       materialPatch?: Partial<BinMaterials>;
       transient?: boolean;
@@ -602,6 +604,7 @@ function reduceBin(state: BinState, action: BinAction): BinState {
         cutouts: adjusted.cutouts }, action.enabled ? "Keep pocket floors in place" : "Keep fixed pocket depths");
     }
     case "PATCH_SPEC": {
+      if (action.expectedHistory && (state.history !== action.expectedHistory || state.pendingHistoryLabel)) return state;
       const changesGrid = "gridX" in action.patch || "gridY" in action.patch;
       const doc = {
         spec: parseBinSpec({

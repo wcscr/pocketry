@@ -26,6 +26,7 @@ export function useBasicPocket({ toBin, viewport }: { toBin: (x: number, y: numb
     cancel,
     pointerDown(event: PointerEvent<SVGSVGElement>) {
       if (!kind) return false;
+      if (spec.fill !== "solid") return true;
       if (navigation.down(event)) return true;
       if (gesture.current) return true;
       const point = toBin(event.clientX, event.clientY);
@@ -51,7 +52,7 @@ export function useBasicPocket({ toBin, viewport }: { toBin: (x: number, y: numb
       if (!current || current.pointerId !== event.pointerId) return true;
       cancel();
       if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      if (event.type !== "pointerup") return true;
+      if (event.type !== "pointerup" || spec.fill !== "solid") return true;
       const end = toBin(event.clientX, event.clientY);
       if (!end || Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) <= (event.pointerType === "touch" ? 8 : 4)) return true;
       const pocket = createBasicPocket(kind, current.start, end, crypto.randomUUID());

@@ -22,6 +22,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PendingPocketDepthPrompt } from "@/components/gridfinity/pocket-depth-question";
 import { PocketClearanceDialog } from "@/components/gridfinity/pocket-clearance-dialog";
 import { CanvasWarnings } from "@/components/gridfinity/canvas-warnings";
+import { labelIssueActions } from "@/components/gridfinity/label-recovery";
+import { GoToInterior } from "@/components/gridfinity/hollow-pocket";
+import { distinctIssues, solidInteriorTarget } from "@/lib/gridfinity/issue-settings";
+import { surfaceTextName } from "@shared/gridfinity/surface-text";
 import type { ValidationIssue } from "@shared/gridfinity/validate";
 import { projectLayoutIssues } from "@shared/gridfinity/project-validation";
 import { mergeValidationIssues } from "@shared/gridfinity/validation-issues";
@@ -133,6 +137,7 @@ function BinDesignerWorkspace(): JSX.Element {
   const projectActivity = useProjectActivityActions();
   const [activityVisit, setActivityVisit] = useState(() => Symbol("Bin visit"));
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
+  const [fitRequest, setFitRequest] = useState(0);
   const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(true);
   const { panelOpen, setPanelOpen, libraryRequested, setLibraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
@@ -334,7 +339,7 @@ function BinDesignerWorkspace(): JSX.Element {
       setPanelOpen(true);
       const needsSnapEditing = issue.code === SNAP_LABEL_PART_ISSUE_CODE || issue.code === SNAP_LABEL_SOCKET_ISSUE_CODE;
       setSettingsSectionRequest(!experimentalEnabled && needsSnapEditing
-        ? { id: "bin-settings-construction", focusId: "enable-snap-label-editing" } : settings);
+        ? { id: "bin-settings-construction", focusId: "enable-snap-label-editing" } : { ...settings });
       return;
     }
     if (issue.surfaceTextIds?.length) {
@@ -655,10 +660,20 @@ function BinDesignerWorkspace(): JSX.Element {
 
   // Deleted labels and disabled sockets no longer need stale issues. Exact wall errors replace
   // duplicate layout warnings without weakening the worker's export checks.
-  const issues = mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
+  const issues = distinctIssues(mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
     (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
     && (activeSnap !== undefined || (issue.code !== SNAP_LABEL_SOCKET_ISSUE_CODE && issue.code !== SNAP_LABEL_PART_ISSUE_CODE))
-    && (!issue.snapLabel || issue.snapLabel.index < (activeSnap?.labels.length ?? 0))));
+    && (!issue.snapLabel || issue.snapLabel.index < (activeSnap?.labels.length ?? 0)))).map(issue =>
+      issue.code === "cutouts-require-solid-fill" ? { ...issue,
+        message: (fingerHoles.length ? "Pockets and finger access need a solid interior." : "Pockets need a solid interior.")
+          + " In Construction, choose Solid for pockets under Interior.",
+        cutoutIds: cutouts.filter(pocket => pocket.role !== "hole").map(pocket => pocket.id),
+        fingerHoleIds: fingerHoles.map(hole => hole.id) } : issue));
+  const issueObjects = (issue: ValidationIssue) => [
+    ...cutouts.filter(item => issue.cutoutIds?.includes(item.id)).map(item => pocketName(item, library.shapes.find(shape => shape.id === item.shapeId))),
+    ...fingerHoles.flatMap((item, index) => issue.fingerHoleIds?.includes(item.id) ? [item.name ?? `Finger access ${index + 1}`] : []),
+    ...spec.surfaceTexts.filter(item => issue.surfaceTextIds?.includes(item.id)).map(item => surfaceTextName(item)),
+  ].join(" · ");
   const invalidSurfaceTextIds = new Set(issues.flatMap(issue => issue.severity === "error" ? issue.surfaceTextIds ?? [] : []));
   const editablePockets = useMemo(() => cutouts.flatMap(cutout => {
     const shape = library.shapes.find(shape => shape.id === cutout.shapeId);
@@ -1408,6 +1423,7 @@ function BinDesignerWorkspace(): JSX.Element {
   );
 
   return (
+    <GoToInterior.Provider value={() => { setPanelOpen(true); setSettingsSectionRequest({ ...solidInteriorTarget }); }}>
     <BinEditingWorkspace
       onObjectProperties={kind => {
         if (!inspectorPrototype || isMobile) setSettingsSectionRequest({ id: (kind === "pocket" || kind === "hole") ? "bin-settings-pockets" : kind === "finger" ? "bin-settings-finger-holes" : "bin-settings-text" });
@@ -1440,6 +1456,7 @@ function BinDesignerWorkspace(): JSX.Element {
           exportOnly={isMobile && settingsSectionRequest?.id === "bin-settings-export"}
           onShowFitCheck={() => { setSettingsSectionRequest({ id: "bin-settings-fit" }); setPanelOpen(true); }}
           issues={issues}
+          issueObjects={issueObjects}
           settingsSectionRequest={settingsSectionRequest}
           onNavigateSettings={request => { setSettingsSectionRequest(request); setPanelOpen(true); }}
           onRevealIssue={revealIssue}
@@ -1579,8 +1596,11 @@ function BinDesignerWorkspace(): JSX.Element {
           )}
           <div className="relative min-h-0 flex-1">
           <CanvasWarnings
+            issueActions={labelIssueActions}
+            issueObjects={issueObjects}
+            panelOpen={!inspectorPrototype && panelOpen}
             holeIds={new Set(bin.cutouts.filter(cutout => cutout.role === "hole").map(cutout => cutout.id))}
-            issues={issues.filter(issue => issue.code !== "pocket-depth-needed")}
+            issues={issues}
             selectedCutoutId={bin.selectedCutoutId}
             selectedFingerHoleId={bin.selectedFingerHoleId}
             selectedSurfaceTextId={bin.selectedSurfaceTextId}
@@ -1633,6 +1653,8 @@ function BinDesignerWorkspace(): JSX.Element {
               onRetryPreview={retryPreview}
               onPositionText={spec.surfaceTexts.length > 0 ? positionText : undefined}
               fitSize={fitSize}
+              fitRequest={fitRequest}
+              projectVisit={activityVisit}
               measurementOutlines={measurementOutlines}
               measurementSplitBoundaries={measurementSplitBoundaries}
               measurementPlaneZMm={builtDimensions.heightToRimMm}
@@ -1649,6 +1671,7 @@ function BinDesignerWorkspace(): JSX.Element {
               invalidSurfaceTextIds={invalidSurfaceTextIds} />
           )}
           <ViewToggle
+            onFit={() => setFitRequest(request => request + 1)}
             viewMode={viewMode}
             onChange={(mode) => dispatch({ type: "SET_VIEW_MODE", viewMode: mode })}
           />
@@ -1727,13 +1750,16 @@ function BinDesignerWorkspace(): JSX.Element {
         </div>
       }
     />
+    </GoToInterior.Provider>
   );
 }
 
 function ViewToggle({
+  onFit,
   viewMode,
   onChange,
 }: {
+  onFit: () => void;
   viewMode: BinViewMode;
   onChange: (mode: BinViewMode) => void;
 }): JSX.Element {
@@ -1760,6 +1786,9 @@ function ViewToggle({
           {label}
         </Button>
       ))}
+      {viewMode === "3d" && <Button variant="ghost" size="sm" data-testid="button-fit-3d"
+        className="h-11 min-w-11 rounded-none border-l px-2 text-xs md:h-7 [@media(pointer:coarse)]:min-h-11"
+        aria-label="Fit bin in 3D view" title="Recenter and fit the bin" onClick={onFit}>Fit</Button>}
     </div>
   );
 }

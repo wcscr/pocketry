@@ -36,7 +36,8 @@ import {
 import { RefinedMagnetControls } from "./refined-magnet-controls";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
-import { issueSettingsTarget } from "@/lib/gridfinity/issue-settings";
+import { issueKey } from "@/lib/gridfinity/issue-settings";
+import { IssueButton } from "./canvas-warnings";
 import { hasPocketTilt, pocketAxis } from "@shared/gridfinity/pocket-orientation";
 import { wallSlantTopOffsetMm } from "@shared/gridfinity/wall-slant";
 import {
@@ -79,6 +80,7 @@ import { useLocation, useSearch } from "wouter";
 import { useLocationProperty } from "wouter/use-browser-location";
 import { LinkedDesignControls } from "./linked-design-controls";
 import { AddPocketMenu } from "./add-pocket-menu";
+import { labelIssueActions } from "./label-recovery";
 import { AddFingerAccessButton } from "./add-finger-access-button";
 import { binWorkflowSections } from "./bin-workflow";
 import { PropertySurface } from "@/components/layout/property-surface";
@@ -226,6 +228,7 @@ export interface BinControlsPanelProps {
   ultim8Entry?: boolean;
   onUltim8EntryComplete?: () => void;
   issues: readonly ValidationIssue[];
+  issueObjects?: (issue: ValidationIssue) => string;
   onRevealIssue: (issue: ValidationIssue) => void;
   /** A fresh request reveals settings after the controls drawer mounts. */
   settingsSectionRequest?: { id: string; focusId?: string };
@@ -321,6 +324,7 @@ export function BinControlsPanel({
   ultim8Entry = false,
   onUltim8EntryComplete,
   issues,
+  issueObjects,
   onRevealIssue,
   settingsSectionRequest,
   onNavigateSettings,
@@ -606,15 +610,16 @@ export function BinControlsPanel({
     patchSpec({ labelTab: { ...spec.labelTab, snap: { ...settings, ...patch } } }, transient);
   };
 
-  const exportIssueList = (errors: ValidationIssue[]) => <ul className="space-y-2">
-    {errors.map((issue, index) => <li key={`${issue.code}-${index}`}>
-      <button type="button" className="min-h-11 w-full rounded border bg-background px-3 py-2 text-left text-xs leading-relaxed hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        data-export-issue={issue.code} onClick={() => onRevealIssue(issue)}>
-        {issue.message}<span className="mt-1 block font-medium underline">{issueSettingsTarget(issue.code, issue.snapLabel)?.label
-          ?? (issue.surfaceTextIds?.length ? "Position text in Layout" : "Show settings to fix this")}</span>
-      </button>
+  const holeIds = new Set(cutouts.filter(item => item.role === "hole").map(item => item.id));
+  const issueList = (items: readonly ValidationIssue[], context: "export" | "panel") => items.length ? <ul className="space-y-2">
+    {items.map(issue => <li key={issueKey(issue)} className="space-y-1">
+      <IssueButton issue={issue} objects={issueObjects?.(issue)} context={context} onReveal={onRevealIssue} holeIds={holeIds} />
+      {context === "export" && labelIssueActions(issue)}
     </li>)}
-  </ul>;
+  </ul> : null;
+  const selectedIssues = issues.filter(issue => issue.severity === "error" && issue.code !== "pocket-depth-needed" && (
+    (selectedCutoutId && issue.cutoutIds?.includes(selectedCutoutId)) ||
+    (selectedFingerHoleId && issue.fingerHoleIds?.includes(selectedFingerHoleId))));
 
   const jigSetup = useMemo(() => {
     if (!ultim8DialogOpen) return null;
@@ -1144,6 +1149,7 @@ export function BinControlsPanel({
                   {editorMode === "contour" ? "Done" : "Edit contour"}
                 </Button>
               </div>
+              {issueList(selectedIssues, "panel")}
 
 
               {!inspector && <ObjectGroupControls />}
@@ -1336,6 +1342,7 @@ export function BinControlsPanel({
                   <h3 className="text-xs font-semibold">Finger access properties</h3>
                   <span className={inspector ? "sr-only" : "min-w-0 flex-1 truncate text-xs"}>{selectedFingerHole.name ?? `Finger access ${fingerHoles.indexOf(selectedFingerHole) + 1}`}</span>
                 </div>
+              {issueList(selectedIssues, "panel")}
               {!inspector && <ObjectGroupControls />}
               {selectedFingerHole.placementGroup && <p className="py-2 text-xs text-muted-foreground">Geometry below applies to {selectedFingerHole.name ?? `Finger access ${fingerHoles.indexOf(selectedFingerHole) + 1}`}{selectedFingerHole.designLink ? " and its linked copies" : ""}. Move and Rotate affect the whole group.</p>}
               {!inspector && !!selectedFingerHole.designLink && <LinkedDesignControls kind="finger" activeId={selectedFingerHole.id} labels={new Map(fingerHoles.map((h, i) => [h.id, h.name ?? `Finger access ${i + 1}`]))} />}
@@ -1637,7 +1644,7 @@ export function BinControlsPanel({
             {savingToFolder ? <Save aria-hidden /> : <Pencil aria-hidden />}
           </Button>
         </div>
-        <p className="text-[11px] text-muted-foreground" role="status">{!hydrated ? "Opening project…" : projectBusy ? "Working…" : saveStatus === "saving" ? activeProjectId ? "Saving to browser library…" : "Draft — saving locally…" : saveStatus === "error" ? "Could not save. Export this project to keep your work." : activeProjectId ? "Saved to Library in this browser"
+        <p className="text-[13px] font-medium" role="status">{!hydrated ? "Opening project…" : projectBusy ? "Working…" : saveStatus === "saving" ? activeProjectId ? "Saving to browser library…" : "Draft — saving locally…" : saveStatus === "error" ? "Could not save. Export this project to keep your work." : activeProjectId ? "Saved to Library in this browser"
           : openedInFolder ? "Folder project · Draft autosaved in this browser" : "Draft autosaved in this browser · not in Library"}</p>
       </div>
   );
@@ -1753,7 +1760,7 @@ export function BinControlsPanel({
             </div>
           </div>}
           <div className="flex items-start gap-1">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm font-medium tabular-nums">
               Outer size {dims.widthMm.toFixed(1)} × {dims.lengthMm.toFixed(1)} ×{" "}
               {dims.totalHeightMm.toFixed(1)} mm
               {spec.lip === "standard"
@@ -2444,9 +2451,7 @@ export function BinControlsPanel({
             <SnapLabelRows snap={snap} surfaces={snapLabelTabs} selectedIndex={selectedSnapLabelIndex} onChange={patchSnap} onPosition={onPositionSnapLabel} onSelect={onSelectSnapLabel} />
           </div>}
           {/* Misplaced labels are left out of the preview and block export until moved. */}
-          {issues.filter(issue => issue.surfaceTextIds?.length).map(issue =>
-            <p key={`${issue.code}-${issue.surfaceTextIds!.join(",")}-${issue.message}`} role="alert" className="text-xs text-destructive"
-              data-testid="surface-text-issue">{issue.message}</p>)}
+          {issueList(issues.filter(issue => issue.surfaceTextIds?.length), "panel")}
           {geometryError && fixedTextCount > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
         </PanelSection>
 
@@ -2764,10 +2769,10 @@ export function BinControlsPanel({
             </div>
           ) : null}
 
-          {hasErrors && <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-blocked-reasons">
+          {hasErrors && <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-blocked-reasons">
             <p className="font-medium">{binExportErrors.length} {binExportErrors.length === 1 ? "problem blocks" : "problems block"} 3D export</p>
             <p>Fix these problems before exporting the {bodyNoun} or a fit test.</p>
-            {exportIssueList(binExportErrors)}
+            {issueList(binExportErrors, "export")}
           </div>}
 
           <Button
@@ -2817,9 +2822,9 @@ export function BinControlsPanel({
               </Button>
             </div>
           </div>
-          {hasSnapLabelErrors && <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
+          {hasSnapLabelErrors && <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
             <p className="font-medium">Fix these problems before exporting the snap-in labels.</p>
-            {exportIssueList(snapLabelErrors)}
+            {issueList(snapLabelErrors, "export")}
           </div>}
           {!!snap?.labels.length && <Button variant="outline" className="w-full"
             disabled={exporting || hasErrors || hasSnapLabelErrors} onClick={onExportSnapLabels} data-testid="button-export-snap-labels">
@@ -3677,7 +3682,7 @@ function ProjectControls({
         >
           <LibraryBig className="h-3.5 w-3.5 shrink-0" />
           <span>Library</span>
-          <span className="ml-auto text-muted-foreground">{storageLabel}{folderSaveBlocked ? libraryStorage?.legacyFolder ? " · Recovery needed" : libraryStorage?.folderName ? " · Check pending save" : " · Setup needed" : ""}</span>
+          <span className="ml-auto text-[13px] font-medium">{storageLabel}{folderSaveBlocked ? libraryStorage?.legacyFolder ? " · Recovery needed" : libraryStorage?.folderName ? " · Check pending save" : " · Setup needed" : ""}</span>
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -3714,7 +3719,7 @@ function ProjectControls({
               <Settings className="h-4 w-4" aria-hidden />Settings
             </Button>
           </div>
-          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid="library-active-storage">
+          <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium" data-testid="library-active-storage">
             <span className="shrink-0">Storage:{" "}</span>
             <span className="truncate rounded bg-muted px-2 py-1">
               {storageLabel}{usingFolder && libraryStorage.folderName ? ` · ${libraryStorage.folderName}` : ""}

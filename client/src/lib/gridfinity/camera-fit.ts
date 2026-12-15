@@ -28,7 +28,7 @@ export function fitDistanceMm(
   const radius =
     0.5 * Math.hypot(size.widthMm, size.lengthMm, size.heightMm);
   const vFov = (verticalFovDeg * Math.PI) / 180;
-  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(aspect, 0.1));
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * (aspect > 0 ? aspect : 1));
   const tightest = Math.min(vFov, hFov);
   return (radius / Math.sin(tightest / 2)) * FIT_MARGIN;
 }
