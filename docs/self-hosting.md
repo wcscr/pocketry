@@ -133,9 +133,9 @@ browser settings). This works even when Docker runs on another computer. No host
 folder mount or server write permission is needed; the selected project is read
 by the browser, not uploaded to the container.
 
-1. In Bin, use **Project → Export project** for an editable `.pocketry.json`
+1. In Bin, use **Project → Download editable backup** for a `.pocketry.json`
    backup of the current design. Do this separately for an unnamed draft.
-2. Open **Library → Export library** to download all named projects. An unnamed
+2. Open **Library → Settings → Export library** to download all named projects. An unnamed
    draft is not included; save it to Library first or export it separately.
 3. Keep the downloaded files somewhere backed up, such as your normal document
    backup location. STL, 3MF, SVG, and DXF exports are useful outputs but do not

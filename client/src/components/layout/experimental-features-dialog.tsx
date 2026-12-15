@@ -17,8 +17,19 @@ export function ExperimentalFeaturesDialog(): JSX.Element {
       <fieldset id="editor-layout" tabIndex={-1} className="space-y-2">
         <legend className="mb-2 text-sm font-semibold">Editor layout</legend>
         {EDITOR_LAYOUTS.map(layout => <label key={layout.value} className="flex min-h-14 cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-          <input type="radio" name="editor-layout" value={layout.value} checked={editorLayout === layout.value} onChange={() => setEditorLayout(layout.value)} className="mt-1 h-4 w-4 shrink-0 accent-primary" />
-          <span><span className="block text-sm font-medium">{layout.label}</span><span className="mt-1 block text-xs text-muted-foreground">{layout.description}</span></span>
+          <input type="radio" name="editor-layout" aria-label={layout.label} aria-describedby={"layout-" + layout.value}
+            value={layout.value} checked={editorLayout === layout.value} onChange={() => setEditorLayout(layout.value)} className="mt-1 h-4 w-4 shrink-0 accent-primary" />
+          <svg data-layout={layout.value} aria-hidden className="mt-1 h-9 w-14 shrink-0 text-primary" viewBox="0 0 56 36" stroke="currentColor" fill="none">
+            <rect x="1" y="1" width="54" height="34" rx="3" />
+            <path d="M1 7H55" />
+            <path fill="currentColor" fillOpacity=".2" d="M1 7H14V35H4Q1 35 1 32Z" />
+            {layout.value === "workflow" && <path fill="currentColor" fillOpacity=".2" d="M42 7H55V32Q55 35 52 35H42Z" />}
+            <g transform={layout.value === "workflow" ? "translate(28 21)" : "translate(35 21)"} strokeLinejoin="round">
+              <path d="M0 -7L7 -4V4L0 7L-7 4V-4ZM-7 -4L0 -1L7 -4M0 -1V7" />
+            </g>
+          </svg>
+          <span><span className="block text-sm font-medium">{layout.label}</span>
+            <span id={"layout-" + layout.value} className="mt-1 block text-[13px] leading-snug">{layout.description}</span></span>
         </label>)}
       </fieldset>
       <div className="rounded-lg border p-4">
