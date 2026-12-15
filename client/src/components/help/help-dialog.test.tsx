@@ -35,11 +35,13 @@ it("keeps GitHub feedback available in Help after the welcome has been dismissed
   try {
     await React.act(async () => { root.render(<HelpDialog open onOpenChange={() => {}} />); });
     const dialog = document.querySelector('[role="dialog"]')!;
-    for (const route of ["/quick-start/", "/samples/"]) {
+    for (const route of ["/quick-start/", "/samples/", "https://youtu.be/0zuNKlrABJk"]) {
       const guide = dialog.querySelector<HTMLAnchorElement>(`a[href="${route}"]`);
       expect(guide?.target).toBe("_blank");
       expect(guide?.rel).toContain("noopener");
     }
+    const email = dialog.querySelector('a[href="mailto:pocketryapp@gmail.com"]');
+    expect(email?.textContent).toBe("pocketryapp@gmail.com");
     const github = dialog.querySelector('a[href="https://github.com/wcscr/pocketry/issues/new"]');
     expect(github?.getAttribute("target")).toBe("_blank");
     expect(github?.getAttribute("rel")).toContain("noopener");

@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { FEEDBACK_EMAIL } from "@/lib/feedback-contact";
 
 const FEEDBACK_LABEL = "Report an Issue / Provide Feedback";
 
@@ -21,9 +22,9 @@ export function FeedbackMenuItems({ onFeedbackClick }: { onFeedbackClick?: (kind
         </DropdownMenuItem>
       )}
       <DropdownMenuItem asChild className="min-h-11">
-        <a href="mailto:feedback@pocketry.xyz">
+        <a href={`mailto:${FEEDBACK_EMAIL}`}>
           <Mail className="h-4 w-4" aria-hidden />
-          Email feedback@pocketry.xyz
+          Email {FEEDBACK_EMAIL}
         </a>
       </DropdownMenuItem>
       <DropdownMenuItem asChild className="min-h-11">

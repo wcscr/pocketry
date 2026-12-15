@@ -5,6 +5,9 @@ editable outlines, shadow-board files, and printable bins with Gridfinity or
 flat bottoms. The application runs in the browser, with image processing,
 project storage, and model generation kept on the user's device.
 
+**[TUTORIAL: Your first Gridfinity bin](https://youtu.be/0zuNKlrABJk)** · YouTube · 10:41<br>
+Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu Studio.
+
 [Try Pocketry](https://pocketry.xyz) ·
 [Quick start](https://pocketry.xyz/quick-start/) ·
 [Search sample designs](https://pocketry.xyz/samples/) ·
@@ -150,7 +153,7 @@ If tracing is not working well, choose **Report tracing problem** below
 the Trace photo. Look for the speech bubble with an exclamation mark. Review the sharing warning and photo, optionally describe
 the problem and provide a reply email, then select **Send photo report**. The form
 sends the photo, tracing settings and outline, app version, browser details, and
-description to the project maintainer at **feedback@pocketry.xyz**. Pocketry
+description to the project maintainer (**pocketryapp@gmail.com**). Pocketry
 attaches the original with its embedded metadata if it fits the 5 MiB limit.
 Larger photos are resized on your device and sent without their original
 embedded metadata. Nothing is sent until you select Send. See
@@ -175,7 +178,7 @@ is required. See [private feedback setup](docs/private-feedback.md) for hosting 
 email configuration.
 
 If you self-host Pocketry, email issues or recommendations to the maintainer at
-[feedback@pocketry.xyz](mailto:feedback@pocketry.xyz).
+[pocketryapp@gmail.com](mailto:pocketryapp@gmail.com).
 
 ### For AI assistants
 

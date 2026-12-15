@@ -18,12 +18,12 @@ form and a single-use Turnstile token, then uses Cloudflare Email Service's REST
 API to send plain text to one **verified Email Routing destination address**.
 The reports live in that inbox, with no application database or public issue.
 Cloudflare Email Service currently permits sends to verified destinations on
-Workers Free, even when the account only uses Email Routing. A public alias such
-as `feedback@pocketry.xyz` is a routing address, not necessarily the verified
-destination; send to the actual verified inbox address to stay within the free
-exception. Arbitrary recipients require Workers Paid. `feedback@pocketry.xyz`
-is the public address and fixed sender; its forwarding destination is configured
-separately as a secret.
+Workers Free, even when the account only uses Email Routing. Arbitrary recipients
+require Workers Paid.
+
+For direct email, Pocketry links to [pocketryapp@gmail.com](mailto:pocketryapp@gmail.com).
+The hosted forms use `feedback@pocketry.xyz` as their fixed sender. Set
+`FEEDBACK_TO` separately to the verified destination inbox and keep it private.
 
 Pages Functions share Workers Free's 100,000 requests/day and 10 ms CPU limit.
 Only feedback and Trace photo report requests consume Function invocations. Turnstile Free includes

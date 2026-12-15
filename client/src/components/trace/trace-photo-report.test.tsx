@@ -94,7 +94,7 @@ it("offers the maintainer's email when a self-hosted installation lacks the form
 
   const alert = document.querySelector('[role="alert"]');
   expect(alert?.textContent).toContain("Email issues or recommendations to the maintainer");
-  expect(alert?.querySelector("a")?.getAttribute("href")).toBe("mailto:feedback@pocketry.xyz");
+  expect(alert?.querySelector("a")?.getAttribute("href")).toBe("mailto:pocketryapp@gmail.com");
   expect(button("Send photo report").disabled).toBe(true);
 });
 

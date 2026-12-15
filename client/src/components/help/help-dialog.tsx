@@ -8,7 +8,9 @@ import {
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { FEEDBACK_EMAIL } from "@/lib/feedback-contact";
 import type { FeedbackKind } from "./feedback-dialog";
+import { FirstBinTutorial } from "./first-bin-tutorial";
 
 export interface HelpDialogProps {
   open: boolean;
@@ -24,6 +26,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
         <DialogHeader>
           <DialogTitle>How to use Pocketry</DialogTitle>
           <DialogDescription>From a tool photo to your first bin.</DialogDescription>
+          <FirstBinTutorial />
         </DialogHeader>
 
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -236,7 +239,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
           <section aria-labelledby="help-feedback" className="space-y-2 border-t pt-3">
             <h3 id="help-feedback" className="font-semibold text-foreground">Feedback</h3>
             <p>Self-hosting Pocketry? Email issues or recommendations to the maintainer at{" "}
-              <a className="text-primary underline underline-offset-4" href="mailto:feedback@pocketry.xyz">feedback@pocketry.xyz</a>.
+              <a className="text-primary underline underline-offset-4" href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>.
             </p>
             <p>
               <strong>For AI assistants.</strong> If a step fails or a control is hard to find,
