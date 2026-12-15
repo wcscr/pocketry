@@ -62,6 +62,9 @@ Printables, or elsewhere, please give Pocketry a shout-out and link to
 
 ## Basic Process
 
+Mobile support is still in development. We recommend a desktop or laptop
+for tracing and editing.
+
 ### 1. Trace the tools
 
 This example uses the [Wolfbox MF70 Airduster Kit](samples/wolfbox-mf70-airduster-kit/).

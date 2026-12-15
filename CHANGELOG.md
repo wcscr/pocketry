@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.40.1 — 2026-12-15
 
+- Restored a one-time notice on phones recommending a desktop or laptop while the mobile editor is in development.
 - Added a [Wham Bam Systems ULTIM8™ JIG accessory bin](samples/ultim8-accessory-bin/) with an editable project, a two-color 3MF, and four print photos.
 
 ## 1.40.0 — 2026-12-14

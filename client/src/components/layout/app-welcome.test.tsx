@@ -3,8 +3,8 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const route = vi.hoisted(() => ({ path: "/", navigate: vi.fn() }));
-vi.mock("wouter", () => ({ useLocation: () => [route.path, route.navigate], useSearch: () => "" }));
+const route = vi.hoisted(() => ({ path: "/", search: "", navigate: vi.fn() }));
+vi.mock("wouter", () => ({ useLocation: () => [route.path, route.navigate], useSearch: () => route.search }));
 
 let Welcome: typeof import("./app-welcome").AppWelcome;
 let Panels: typeof import("./panel-context").PanelProvider;
@@ -18,6 +18,7 @@ let values: Map<string, string>;
 let storage: { getItem: ReturnType<typeof vi.fn>; setItem: ReturnType<typeof vi.fn>; removeItem: ReturnType<typeof vi.fn> };
 let resizeListeners: Set<() => void>;
 const KEY = "pocketry:welcome:1.1.1";
+const MOBILE_KEY = "pocketry:mobile-development-welcome:v2";
 
 it("lets the fixture entry supply its own welcome across replacement and Trace", async () => {
   await navigate("/ultim8");
@@ -45,6 +46,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   route.path = "/";
+  route.search = "";
   route.navigate.mockReset();
   values = new Map();
   storage = {
@@ -83,6 +85,64 @@ afterEach(async () => {
 });
 
 describe("first-use welcome", () => {
+  it("includes the desktop recommendation in the first phone welcome, without a second prompt", async () => {
+    await render();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(dialog()?.textContent).toContain("Mobile support is still in development.");
+    expect(dialog()?.textContent).toContain("We recommend a desktop or laptop");
+    expect(dialog()!.querySelectorAll('[aria-label="Get started"] button')).toHaveLength(3);
+    expect(values.has(MOBILE_KEY)).toBe(false);
+    await close("Design a Bin");
+    expect(values.get(MOBILE_KEY)).toBe("dismissed");
+    await navigate("/bin");
+    expect(dialog()).toBeNull();
+  });
+
+  it.each(["/", "/bin", "/bin/"])("warns returning phone users once on %s without changing their workspace", async path => {
+    values.set(KEY, "dismissed");
+    values.set("pocketry:mobile-development-welcome:v1", "dismissed");
+    await navigate(path);
+    expect(document.activeElement?.textContent).toBe("Pocketry on mobile");
+    expect(dialog()?.textContent).toContain("We recommend a desktop or laptop");
+    expect(dialog()?.querySelector('[aria-label="Get started"]')).toBeNull();
+    await close("Continue on mobile");
+    expect(dialog()).toBeNull();
+    expect(route.navigate).not.toHaveBeenCalled();
+    expect(storage.setItem).toHaveBeenCalledExactlyOnceWith(MOBILE_KEY, "dismissed");
+    await navigate("/bin");
+    await navigate("/");
+    expect(dialog()).toBeNull();
+  });
+
+  it("keeps desktop visits unchanged and never interrupts an edit on resize", async () => {
+    await resize(1280);
+    await render();
+    expect(dialog()?.textContent).not.toContain("Mobile support");
+    await close("Close");
+    await resize(390);
+    expect(dialog()).toBeNull();
+    expect(values.has(MOBILE_KEY)).toBe(false);
+  });
+
+  it("does not treat a narrow mouse-only window as a phone", async () => {
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) => ({ ...matchMedia(query), matches: query.includes("max-width") }));
+    await render();
+    expect(dialog()?.textContent).toContain("Welcome to Pocketry");
+    expect(dialog()?.textContent).not.toContain("Mobile support");
+  });
+
+  it.each([["/bin", "sample=tray"], ["/ultim8", ""]])("leaves %s entry links in charge of their own first step", async (path, search) => {
+    values.set(KEY, "dismissed");
+    route.search = search;
+    await navigate(path);
+    expect(dialog()).toBeNull();
+    route.search = "";
+    await navigate("/bin");
+    expect(dialog()).toBeNull();
+    expect(values.has(MOBILE_KEY)).toBe(false);
+  });
+
   it("explains the photo-to-bin workflow and keeps useful resources within reach", async () => {
     await render();
     expect(dialog()?.textContent).toContain("Design custom Gridfinity or flat-bottom bins, or create templates for laser etching and UV printing.");
@@ -211,8 +271,9 @@ describe("first-use welcome", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("respects a dismissal already stored by a previous session", async () => {
+  it("respects dismissals already stored by a previous session", async () => {
     values.set(KEY, "dismissed");
+    values.set(MOBILE_KEY, "dismissed");
     await render();
     expect(dialog()).toBeNull();
   });
