@@ -255,7 +255,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             </p>
             <p className="mt-1 text-muted-foreground">
               Choose <strong>Library → Open a sample</strong> to search by tool or brand.
-              A direct sample link opens an editable copy automatically in an empty editor.
+              In an empty editor, a sample link opens a copy automatically in browser storage. For a connected folder, choose <strong>Open a copy</strong>.
               If a design is open, choose <strong>Save and open</strong> to keep it or <strong>Cancel</strong> to stay.
               <strong> Discard draft and open</strong> replaces an unsaved draft.
             </p>

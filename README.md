@@ -71,8 +71,8 @@ for tracing and editing.
 ### 1. Trace the tools
 
 This example uses the [Wolfbox MF70 Airduster Kit](samples/wolfbox-mf70-airduster-kit/).
-To skip tracing, open it from **Library → Open a sample**. The screenshots
-show version 1.12.0; see [image sources](docs/images/README.md).
+To skip tracing, open it from **Library → Open a sample**. The editor screenshots
+show Pocketry 1.42.1. See [image sources](docs/images/README.md).
 
 Photograph each tool from above on contrasting paper. Print the optional
 [v3 A4 or US Letter calibration sheet and surface measurement aids](docs/calibration/object-reference-strip.md)
@@ -127,7 +127,7 @@ to its row. Use the checkboxes to select several objects together.
 Compare pockets with real tools using **Measure between contours** and **Size &
 scale**. Check depth and floor thickness in **3D**.
 
-![The Layout ruler measures 145.30 mm between two points on the duster contour beside its size and depth controls](docs/images/ruler-check.jpg)
+![The Layout ruler measures 141.24 mm between two points on the duster contour beside the depth controls](docs/images/ruler-check.jpg)
 
 ### 4. Print a fit check
 
@@ -147,6 +147,8 @@ STL saves geometry without colors. Choose the 3MF format that fits your slicer.
 - **Separate parts** keeps named parts for assigning colors.
 - **Painted model for Bambu** keeps colors in one model and discards separate part names.
 - **Prusa project preview** sets up colors and filament slots. Select your actual printer and print settings.
+
+![The 3MF dialog offers One color, Separate parts, Painted model for Bambu, and Prusa project preview, with an optional editable backup](docs/images/export-3mf.jpg)
 
 Open the file in your slicer at **100% scale** and check the layer preview before printing.
 
