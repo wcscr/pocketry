@@ -1,3 +1,6 @@
+import { highlightTool } from "@/components/layout/tool-search";
+import { resolveTool } from "@/components/layout/tool-index";
+import { hasSmoothBase } from "@shared/gridfinity/peg-bottom";
 import { activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_SOCKET_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
 import { DEFAULT_ULTIM8_BODY_THICKNESS_MM, DEFAULT_ULTIM8_FOOTPRINT_MM, ultim8Defaults } from "@shared/gridfinity/ultim8-defaults";
@@ -34,7 +37,7 @@ import { MobileBinActions } from "@/components/gridfinity/mobile-bin-actions";
 import { FolderLibraryContent, FolderLibrarySettings } from "@/components/project/folder-library";
 import { useFolderLibrary, useLibraryStorage } from "@/hooks/use-folder-library";
 import type { FolderDraft, FolderDraftMatch, FolderIntent } from "@/lib/project/browser-folder";
-import { BinControlsPanel, type ConstructionDisclosureState } from "@/components/gridfinity/bin-controls-panel";
+import { BinControlsPanel, ProjectControls, type ProjectControlsProps, type ConstructionDisclosureState } from "@/components/gridfinity/bin-controls-panel";
 import { BinViewport, type MaterialColorTarget } from "@/components/gridfinity/bin-viewport";
 import { LayoutCanvas } from "@/components/gridfinity/layout-canvas";
 import { EditHistoryMenu } from "@/components/history/edit-history-menu";
@@ -122,16 +125,16 @@ const EMPTY_PROJECT_LIBRARY: ProjectLibrarySnapshot = {
  * auto-placed into an auto-sized **solid** bin, and can be moved/rotated in
  * the 2D Layout view; the 3D view previews the worker-built pockets.
  */
-export default function BinDesignerPage(): JSX.Element {
+export default function BinDesignerPage({ browsing = false }: { browsing?: boolean } = {}): JSX.Element {
   return (
     <BinProvider>
-      <BinDesignerWorkspace />
-      <PocketClearanceDialog />
+      <BinDesignerWorkspace browsing={browsing} />
+      {!browsing && <PocketClearanceDialog />}
     </BinProvider>
   );
 }
 
-function BinDesignerWorkspace(): JSX.Element {
+function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element {
   const [location, navigate] = useLocation();
   const ultim8Entry = location.replace(/\/$/, "") === "/ultim8";
   const projectActivity = useProjectActivityActions();
@@ -139,17 +142,17 @@ function BinDesignerWorkspace(): JSX.Element {
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
   const [fitRequest, setFitRequest] = useState(0);
   const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(true);
-  const { panelOpen, setPanelOpen, libraryRequested, setLibraryRequested, sampleLibraryRequested, newProjectRequested } = usePanelState();
+  const { panelOpen, setPanelOpen, requestLibrary, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
   const [depthRequest, setDepthRequest] = useState(0);
   const [pocketEditorRequest, setPocketEditorRequest] = useState(0);
   const [settingsSectionRequest, setSettingsSectionRequest] = useState<{ id: string; focusId?: string }>();
   const [constructionGroups, setConstructionGroups] = useState<ConstructionDisclosureState>({});
   useEffect(() => {
-    if (!libraryRequested && !sampleLibraryRequested && !newProjectRequested) return;
+    if (!sampleLibraryRequested && !newProjectRequested) return;
     setSettingsSectionRequest({ id: "bin-settings-project" });
     setPanelOpen(true);
-  }, [libraryRequested, sampleLibraryRequested, newProjectRequested, setPanelOpen]);
+  }, [sampleLibraryRequested, newProjectRequested, setPanelOpen]);
   const editMaterialColor = (target: MaterialColorTarget) => {
     setSettingsSectionRequest({ id: "bin-settings-materials", focusId: `input-${target}-color` });
     setPanelOpen(true);
@@ -170,6 +173,23 @@ function BinDesignerWorkspace(): JSX.Element {
   }, [bin.editError, setExperimentalEnabled, toast]);
   const { spec, cutouts, fingerHoles, viewMode, dispatch } = bin;
   const isJig = !!spec.pegBottom;
+  const { searchTarget, setSearchTarget, setSearchContext } = usePanelState();
+  const pocket = bin.selection.length === 1 && cutouts.some(item => item.id === bin.selectedCutoutId && item.role !== "hole");
+  const smooth = hasSmoothBase(spec);
+  const fullPitch = spec.gridPitch === "full";
+  useEffect(() => {
+    if (!browsing) setSearchContext({ pocket, smooth, jig: isJig, fullPitch });
+  }, [browsing, pocket, smooth, isJig, fullPitch, setSearchContext]);
+  useEffect(() => {
+    if (browsing || !bin.hydrated || searchTarget?.area !== "Bin") return;
+    const target = resolveTool(searchTarget, { pocket, smooth, jig: isJig, fullPitch });
+    const id = `bin-settings-${target.section}`;
+    if (target.hint && target !== searchTarget) toast({ title: target.hint });
+    setSettingsSectionRequest({ id, focusId: target.focus });
+    setPanelOpen(true);
+    setSearchTarget(undefined);
+    highlightTool(target.focus ?? id, id);
+  }, [browsing, bin.hydrated, searchTarget, pocket, smooth, isJig, fullPitch, setPanelOpen, setSearchTarget, toast]);
   const editBinHeight = () => {
     setSettingsSectionRequest({ id: "bin-settings-size", focusId: isJig || spec.arbitrarySizeMm ? "arbitrary-height" : "bin-height-units" });
     setPanelOpen(true);
@@ -219,6 +239,11 @@ function BinDesignerWorkspace(): JSX.Element {
     if (panelOpen || !isMobile || bin.editorMode !== "placement") setQuickAdjustOpen(false);
   }, [panelOpen, isMobile, bin.editorMode]);
   const library = useShapeLibrary();
+  // A Library visit has its own read snapshot. Trace keeps its live queue and
+  // canvas until a guarded open replaces the document and promotes this editor.
+  const [browseDoc, setBrowseDoc] = useState<ProjectDoc | null>(null);
+  const [managedProject, setManagedProject] = useState(false);
+  const [browserNameOpen, setBrowserNameOpen] = useState(false);
   // Sliders and canvas drags update the visible controls transiently, but the
   // history entry remains the last committed design until pointer-up. Exports
   // and autosaves retain that snapshot; the interactive preview also receives
@@ -243,6 +268,7 @@ function BinDesignerWorkspace(): JSX.Element {
     labelBackgroundColor, labelBackgroundThicknessMm } = materials;
   const patchMaterials = (patch: Partial<BinMaterials>) => dispatch({ type: "PATCH_MATERIALS", patch });
   const edgeBandColor = colorStackingRim ? stackingRimColor : binColor;
+  const [folderVersion, setFolderVersion] = useState<string>();
   const [folderProject, setFolderProject] = useState<FolderDraft | null>(null);
   const [preferredLibraryStorage, setLibraryStorage] = useLibraryStorage();
   const libraryStorage = experimentalEnabled ? preferredLibraryStorage : "browser";
@@ -377,7 +403,7 @@ function BinDesignerWorkspace(): JSX.Element {
       if (cancelled) return;
       let saved: ProjectLibrarySnapshot;
       try {
-        saved = await loadProjectLibrary(doc);
+        saved = await (browsing ? loadProjectLibrary(doc, { recover: false }) : loadProjectLibrary(doc));
       } catch (cause) {
         if (cancelled) return;
         saved = await loadProjectLibrary().catch(error => {
@@ -398,6 +424,10 @@ function BinDesignerWorkspace(): JSX.Element {
       if (cancelled) return;
       setProjectLibrary(saved);
       setProjectLibraryReady(true);
+      if (browsing) {
+        setBrowseDoc(doc);
+        setSaveStatus(status => status === "error" ? status : "saved");
+      }
       setRestoredDestination(projectDestinationKey(doc, saved.activeProjectId));
       const restoredName = saved.projects.find((project) => project.id === saved.activeProjectId)?.name;
       if (doc?.name && restoredName && restoredName !== doc.name) {
@@ -408,7 +438,7 @@ function BinDesignerWorkspace(): JSX.Element {
         setFolderProject(saved.folderDraft ?? null);
         setDraftName(doc.name ?? null);
         setKeepBinSize(doc.keepBinSize ?? false);
-        library.mergeShapes(doc.shapes);
+        if (!browsing) library.mergeShapes(doc.shapes);
         dispatch({
           type: "HYDRATE",
           materials: doc.materials,
@@ -468,29 +498,40 @@ function BinDesignerWorkspace(): JSX.Element {
       keepBinSize,
       materials,
       // A rejected arrival remains in the queue, outside the current project.
-      shapes: library.shapes.filter(shape => !library.pendingIds.includes(shape.id)
+      shapes: browsing ? browseDoc?.shapes ?? [] : library.shapes.filter(shape => !library.pendingIds.includes(shape.id)
         || bin.history.stack.some(entry => entry.doc.cutouts.some(cutout => cutout.shapeId === shape.id))),
       ...committedDoc,
       history: bin.history,
       transformOrigins: retainTransformOrigins(bin.transformOrigins, bin.history.stack.map(e => e.doc)),
     }),
-    [library.shapes, library.pendingIds, committedDoc, bin.history, bin.transformOrigins, currentProjectName, linkedCopyName, keepBinSize, materials],
+    [browsing, browseDoc, library.shapes, library.pendingIds, committedDoc, bin.history, bin.transformOrigins, currentProjectName, linkedCopyName, keepBinSize, materials],
   );
   const browserWorkingDoc = useMemo(() => folderProject && !projectLibrary.activeProjectId
     ? { ...currentProjectDoc, name: undefined } : currentProjectDoc,
   [currentProjectDoc, folderProject, projectLibrary.activeProjectId]);
+  const folderStatus = useMemo(() => {
+    if (!folderProject && libraryStorage !== "folder") return undefined;
+    const connected = !!activeFolderDraft && folderLibrary.canWrite;
+    return {
+      name: connected ? folderLibrary.folder?.name : undefined,
+      confirmed: connected && !folderLibrary.pending.length && !newerFolderUpdate &&
+        folderVersion === JSON.stringify({ ...currentProjectDoc, name: undefined }),
+    };
+  }, [activeFolderDraft, folderProject, folderLibrary.canWrite, folderLibrary.folder?.name, folderLibrary.pending.length,
+    libraryStorage, newerFolderUpdate, folderVersion, currentProjectDoc]);
   const destinationKey = useMemo(() => projectDestinationKey(browserWorkingDoc, projectLibrary.activeProjectId), [browserWorkingDoc, projectLibrary.activeProjectId]);
   useEffect(() => {
-    if (!bin.hydrated || projectBusy || projectRestoreFailed) return;
+    if (browsing || !bin.hydrated || projectBusy || projectRestoreFailed) return;
     setSaveStatus("saving");
     saveProject(browserWorkingDoc, projectLibrary.activeProjectId);
-  }, [bin.hydrated, browserWorkingDoc, saveProject, projectLibrary.activeProjectId, projectBusy, projectRestoreFailed]);
+  }, [browsing, bin.hydrated, browserWorkingDoc, saveProject, projectLibrary.activeProjectId, projectBusy, projectRestoreFailed]);
 
   useEffect(() => {
-    projectActivity?.publish({ name: currentProjectName, activeProjectId: projectLibrary.activeProjectId,
+    if (browsing && (!managedProject || projectBusy)) return;
+    projectActivity?.publish({ folder: folderStatus, name: currentProjectName, activeProjectId: projectLibrary.activeProjectId,
       status: projectRestoreFailed ? "error" : !bin.hydrated ? "loading" : projectBusy ? "saving" : saveStatus,
       error: saveError, hasDocument: bin.hydrated, destinationKey }, bin.hydrated ? currentProjectDoc : null, activityVisit);
-  }, [projectActivity, currentProjectName, projectLibrary.activeProjectId, projectRestoreFailed, bin.hydrated, projectBusy, saveStatus, saveError, currentProjectDoc, activityVisit, destinationKey]);
+  }, [browsing, managedProject, projectActivity, folderStatus, currentProjectName, projectLibrary.activeProjectId, projectRestoreFailed, bin.hydrated, projectBusy, saveStatus, saveError, currentProjectDoc, activityVisit, destinationKey]);
 
   useEffect(() => {
     const flush = () => { void saveProject.flush(); };
@@ -515,7 +556,7 @@ function BinDesignerWorkspace(): JSX.Element {
   // (incrementally when the bin already has arranged pockets) and make sure
   // the bin is solid — pockets need material.
   useEffect(() => {
-    if (!bin.hydrated || projectRestoreFailed || projectBusy || pendingDestinationChanged) return;
+    if (browsing || !bin.hydrated || projectRestoreFailed || projectBusy || pendingDestinationChanged) return;
     const pendingIds = library.consumePending();
     if (pendingIds.length === 0) return;
     const newShapes = library.shapes.filter((shape) => pendingIds.includes(shape.id) && !cutouts.some((cutout) => cutout.shapeId === shape.id));
@@ -571,7 +612,7 @@ function BinDesignerWorkspace(): JSX.Element {
     }
     // Pending arrivals and hydration are the triggers; the rest reads fresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [library.pendingIds, library.pendingDestinations, bin.hydrated, projectRestoreFailed, projectBusy, pendingDestinationChanged]);
+  }, [browsing, library.pendingIds, library.pendingDestinations, bin.hydrated, projectRestoreFailed, projectBusy, pendingDestinationChanged]);
 
   // Only the shapes the layout references ride along to the worker.
   const layout = useMemo(() => {
@@ -654,7 +695,7 @@ function BinDesignerWorkspace(): JSX.Element {
     section,
     { pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, colorDividerTops, colorSubBinLabelFrontEdges,
       labelBackgroundThicknessMm: labelBackgroundColor !== null ? labelBackgroundThicknessMm : undefined },
-    { spec, layout, includeInstalledSnapLabels: canPreviewInstalledSnapLabels,
+    { spec, layout, suspended: browsing, includeInstalledSnapLabels: canPreviewInstalledSnapLabels,
       gesture: spec !== committedSpec || cutouts !== committedCutouts || fingerHoles !== committedFingerHoles ? committedDoc : undefined },
   );
 
@@ -840,7 +881,7 @@ function BinDesignerWorkspace(): JSX.Element {
       }
       const result = await importProjectLibrary(input, mode, mode === "replace" ? currentProjectDoc : undefined);
       setProjectLibrary(result.library);
-      if (mode === "replace") { setDraftName(null); setLinkedCopyName(null); setFolderProject(null); }
+      if (mode === "replace") { setManagedProject(true); setDraftName(null); setLinkedCopyName(null); setFolderProject(null); }
       toast({
         title: mode === "replace" ? "Library replaced" : "Library imported",
         description: mode === "replace"
@@ -871,6 +912,7 @@ function BinDesignerWorkspace(): JSX.Element {
     const saved = await saveFolderDraft(draft, target);
     setProjectLibrary(saved);
     setFolderProject(target);
+    setFolderVersion(JSON.stringify(draft));
     setActivityVisit(Symbol("Opened folder project"));
     setDraftName(null);
     setLinkedCopyName(null);
@@ -899,18 +941,47 @@ function BinDesignerWorkspace(): JSX.Element {
     }
   };
 
+  const recordFolderSave = useCallback(async (target: FolderDraft, match: FolderDraftMatch) => {
+    const draft = { ...currentProjectDoc, name: undefined };
+    if ("base" in match && !await saveProject.flush()) throw new Error("The current draft could not be saved in this browser.");
+    const saved = await advanceFolderDraft(target, match);
+    if (!saved) return;
+    setProjectLibrary(saved);
+    setFolderProject(target);
+    setFolderVersion(JSON.stringify(draft));
+    setManagedProject(true);
+    setDraftName(null);
+    setLinkedCopyName(null);
+    setRestoredDestination(projectDestinationKey(draft, null));
+    setProjectRestoreFailed(false);
+  }, [currentProjectDoc, saveProject]);
+
+  const saveWorkingFolderDraft = useCallback((name: string, base: FolderDraft | null) =>
+    folderLibrary.save(currentProjectDoc, name, base, recordFolderSave, requestId => prepareFolderSave(currentProjectDoc, requestId)),
+  [currentProjectDoc, folderLibrary, recordFolderSave]);
+
   const handleImportProject = useCallback(
-    async (input: ProjectDoc): Promise<boolean> => {
+    async (input: ProjectDoc, source?: "sample", saveDraft = false): Promise<boolean> => {
       setProjectBusy(true);
       try {
+        if (source === "sample" && (projectRestoreFailed || !bin.hydrated || library.pendingIds.length)) {
+          throw new Error("Check the current project and any waiting tools before opening a sample.");
+        }
         await saveBeforeReplacingProject();
         if (libraryStorage === "folder") {
+          if (saveDraft && !folderStatus?.confirmed) {
+            const saved = await saveWorkingFolderDraft(currentProjectName || "Untitled project", folderProject);
+            if (!saved) throw new Error("Check your local folder in Library. Your current project is still open.");
+          }
           const target = await folderLibrary.save(input, input.name ?? "Imported project", null,
             target => loadFolderProject({ ...input, name: target.name }, target));
           if (!target) throw new Error("Open Library to check the local folder before importing again.");
+          if (source === "sample") toast({ title: "Sample copy saved to local folder", description: target.name });
           return true;
         }
-        const opened = await importProjectToLibrary(input);
+        const opened = saveDraft
+          ? await importProjectToLibrary(input, currentProjectDoc)
+          : await importProjectToLibrary(input);
         const { doc } = opened;
         setFolderProject(null);
         setActivityVisit(Symbol("Imported project"));
@@ -934,13 +1005,13 @@ function BinDesignerWorkspace(): JSX.Element {
         setProjectLibrary(opened.library);
         setProjectRestoreFailed(false);
         toast({
-          title: "Backup imported",
+          title: source === "sample" ? "Sample copy saved to Library" : "Backup imported",
           description: `${doc.shapes.length} shape${doc.shapes.length === 1 ? "" : "s"}, ${doc.cutouts.length} pocket${doc.cutouts.length === 1 ? "" : "s"}. Saved to your library and opened as “${doc.name}”.`,
         });
         return true;
       } catch (cause) {
         toast({
-          title: "Could not import backup",
+          title: source === "sample" ? "Could not open sample" : "Could not import backup",
           description: cause instanceof Error ? cause.message : String(cause),
           variant: "destructive",
         });
@@ -949,7 +1020,8 @@ function BinDesignerWorkspace(): JSX.Element {
         setProjectBusy(false);
       }
     },
-    [library, dispatch, saveBeforeReplacingProject, toast, libraryStorage, folderLibrary, loadFolderProject],
+    [library, dispatch, saveBeforeReplacingProject, toast, libraryStorage, folderLibrary, loadFolderProject,
+      currentProjectDoc, currentProjectName, folderProject, folderStatus, saveWorkingFolderDraft, bin.hydrated, projectRestoreFailed],
   );
 
   /** Open a URL design as an unnamed working copy, leaving saved projects alone. */
@@ -985,23 +1057,6 @@ function BinDesignerWorkspace(): JSX.Element {
       setProjectBusy(false);
     }
   }, [library, dispatch, saveBeforeReplacingProject, toast]);
-
-  const recordFolderSave = useCallback(async (target: FolderDraft, match: FolderDraftMatch) => {
-    const draft = { ...currentProjectDoc, name: undefined };
-    if ("base" in match && !await saveProject.flush()) throw new Error("The current draft could not be saved in this browser.");
-    const saved = await advanceFolderDraft(target, match);
-    if (!saved) return;
-    setProjectLibrary(saved);
-    setFolderProject(target);
-    setDraftName(null);
-    setLinkedCopyName(null);
-    setRestoredDestination(projectDestinationKey(draft, null));
-    setProjectRestoreFailed(false);
-  }, [currentProjectDoc, saveProject]);
-
-  const saveWorkingFolderDraft = useCallback((name: string, base: FolderDraft | null) =>
-    folderLibrary.save(currentProjectDoc, name, base, recordFolderSave, requestId => prepareFolderSave(currentProjectDoc, requestId)),
-  [currentProjectDoc, folderLibrary, recordFolderSave]);
 
   const handleNewProject = useCallback(async (saveDraftName?: string, fixture = false): Promise<boolean> => {
     const defaults = ultim8Defaults(INITIAL_BIN_SPEC, DEFAULT_ULTIM8_BODY_THICKNESS_MM, DEFAULT_BIN_MATERIALS.binColor, DEFAULT_ULTIM8_FOOTPRINT_MM);
@@ -1063,7 +1118,7 @@ function BinDesignerWorkspace(): JSX.Element {
 
   /** Persist the exact fixture destination before Trace unmounts the designer. */
   const traceFixture = async (): Promise<void> => {
-    if (!bin.hydrated || projectBusy || projectRestoreFailed) return;
+    if (browsing || !bin.hydrated || projectBusy || projectRestoreFailed) return;
     setProjectBusy(true);
     saveProject.cancel();
     try {
@@ -1102,6 +1157,7 @@ function BinDesignerWorkspace(): JSX.Element {
         projectLibrary.activeProjectId,
       );
       setProjectLibrary(saved);
+      setManagedProject(true);
       setLinkedCopyName(null);
       setFolderProject(null);
       setRestoredDestination(projectDestinationKey(currentProjectDoc, saved.activeProjectId));
@@ -1151,7 +1207,7 @@ function BinDesignerWorkspace(): JSX.Element {
         ? await saveProjectToLibrary(currentProjectDoc, name, projectId)
         : await renameProjectInLibrary(projectId, name);
       setProjectLibrary(saved);
-      if (active) setProjectRestoreFailed(false);
+      if (active) { setManagedProject(true); setProjectRestoreFailed(false); }
       toast({ title: "Project renamed" });
       return true;
     } catch (cause) {
@@ -1246,6 +1302,7 @@ function BinDesignerWorkspace(): JSX.Element {
   // Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z (or Ctrl+Y) redoes — guarded against
   // text inputs so the shortcuts don't eat form editing.
   useEffect(() => {
+    if (browsing) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (viewMode === "3d" && canHandleCanvasShortcut(event)
         && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "Delete" || event.key === "Backspace")) {
@@ -1275,7 +1332,7 @@ function BinDesignerWorkspace(): JSX.Element {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dispatch, inspectorPrototype, viewMode, bin.selection, bin.selectedSurfaceTextId, bin.editorMode, spec.surfaceTexts]);
+  }, [browsing, dispatch, inspectorPrototype, viewMode, bin.selection, bin.selectedSurfaceTextId, bin.editorMode, spec.surfaceTexts]);
 
   const handleExport = useCallback(
     async (format: ModelFormat, includeProject: boolean) => {
@@ -1422,6 +1479,59 @@ function BinDesignerWorkspace(): JSX.Element {
     [buildSurfaceFitCheck, exportProjectDoc, currentProjectName, toast],
   );
 
+  const projectControls = {
+    onExportProject: handleExportProject,
+    onImportProject: handleImportProject,
+    onOpenLinkedProject: handleOpenLinkedProject,
+    projectLibraryReady,
+    projectBusy,
+    activeProjectId: projectLibrary.activeProjectId,
+    currentProjectName: currentProjectName,
+    projects: projectLibrary.projects,
+    onSaveProject: handleSaveProject,
+    onRenameProject: handleRenameProject,
+    onDuplicateProject: handleDuplicateProject,
+    onOpenProject: handleOpenProject,
+    onDeleteProject: handleDeleteProject,
+    onRefreshProjects: handleRefreshProjects,
+    libraryStorage: experimentalEnabled ? {
+      mode: libraryStorage, choose: setLibraryStorage, refresh: folderLibrary.refresh,
+      folderName: folderLibrary.canWrite ? folderLibrary.folder?.name : undefined,
+      folderHasProjects: folderLibrary.projects.length > 0,
+      legacyFolder: folderLibrary.legacyFolder,
+      canSave: folderLibrary.canWrite && !folderLibrary.legacyFolder && folderLibrary.pending.length === 0,
+      busy: folderLibrary.busy, error: folderLibrary.error,
+      staleFolderBase: !!folderProject && !!folderLibrary.staleDraftSave &&
+        folderLibrary.staleDraftSave.connectionId === folderLibrary.folder?.id &&
+        folderLibrary.staleDraftSave.base.connectionId === folderProject.connectionId &&
+        folderLibrary.staleDraftSave.base.projectId === folderProject.projectId &&
+        folderLibrary.staleDraftSave.base.revision === folderProject.revision,
+      clearFeedback: folderLibrary.clearFeedback,
+    } : undefined,
+    renderFolderLibrary: ({ onOpened, onSave, hasDraft }) => <FolderLibraryContent
+      library={folderLibrary} active={folderProject} busy={!bin.hydrated || projectBusy}
+      hasDraft={hasDraft} onOpen={handleOpenFolderProject} onOpened={onOpened} onRenameDraft={recordFolderSave}
+      onSave={onSave} onResume={handleResumeFolderSave} onExportDraft={handleExportProject} onExportCompact={exportCompactProject} />,
+    renderFolderLibrarySettings: onRecovered => <FolderLibrarySettings library={folderLibrary} busy={!bin.hydrated || projectBusy}
+      onRecover={async () => { if (await folderLibrary.recoverLegacy()) onRecovered(); }} />,
+    folderStatus,
+    openedInFolder: experimentalEnabled && !!folderProject,
+    onExportLibrary: () => void handleExportLibrary(),
+    onExportCompactLibrary: () => void handleExportLibrary(true),
+    onExportCompactProject: handleExportCompactProject,
+    onImportLibrary: handleImportLibrary,
+    onNewProject: handleNewProject,
+  } satisfies Partial<ProjectControlsProps> & { projectLibraryReady: boolean; projectBusy: boolean };
+
+  if (browsing) {
+    return <div hidden>
+      <ProjectControls {...projectControls} ultim8Entry={false} isJig={!!spec.pegBottom}
+        saveOpen={browserNameOpen} setSaveOpen={setBrowserNameOpen} onSaveDialogCloseAutoFocus={event => event.preventDefault()}
+        libraryReady={projectLibraryReady} libraryError={projectLibraryError} busy={projectBusy}
+        hydrated={bin.hydrated} saveStatus={saveStatus} hasDraftWork={!!browseDoc} />
+    </div>;
+  }
+
   return (
     <GoToInterior.Provider value={() => { setPanelOpen(true); setSettingsSectionRequest({ ...solidInteriorTarget }); }}>
     <BinEditingWorkspace
@@ -1485,46 +1595,7 @@ function BinDesignerWorkspace(): JSX.Element {
           }
           onExportLayout={handleExportLayout}
           onAutoArrange={handleAutoArrange}
-          onExportProject={handleExportProject}
-          onImportProject={handleImportProject}
-          onOpenLinkedProject={handleOpenLinkedProject}
-          projectLibraryReady={projectLibraryReady}
-          projectBusy={projectBusy}
-          activeProjectId={projectLibrary.activeProjectId}
-          currentProjectName={currentProjectName}
-          projects={projectLibrary.projects}
-          onSaveProject={handleSaveProject}
-          onRenameProject={handleRenameProject}
-          onDuplicateProject={handleDuplicateProject}
-          onOpenProject={handleOpenProject}
-          onDeleteProject={handleDeleteProject}
-          onRefreshProjects={handleRefreshProjects}
-          libraryStorage={experimentalEnabled ? {
-            mode: libraryStorage, choose: setLibraryStorage, refresh: folderLibrary.refresh,
-            folderName: folderLibrary.canWrite ? folderLibrary.folder?.name : undefined,
-            folderHasProjects: folderLibrary.projects.length > 0,
-            legacyFolder: folderLibrary.legacyFolder,
-            canSave: folderLibrary.canWrite && !folderLibrary.legacyFolder && folderLibrary.pending.length === 0,
-            busy: folderLibrary.busy, error: folderLibrary.error,
-            staleFolderBase: !!folderProject && !!folderLibrary.staleDraftSave &&
-              folderLibrary.staleDraftSave.connectionId === folderLibrary.folder?.id &&
-              folderLibrary.staleDraftSave.base.connectionId === folderProject.connectionId &&
-              folderLibrary.staleDraftSave.base.projectId === folderProject.projectId &&
-              folderLibrary.staleDraftSave.base.revision === folderProject.revision,
-            clearFeedback: folderLibrary.clearFeedback,
-          } : undefined}
-          renderFolderLibrary={({ onOpened, onSave, hasDraft }) => <FolderLibraryContent
-            library={folderLibrary} active={folderProject} busy={!bin.hydrated || projectBusy}
-            hasDraft={hasDraft} onOpen={handleOpenFolderProject} onOpened={onOpened} onRenameDraft={recordFolderSave}
-            onSave={onSave} onResume={handleResumeFolderSave} onExportDraft={handleExportProject} onExportCompact={exportCompactProject} />}
-          renderFolderLibrarySettings={onRecovered => <FolderLibrarySettings library={folderLibrary} busy={!bin.hydrated || projectBusy}
-            onRecover={async () => { if (await folderLibrary.recoverLegacy()) onRecovered(); }} />}
-          openedInFolder={experimentalEnabled && !!folderProject}
-          onExportLibrary={() => void handleExportLibrary()}
-          onExportCompactLibrary={() => void handleExportLibrary(true)}
-          onExportCompactProject={handleExportCompactProject}
-          onImportLibrary={handleImportLibrary}
-          onNewProject={handleNewProject}
+          {...projectControls}
           section={section}
           onSectionChange={setSection}
           colorPocketFloors={colorPocketFloors}
@@ -1583,7 +1654,7 @@ function BinDesignerWorkspace(): JSX.Element {
                     ? "This project was removed from your local folder. Your open draft is unchanged. Save your edits as a new project to keep them."
                     : "Newer version available in your local folder. Your open draft is unchanged."}
               </p>
-              <Button variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => setLibraryRequested(true)}>
+              <Button variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => requestLibrary()}>
                 {newerFolderUpdate.kind === "removed" ? "Open Library" : "Review latest in Library"}
               </Button>
               <Button variant="ghost" size="sm" className="min-h-11 shrink-0" onClick={() => {

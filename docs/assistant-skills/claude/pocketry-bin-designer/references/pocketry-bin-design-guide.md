@@ -775,10 +775,13 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   `.pocketry.json` backup (**Export compact copy** / **Export compact
   library** omits undo and redo history); **Import project** opens an editable
   backup. Keep the original photo separately.
-- **Library → Sample Library** and https://pocketry.xyz/samples/ offer 18
+- **Library → Open a sample** and https://pocketry.xyz/samples/ offer 18
   editable sample designs across 16 example pages (including print photos and
   derived variants) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
+  Direct sample links open an editable copy automatically in an empty editor.
+  With a project open, choose **Save and open** or **Cancel**. Only discard
+  an unsaved draft when the person explicitly asks you to.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
   file (or Google Drive where enabled).
 - **Connected local folder & local automation (CLI / MCP):** enable **App

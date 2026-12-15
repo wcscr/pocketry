@@ -44,7 +44,7 @@ export function FeedbackMenu({ onFeedbackClick }: { onFeedbackClick?: (kind: Fee
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={FEEDBACK_LABEL}>
+            <Button variant="ghost" size="icon" data-header-action="feedback" aria-label={FEEDBACK_LABEL}>
               <MessageSquare className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>

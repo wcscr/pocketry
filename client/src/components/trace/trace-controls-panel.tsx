@@ -167,6 +167,9 @@ export function TraceControlsPanel({
   const { toast } = useToast();
   useEffect(() => {
     if (!active || !settingsSectionRequest) return;
+    // Output actions live directly in the workflow list. Leave the current
+    // properties in place when search focuses that group.
+    if (showSection && settingsSectionRequest.id === "trace-settings-output") return;
     if (showSection) showSection(settingsSectionRequest.id);
     else revealPanelSection(settingsSectionRequest.id, TRACE_SETTINGS_SECTION_DETAILS);
   }, [active, settingsSectionRequest, showSection]);

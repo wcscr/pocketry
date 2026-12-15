@@ -1,3 +1,4 @@
+import { useDialogReturn } from "@/components/layout/panel-context";
 import {
   Dialog,
   DialogContent,
@@ -20,9 +21,10 @@ export interface HelpDialogProps {
 
 /** The essential steps for making a first bin in the default editor. */
 export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogProps): JSX.Element {
+  const restoreFocus = useDialogReturn();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
+      <DialogContent onCloseAutoFocus={restoreFocus} className="max-h-[85dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>How to use Pocketry</DialogTitle>
           <DialogDescription>From a tool photo to your first bin.</DialogDescription>
@@ -190,7 +192,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
           <li className="pl-1">
             <h3 className="font-semibold">Save for later</h3>
             <p className="text-muted-foreground">
-              In <strong>Project</strong>, choose <strong>Save this draft to Library</strong> to name a project.
+              In <strong>Project</strong>, choose <strong>Save to Library</strong> to name a project.
               It updates as you work. To save to a folder on your device, enable experimental features in
               <strong> App settings</strong> and choose <strong>Library → Settings → Local folder</strong>.
               Choose a folder and use <strong>Save current project</strong>.

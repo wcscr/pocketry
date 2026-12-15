@@ -99,7 +99,7 @@ describe("App", () => {
     expect(container.querySelector('[aria-label="Photo tracing workflow"]')).not.toBeNull();
     clickWorkspace("Bin");
     expect(inspector()).not.toBeNull();
-    const library = [...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(link => link.textContent?.trim() === "Library")!;
+    const library = [...container.querySelectorAll<HTMLButtonElement>("nav button")].find(link => link.textContent?.trim() === "Library")!;
     await act(async () => library.click());
     expect(inspector()).not.toBeNull();
     expect(window.location.search).toBe("");
@@ -200,10 +200,10 @@ describe("App", () => {
         ?.getAttribute("href"),
     ).toBe("/");
     expect(
-      [...container.querySelectorAll("nav a")].map((link) =>
+      [...container.querySelectorAll("nav a, nav button[aria-haspopup=dialog]")].map((link) =>
         link.textContent?.trim(),
       ),
-    ).toEqual(["Trace", "Bin", "Library", "Samples (opens in a new tab)"]);
+    ).toEqual(["Trace", "Bin", "Library", "Browse samples ↗ (opens in a new tab)"]);
     expect(container.querySelector('header a[href="/samples/"]')?.getAttribute("target")).toBe("_blank");
     expect(container.querySelector('header a[href="https://github.com/wcscr/pocketry"]')).toBeNull();
   });
@@ -415,7 +415,7 @@ describe("App", () => {
     expect(help?.querySelector('[aria-label="Download a measurement aid as 3MF"]')).toBeNull();
     expect(help?.textContent).toContain("All properties");
     expect(help?.textContent).not.toContain("All settings");
-    expect(help?.textContent).toContain("Save this draft to Library");
+    expect(help?.textContent).toContain("Save to Library");
     expect(help?.textContent).toContain("Import project");
 
     await act(async () => help!.querySelector<HTMLAnchorElement>('a[href="/feedback"]')!.click());

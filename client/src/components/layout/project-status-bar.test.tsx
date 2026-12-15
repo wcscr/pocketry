@@ -7,7 +7,7 @@ import { parseBinSpec } from "@shared/gridfinity/types";
 import { PROJECT_SCHEMA_VERSION, type ProjectDoc } from "@shared/gridfinity/project";
 import { readProjectOverview } from "@/lib/project/persist";
 import { downloadBlob } from "@/lib/download";
-import { ProjectActivityProvider, useProjectActivityActions } from "@/state/project-activity";
+import { projectActivityLabel, ProjectActivityProvider, useProjectActivityActions } from "@/state/project-activity";
 import { PanelProvider, usePanelState } from "./panel-context";
 import { ProjectStatusBar } from "./project-status-bar";
 
@@ -36,13 +36,13 @@ const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement
 it("shows the saved project on Trace, updates the tab title and opens its library", async () => {
   await render();
   expect(host.textContent).toContain("Project: Socket tray");
-  expect(host.textContent).toContain("Saved in this browser");
+  expect(host.textContent).toContain("Saved to Library in this browser");
   expect(button("Backups")).toBeUndefined();
   expect(button("Download unsaved work")).toBeUndefined();
   expect(document.title).toBe("Socket tray · Trace · Pocketry");
   React.act(() => host.querySelector<HTMLButtonElement>('[aria-label="Manage project: Socket tray"]')!.click());
   expect(host.querySelector("output")!.dataset.libraryRequested).toBe("true");
-  expect(document.title).toBe("Socket tray · Bin · Pocketry");
+  expect(document.title).toBe("Socket tray · Trace · Pocketry");
 });
 
 it("offers a direct recovery download of the latest in-memory edits after leaving Bin", async () => {
@@ -52,7 +52,7 @@ it("offers a direct recovery download of the latest in-memory edits after leavin
   React.act(() => route.navigate("/"));
   // Completion may arrive after the Bin page has unmounted.
   React.act(() => actions.saved(false, new Error("Storage is full")));
-  expect(host.textContent).toContain("Project storage needs attention");
+  expect(host.textContent).toContain("Could not save. Download unsaved work.");
   expect(document.body.textContent).toContain("Storage is full");
   React.act(() => button("Download unsaved work").click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -71,7 +71,7 @@ it("does not let a slow initial read replace a newer workspace identity", async 
   expect(host.textContent).toContain("New tray");
   expect(host.textContent).not.toContain("Socket tray");
   React.act(() => actions.saved(true));
-  expect(host.textContent).toContain("Saved in this browser");
+  expect(host.textContent).toContain("Saved to Library in this browser");
 });
 
 it("lists multiple failed visits and returns focus to the recovery action when closed", async () => {
@@ -94,7 +94,7 @@ it("retains an old visit's late failure without changing the new project's statu
   React.act(() => actions.publish({ name: "New tray", activeProjectId: "new", status: "saved", error: null, hasDocument: true }, { ...DOC, name: "New tray" }, newVisit));
   React.act(() => actions.saved(false, new Error("Storage is full"), oldVisit));
   expect(host.textContent).toContain("Project: New tray");
-  expect(host.textContent).toContain("Saved in this browser");
+  expect(host.textContent).toContain("Saved to Library in this browser");
   expect(host.textContent).toContain("Unsaved work: Old tray");
   React.act(() => actions.saved(true, undefined, newVisit));
   expect(button("Download unsaved work").title).toContain("Old tray");
@@ -110,7 +110,7 @@ it("does not let an old visit's successful flush clear a new save error", async 
   React.act(() => actions.publish({ name: "Old tray", activeProjectId: "old", status: "saving", error: null, hasDocument: true }, DOC, oldVisit));
   React.act(() => actions.publish({ name: "New tray", activeProjectId: "new", status: "error", error: "New save failed", hasDocument: true }, { ...DOC, name: "New tray" }, newVisit));
   React.act(() => actions.saved(true, undefined, oldVisit));
-  expect(host.textContent).toContain("Project storage needs attention");
+  expect(host.textContent).toContain("Could not save. Download unsaved work.");
   expect(document.body.textContent).toContain("New save failed");
   expect(button("Download unsaved work").title).toContain("New tray");
   React.act(() => actions.saved(true, undefined, newVisit));
@@ -124,4 +124,14 @@ it.each(["empty", "unreadable"])("does not offer a fabricated project backup for
   expect(button("Backups")).toBeUndefined();
   expect(button("Download unsaved work")).toBeUndefined();
   expect(document.body.textContent).toContain(kind === "empty" ? "No bin project yet" : "Saved by a newer Pocketry version");
+});
+
+it("only reports a folder save after confirmation for this revision", () => {
+  const local = { status: "saved" as const, hasDocument: true, activeProjectId: null };
+  expect(projectActivityLabel(local)).toBe("Draft autosaved in this browser · not in Library");
+  const folder = { name: "Workshop", confirmed: true };
+  expect(projectActivityLabel({ ...local, folder })).toBe("Saved to folder · Workshop");
+  expect(projectActivityLabel({ ...local, folder: { ...folder, confirmed: false } })).toContain("Folder update pending");
+  expect(projectActivityLabel({ ...local, folder, status: "saving" })).toBe("Saving…");
+  expect(projectActivityLabel({ ...local, folder, status: "error" })).toContain("Could not save");
 });

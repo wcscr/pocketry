@@ -36,8 +36,8 @@ it("loads only when opened and leaves import decisions to the save guard", async
   await render();
   expect(document.querySelector('[aria-label="Sample projects"]')?.textContent).toContain("Ryobi cutter");
   expect(openSample).not.toHaveBeenCalled(); expect(importAll).not.toHaveBeenCalled();
-  await click("Open"); expect(openSample).toHaveBeenCalledWith(sample);
-  await click("Add all 1 projects to Library"); expect(importAll).toHaveBeenCalledWith(library);
+  await click("Open a copy"); expect(openSample).toHaveBeenCalledWith(sample);
+  await click("Add all 1 project"); expect(importAll).toHaveBeenCalledWith(library);
 });
 it("shows a failed load and supports retry", async () => {
   vi.mocked(loadSampleLibrary).mockRejectedValueOnce(new Error("Offline"));
@@ -64,6 +64,27 @@ it("shows the compartment count for a divided bin", async () => {
 });
 it("prevents closing or importing while an operation is pending", async () => {
   await render(true, true);
-  await click("Open"); await click("Add all 1 projects to Library"); await click("Cancel"); await click("Close");
+  await click("Open a copy"); await click("Add all 1 project"); await click("Cancel"); await click("Close");
   expect(openSample).not.toHaveBeenCalled(); expect(importAll).not.toHaveBeenCalled(); expect(changed).not.toHaveBeenCalled();
+});
+
+it("finds a tool by its catalog metadata and keeps an empty search reversible", async () => {
+  vi.mocked(loadSampleLibrary).mockResolvedValue({ ...library, projects: [
+    { ...sample, name: "Driver tray", id: "pocketry-sample-wiha-drivers" },
+  ] });
+  await render();
+  await React.act(async () => { await import("@/lib/project/sample-details"); });
+  const search = document.querySelector<HTMLInputElement>('[aria-label="Find a sample"]')!;
+  function type(query: string) {
+    React.act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  type("no such tool");
+  expect(document.body.textContent).toContain("No matches");
+  type("Wiha 26192");
+  expect(document.querySelector('[aria-label="Sample projects"]')?.textContent).toContain("Driver tray");
+  expect(openSample).not.toHaveBeenCalled();
+  expect(importAll).not.toHaveBeenCalled();
 });

@@ -751,7 +751,7 @@ describe("BinDesignerPage", () => {
     expect(container.textContent).not.toContain("Snaps to");
     expect(container.textContent).not.toContain("Adding tools keeps these dimensions");
     expect(container.textContent).toContain("Outer size");
-    expect(container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Draft — saving locally…");
+    expect(container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Saving…");
     for (const [name, explanation] of [
       ["grid pitch", "Grid pitches preserve the outer size"],
       ["width", "Snaps to 21 mm grid increments"],

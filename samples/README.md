@@ -9,7 +9,10 @@ open in your slicer.
 
 [Open Pocketry](https://pocketry.xyz) · [Sample downloads](https://pocketry.xyz/samples/) · [Back to the project](../README.md)
 
-In Pocketry, choose **Open sample projects** on Welcome or **Open sample projects or library** in Trace. In **Library**, choose **Sample Library** to open one editable sample or add all 18 projects alongside your existing library. Save or export existing work when prompted.
+A direct sample link opens an editable copy automatically when the editor is empty.
+If you already have a design open, choose **Save and open** to keep it or **Cancel** to stay.
+For an unsaved draft, **Discard draft and open** skips saving it.
+To browse designs in Pocketry, choose **Library → Open a sample**. You can also add all 18 projects together.
 
 **[Download all 18 projects as one library](pocketry-sample-library.json)** for a portable copy.
 The library includes each current design once, including the separate Bessey
