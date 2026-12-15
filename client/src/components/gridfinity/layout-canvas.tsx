@@ -255,7 +255,8 @@ function nearestContourEdge(
   return best;
 }
 
-export function LayoutCanvas({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest = 0, invalidSurfaceTextIds, snapLabelSelection }: {
+export function LayoutCanvas({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest = 0, invalidSurfaceTextIds, snapLabelSelection }: {
+  emptyActions?: React.ReactNode;
   /** Called on a pocket tap or the explicit edit action, after any drag ends. */
   onEditPocket?: () => void;
   onSelectSurfaceText?: (id: string, inline?: boolean) => void;
@@ -268,13 +269,13 @@ export function LayoutCanvas({ onEditPocket, onSelectSurfaceText, edgeBandColor,
 } = {}): JSX.Element {
   return (
     <CanvasViewport>
-      <LayoutStage onEditPocket={onEditPocket} onSelectSurfaceText={onSelectSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
+      <LayoutStage emptyActions={emptyActions} onEditPocket={onEditPocket} onSelectSurfaceText={onSelectSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
         invalidSurfaceTextIds={invalidSurfaceTextIds} snapLabelSelection={snapLabelSelection} />
     </CanvasViewport>
   );
 }
 
-function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest, invalidSurfaceTextIds, snapLabelSelection }: { onEditPocket?: () => void; onSelectSurfaceText?: (id: string, inline?: boolean) => void; edgeBandColor?: string; textPositionRequest: number; invalidSurfaceTextIds?: ReadonlySet<string>; snapLabelSelection?: SnapLabelLayoutSelection }): JSX.Element {
+function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest, invalidSurfaceTextIds, snapLabelSelection }: { emptyActions?: React.ReactNode; onEditPocket?: () => void; onSelectSurfaceText?: (id: string, inline?: boolean) => void; edgeBandColor?: string; textPositionRequest: number; invalidSurfaceTextIds?: ReadonlySet<string>; snapLabelSelection?: SnapLabelLayoutSelection }): JSX.Element {
   const openObjectMenu = useBinObjectContextMenu();
   const toolbar = useObjectToolbar();
   const inspector = useSelectionInspector();
@@ -1799,6 +1800,14 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
     return { handles, actualHandles, cursors, center, top, rotate };
   }, [selected, selection.length, spec, inv, touchControls]);
 
+  // Seven buttons and the hint need 8 × 44px plus the toolbar padding.
+  const rulerInTools = isMobile && containerSize.width < 360;
+  const toggleRuler = () => {
+    const next = !rulerActive;
+    setRulerActive(next);
+    setMeasurementPoints([]);
+    if (next && editorMode !== "placement") dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
+  };
   const rulerButton = (
     <Button
       variant="ghost"
@@ -1821,14 +1830,7 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
           : "Add a tool cutout before measuring"
       }
       disabled={panActive || !hasPlacedCutouts}
-      onClick={() => {
-        const next = !rulerActive;
-        setRulerActive(next);
-        setMeasurementPoints([]);
-        if (next && editorMode !== "placement") {
-          dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
-        }
-      }}
+      onClick={toggleRuler}
       data-testid="button-layout-ruler"
     >
       <Ruler className="h-4 w-4" />
@@ -2263,21 +2265,20 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
         </g>
       </svg>
 
-      {!hasPlacedObjects && !basicPocket.kind ? (
-        <div
-          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6"
-          data-testid="layout-empty-state"
-        >
-          <div className="max-w-sm rounded-lg border border-dashed bg-background/90 px-5 py-4 text-center shadow-sm backdrop-blur">
-            <p className="font-medium">No layout objects yet</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Use {inspector ? "Add" : "Add pocket"} to draw a shape, or add a traced tool or finger access.
-            </p>
+      {!hasPlacedObjects && editorMode === "placement" && !panActive && spec.fill === "solid" && !spec.pegBottom && !spec.labelTab && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-2"
+          data-testid="layout-empty-state">
+          <div className="max-w-sm rounded-lg border border-dashed bg-background/95 p-2 text-center shadow-sm">
+            <p className="text-sm font-medium">No layout objects yet</p>
+            <div className="mt-1 flex flex-wrap justify-center gap-1 [&_button]:pointer-events-auto">
+              {emptyActions}
+              <AddPocketMenu label="Draw" className="h-11 px-2" testId="empty-layout-draw" />
+            </div>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {!inspector && !toolbar && !basicPocket.kind && !showObjectControls && <div className="absolute left-3 top-16 md:top-12 [@media(pointer:coarse)]:top-16 z-30" data-testid="layout-add-pocket">
+      {!inspector && !toolbar && editorMode === "placement" && !basicPocket.kind && !showObjectControls && <div className="absolute left-3 top-16 md:top-12 [@media(pointer:coarse)]:top-16 z-30" data-testid="layout-add-pocket">
         <AddPocketMenu label="Add" includeFingerAccess />
       </div>}
 
@@ -2327,8 +2328,10 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
           </Button>
         ) : null}
       </div>}
-      {(inspector || toolbar) && <SelectionToolButtons count={selection.length} inactive={rulerActive} panning={panActive} onActivate={() => { setPanActive(false); setRulerActive(false); dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" }); }} ruler={rulerButton}
+      {(inspector || toolbar) && <SelectionToolButtons count={selection.length} inactive={rulerActive} panning={panActive} onActivate={() => { setPanActive(false); setRulerActive(false); dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" }); }} ruler={!rulerInTools && rulerButton}
         navigation={[
+          ...(rulerInTools ? [{ label: rulerActive ? "Stop measuring" : "Measure between contours",
+            disabled: panActive || !hasPlacedCutouts, onSelect: toggleRuler, testId: "button-layout-ruler" }] : []),
           { label: panActive ? "Stop panning" : "Pan layout", onSelect: () => { setPanActive(active => !active); setRulerActive(false); } },
           { label: "Fit layout to screen", onSelect: fitLayout },
           ...(selected && (editorMode === "placement" || editorMode === "contour") ? [{ label: editorMode === "contour" ? "Finish contour editing" : "Edit contour", testId: "button-layout-edit-contour",
@@ -2409,7 +2412,7 @@ function LayoutStage({ onEditPocket, onSelectSurfaceText, edgeBandColor, textPos
           : editorMode === "label-edge"
           ? "Label tab · tap a highlighted boundary edge"
           : !hasPlacedObjects
-          ? `Choose ${inspector ? "Add" : "Add pocket"} to draw a shape`
+          ? spec.fill === "none" ? "Adjust dividers and scoops in Construction." : "Trace a tool from a photo or choose Add to draw a pocket."
           : editorMode === "split" ? `${selected?.cutout.role === "hole" ? "Split hole" : "Split pocket"} · draw a straight line between two outer edge points` : editorMode === "contour"
           ? selectedCutoutId
             ? "Contour edit · drag points · click near an edge to add · right-click a point to remove · Esc finishes"

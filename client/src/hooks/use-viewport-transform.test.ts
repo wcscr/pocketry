@@ -383,6 +383,23 @@ describe("useViewportTransform — fitting", () => {
     probe.unmount();
   });
 
+  it("holds the drawing transform across a late size change, then follows the intended photo crop", () => {
+    const probe = mountViewport(PHOTO);
+    const crop = { x: 80, y: 100, width: 300, height: 240 };
+    probe.act(() => probe.api.fitToRect(crop, { followResizes: true }));
+    const before = probe.api.transform;
+    probe.rerender({ suspendFit: true, containerWidth: 500, containerHeight: 500 });
+    probe.act(() => { probe.api.fit(); probe.api.resetZoom(); probe.api.zoomBy(2); });
+    dispatchWheel(probe.surface, { deltaY: 50, ctrlKey: true });
+    expectTransform(probe.api.transform, before);
+    probe.rerender({ suspendFit: false });
+    const automatic = probe.api.transform;
+    expect(automatic.scale).not.toBeCloseTo(before.scale);
+    probe.act(() => probe.api.fitToRect(crop));
+    expectTransform(probe.api.transform, automatic);
+    probe.unmount();
+  });
+
   it("resumes following resizes after an explicit fit()", () => {
     const probe = mountViewport(PHOTO);
     probe.act(() => probe.api.zoomBy(3));

@@ -59,9 +59,9 @@ export function SelectionToolButtons({ count, onActivate, inactive = false, pann
     if (textSelected && (tool === "translate" || tool === "rotate")) dispatch({ type: "SET_TEXT_TOOL", tool });
     dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" }); onActivate(); inspector.setTool(tool);
   };
-  const modeLabel = editorMode.startsWith("draw-") ? `Draw ${editorMode.slice(5)}` : editorMode === "contour" ? "Edit contour" : editorMode === "footprint" ? "Edit footprint" : editorMode === "split" ? "Split pocket" : "Choose label edge";
+  const modeLabel = editorMode.startsWith("draw-") ? `Draw ${editorMode.slice(5)}` : editorMode === "contour" ? "Edit contour" : editorMode === "footprint" ? mobile ? "Tap cells to toggle" : "Click cells or the dashed border to change the footprint" : editorMode === "split" ? "Split pocket" : "Choose label edge";
   const editingStatus = <div className="flex min-w-0 flex-1 items-center justify-between gap-2 text-xs" role="status">
-    <span className="truncate">{modeLabel}</span>
+    <span className="pointer-events-none min-w-0 leading-tight">{modeLabel}</span>
     <Button size="sm" className="min-h-11" aria-label={editorMode.startsWith("draw-") ? "Cancel drawing" : "Finish canvas editing"} onClick={() => activate("properties")}>{editorMode.startsWith("draw-") ? "Cancel" : "Done"}</Button>
   </div>;
   if (!mobile && editorMode !== "placement") return createPortal(editingStatus, inspector.toolbar);

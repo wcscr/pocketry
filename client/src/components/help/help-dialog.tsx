@@ -98,7 +98,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               scale, region, and margin. Undo restores the previous result.
             </p>
             <p className="mt-1 text-muted-foreground">
-              If tracing still fails, choose <strong>Report tracing problem</strong> below Restart outline detection.
+              If tracing still fails, choose <strong>Report tracing problem</strong> below the photo (the speech bubble with an exclamation mark).
               Review the photo and sharing warning, optionally add a reply email, then select Send photo report. Nothing is sent until you select Send.
             </p>
             <p className="mt-1 text-muted-foreground">

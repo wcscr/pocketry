@@ -135,13 +135,13 @@ vi.mock("@/components/trace/trace-canvas", () => ({
     emptyState,
     onCorrection,
     onReprocess,
-    estimatedEdgeFocusRequest = 0,
+    estimatedEdgeFocusRequest,
   }: TraceCanvasProps) => {
     const { dispatch, imageUrl } = useTrace();
     return (
     <>
       {!imageUrl && emptyState}
-      <output data-testid="estimated-focus-request">{estimatedEdgeFocusRequest}</output>
+      <output data-testid="estimated-focus-request">{estimatedEdgeFocusRequest?.mode}</output>
       {onCorrection && <button data-testid="submit-brush" onClick={() => onCorrection([{ kind: "paper", points: [{ x: 25, y: 25 }], radius: 4 }])}>Submit brush</button>}
       <button data-testid="run-detection" onClick={() => onReprocess()}>
         Run detection
@@ -303,9 +303,13 @@ describe("Trace detection workflow", () => {
     await React.act(async () => root.render(<PanelProvider><TraceProvider><Probe /><TracePage /></TraceProvider></PanelProvider>));
     await React.act(async () => current.dispatch({ type: "TRACE_DRAFT_RESTORED", draft: recovered }));
     const notice = () => host.querySelector('[data-testid="estimated-edge-notice"]')!;
-    expect(notice().textContent).toContain("An edge hidden by the measurement aid is estimated");
-    React.act(() => notice().querySelector('button')!.click());
-    expect(host.querySelector('[data-testid="estimated-focus-request"]')?.textContent).toBe("1");
+    expect(notice().textContent).toBe("Estimated edgeReview edge");
+    await React.act(async () => notice().querySelector('button')!.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("An edge hidden by the measurement aid is estimated");
+    expect(host.querySelector('[data-testid="estimated-focus-request"]')?.textContent).toBe("");
+    await React.act(async () => [...dialog.querySelectorAll('button')].find(button => button.textContent === "Show estimated area")!.click());
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="estimated-focus-request"]')?.textContent).toBe("pan"));
     React.act(() => current.dispatch({ type: "OUTLINE_COMMITTED", outline: [...exportOutline] }));
     expect(notice()).not.toBeNull();
     React.act(() => current.dispatch({ type: "SET_REGION", region: null }));

@@ -352,8 +352,7 @@ No linter is configured yet (prefer ESLint when one lands).
 ### Helping users report tracing problems
 
 - If calibration or tracing is not working well, offer the **Report tracing
-  problem** button below Restart outline detection in Trace (or below the photo
-  before scale and region setup). Follow
+  problem** button in the status bar below the Trace photo. Follow
   [the reporting guide](docs/tracing-photo-reports.md) and
   [published AI assistant guidance](client/public/ai-guide.txt).
 - Explain that the report sends the original photo, including embedded metadata,

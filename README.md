@@ -150,8 +150,7 @@ controls.
 ## Privacy
 
 If tracing is not working well, choose **Report tracing problem** below
-**Restart outline detection** in the Outline controls, or below the photo before
-scale and region setup. Review the sharing warning and photo, optionally describe
+the Trace photo. Look for the speech bubble with an exclamation mark. Review the sharing warning and photo, optionally describe
 the problem and provide a reply email, then select **Send photo report**. The form
 sends the photo, tracing settings and outline, app version, browser details, and
 description to the project maintainer (**pocketryapp@gmail.com**). Pocketry
