@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { copyFile, cp } from "node:fs/promises";
+import { chmod, copyFile, cp } from "node:fs/promises";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -31,6 +31,7 @@ await build({
 
 // The standalone worker embeds geometry and font data used by the browser.
 await Promise.all([
+  chmod("dist/automation/cli.js", 0o755),
   copyFile("LICENSE", "dist/automation/LICENSE.txt"),
   copyFile("NOTICE", "dist/automation/NOTICE.txt"),
   cp("client/public/licenses", "dist/automation/licenses", { recursive: true }),

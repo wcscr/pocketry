@@ -216,7 +216,7 @@ describe("development security boundary", () => {
     ["/bin", "<html"],
     ["/src/main.tsx", "createRoot"],
     ["/src/pages/about.tsx", "package.json"],
-    [`/@fs/${root}/package.json?import`, "rest-express"],
+    [`/@fs/${root}/package.json?import`, "pocketry"],
     ["/@vite/client", "WebSocket"],
     [`/@fs/${root}/shared/gridfinity/types.ts`, "binSpecSchema"],
     ["/src/lib/gridfinity/bin.worker.ts?worker_file&type=module", "createBinWorkerHandlers"],

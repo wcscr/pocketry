@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { NodeLibraryFolder } from "../project-library/node-folder";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import { LibraryError } from "../../shared/project-library/format";

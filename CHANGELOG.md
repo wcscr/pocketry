@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.45.1 — 2026-12-16
+
+- Decouple the local CLI/MCP bundle (`dist/automation/cli.js`) from React and browser-state imports by moving `INITIAL_BIN_SPEC` to `shared/gridfinity/types.ts`.
+- Update root `package.json` metadata (`pocketry`, `private: true`, executable `pocketry-mcp` bin entry).
+
 ## 1.45.0 — 2026-12-16
 
 - Project backups, 3MF, STL, SVG, and DXF files now record which Pocketry version exported them.
