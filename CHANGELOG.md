@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.46.0 — 2026-12-16
+
+- Add standalone MCP package builder (`npm run build:mcp-package`) producing a self-contained, cross-platform npm package (`dist/mcp-package/`, bundling pure-JS dependencies + OpenCV/TEED/licenses while keeping only the 4 WASM packages external) and an isolated tarball smoke test (`npm run test:mcp-package`).
+- Add `--help` and `--version` flags to `pocketry-mcp`.
+
 ## 1.45.1 — 2026-12-16
 
 - Decouple the local CLI/MCP bundle (`dist/automation/cli.js`) from React and browser-state imports by moving `INITIAL_BIN_SPEC` to `shared/gridfinity/types.ts`.
