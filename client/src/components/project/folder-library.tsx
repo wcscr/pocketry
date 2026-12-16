@@ -143,7 +143,7 @@ export function FolderLibraryContent({ library, active, busy, hasDraft, onOpen, 
   </div>;
 }
 
-function FolderFeedback({ library }: { library: FolderLibrary }) {
+export function FolderFeedback({ library }: { library: FolderLibrary }) {
   return <>
     {library.error && <p role="alert" className="break-words text-sm text-destructive">{library.error}</p>}
     {library.message && <p role="status" className="break-words text-sm">{library.message}</p>}

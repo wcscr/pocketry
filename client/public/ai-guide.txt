@@ -75,7 +75,10 @@ https://github.com/wcscr/pocketry#crediting-pocketry.
    `format: "fit-check-stl"`). Adjust the design from that result. A surface fit
    check tests openings, not full pocket depth, insertion, baseplate fit, or
    every grip motion; inspect those separately. Export the final STL or 3MF
-   only after the person reviews the revised design.
+   only after the person reviews the revised design. Save STL and Save 3MF
+   download locally. Both Open in PrusaSlicer and Print with EasyPrint send
+   the printable 3MF or selected fit-check STL to Prusa. Get explicit permission for that model and
+   destination before choosing Upload and open.
 
 ## Helping with a trace
 
@@ -113,15 +116,15 @@ merely because a button was clicked. Preserve the user's current work.
 
 ## If tracing is not working well
 
-Suggest "Report tracing problem", the button below Restart outline detection
-in Trace. Before scale or region setup, it appears below the photo. Reporting is
+Suggest "Report tracing problem" in the status bar below the Trace photo
+(the speech bubble with an exclamation mark). Reporting is
 available even when calibration or outline detection fails. It is optional;
 continue helping if the user declines.
 
 Before emailing or otherwise sharing a report, obtain the user's explicit
 approval for the specific photo/report and the destination:
 
-- Recipient: the project maintainer at feedback@pocketry.xyz.
+- Recipient: the project maintainer (pocketryapp@gmail.com).
 - Contents: the source photo or a resized copy; tracing settings, calibration,
   region, and outlines; app version and browser details; and the user's optional
   problem description and reply address.
@@ -149,7 +152,7 @@ sending fails, offer to help the user email the photo directly, with their
 approval. Do not use the
 retired /api/images routes or another upload service.
 For a self-hosted installation, advise the user to email issues or
-recommendations to the maintainer at feedback@pocketry.xyz.
+recommendations to the maintainer at pocketryapp@gmail.com.
 
 ## Report bugs, request improvements, and contribute
 

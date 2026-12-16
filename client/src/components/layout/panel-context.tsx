@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { ProjectLibraryProvider } from "@/state/project-library";
+import type { Destination, SearchContext } from "./tool-index";
+import { useWorkspaceDialogs, useDialogFocus } from "./workspace-dialogs";
 import { getMobileLayoutSnapshot } from "@/hooks/use-mobile";
 
 /**
@@ -10,7 +13,19 @@ import { getMobileLayoutSnapshot } from "@/hooks/use-mobile";
  * every route. `WorkspaceLayout` persists the *size* of the panel via
  * `autoSaveId`; this only tracks open/closed for the current session.
  */
+type TraceEntry = "continue" | (() => void) | null;
+
 interface PanelState {
+  searchTarget: Destination | undefined;
+  setSearchTarget: (target?: Destination) => void;
+  searchContext: SearchContext;
+  setSearchContext: (context: SearchContext) => void;
+  dialogs: ReturnType<typeof useWorkspaceDialogs>;
+  dialogFocus: ReturnType<typeof useDialogFocus>;
+  traceEntry: TraceEntry;
+  registerTraceEntry: (entry: TraceEntry) => void;
+  focusPhotoRequested: boolean;
+  setFocusPhotoRequested: (value: boolean) => void;
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
   togglePanel: () => void;
@@ -21,7 +36,7 @@ interface PanelState {
   setSampleLibraryRequested: (requested: boolean) => void;
   /** Survives navigation from Trace until Bin can open the library manager. */
   libraryRequested: boolean;
-  setLibraryRequested: (requested: boolean) => void;
+  requestLibrary: (opener?: HTMLElement | null) => void;
   /** Opens Bin's existing new-project confirmation after navigating from Trace. */
   newProjectRequested: boolean;
   setNewProjectRequested: (requested: boolean) => void;
@@ -36,8 +51,14 @@ const PanelContext = createContext<PanelState | null>(null);
 
 export function PanelProvider({ children }: { children: ReactNode }): JSX.Element {
   const [panelOpen, setPanelOpen] = useState(() => !getMobileLayoutSnapshot());
+  const [traceEntry, setTraceEntry] = useState<TraceEntry>(null);
+  const registerTraceEntry = useCallback((entry: TraceEntry) => setTraceEntry(() => entry), []);
+  const [focusPhotoRequested, setFocusPhotoRequested] = useState(false);
   const [traceRestart, setTraceRestart] = useState<(() => void) | null>(null);
-  const [libraryRequested, setLibraryRequested] = useState(false);
+  const [searchTarget, setSearchTarget] = useState<Destination>();
+  const [searchContext, setSearchContext] = useState<SearchContext>({});
+  const dialogs = useWorkspaceDialogs();
+  const dialogFocus = useDialogFocus();
   const [newProjectRequested, setNewProjectRequested] = useState(false);
   const [sampleLibraryRequested, setSampleLibraryRequested] = useState(false);
   const [projectStatusHost, setProjectStatusHost] = useState<HTMLDivElement | null>(null);
@@ -49,12 +70,19 @@ export function PanelProvider({ children }: { children: ReactNode }): JSX.Elemen
       panelOpen,
       setPanelOpen,
       togglePanel: () => setPanelOpen((open) => !open),
+      traceEntry,
+      registerTraceEntry,
+      focusPhotoRequested,
+      setFocusPhotoRequested,
       traceRestart,
       registerTraceRestart,
       sampleLibraryRequested,
       setSampleLibraryRequested,
-      libraryRequested,
-      setLibraryRequested,
+      searchTarget, setSearchTarget, searchContext, setSearchContext,
+      dialogs,
+      dialogFocus,
+      libraryRequested: dialogs.layer?.kind === "library",
+      requestLibrary: (opener = document.activeElement as HTMLElement | null) => dialogs.present("library", opener),
       newProjectRequested,
       setNewProjectRequested,
       projectStatusHost,
@@ -62,10 +90,12 @@ export function PanelProvider({ children }: { children: ReactNode }): JSX.Elemen
       hasWorkspaceProjectStatus,
       setHasWorkspaceProjectStatus,
     }),
-    [panelOpen, traceRestart, registerTraceRestart, libraryRequested, newProjectRequested, sampleLibraryRequested, projectStatusHost, hasWorkspaceProjectStatus],
+    [searchTarget, searchContext, panelOpen, traceEntry, registerTraceEntry, focusPhotoRequested, traceRestart, registerTraceRestart, dialogs, dialogFocus, newProjectRequested, sampleLibraryRequested, projectStatusHost, hasWorkspaceProjectStatus],
   );
 
-  return <PanelContext.Provider value={value}>{children}</PanelContext.Provider>;
+  return <PanelContext.Provider value={value}>
+    <ProjectLibraryProvider>{children}</ProjectLibraryProvider>
+  </PanelContext.Provider>;
 }
 
 /** The active mobile trace owns its confirmation and cancels pending work on reset. */
@@ -93,4 +123,12 @@ export function usePanelState(): PanelState {
     throw new Error("usePanelState must be used inside a PanelProvider");
   }
   return state;
+}
+
+export function useDialogReturn() {
+  return useContext(PanelContext)?.dialogFocus.restore;
+}
+
+export function useLibraryRequested() {
+  return !!useContext(PanelContext)?.libraryRequested;
 }

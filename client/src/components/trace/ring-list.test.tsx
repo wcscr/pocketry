@@ -153,3 +153,20 @@ it("removes a shared hole from every pocket through its context menu, with undo 
   React.act(() => trace.undo()); expect(trace.outline).toEqual(outline);
   React.act(() => trace.redo()); expect(trace.outline.every(part => part.holes.length === 0)).toBe(true);
 });
+
+it("measures each displayed ring in calibrated photo axes and preserves large contour names", () => {
+  detect();
+  expect(host.textContent).not.toContain("≈");
+  const outer = Array.from({ length: 8868 }, (_, i) => ({
+    x: 60 + 40 * Math.cos(i * 2 * Math.PI / 8868), y: 60 + 25 * Math.sin(i * 2 * Math.PI / 8868),
+  }));
+  React.act(() => {
+    trace.dispatch({ type: "SET_CALIBRATION", calibration: { startX: 0, startY: 0, endX: 100, endY: 0, lengthMm: 50 } });
+    trace.dispatch({ type: "OUTLINE_COMMITTED", outline: [{ outer, holes: [square(50, 10).reverse()] }] });
+  });
+  const rows = host.querySelectorAll("li");
+  expect(rows[0].querySelector("strong")?.textContent).toBe("Shape 1");
+  expect(rows[0].querySelector("button")?.textContent).toContain("≈ 40.0 × 25.0 mm");
+  expect(rows[0].querySelector("details")?.textContent).toContain("8868 pts");
+  expect(rows[1].querySelector("button")?.textContent).toContain("≈ 5.0 × 5.0 mm");
+});

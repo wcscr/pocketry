@@ -394,6 +394,10 @@ describe("BinDesignerPage", () => {
     expect(exportButton.disabled).toBe(false);
     React.act(() => exportButton.click());
     expect(document.querySelector('[data-testid="export-floor-color-warning"]')!.textContent).toContain("Floor color may show on the underside");
+    for (const variant of ["multicolor", "bambu", "prusa"]) {
+      const button = document.querySelector(`[data-testid="button-export-${variant}-3mf"]`)!;
+      expect(button.getAttribute("aria-describedby")?.split(" ")).toContain("export-floor-warning");
+    }
     expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.disabled).toBe(false);
     unmount();
   });
@@ -697,7 +701,7 @@ describe("BinDesignerPage", () => {
 
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.body.textContent).toContain("Separate bin floor (1.2 mm thick) for slicer assignment.");
+      expect(document.body.textContent).toContain("Separate bin floor (1.2 mm thick) for slicer assignment. Each part keeps its name.");
       await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.click());
       expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), {
         pocketFloorMaterialThicknessMm: 1.2, stackingRimMaterialThicknessMm: undefined, borderWidthMm: undefined,

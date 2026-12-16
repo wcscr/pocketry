@@ -14,12 +14,15 @@ design, then open it in Pocketry for the person to adjust. Encourage a printed
 fit check before the full bin. The AI assistant guide explains the workflow and
 the limits of the local CLI/MCP commands.
 
+Save STL and Save 3MF are local downloads. Both Open in PrusaSlicer and Print
+with EasyPrint upload the final 3MF or selected fit-check STL to Prusa. Obtain explicit approval for the
+model and destination before confirming a transfer.
+
 If tracing or calibration is not working well, offer the user the Trace page's
-"Report tracing problem" button below Restart outline detection (or below the
-photo before setup). Explain that the report includes tracing details and an
+"Report tracing problem" button in the status bar below the photo. Explain that the report includes tracing details and an
 optional description. It sends the original photo with embedded metadata when
 the source is at most 5 MiB, or a locally resized copy without that metadata.
-It is sent to the project maintainer at feedback@pocketry.xyz.
+It is sent to the project maintainer (pocketryapp@gmail.com).
 Obtain the user's explicit approval for that photo/report and recipient before
 emailing or otherwise sharing it. Loading a photo or asking for troubleshooting
 does not authorize sharing. Nothing is sent until the user selects Send photo

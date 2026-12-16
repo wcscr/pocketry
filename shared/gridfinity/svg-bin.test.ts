@@ -291,6 +291,36 @@ describe("SVG pocket bin planning", () => {
     expect(fullSpanPlan.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(true);
   });
 
+  it("falls back to an outer narrow-shaft crossing slot when a long stepped tool cannot fit a central slot or end scoop", () => {
+    // 196 mm stepped tool (140 x 23 mm barrel + 44 x 7 mm plunger shaft + 12 x 22 mm end knob)
+    // fills a 5x1 (209.5 x 41.5 mm) bin so neither a central crossing slot nor an end scoop fits.
+    const stepped = shape([{
+      outer: ensureOrientation([
+        { x: -98, y: -11.5 },
+        { x: 42, y: -11.5 },
+        { x: 42, y: -3.5 },
+        { x: 86, y: -3.5 },
+        { x: 86, y: -11 },
+        { x: 98, y: -11 },
+        { x: 98, y: 11 },
+        { x: 86, y: 11 },
+        { x: 86, y: 3.5 },
+        { x: 42, y: 3.5 },
+        { x: 42, y: 11.5 },
+        { x: -98, y: 11.5 },
+      ], 1),
+      holes: [],
+    }]);
+    const plan = planSvgBin(stepped, { objectDepthMm: 25, clearanceMm: 0.5 });
+    expect([plan.summary.gridX, plan.summary.gridY].sort((a, b) => a - b)).toEqual([1, 5]);
+    expect(plan.project.fingerHoles).toHaveLength(1);
+    expect(plan.project.fingerHoles[0].kind).toBe("oblong-deep-scoop");
+    expect(Math.abs(plan.project.fingerHoles[0].center.x)).toBeGreaterThan(45);
+    expect(plan.summary.warnings.some(w => w.includes("Automatic finger access was omitted"))).toBe(false);
+    expect(validateLayout(plan.project.spec, plan.project.cutouts, new Map([[stepped.id, stepped]]), plan.project.fingerHoles)
+      .filter(i => i.severity === "error")).toEqual([]);
+  });
+
   it("rejects invalid or ambiguous request data instead of silently changing it", () => {
     expect(svgBinOptionsSchema.safeParse({ objectDepthMm: 12, objectHeightMm: 9 }).success).toBe(false);
     expect(svgBinOptionsSchema.safeParse({ objectDepthMm: 12, floorMm: 0.7 }).success).toBe(false);

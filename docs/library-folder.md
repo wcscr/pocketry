@@ -4,13 +4,25 @@ Open **Library** from the toolbar or the **Project** panel to see saved projects
 and their location. Open **Settings** in Library to switch between **Browser
 storage** and **Local folder** storage. The selected location has a checkmark.
 
-Upgrading to 1.41 keeps your active library. If you previously turned off
+Upgrading to 1.44 keeps your active library. If you previously turned off
 experimental features, Browser storage stays selected. Choose **Local folder**
 to use your remembered connection again. Changing experimental features no
 longer switches libraries.
 
+The first time you return to Trace or Bin after upgrading, you can choose
+**Keep using browser storage** or **Copy to a local folder…**. Check the folder,
+then choose **Copy browser projects**. Choose **Use local folder** to switch.
+Open a copy in Library to edit it. The originals remain available under
+**Library → Settings → Browser storage** in the same browser profile on the same site.
+You can also copy later from **Library → Settings → Local folder**.
+
+Only named projects are copied. Drafts stay in the browser. The two libraries
+do not sync. Copying again skips previously copied projects, including ones
+deleted from the folder. Check the result before clearing any browser data.
+
 If Local folder is unavailable, Pocketry uses Browser storage and keeps your
-folder preference. To connect a folder, use desktop Chrome or Edge.
+folder preference. To switch browsers, use **Library → Settings → Export library**
+in the original browser, then import the backup in desktop Chrome or Edge.
 
 - **Local folder** keeps named projects in a folder on your device. Choose
   **Choose a folder**, then select where you want them. Pocketry creates a
@@ -211,11 +223,12 @@ files or remove old ones.
 ## Scan costs
 
 Run `node --import tsx scripts/measure-library-folder.ts 12` from a checkout
-to measure a directory with the 17 checked-in sample designs, 40 folder
+to measure a directory with the checked-in sample designs, 40 folder
 revisions per design, and 12 retained editor-history entries per snapshot.
-On the qualification Mac with Node 26.13.1, the 680-revision, 20.5 MiB fixture
-took 1.62 seconds on the first list. Median cached-filesystem times from the
-following four runs were about 189 ms to list, 185 ms to read one project,
+On the qualification Mac with Node 26.13.1, the original 17-design fixture
+(680 revisions, 20.5 MiB) took 1.62 seconds on the first list. Median
+cached-filesystem times from the following four runs were about 189 ms
+to list, 185 ms to read one project,
 and 405 ms for a checked save. These are Node filesystem timings.
 The journal keeps snapshots for changed projects and reads revision files
 for each scan. It is suited to named saves and batched changes within the

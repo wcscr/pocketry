@@ -1,8 +1,59 @@
 # Changelog
 
-## 1.41.0 — 2026-12-14
+## 1.44.0 — 2026-12-16
 
 - Connect a folder from **Library → Settings → Local folder** and save SVGs from Trace without enabling experimental features. Your active library stays selected when you upgrade.
+- A one-time notice offers to copy named projects to a folder. The originals stay in Browser storage.
+
+## 1.43.0 — 2026-12-16
+
+- Open a bin, fixture, or fit check in PrusaSlicer on desktop or EasyPrint in a new tab. Both ask before uploading the model to Prusa. Save 3MF and Save STL still work locally.
+
+## 1.42.3 — 2026-12-16
+
+- Added the domain verification file for Pocketry’s Printables Apps listing.
+
+## 1.42.2 — 2026-12-16
+
+- The local outline editor finds the original photo for automatically calibrated SVGs and warns when it uses a blank background.
+- The single-SVG bin planner can place a finger scoop across a narrow shaft when a central slot and an end scoop do not fit.
+- Local exports include a readable project name and keep format labels such as `fit-check` even for long names.
+
+## 1.42.1 — 2026-12-15
+
+- Explained the four 3MF choices, illustrated both fit tests and added diagrams for the editor layouts.
+- Added a task index to Help and updated the quick start and mobile instructions.
+
+## 1.42.0 — 2026-12-15
+
+- Made photo selection available directly from Welcome and simplified the empty Trace screen.
+- Added precise dimensions during drawing, easier access to object settings on phones and clearer depth, margin and clearance summaries.
+
+## 1.41.0 — 2026-12-15
+
+- Added local search for settings and tools. Use Search or Ctrl+K (⌘K on Mac).
+- Kept the current workspace open while browsing Library, clarified save destinations and restored keyboard focus after dialogs.
+- Added sample search and direct library import. Sample links open an editable copy automatically in an empty editor using browser storage. Folder saves require confirmation. With work open, save and switch in one click or explicitly discard an unsaved draft.
+
+## 1.40.4 — 2026-12-15
+
+- Added recovery for labels moved by an interior change and a shortcut to Interior when a hollow bin cannot accept pockets.
+- Added Fit to the 3D view and kept automatic framing through layout changes until you pan or zoom.
+
+## 1.40.3 — 2026-12-15
+
+- Kept the photo still while selecting a Trace region and added a warning when the outline may be clipped.
+- Added a focused review for estimated edges and moved hints away from canvas controls on small screens.
+
+## 1.40.2 — 2026-12-15
+
+- Watch the first Gridfinity bin tutorial from the welcome screen, Help, or the photo-to-bin quick start.
+- Direct feedback emails now go to [pocketryapp@gmail.com](mailto:pocketryapp@gmail.com).
+
+## 1.40.1 — 2026-12-15
+
+- Restored a one-time notice on phones recommending a desktop or laptop while the mobile editor is in development.
+- Added a [Wham Bam Systems ULTIM8™ JIG accessory bin](samples/ultim8-accessory-bin/) with an editable project, a two-color 3MF, and four print photos.
 
 ## 1.40.0 — 2026-12-14
 

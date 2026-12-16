@@ -116,5 +116,16 @@
       { "file": "photos/tape-measure-front.jpg", "caption": "Tape measure outside the bin" },
       { "file": "photos/tape-measure-clip.jpg", "caption": "Belt clip on the back of the tape measure" }
     ]
+  },
+  "ultim8-accessory-bin": {
+    "productPage": {"name": "ULTIM8™ JIG Deluxe Kit at Wham Bam Systems", "url": "https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order"},
+    "description": "A 7 × 6 Gridfinity bin for the loose parts of the Wham Bam Systems ULTIM8™ JIG Deluxe kit. The one-piece print needs 293.5 × 251.5 mm of usable bed space.",
+    "tools": ["ULTIM8™ JIG fixtures and cam locks", "Spring clips", "Backing plates", "Magnets"],
+    "features": ["Matching rows for the 5.0 and 2.4 parts", "13 raised labels and 10 shared finger scoops", "Black body with mint pocket floors, rim, and lettering"],
+    "keywords": ["Wham Bam", "WhamBam", "organizer", "half-pitch", "two-color", "multicolor"],
+    "detailPhotos": [
+      { "file": "photos/printed-bin-overhead.jpg", "caption": "5.0 and 2.4 fixtures sorted by shape" },
+      { "file": "photos/printed-bin-drawer.jpg", "caption": "Loaded bin in a tool drawer" }
+    ]
   }
 }

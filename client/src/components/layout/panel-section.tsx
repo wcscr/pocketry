@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 import {
   Collapsible,
@@ -221,6 +221,7 @@ export interface PanelSettingsIndexItem {
 }
 
 export interface PanelSettingsIndexProps {
+  compact?: boolean;
   ariaLabel: string;
   /** Used for stable test hooks, e.g. `bin` or `trace`. */
   testIdPrefix: string;
@@ -353,25 +354,32 @@ export function revealPanelSection(id: string, items: readonly { id: string }[],
   }
 
 export function PanelSettingsIndex({
+  compact = false,
   ariaLabel,
   testIdPrefix,
   items,
   onNavigate,
   activeSectionId,
 }: PanelSettingsIndexProps): JSX.Element {
+  const [expanded, setExpanded] = useState(false);
 
   return (
     <nav
       aria-label={ariaLabel}
-      className="z-20 shrink-0 border-b bg-background/95 px-3 py-2 backdrop-blur [@media(max-height:500px)]:hidden"
+      className={cn("z-20 shrink-0 border-b bg-background/95 px-3 backdrop-blur", compact
+        ? "max-h-[45dvh] overflow-y-auto overscroll-contain" : "py-2 [@media(max-height:500px)]:hidden")}
       data-testid={`${testIdPrefix}-settings-index`}
     >
-      <div className="mb-1.5">
+      {compact ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+        className="flex min-h-11 w-full items-center justify-between text-sm font-medium">
+        Find a setting <ChevronDown className={cn("h-4 w-4", expanded && "rotate-180")} />
+      </button> : <div className="mb-1.5">
         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           Find a setting
         </span>
-      </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-1">
+      </div>}
+      <div className={cn("grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-1",
+        compact && !expanded ? "hidden" : "grid", compact && "pb-2 [&_button]:min-h-11")}>
         {items.map((item) => {
           const styles = TONE_STYLES[item.tone];
           return (
@@ -386,7 +394,12 @@ export function PanelSettingsIndex({
               aria-current={activeSectionId === item.id ? "location" : undefined}
               disabled={item.disabled}
               title={item.disabled ? item.disabledReason : undefined}
-              onClick={() => onNavigate ? onNavigate(item.id) : revealPanelSection(item.id, items)}
+              onClick={() => {
+                if (compact) setExpanded(false);
+                if (onNavigate) onNavigate(item.id);
+                else revealPanelSection(item.id, items);
+                if (compact) document.getElementById(item.id)?.querySelector<HTMLElement>("[data-panel-section-trigger]")?.focus({ preventScroll: true });
+              }}
               data-testid={`${testIdPrefix}-settings-jump-${item.label
                 .toLowerCase()
                 .replace(/\s+/g, "-")}`}

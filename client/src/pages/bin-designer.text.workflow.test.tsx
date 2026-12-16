@@ -7,6 +7,7 @@ import {
   experimentalSettings,
   renderPage,
   openSettingsSection,
+  setBinInterior,
   openMobileProperties,
   binHistoryButton,
   clickBinHistory,
@@ -27,6 +28,42 @@ import { useBinGeometry } from "@/lib/gridfinity/use-bin-geometry";
 import { placeSurfaceTextOnTab } from "@/lib/gridfinity/surface-text";
 import { createBasicPocket } from "@/lib/gridfinity/basic-shape";
 import * as ProjectPersistence from "@/lib/project/persist";
+
+it("recovers only the SOCKETS bin label after Hollow and keeps the repair undoable", async () => {
+  const pocket = createBasicPocket("rectangle", { x: -15, y: -20 }, { x: 15, y: 10 }, "socket")!;
+  const finger = fingerHoleSchema.parse({ id: "access", center: { x: 15, y: -10 } });
+  const label = surfaceTextSchema.parse({ id: "sockets", surface: "bin", text: "SOCKETS", sizeMm: 5,
+    position: { x: 0, y: 24 }, rotationDeg: 5, style: "inset" });
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, surfaceTexts: [label] });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec, shapes: [pocket.shape],
+    cutouts: [pocket.cutout], fingerHoles: [finger] });
+  const { container, unmount } = renderPage({ experimental: false });
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0];
+  try {
+    await flushHydration();
+    openSettingsSection(container, "construction");
+    setBinInterior(container, "none");
+    binGeometryMock.validationIssues = [{ code: "surface-text-needs-tab", message: "SOCKETS needs a tab.",
+      severity: "error", surfaceTextIds: [label.id] }];
+    setBinInterior(container, "solid");
+    const blocked = current();
+    expect(blocked.surfaceTexts).toEqual([{ ...label, surface: "label-tab" }]);
+    openSettingsSection(container, "export");
+    expect(container.querySelector('[data-export-issue="surface-text-needs-tab"]')).not.toBeNull();
+    openSettingsSection(container, "text");
+    const findRestore = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="surface-text-row-sockets"] button')]
+      .find(button => button.textContent === "Restore to bin surface");
+    expect(findRestore()).toBeDefined();
+    binGeometryMock.validationIssues = [];
+    React.act(() => findRestore()!.click());
+    expect(current()).toEqual(spec);
+    expect(findRestore()).toBeUndefined();
+    clickBinHistory(container, "undo");
+    expect(current()).toEqual(blocked);
+    clickBinHistory(container, "redo");
+    expect(current()).toEqual(spec);
+  } finally { unmount(); }
+});
 
 it.each([
   { layout: "standard", symbolOnly: false }, { layout: "workflow", symbolOnly: false },
@@ -67,7 +104,7 @@ it.each([
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(height, "0.8");
       height.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    React.act(() => [...tray.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+    React.act(() => [...tray.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
     expect(container.querySelector(".mobile-adjustment-tray")).toBeNull();
     const editor = document.querySelector<HTMLElement>('[data-testid="surface-text-editor"]')!;
     expect(editor.closest("[hidden]")).toBeNull();
@@ -179,7 +216,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (mobile && layout === "standard") {
         React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Adjust")!.click());
-        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "text");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());
@@ -478,7 +515,7 @@ describe("BinDesignerPage", () => {
       expect(container.querySelector('[data-testid="bin-viewport-stub"]')).not.toBeNull();
       if (mobile && layout === "standard") {
         React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Adjust")!.click());
-        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "text");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());
@@ -571,7 +608,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (mobile && layout === "standard") {
         React.act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Adjust")!.click());
-        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All properties")!.click());
+        React.act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "text");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());

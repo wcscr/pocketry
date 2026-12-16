@@ -29,6 +29,7 @@ interface SampleDescription {
   description: string;
   tools: string[];
   features: string[];
+  productPage?: { name: string; url: string };
   amazonProduct?: { name: string; shortLinkId: string };
   keywords?: string[];
   preview?: string;
@@ -151,7 +152,8 @@ function sampleIndex(entries: CatalogEntry[]): string {
   return page("/samples/", "Search sample designs and 3MF downloads",
     "Search editable Pocketry sample designs by tool, brand, model, or feature. Browse fitted tool bins, print photos, and 3MF downloads.", `
   <h1>Pocketry sample projects</h1>
-  <p>Find a bin for your tool, open an editable copy in Pocketry, or download a 3MF to print.</p>
+  <p>Open a sample to save an editable copy in Pocketry or download a 3MF to print. If a design is open, choose Save and open to keep it.</p>
+  <p>Choose <strong>Download editable backup</strong> to keep a project file. Check the fit with your own tools before printing a full bin.</p>
   <p><a href="${rawSamples}/pocketry-sample-library.json">Download the entire editable library</a> to import all designs in <a href="/bin">Bin</a> via <strong>Library → Import library</strong>.</p>
   <h2>Designs and downloads</h2>
   <div id="sample-search" class="sample-search" hidden>
@@ -180,6 +182,10 @@ function sampleImages(entry: CatalogEntry): string {
 function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
   const variants = entries.filter(other => other.directory === entry.directory && other.id !== entry.id);
   const product = entry.amazonProduct;
+  const productPage = entry.productPage;
+  if (productPage && new URL(productPage.url).protocol !== "https:") {
+    throw new Error(`Expected an HTTPS product page for ${entry.slug}`);
+  }
   const original = entry.photoRevision;
   return page(samplePath(entry.slug), `${entry.name} | ${entry.binType}`, entry.description, `
   <h1>${escape(entry.name)}</h1>
@@ -188,6 +194,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     <a class="open-sample" href="${escape(editorPath(entry.id))}">Open in Pocketry</a>
     ${downloads(entry)}
   </div>
+  <p>Open in Pocketry saves an editable copy. If you have a design open, choose Save and open to keep it.</p>
   ${original ? `<p>Rev 1 (shown in the photos):
     <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·
     <a href="${escape(assetUrl(entry.directory, original.model.file))}">Print model</a></p>` : ""}
@@ -196,6 +203,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     <dt>Bin type</dt><dd>${escape(entry.binType)}</dd>
     <dt>Bin dimensions</dt><dd>${escape(entry.dimensions)}</dd>
   </dl>
+  ${productPage ? `<p><a href="${escape(productPage.url)}">${escape(productPage.name)}</a></p>` : ""}
   ${product ? `<p><a href="https://link.amazon/${encodeURIComponent(product.shortLinkId)}" rel="sponsored">${escape(product.name)} on Amazon</a> (paid link).
     As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.</p>` : ""}
   <h2>Design features</h2>

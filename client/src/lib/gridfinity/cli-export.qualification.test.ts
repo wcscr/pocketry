@@ -26,7 +26,7 @@ import { NodeLibraryFolder } from "../../../../server/project-library/node-folde
 import { AutomationService, inlineCompute } from "../../../../server/automation/service";
 import { nodeProjectEditLocks } from "../../../../server/automation/project-locks";
 import { encodePng } from "../../../../server/automation/photo-codec";
-import { inspectPhotoInNode, loadNodeOpenCV, tracePhotoInNode } from "../../../../server/automation/node-trace-runtime";
+import { editTraceOutlineInNode, inspectPhotoInNode, loadNodeOpenCV, tracePhotoInNode } from "../../../../server/automation/node-trace-runtime";
 import { createPocketryTemplateDictionary } from "../calibrate/detect";
 import { TEMPLATE_PAPER_MM, templateMarkerCentersMm, templateMarkerSizeMm } from "../calibrate/template";
 
@@ -675,7 +675,7 @@ describe("current project export compatibility", () => {
     const service = new AutomationService(
       library,
       {
-        write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+        write: (extension, bytes, label) => folder.publishArtifact(extension, bytes, label),
         model: async (project, format, _signal, fitCheck) => {
           if (format !== "fit-check-stl") throw new Error(`Unexpected format: ${format}`);
           return await withKernel(kernel => {
@@ -700,6 +700,7 @@ describe("current project export compatibility", () => {
       {
         ...inlineCompute(),
         inspectPhoto: (input) => inspectPhotoInNode(input),
+        editTraceOutline: editTraceOutlineInNode,
         tracePhoto: (input, signal) => tracePhotoInNode({ ...input, signal }),
       },
     );
@@ -719,6 +720,40 @@ describe("current project export compatibility", () => {
       }, signal);
       expect(traced.savedSvg).toMatchObject({ svgRef: "sheet-tool.svg" });
 
+      const reopen = { svgRef: "sheet-tool.svg", edits: [] };
+      const matched = await service.commands.edit_trace_outline.execute(reopen, signal);
+      expect(matched.photoRef).toBe("sheet-tool.png");
+
+      // Editing physical dimensions in an external SVG editor keeps the viewBox and photo hash.
+      const original = await readFile(join(dir, "sheet-tool.svg"), "utf8");
+      const resized = original.replace(/(width|height)="([0-9.]+)mm"/g,
+        (_, axis, value) => `${axis}="${Number(value) * 0.9}mm"`);
+      await writeFile(join(dir, "resized.svg"), resized);
+      const scaled = { ...reopen, svgRef: "resized.svg" };
+      const fallback = await service.commands.edit_trace_outline.execute(scaled, signal);
+      expect(fallback).not.toHaveProperty("photoRef");
+      expect(fallback.sourcePhotoSha256).toBe(matched.sourcePhotoSha256);
+      expect(fallback.mmPerPx).toBeCloseTo(Number(matched.mmPerPx) * 0.9, 5);
+      expect(fallback.warnings).toContainEqual(expect.stringMatching(/blank background.*scale.*does not match/i));
+      await expect(service.commands.edit_trace_outline.execute({
+        ...scaled, photoRef: "sheet-tool.png",
+      }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/scale.*does not match/i) });
+      await expect(service.commands.edit_trace_outline.execute({
+        ...scaled, mmPerPx: Number(matched.mmPerPx),
+      }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/explicit mmPerPx/i) });
+
+      // An SVG editor may also strip physical dimensions. The caller can supply its own scale.
+      const unitless = original.replace(/(width|height)="[0-9.]+mm"/g, "");
+      await writeFile(join(dir, "unitless.svg"), unitless);
+      const measured = { ...reopen, svgRef: "unitless.svg", mmPerPx: Number(matched.mmPerPx) * 0.8 };
+      const manual = await service.commands.edit_trace_outline.execute(measured, signal);
+      expect(manual).not.toHaveProperty("photoRef");
+      expect(manual.mmPerPx).toBeCloseTo(measured.mmPerPx, 5);
+      expect(manual.warnings).toContainEqual(expect.stringMatching(/blank background.*explicit mmPerPx/i));
+      await expect(service.commands.edit_trace_outline.execute({
+        ...measured, photoRef: "sheet-tool.png",
+      }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/explicit mmPerPx/i) });
+
       const staged = await service.commands.stage_svg_bin.execute({
         svgRef: "sheet-tool.svg",
         options: { objectDepthMm: 10, clearanceMm: 0.3 },
@@ -726,7 +761,7 @@ describe("current project export compatibility", () => {
       const imported = await service.commands.import_project.execute({
         requestId: "p8-qual-import",
         expectedBase: null,
-        name: "Photo Traced Tool",
+        name: "Photo Traced Tool in the long precision screwdriver drawer",
         planId: staged.planId,
       }, signal);
       if (imported.outcome.status !== "published") throw new Error("Expected published photo-traced project");
@@ -740,6 +775,7 @@ describe("current project export compatibility", () => {
         thicknessMm: 0.6,
         fitCheckStyle: "outline",
       }, signal);
+      expect(fitCheck.artifact.path).toMatch(/-fit-check-[0-9a-f-]+\.stl$/);
       const stl = await readFile(fitCheck.artifact.path);
       const triangles = stl.readUInt32LE(80);
       expect(triangles).toBeGreaterThan(100);

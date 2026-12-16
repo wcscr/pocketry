@@ -5,6 +5,13 @@ server, or [host without Docker](#without-docker) using Node or an existing stat
 web host. All options keep designs in each browser; there is no account system,
 upload API, database, shared library, or server-side project storage.
 
+**Save STL** and **Save 3MF** are local downloads. The optional **Open in PrusaSlicer**
+and **Print with EasyPrint** actions both ask before sending the printable 3MF or fit-check STL
+directly from the browser to [Prusa](https://slicer.printables.com/developers/import).
+No proxy, API key or Pocketry server configuration is needed. If you restrict
+outbound requests with a Content Security Policy, allow `https://slicer.printables.com`
+in `connect-src` for transfers. Local downloads still work when transfers are blocked.
+
 ## With Docker
 
 The container serves the built app with Nginx. Node and Vite are build tools only.
@@ -133,9 +140,9 @@ browser settings). This works even when Docker runs on another computer. No host
 folder mount or server write permission is needed; the selected project is read
 by the browser, not uploaded to the container.
 
-1. In Bin, use **Project → Export project** for an editable `.pocketry.json`
+1. In Bin, use **Project → Download editable backup** for a `.pocketry.json`
    backup of the current design. Do this separately for an unnamed draft.
-2. Open **Library → Export library** to download all named projects. An unnamed
+2. Open **Library → Settings → Export library** to download all named projects. An unnamed
    draft is not included; save it to Library first or export it separately.
 3. Keep the downloaded files somewhere backed up, such as your normal document
    backup location. STL, 3MF, SVG, and DXF exports are useful outputs but do not
@@ -196,7 +203,7 @@ are copied from the build stage. `/api` requests return 404; direct links to
 hashed assets can be cached across page loads.
 
 For issues or recommendations about a self-hosted installation, email the
-maintainer at [feedback@pocketry.xyz](mailto:feedback@pocketry.xyz). Include your
+maintainer at [pocketryapp@gmail.com](mailto:pocketryapp@gmail.com). Include your
 Pocketry version, browser, and what you were trying to do. Review any attachments
 for private information before sending.
 

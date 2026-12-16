@@ -107,7 +107,7 @@ export function ObjectTransformPanel({ editor, objects, selected, displayed, mod
             <span className="truncate">{label(o)}</span>
           </label>)}
         </div>
-        {<p className="px-2 pt-1 text-[10px] text-muted-foreground">Shift / ⌘ / Ctrl + click to add or remove.</p>}
+        {<p className="px-2 pt-1 text-xs text-muted-foreground [@media(any-pointer:coarse)]:hidden">Shift / ⌘ / Ctrl + click to add or remove.</p>}
       </div>
     </details>}
     {!inspector && !mobile && editor.groupControls}
@@ -176,7 +176,7 @@ export function ObjectTransformPanel({ editor, objects, selected, displayed, mod
             <option value="individual">Each object’s center</option><option value="selection">Selection center</option>
           </select>}
         </div>
-        {!mobile && single?.kind === "pocket" && <div className="space-y-1 text-[10px] tabular-nums text-muted-foreground">
+        {!mobile && single?.kind === "pocket" && <div className="space-y-1 text-[13px] font-medium tabular-nums">
           <p data-testid="pocket-3d-transform-readout">{mode === "translate" ? `X ${single.cutout.position.x.toFixed(2)} · Y ${single.cutout.position.y.toFixed(2)} mm`
             : `X ${((single.cutout.profileBottom ? single.cutout.profileRotation : single.cutout.tilt)?.xDeg ?? 0).toFixed(1)}° · Y ${((single.cutout.profileBottom ? single.cutout.profileRotation : single.cutout.tilt)?.yDeg ?? 0).toFixed(1)}° · Z ${single.cutout.rotationDeg.toFixed(1)}°`}</p>
           <p data-testid="pocket-3d-depth-readout">{hasRigidPocket(single.cutout)

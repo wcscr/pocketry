@@ -50,13 +50,21 @@ it("shows a button before calibration, warns about the photo, and sends nothing 
   expect(fetchMock.mock.calls.filter(([url]) => url === "/api/trace-report")).toHaveLength(0);
 });
 
-it("keeps the fallback button until the detection region is usable", async () => {
+it("keeps the same report button across calibration, a committed region and failed detection", async () => {
   await loadPhoto();
+  const before = button("Report tracing problem");
   await React.act(async () => {
     trace.dispatch({ type: "SET_CALIBRATION", calibration: { startX: 0, startY: 0, endX: 100, endY: 0, lengthMm: 50 } });
     trace.dispatch({ type: "SET_REGION", region: { x: 0, y: 0, width: 4, height: 4 } });
   });
-  expect(button("Report tracing problem")).toBeDefined();
+  expect(button("Report tracing problem")).toBe(before);
+  const region = { x: 0, y: 0, width: 200, height: 100 };
+  await React.act(async () => {
+    trace.dispatch({ type: "SET_REGION", region });
+    trace.dispatch({ type: "DETECTED", region, imageUrl: trace.imageUrl, outline: [], rawOutline: [], svg: "" });
+  });
+  expect(button("Report tracing problem")).toBe(before);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 it("recovers from a configuration timeout without losing the draft", async () => {
@@ -86,7 +94,7 @@ it("offers the maintainer's email when a self-hosted installation lacks the form
 
   const alert = document.querySelector('[role="alert"]');
   expect(alert?.textContent).toContain("Email issues or recommendations to the maintainer");
-  expect(alert?.querySelector("a")?.getAttribute("href")).toBe("mailto:feedback@pocketry.xyz");
+  expect(alert?.querySelector("a")?.getAttribute("href")).toBe("mailto:pocketryapp@gmail.com");
   expect(button("Send photo report").disabled).toBe(true);
 });
 

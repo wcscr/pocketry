@@ -51,7 +51,7 @@ it("keeps the dimension dialog scrollable above the keyboard", () => {
 it("carries the entered depth into drawing even when canvas dimensions replace invalid width", () => {
   render("rectangle"); type(0, ""); type(2, "5");
   React.act(() => [...document.querySelectorAll('button')].find(b => b.textContent === "Draw on canvas")!.click());
-  expect(mocks.draw).toHaveBeenCalledWith(5);
+  expect(mocks.draw).toHaveBeenCalledWith({ depth: { mode: "mm", value: 5 } });
 });
 it.each(["", "0", "-1", "Infinity", "100"])("blocks canvas drawing for invalid depth %s", value => {
   render("rectangle"); type(2, value);
@@ -65,4 +65,34 @@ it("moves initial focus onto the dialog title inside the modal", () => {
   const title = dialog.querySelector("h2")!;
   expect(document.activeElement).toBe(title);
   expect(title.getAttribute("tabindex")).toBe("-1");
+});
+
+it("shows real cut depth, preserves an inherited floor and allows a different rule", () => {
+  React.act(() => root.render(<BasicPocketDialog kind="rectangle" initial={{ depth: { mode: "remaining", floorThicknessMm: 7 } }}
+    onClose={mocks.close} onDraw={mocks.draw} />));
+  expect(document.body.textContent).toContain("Leave 7 mm floor · 33.8 mm deep");
+  React.act(() => [...document.querySelectorAll("button")].find(b => b.textContent === "Cut depth")!.click());
+  expect(document.body.textContent).toContain("Cut 12 mm deep · 28.8 mm floor");
+  type(2, "41");
+  submit();
+  expect(mocks.storeShape).not.toHaveBeenCalled();
+  React.act(() => [...document.querySelectorAll("button")].find(b => b.textContent === "Leave floor")!.click());
+  type(2, "8,5");
+  submit();
+  expect(mocks.dispatch.mock.calls[0][0].cutouts[0].depth).toEqual({ mode: "remaining", floorThicknessMm: 8.5 });
+});
+
+it.each(["rectangle", "circle", "square"] as const)("advances through %s dimensions before submitting", kind => {
+  render(kind);
+  const fields = Array.from(document.querySelectorAll("input"));
+  fields[0].focus();
+  for (const [index, field] of fields.slice(0, -1).entries()) {
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    React.act(() => { field.dispatchEvent(enter); });
+    expect(enter.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(fields[index + 1]);
+    expect(mocks.storeShape).not.toHaveBeenCalled();
+  }
+  submit();
+  expect(mocks.storeShape).toHaveBeenCalledOnce();
 });

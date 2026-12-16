@@ -23,6 +23,7 @@ import {
 import {
   useCallback,
   useId,
+  useLayoutEffect,
   useEffect,
   useMemo,
   useRef,
@@ -71,6 +72,7 @@ import {
 import { cn } from "@/lib/utils";
 import { hasPendingManualCalibration, useTrace, type TraceMode } from "@/state/trace-store";
 
+import type { CropEdge, EdgeFocusRequest } from "./trace-review";
 import { TraceScene } from "./trace-scene";
 
 /** Grab radius in *screen* pixels; divided by scale at use. */
@@ -81,8 +83,9 @@ export interface TraceCanvasProps {
   outlineToolRequest?: OutlineToolRequest;
   onOutlineToolHandled?: () => void;
   onCorrection?: (hints: DetectionHint[]) => void;
-  /** Incremented by the persistent review notice to focus the estimated area. */
-  estimatedEdgeFocusRequest?: number;
+  cropEdges?: CropEdge[];
+  estimatedEdgeFocusRequest?: EdgeFocusRequest;
+  onEstimatedEdgeFocusHandled?: () => void;
   onReprocess: (region?: Rect) => void;
   /** Rendered when no image is loaded. */
   emptyState?: React.ReactNode;
@@ -118,7 +121,7 @@ export function TraceCanvas(props: TraceCanvasProps): JSX.Element {
   );
 }
 
-function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusRequest = 0, outlineToolRequest, onOutlineToolHandled }: TraceCanvasProps): JSX.Element {
+function TraceStage({ onReprocess, onCorrection, emptyState, cropEdges, estimatedEdgeFocusRequest, onEstimatedEdgeFocusHandled, outlineToolRequest, onOutlineToolHandled }: TraceCanvasProps): JSX.Element {
   const openContourMenu = useContourContextMenu();
   const store = useTrace();
   const { enabled: advancedEditing } = useExperimentalFeatures();
@@ -219,10 +222,14 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
   const containerSize = useCanvasViewportSize();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const sceneRef = useRef<SVGGElement | null>(null);
+  // A preview is local. Publishing it as the region would move report and
+  // workflow controls, dirty the draft and rotate an uncommitted rectangle.
+  const [regionPreview, setRegionPreview] = useState<Rect | null>(null);
 
   // The hand tool supports one-finger pan and pinch without editing geometry.
   // Modifier drags remain available alongside the other drawing tools.
   const viewport = useViewportTransform({
+    suspendFit: !!regionPreview,
     contentWidth: imageSize.width,
     contentHeight: imageSize.height,
     containerWidth: containerSize.width,
@@ -231,24 +238,72 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
     padding: containerSize.width < 768 ? Math.min(64, containerSize.width / 5, containerSize.height / 5) : 24,
     panEnabled: mode === "navigate" || correctionMode === "pan",
   });
-  useRulerInputFraming(isMobile, draftCalibration ?? calibration, containerSize, viewport);
-
   const { fit, fitToRect } = viewport;
-  const fitVisiblePhoto = useCallback(() => imageCrop ? fitToRect(imageCrop) : fit(), [imageCrop, fit, fitToRect]);
+  const fitVisiblePhoto = useCallback(() => {
+    if (!imageCrop) fit();
+    else fitToRect(imageCrop, { followResizes: true, getCurrentRect: () => imageCrop });
+  }, [imageCrop, fit, fitToRect]);
+  useRulerInputFraming(isMobile, draftCalibration ?? calibration, containerSize, { fit: fitVisiblePhoto, fitToRect });
   const viewportReady = containerSize.width > 0 && containerSize.height > 0;
-  useEffect(() => { if (viewportReady) fitVisiblePhoto(); }, [fitVisiblePhoto, viewportReady, imageSize.width, imageSize.height]);
-  const lastEstimatedFocus = useRef(estimatedEdgeFocusRequest);
-  useEffect(() => {
-    if (lastEstimatedFocus.current === estimatedEdgeFocusRequest || !viewportReady) return;
-    lastEstimatedFocus.current = estimatedEdgeFocusRequest;
-    const bounds = outlineBounds(store.estimatedEdgeRegions.map(outer => ({ outer, holes: [] })));
-    if (bounds) {
-      const padding = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) * 0.3;
-      fitToRect({ x: bounds.minX - padding, y: bounds.minY - padding,
-        width: bounds.maxX - bounds.minX + 2 * padding, height: bounds.maxY - bounds.minY + 2 * padding });
-    }
-  }, [estimatedEdgeFocusRequest, store.estimatedEdgeRegions, viewportReady, fitToRect]);
+  useLayoutEffect(() => {
+    if (viewportReady) fitVisiblePhoto();
+  }, [fitVisiblePhoto, viewportReady, store.sourceRevision, imageSize.width, imageSize.height]);
 
+  // Closing a dialog, leaving the paper crop and mounting fullscreen point
+  // editing can each cause a resize. Wait for a stable, measured scene, then
+  // follow later resizes until a manual pan, zoom or Fit replaces this target.
+  useLayoutEffect(() => {
+    const request = estimatedEdgeFocusRequest;
+    if (!request) return;
+    if (request.sourceRevision !== store.sourceRevision || request.outline !== outline || request.mode !== mode ||
+        regionPreview || viewport.isPanning || imageCrop || processing) {
+      onEstimatedEdgeFocusHandled?.();
+      return;
+    }
+    if (!viewportReady || !imageSize.width || !imageSize.height) return;
+    const areas = store.estimatedEdgeRegions.filter((_, i) => request.area === undefined || i === request.area);
+    const bounds = outlineBounds(areas.map(outer => ({ outer, holes: [] })));
+    if (!bounds) { onEstimatedEdgeFocusHandled?.(); return; }
+    const width = bounds.maxX - bounds.minX, height = bounds.maxY - bounds.minY;
+    const padding = Math.max(1, Math.max(width, height) * 0.3);
+    const target = { x: bounds.minX - padding, y: bounds.minY - padding,
+      width: width + 2 * padding, height: height + 2 * padding };
+    const getCurrentRect = () => {
+      const svg = svgRef.current;
+      const tools = svg?.closest(".trace-canvas")?.querySelector(".trace-outline-tools");
+      if (!svg || !tools) return target;
+      // In fullscreen editing the bottom dock is taller than the top row.
+      // Reserve that extra height below the contour, including on rotation.
+      const box = svg.getBoundingClientRect();
+      const inset = Math.min(64, box.width / 5, box.height / 5);
+      const extra = Math.max(0, box.bottom - tools.getBoundingClientRect().top - inset);
+      const freeHeight = Math.max(44, box.height - 2 * inset - extra);
+      return { ...target, height: target.height * (1 + extra / freeHeight) };
+    };
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const svg = svgRef.current;
+        const box = svg?.getBoundingClientRect();
+        if (!svg || !box || !box.width || !box.height ||
+            Math.abs(box.width - containerSize.width) > 1 || Math.abs(box.height - containerSize.height) > 1) return;
+        fitToRect(getCurrentRect(), { followResizes: true, getCurrentRect });
+        svg.focus({ preventScroll: true });
+        onEstimatedEdgeFocusHandled?.();
+      });
+    });
+    const cancel = () => { cancelAnimationFrame(frame); onEstimatedEdgeFocusHandled?.(); };
+    window.addEventListener("pointerdown", cancel, true);
+    window.addEventListener("wheel", cancel, true);
+    window.addEventListener("keydown", cancel, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointerdown", cancel, true);
+      window.removeEventListener("wheel", cancel, true);
+      window.removeEventListener("keydown", cancel, true);
+    };
+  }, [estimatedEdgeFocusRequest, store.sourceRevision, outline, mode, imageCrop, store.estimatedEdgeRegions,
+    containerSize.width, containerSize.height, viewportReady, imageSize.width, imageSize.height, fitToRect,
+    viewport.isPanning, processing, regionPreview, onEstimatedEdgeFocusHandled]);
 
   // Mirrors the hook's space tracking so the cursor can promise a pan before
   // the drag starts.
@@ -438,7 +493,8 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
 
   // What the current drag is doing, if anything.
   const dragRef = useRef<
-    | { kind: "region"; origin: Point; previousRegion: Rect | null }
+    | { kind: "region"; pointerId: number; target: SVGSVGElement;
+        rectangle: (event: ReactPointerEvent<SVGSVGElement>) => Rect | null }
     | { kind: "vertex"; ref: RingRef; index: number; origin: Point; moved: boolean; source: { outline: Outline; history: typeof history } }
     | { kind: "ruler"; end: "start" | "end" }
     | { kind: "perspective"; index: number }
@@ -464,20 +520,25 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
     dispatch({ type: "SET_REGION", region: next });
     dispatch({ type: "REGION_COMMITTED" });
     onReprocess(next);
-    viewport.fitToRect(next);
   };
 
-  useEffect(() => {
-    const cancelRegion = (event: KeyboardEvent) => {
-      const drag = dragRef.current;
-      if (event.key !== "Escape" || drag?.kind !== "region" || !canHandleCanvasShortcut(event)) return;
-      event.preventDefault();
-      dragRef.current = null;
-      dispatch({ type: "REGION_PREVIEW", region: drag.previousRegion });
+  const clearRegionDrag = useCallback(() => {
+    const drag = dragRef.current;
+    if (drag?.kind !== "region") return;
+    dragRef.current = null;
+    setRegionPreview(null);
+    if (drag.target.hasPointerCapture?.(drag.pointerId)) drag.target.releasePointerCapture(drag.pointerId);
+  }, []);
+  useLayoutEffect(() => {
+    window.addEventListener("blur", clearRegionDrag);
+    window.addEventListener("orientationchange", clearRegionDrag);
+    return () => {
+      window.removeEventListener("blur", clearRegionDrag);
+      window.removeEventListener("orientationchange", clearRegionDrag);
+      clearRegionDrag();
     };
-    window.addEventListener("keydown", cancelRegion);
-    return () => window.removeEventListener("keydown", cancelRegion);
-  }, [dispatch]);
+  }, [clearRegionDrag, mode, imageRotation, store.sourceRevision, containerSize.width, containerSize.height,
+    imageCrop, region, outline, canSelectRegion, processing]);
 
   useEffect(() => {
     // Pointer previews and active drags belong to the previous image frame;
@@ -649,6 +710,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
   };
 
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (dragRef.current?.kind === "region") return;
     // Any additional pointer ends the pending single-pointer click.
     clickRef.current = null;
     cancelHold();
@@ -751,16 +813,21 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
     }
 
     if (mode === "region" && event.button === 0) {
-      if (!canSelectRegion) return;
-      const origin = imageCrop ? {
-        x: Math.max(imageCrop.x, Math.min(imageCrop.x + imageCrop.width, image.x)),
-        y: Math.max(imageCrop.y, Math.min(imageCrop.y + imageCrop.height, image.y)),
-      } : image;
-      dragRef.current = { kind: "region", origin, previousRegion: region };
-      dispatch({
-        type: "REGION_PREVIEW",
-        region: { x: origin.x, y: origin.y, width: 0, height: 0 },
-      });
+      const inverse = sceneRef.current?.getScreenCTM()?.inverse();
+      if (!canSelectRegion || processing || !inverse || event.isPrimary === false) return;
+      const target = event.currentTarget;
+      const box = target.getBoundingClientRect();
+      const bounds = imageCrop ?? imageSize;
+      const rectangle = (e: ReactPointerEvent<SVGSVGElement>) => {
+        const current = target.getBoundingClientRect();
+        if (current.x !== box.x || current.y !== box.y || current.width !== box.width || current.height !== box.height) return null;
+        const point = target.createSVGPoint();
+        point.x = e.clientX;
+        point.y = e.clientY;
+        return rectFromPoints(image, point.matrixTransform(inverse), bounds);
+      };
+      dragRef.current = { kind: "region", pointerId: event.pointerId, target, rectangle };
+      setRegionPreview(rectangle(event));
       event.currentTarget.setPointerCapture(event.pointerId);
       return;
     }
@@ -918,16 +985,15 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
       return;
     }
 
-    const image = toImage(event.clientX, event.clientY);
-    if (!image) return;
-
     if (drag.kind === "region") {
-      dispatch({
-        type: "REGION_PREVIEW",
-        region: rectFromPoints(drag.origin, image, imageCrop ?? imageSize),
-      });
+      if (event.pointerId !== drag.pointerId) return;
+      const preview = drag.rectangle(event);
+      if (preview) setRegionPreview(preview);
+      else clearRegionDrag();
       return;
     }
+    const image = toImage(event.clientX, event.clientY);
+    if (!image) return;
 
     if (drag.kind === "ruler" && displayedCalibration) {
       const point = clampPointToImage(image, imageSize);
@@ -968,6 +1034,17 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
 
   const endDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
     cancelHold();
+    const regionDrag = dragRef.current;
+    if (regionDrag?.kind === "region") {
+      if (event.pointerId !== regionDrag.pointerId) return;
+      const next = event.type === "pointerup" ? regionDrag.rectangle(event) : null;
+      clearRegionDrag();
+      if (next && next.width > 5 && next.height > 5) {
+        if (history.stack[history.index]?.hasManualEdits) setPendingRegion(next);
+        else commitRegion(next);
+      }
+      return;
+    }
     const hint = correctionStroke.current;
     if (correctionMode && hint) {
       if (event.pointerId !== correctionPointer.current) return;
@@ -1002,19 +1079,6 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
         if (image) dispatch({ type: "SELECT_RING", selection: nearestEdge(outline, image, radius)?.ref ?? null });
       }
       viewport.handlers.onPointerUp(event);
-      return;
-    }
-
-    if (drag.kind === "region") {
-      // A stray click should not commit a degenerate crop.
-      if (event.type !== "pointercancel" && region && region.width > 5 && region.height > 5) {
-        if (history.stack[history.index]?.hasManualEdits) {
-          setPendingRegion(region);
-          dispatch({ type: "REGION_PREVIEW", region: drag.previousRegion });
-        } else commitRegion(region);
-      } else {
-        dispatch({ type: "REGION_PREVIEW", region: drag.previousRegion });
-      }
       return;
     }
 
@@ -1063,6 +1127,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
     undo,
     redo,
     escape: () => {
+      if (dragRef.current?.kind === "region") { clearRegionDrag(); return; }
       eraser.cancel();
       cancelHold();
       directEditor.cancel();
@@ -1125,8 +1190,9 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
           outline={cleanup.open || detectedPreview ? [] : eraser.preview ?? outline}
           estimatedEdgeRegions={store.estimatedEdgeRegions}
           selection={detectedReview.showing || correctionMode ? null : selection}
-          region={region}
+          region={regionPreview ?? region}
           regionActive={mode === "region"}
+          cropEdges={regionPreview ? [] : cropEdges}
           calibration={
             mode === "perspective" || mode === "measure"
               ? null
@@ -1183,6 +1249,8 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onLostPointerCapture={event => {
+            const drag = dragRef.current;
+            if (drag?.kind === "region" && drag.pointerId === event.pointerId) clearRegionDrag();
             if (clickRef.current?.pointerId === event.pointerId) clickRef.current = null;
             eraser.lostCapture(event.pointerId);
             if (event.pointerId === correctionPointer.current) cancelStroke();
@@ -1208,7 +1276,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
 
       {imageUrl && (
         <>
-          <CanvasToolbar position="top-left" className="pointer-events-none max-md:flex-nowrap [&_button]:pointer-events-auto">
+          <CanvasToolbar position="top-left" className="trace-mode-tools pointer-events-none max-md:flex-nowrap [&_button]:pointer-events-auto">
             {correctionMode ? <CorrectionTools tool={correctionMode} busy={processing} atLimit={atMarkLimit} hasMarks={store.detectionHints.length > 0}
               onTool={tool => { cancelStroke(); setSelectedBrush(tool); }} onClear={() => onCorrection?.([])}
               onDone={finishCorrection} /> : isMobile ? <>
@@ -1316,7 +1384,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
             <div className="max-h-[60vh] w-full overflow-y-auto rounded-xl border bg-background p-4 shadow-lg md:w-[23rem]" role="region" aria-label="Smooth outline preview">{cleanup.controls}</div>
           </div>}
 
-          <CanvasToolbar position="bottom-right">
+          <CanvasToolbar position="bottom-right" className="trace-zoom-tools">
             <IconButton
               icon={ZoomOut}
               label="Zoom out (-)"
@@ -1371,7 +1439,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, estimatedEdgeFocusR
             meant an export started mid-process silently lost the ruler.
           */}
           {processing && (
-            <div className="absolute left-1/2 top-32 md:top-14 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur">
+            <div className="pointer-events-none absolute left-1/2 top-32 md:top-14 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Tracing…
             </div>

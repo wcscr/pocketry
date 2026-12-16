@@ -416,7 +416,7 @@ function jigDialogButton(label: string): HTMLButtonElement {
 function openMobileProperties() {
   const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === text)!;
   if (!document.querySelector('.mobile-adjustment-tray')) React.act(() => button('Adjust').click());
-  React.act(() => button('All properties').click());
+  React.act(() => button('All settings').click());
 }
 
 function toolButton(container: HTMLElement, label: string) {
@@ -473,7 +473,7 @@ const browseSamples = async (container: HTMLElement) => {
   openSettingsSection(container, "project");
   await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
   openLibrarySettings();
-  await React.act(async () => sampleButton("Sample Library").click());
+  await React.act(async () => sampleButton("Open a sample").click());
 };
 
 const pocketFieldCases = [

@@ -14,10 +14,11 @@ export const MODEL_FORMATS = ["stl", "3mf", "3mf-multicolor", "3mf-bambu", "3mf-
 export type ModelFormat = typeof MODEL_FORMATS[number];
 
 /** Material partition settings and serialization shared by browser and Node. */
-export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFormat) {
+export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFormat | "3mf-prusa-transfer") {
   const label = binSizeLabel(exportProjectDoc.spec);
   const prusaColorPreview = format === "3mf-prusa";
-  const slicerCompatible = format === "3mf-bambu" || prusaColorPreview;
+  const prusaTransfer = format === "3mf-prusa-transfer";
+  const slicerCompatible = format === "3mf-bambu" || prusaColorPreview || prusaTransfer;
   const multicolor = format === "3mf-multicolor" || slicerCompatible;
   const materials = exportProjectDoc.materials ?? DEFAULT_BIN_MATERIALS;
   const { binColor, pocketFloorColor, stackingRimColor, labelBackgroundColor } = materials;
@@ -53,7 +54,10 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
   };
   const extension: "stl" | "3mf" = format === "stl" ? "stl" : "3mf";
   const variant = prusaColorPreview ? "prusa-color-preview" : slicerCompatible ? "compatible-multicolor" : multicolor ? "multicolor" : "";
-  const displayFormat = prusaColorPreview ? "a Prusa color preview 3MF" : slicerCompatible ? "a Bambu multi-color 3MF" : multicolor ? "a multi-color 3MF" : format.toUpperCase();
+  const displayFormat = prusaTransfer ? "a painted Prusa 3MF"
+    : prusaColorPreview ? "a Prusa color preview 3MF"
+    : slicerCompatible ? "a Bambu multi-color 3MF"
+    : multicolor ? "a multi-color 3MF" : format.toUpperCase();
   const serialize = (result: BuildBinResult): Uint8Array => {
     if (format === "stl") {
       return new Uint8Array(writeBinarySTL(
@@ -125,7 +129,7 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
           title: `Pocketry multi-color Gridfinity bin ${label}`,
           assemble: true,
           combineObjects: slicerCompatible,
-          prusaPaint: slicerCompatible,
+          prusaPaint: prusaTransfer ? "with-palette" : slicerCompatible,
           prusaColorPreview,
         },
       );

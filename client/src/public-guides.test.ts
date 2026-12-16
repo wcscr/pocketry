@@ -18,6 +18,32 @@ const sampleRoute = (id: string) => `/samples/${id.replace(/^pocketry-sample-/, 
 const sampleIndex = () => parseHtml(built.get("samples/index.html")!);
 
 describe("public Pocketry guides", () => {
+  it("links the first-bin video from both the quick start and README", () => {
+    const video = "https://youtu.be/0zuNKlrABJk";
+    const guide = parseHtml(read("public/quick-start/index.html"));
+    const shortcut = guide.querySelector<HTMLAnchorElement>('header nav a[href="https://github.com/wcscr/pocketry"] + a');
+    expect(shortcut?.textContent).toBe("Tutorial");
+    const link = guide.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
+    expect(link?.textContent).toContain("TUTORIAL: Your first Gridfinity bin");
+    for (const anchor of [shortcut, link]) {
+      expect(anchor?.getAttribute("href")).toBe(video);
+      expect(anchor?.target).toBe("_blank");
+      expect(anchor?.relList.contains("noopener")).toBe(true);
+      expect(anchor?.relList.contains("noreferrer")).toBe(true);
+    }
+    expect(read("../README.md")).toContain(`[TUTORIAL: Your first Gridfinity bin](${video})`);
+  });
+
+  it("matches the editor's current fit, export and backup choices", () => {
+    const guide = parseHtml(read("public/quick-start/index.html")).body.textContent;
+    for (const label of ["Extra pocket clearance", "Save 3MF", "One color", "Separate parts", "Painted model for Bambu",
+      "Prusa project preview", "Download editable backup", "Save to Library", "All settings"]) expect(guide).toContain(label);
+    expect(guide).toContain("Library → Open a sample");
+    expect(sampleIndex().body.textContent).toContain("Save and open");
+    expect(sampleIndex().body.textContent).not.toContain("Save to Library");
+    expect(sampleIndex().body.textContent).toContain("Download editable backup");
+    expect(sampleIndex().body.textContent).toContain("Import library");
+  });
   it.each(guides)("serves indexable guide content and editor links at %s", (route) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
     expect(guide.title).toContain("Pocketry");
@@ -79,6 +105,18 @@ describe("public Pocketry guides", () => {
           expected,
         );
       }
+    }
+  });
+
+  it("links the ULTIM8™ organizer to the same manufacturer page on GitHub and in the catalog", () => {
+    const url = "https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order";
+    const slug = "ultim8-accessory-bin";
+    const page = parseHtml(built.get(`samples/${slug}/index.html`)!);
+    expect(page.querySelector("h1")?.textContent).toContain("ULTIM8™ JIG");
+    const link = page.querySelector(`a[href="${url}"]`);
+    expect(link?.textContent).toContain("ULTIM8™ JIG Deluxe Kit");
+    for (const path of ["README.md", `${slug}/README.md`]) {
+      expect(read(`../samples/${path}`)).toContain(`](${url})`);
     }
   });
 
@@ -150,6 +188,7 @@ describe("public Pocketry guides", () => {
       input.dispatchEvent(new Event("input"));
       return visible();
     }
+    expect(search("ULTIM8 JIG")).toEqual(["ultim8-accessory-bin"]);
     expect(search("wiha PH1 60mm")).toEqual(["wiha-60mm-drivers"]);
     expect(search("Wiha 26199")).toEqual(["wiha-40mm-drivers", "wiha-50mm-drivers", "wiha-60mm-drivers"]);
     expect(search("Wiha 26192")).toEqual(["wiha-drivers"]);

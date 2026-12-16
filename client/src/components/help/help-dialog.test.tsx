@@ -8,6 +8,36 @@ import Ultim8Help from "@/pages/ultim8-help";
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
+it.each([["/", "Trace"], ["/bin", "Bin"]])("puts the current %s task first and keeps navigation inside Help", async (path, first) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const route = memoryLocation({ path, record: true });
+  const host = document.createElement("div"); document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await React.act(async () => root.render(<Router hook={route.hook}><HelpDialog open onOpenChange={() => {}} /></Router>));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const index = dialog.querySelector<HTMLElement>('[aria-label="Help index"]')!;
+    expect(document.activeElement).toBe(index);
+    const links = [...index.querySelectorAll<HTMLAnchorElement>("a")];
+    expect(links[0].textContent).toBe(first);
+    expect(links[0].getAttribute("aria-current")).toBe("location");
+    expect(new Set(links.map(link => link.textContent))).toEqual(new Set(["Trace", "Bin", "Projects and backups", "Export", "Shortcuts"]));
+    for (const link of links) {
+      React.act(() => link.click());
+      const target = dialog.querySelector<HTMLElement>(link.hash)!;
+      expect(document.activeElement).toBe(target);
+      expect(target.tabIndex).toBe(-1);
+      const back = target.parentElement!.querySelector<HTMLAnchorElement>('a[href="#help-index"]')!;
+      React.act(() => back.click());
+      expect(document.activeElement).toBe(index);
+    }
+    expect(route.history).toEqual([path]);
+    for (const name of ["Library → Open a sample", "Save and open", "Discard draft and open", "Download editable backup", "Painted model for Bambu", "Extra pocket clearance", "Find tools and settings", "All settings"]) {
+      expect(dialog.textContent).toContain(name);
+    }
+  } finally { React.act(() => root.unmount()); }
+});
+
 it("invites AI assistants to draft feedback and links to the private form", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"); document.body.appendChild(host);
@@ -35,11 +65,13 @@ it("keeps GitHub feedback available in Help after the welcome has been dismissed
   try {
     await React.act(async () => { root.render(<HelpDialog open onOpenChange={() => {}} />); });
     const dialog = document.querySelector('[role="dialog"]')!;
-    for (const route of ["/quick-start/", "/samples/"]) {
+    for (const route of ["/quick-start/", "/samples/", "https://youtu.be/0zuNKlrABJk"]) {
       const guide = dialog.querySelector<HTMLAnchorElement>(`a[href="${route}"]`);
       expect(guide?.target).toBe("_blank");
       expect(guide?.rel).toContain("noopener");
     }
+    const email = dialog.querySelector('a[href="mailto:pocketryapp@gmail.com"]');
+    expect(email?.textContent).toBe("pocketryapp@gmail.com");
     const github = dialog.querySelector('a[href="https://github.com/wcscr/pocketry/issues/new"]');
     expect(github?.getAttribute("target")).toBe("_blank");
     expect(github?.getAttribute("rel")).toContain("noopener");

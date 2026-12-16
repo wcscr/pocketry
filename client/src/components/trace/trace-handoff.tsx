@@ -1,3 +1,4 @@
+import { clearanceSummary } from "@/lib/gridfinity/clearance-summary";
 import { useRef } from "react";
 import { useLocation } from "wouter";
 import { exportScale } from "@/lib/export/scale";
@@ -61,13 +62,17 @@ export type TraceHandoff = ReturnType<typeof useTraceHandoff>;
 
 /** Explain the destination and the photo-relative placement without extra choices. */
 export function TraceHandoffOptions({ handoff }: { handoff: TraceHandoff }) {
+  const { outline, margin } = useTrace();
   return <div className="space-y-1 text-xs text-muted-foreground">
     <p className="truncate" title={handoff.destinationName}>
       {handoff.destinationStatus === "loading" ? "Reading destination…"
         : handoff.destinationStatus === "error" ? "Open Bin to resolve the project storage problem."
         : <>Adding to: {handoff.destinationName}</>}
     </p>
-    <p>Pockets and holes stay separate and editable in Bin.</p>
-    <p>Positions from the photo are preserved, including overlaps.</p>
+    {!!outline.length && <p>{clearanceSummary({ traceMarginMm: margin ?? 0 }, { clearanceMm: 0, scaleX: 1, scaleY: 1 })}</p>}
+    <div className="space-y-1 [@media(max-height:700px)_and_(max-width:1023px)]:sr-only">
+      <p>Pockets and holes stay separate and editable in Bin.</p>
+      <p>Positions from the photo are preserved, including overlaps.</p>
+    </div>
   </div>;
 }

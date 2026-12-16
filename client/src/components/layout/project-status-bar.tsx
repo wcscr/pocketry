@@ -13,7 +13,7 @@ export function ProjectStatusBar() {
   const actions = useProjectActivityActions();
   const [, navigate] = useLocation();
   const route = useAppRoute();
-  const { setLibraryRequested, setNewProjectRequested, setProjectStatusHost, hasWorkspaceProjectStatus } = usePanelState();
+  const { requestLibrary, setNewProjectRequested, setProjectStatusHost, hasWorkspaceProjectStatus } = usePanelState();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const recoveries = activity?.recoveryBackups ?? [];
   useEffect(() => { if (recoveries.length < 2) setRecoveryOpen(false); }, [recoveries.length]);
@@ -32,19 +32,18 @@ export function ProjectStatusBar() {
     return () => { document.title = previous; };
   }, [name, route, isTraceRoute]);
   if (!activity) return null;
-  const openLibrary = () => { setLibraryRequested(true); navigate("/bin"); };
   const hasUnsavedWork = recoveries.length > 0 || (activity.status === "error" && activity.hasDocument);
   return <div className="shrink-0 border-b px-2 md:px-3" data-testid="global-project-status">
     <div className="flex min-h-12 flex-wrap items-center gap-2">
     <div ref={setProjectStatusHost} className={hasWorkspaceProjectStatus ? "min-w-0 flex-[1_1_10rem]" : "hidden"} />
     {!hasWorkspaceProjectStatus && <button type="button" className="min-h-11 min-w-0 flex-[1_1_10rem] rounded px-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label={`Manage project: ${name}`} aria-haspopup="dialog" onClick={openLibrary}>
+      aria-label={`Manage project: ${name}`} aria-haspopup="dialog" onClick={event => requestLibrary(event.currentTarget)}>
       <span className="block truncate text-xs font-medium" title={name}>Project: {name}</span>
       <span role="status" className={`block text-xs ${activity.status === "error" ? "text-destructive" : "text-muted-foreground"}`}>{projectActivityLabel(activity)}</span>
     </button>}
-    {isWorkspace && <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-1.5"
+    {isWorkspace && <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-1.5 max-sm:w-11 max-sm:p-0"
       onClick={() => { setNewProjectRequested(true); navigate("/bin"); }}>
-      <FilePlus2 className="h-4 w-4" aria-hidden="true" />{isTraceRoute ? "New bin project" : "New project"}
+      <FilePlus2 className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">{isTraceRoute ? "New bin project" : "New project"}</span>
     </Button>}
     {hasUnsavedWork && (recoveries.length < 2 ? <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-40 shrink-0 whitespace-normal text-destructive"
       title={`Download unsaved work: ${recoveries[0]?.name ?? name}`}

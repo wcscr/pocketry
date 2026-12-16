@@ -7,9 +7,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Turnstile } from "@/components/help/turnstile";
 import { TRACE_REPORT_SEND_PHOTO_MAX_MIB } from "@shared/trace-photo-report-schema";
+import { FEEDBACK_EMAIL } from "@/lib/feedback-contact";
 import { createTracePhotoSubmission, traceReportPhoto, traceReportWillResize,
-  TRACE_REPORT_EMAIL, TRACE_REPORT_NOTE_LIMIT } from "@/lib/trace-photo-report";
-import { hasPendingManualCalibration, useTrace, type TraceState } from "@/state/trace-store";
+  TRACE_REPORT_NOTE_LIMIT } from "@/lib/trace-photo-report";
+import { useTrace, type TraceState } from "@/state/trace-store";
 
 const CONFIG_ERRORS = {
   timeout: "Connecting to photo reporting took too long.",
@@ -17,8 +18,8 @@ const CONFIG_ERRORS = {
   unsupported: "This installation does not provide in-app photo reporting.",
 };
 
-/** A prominent Outline action, with a fallback before scale or region setup. */
-export function TracePhotoReport({ placement = "fallback" }: { placement?: "controls" | "fallback" }): JSX.Element | null {
+/** One stable action from photo load through outline review. */
+export function TracePhotoReport({ compact }: { compact?: boolean }): JSX.Element | null {
   const trace = useTrace();
   const [snapshot, setSnapshot] = useState<TraceState | null>(null);
   const [note, setNote] = useState("");
@@ -58,9 +59,7 @@ export function TracePhotoReport({ placement = "fallback" }: { placement?: "cont
     return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [snapshot, configAttempt]);
 
-  const outlineControlsReady = !!trace.calibration && !trace.pendingAutoCalibration &&
-    !hasPendingManualCalibration(trace) && !!trace.region && trace.region.width > 5 && trace.region.height > 5;
-  if (!trace.imageUrl || (placement === "fallback" && outlineControlsReady)) return null;
+  if (!trace.imageUrl) return null;
   const preview = snapshot && traceReportPhoto(snapshot);
   const resizeNeeded = traceReportWillResize(preview);
 
@@ -94,13 +93,12 @@ export function TracePhotoReport({ placement = "fallback" }: { placement?: "cont
     setSnapshot(open ? trace : null);
     if (open) { setNote(""); setReplyEmail(""); setSiteKey(""); setConfigError(null); setToken(""); setError(""); setSent(false); }
   }}>
-    <div className={placement === "controls" ? "border-t pt-2" : "order-last flex shrink-0 justify-end px-3 py-2"}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className={placement === "controls" ? "w-full" : "min-h-10 max-md:min-h-11"}>
-          <MessageSquareWarning className="h-4 w-4" aria-hidden />Report tracing problem
-        </Button>
-      </DialogTrigger>
-    </div>
+    <DialogTrigger asChild>
+      <Button variant="ghost" size="sm" className="h-11 min-w-11 shrink-0 px-2" title="Report tracing problem">
+        <MessageSquareWarning className="h-4 w-4" aria-hidden />
+        <span className={compact ? "sr-only" : undefined}>Report tracing problem</span>
+      </Button>
+    </DialogTrigger>
     <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto [&>button:last-child]:h-11 [&>button:last-child]:w-11"
       onOpenAutoFocus={() => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
       onCloseAutoFocus={event => { event.preventDefault(); if (returnFocus.current?.isConnected) returnFocus.current.focus(); }}>
@@ -114,7 +112,7 @@ export function TracePhotoReport({ placement = "fallback" }: { placement?: "cont
       </div> : <form onSubmit={event => { void submit(event); }} className="space-y-4">
         <fieldset disabled={sending} className="space-y-4">
           <p className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
-            <strong>Sending shares your {resizeNeeded ? "resized" : "original"} photo with the project maintainer at {TRACE_REPORT_EMAIL}.</strong>{" "}
+            <strong>Sending shares your {resizeNeeded ? "resized" : "original"} photo with the project maintainer ({FEEDBACK_EMAIL}).</strong>{" "}
             The report also includes your tracing settings, outline, app version, browser details, description, and optional email address.
             {resizeNeeded
               ? ` Pocketry resizes a copy on your device to fit the ${TRACE_REPORT_SEND_PHOTO_MAX_MIB} MiB limit. The copy omits the original embedded metadata.`
@@ -138,13 +136,13 @@ export function TracePhotoReport({ placement = "fallback" }: { placement?: "cont
           {siteKey && <Turnstile resetKey={challenge} siteKey={siteKey} onToken={setToken}
             onError={() => setError("The spam check could not load. Check your connection or content blocker, then retry.")} />}
           {error && <div role="alert" className="space-y-2 text-sm"><p>{error}</p>
-            <a className="inline-block underline" href={`mailto:${TRACE_REPORT_EMAIL}`}>Email the maintainer</a>
+            <a className="inline-block underline" href={`mailto:${FEEDBACK_EMAIL}`}>Email the maintainer</a>
             {siteKey && <Button type="button" variant="outline" className="min-h-11" onClick={() => { setToken(""); setError(""); setChallenge(value => value + 1); }}>Retry spam check</Button>}
           </div>}
           {configError && <div role="alert" className="space-y-2 text-sm">
             <p>{CONFIG_ERRORS[configError]}</p>
             <p>Email issues or recommendations to the maintainer at{" "}
-              <a className="underline" href={`mailto:${TRACE_REPORT_EMAIL}`}>{TRACE_REPORT_EMAIL}</a>.
+              <a className="underline" href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>.
             </p>
             {configError !== "unsupported" && <Button type="button" variant="outline" className="min-h-11" onClick={() => {
               setConfigError(null);

@@ -1,6 +1,7 @@
 import "@/lib/project/mock-storage";
 import { beforeEach, expect, it, vi } from "vitest";
 import { PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
+import { sampleDetails } from "./sample-details";
 import { loadSampleLibrary, parseSampleLibrary } from "./samples";
 import { exportProjectLibrary, importProjectLibrary, loadProjectDoc, saveProjectToLibrary } from "./persist";
 
@@ -17,10 +18,12 @@ beforeEach(async () => { memory.clear(); await loadProjectDoc(); });
 it("loads and migrates every bundled sample without writing to the browser library", async () => {
   const before = new Map(memory);
   const samples = await loadSampleLibrary();
-  expect(samples.projects).toHaveLength(17);
-  expect(new Set(samples.projects.map(project => project.id)).size).toBe(17);
+  expect(samples.projects).toHaveLength(18);
+  expect(new Set(samples.projects.map(project => project.id)).size).toBe(samples.projects.length);
   for (const project of samples.projects) {
     expect(project.doc.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(sampleDetails.get(project.id)?.description).toBeTruthy();
+    expect(project).not.toHaveProperty("details");
     expect(project.doc.name).toBe(project.name);
     expect(project.doc.cutouts.length).toBeGreaterThan(0);
   }
@@ -34,10 +37,10 @@ it("adds the full collection without replacing an existing project or its active
   const before = await exportProjectLibrary();
   const active = await loadProjectDoc();
   const result = await importProjectLibrary(samples, "merge");
-  expect(result.imported).toBe(17);
+  expect(result.imported).toBe(samples.projects.length);
   expect(result.renamed).toBe(1);
   expect(result.library.activeProjectId).toBe(existing.activeProjectId);
-  expect(result.library.projects).toHaveLength(18);
+  expect(result.library.projects).toHaveLength(samples.projects.length + 1);
   expect(await loadProjectDoc()).toEqual(active);
   const exported = await exportProjectLibrary();
   expect(exported.projects.find(project => project.id === existing.activeProjectId)).toEqual(before.projects[0]);

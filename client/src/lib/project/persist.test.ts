@@ -586,6 +586,23 @@ describe("project file imports", () => {
     expect((await openProjectFromLibrary(imported.project.id)).doc).toEqual({ ...importedDoc, keepBinSize: false });
   });
 
+  it("saves a draft and imports the sample atomically without overwriting same-name designs", async () => {
+    await saveProjectToLibrary(DOC, "Untitled project", null);
+    await startNewProject(WIDE_DOC);
+    const previous = await loadProjectDoc();
+    const sample = { ...DOC, name: "Untitled project" };
+    vi.mocked(setMany).mockRejectedValueOnce(new Error("Storage is full"));
+    await expect(importProjectToLibrary(sample, WIDE_DOC)).rejects.toThrow("Storage is full");
+    expect(await loadProjectDoc()).toEqual(previous);
+    expect((await loadProjectLibrary()).projects).toHaveLength(1);
+    const result = await importProjectToLibrary(sample, { ...WIDE_DOC, name: undefined });
+    const [original, draft, imported] = result.library.projects;
+    expect([original.name, draft.name, imported.name]).toEqual(["Untitled project", "Untitled project (recovered)", "Untitled project (imported)"]);
+    expect(result.library.activeProjectId).toBe(imported.id);
+    expect((await openProjectFromLibrary(draft.id)).doc.spec).toEqual(WIDE_DOC.spec);
+    expect((await openProjectFromLibrary(original.id)).doc.spec).toEqual(DOC.spec);
+  });
+
   it("keeps same-name imports independent, including case-insensitive collisions and repeated imports", async () => {
     const original = await saveProjectToLibrary(DOC, "Tools", null);
     const first = await importProjectToLibrary({ ...WIDE_DOC, name: "tools" });

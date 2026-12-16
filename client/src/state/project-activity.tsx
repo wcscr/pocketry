@@ -5,7 +5,10 @@ import { prepareProjectExport } from "@/lib/project/export";
 import { downloadBlob } from "@/lib/download";
 import { projectDestinationKey } from "@/lib/project/destination";
 
+export type FolderStatus = { name?: string; confirmed: boolean };
+
 export interface ProjectActivity {
+  folder?: FolderStatus;
   name: string | null;
   activeProjectId: string | null;
   status: "loading" | "saving" | "saved" | "error";
@@ -76,7 +79,7 @@ export function ProjectActivityProvider({ children }: { children: ReactNode }) {
     void readProjectOverview().then(({ doc, activeProjectId, folderDraft }) => {
       if (cancelled || published.current) return;
       backup.current = doc;
-      setActivity({ name: folderDraft?.name ?? doc?.name ?? null, activeProjectId, status: "saved", error: null, hasDocument: !!doc, destinationKey: projectDestinationKey(doc, activeProjectId) });
+      setActivity({ folder: folderDraft ? { confirmed: false } : undefined, name: folderDraft?.name ?? doc?.name ?? null, activeProjectId, status: "saved", error: null, hasDocument: !!doc, destinationKey: projectDestinationKey(doc, activeProjectId) });
     }).catch(cause => {
       if (cancelled || published.current) return;
       setActivity({ ...INITIAL, status: "error", error: cause instanceof Error ? cause.message : "Could not read projects in this browser. Open the browser library to recover your work." });
@@ -91,10 +94,20 @@ export function ProjectActivityProvider({ children }: { children: ReactNode }) {
 export const useProjectActivity = () => useContext(ActivityContext);
 export const useProjectActivityActions = () => useContext(ActionsContext);
 
-export function projectActivityLabel(activity: ProjectActivity): string {
-  if (activity.status === "loading") return "Opening project…";
-  if (activity.status === "error") return "Project storage needs attention";
-  if (activity.status === "saving") return "Saving locally…";
-  if (!activity.hasDocument) return "No bin project yet";
-  return activity.activeProjectId ? "Saved in this browser" : "Draft saved in this browser";
+type SaveState = Pick<ProjectActivity, "status" | "activeProjectId" | "hasDocument" | "folder">;
+
+/** Only a successful folder operation can confirm the current revision. */
+export function projectActivityLabel({ status, activeProjectId, hasDocument, folder }: SaveState): string {
+  if (status === "loading") return "Opening project…";
+  if (status === "error") return hasDocument ? "Could not save. Download unsaved work." : "Project storage needs attention";
+  if (status === "saving") return "Saving…";
+  if (!hasDocument) return "No bin project yet";
+  if (folder) return folder.confirmed
+    ? `Saved to folder${folder.name ? " · " + folder.name : ""}`
+    : "Draft in this browser · Folder update pending";
+  return activeProjectId ? "Saved to Library in this browser" : "Draft autosaved in this browser · not in Library";
+}
+
+export function projectActionLabel(folder: boolean, active: boolean): string {
+  return folder ? "Save to local folder" : active ? "Rename" : "Save to Library";
 }

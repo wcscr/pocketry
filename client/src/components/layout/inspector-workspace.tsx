@@ -3,7 +3,6 @@ import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { canHandleCanvasShortcut } from "@/lib/canvas-keyboard";
-import { MobileCanvasOverlayContext } from "./mobile-canvas-overlay";
 import { useWorkspaceViewport } from "@/hooks/use-workspace-viewport";
 import { MobileWorkspaceActionsContext } from "./mobile-workspace-actions";
 import { CanvasReturnButton } from "./canvas-return-button";
@@ -11,25 +10,27 @@ import { CollapsedPanelRail } from "./collapsed-panel-rail";
 
 /** Objects and properties have stable homes. Mobile sheets are siblings of the
  * canvas: resizing or opening a sheet never remounts or transforms the canvas. */
-export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPanelOpenChange, inspectorRequest, header, toolbar, canvasEditingMode, panelTitle = "Workflow", mobileActions, onOverlayRoot }: {
+export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPanelOpenChange, controlsRequest, inspectorRequest, header, toolbar, canvasEditingMode, panelTitle = "Workflow", mobileActions }: {
   panel: ReactNode; canvas: ReactNode; inspector: ReactNode; header?: ReactNode; toolbar?: ReactNode;
   panelOpen: boolean; onPanelOpenChange: (open: boolean) => void;
   panelTitle?: string;
+  controlsRequest?: unknown;
   inspectorRequest: number; canvasEditingMode?: string;
-  mobileActions?: ReactNode; onOverlayRoot?: (element: HTMLDivElement | null) => void;
+  mobileActions?: ReactNode;
 }): JSX.Element {
   const { width, height, availableHeight, phone } = useWorkspaceViewport();
   const compact = width < 1100;
   const landscapeSide = phone && width >= 560 && width > height;
   const [compactPane, setCompactPane] = useState<"objects" | "properties" | null>(null);
   const [rightOpen, setRightOpen] = useState(true);
-  const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
-  useEffect(() => { onOverlayRoot?.(overlayRoot); }, [overlayRoot, onOverlayRoot]);
   const previousPanelOpen = useRef(panelOpen);
   useEffect(() => {
     if (previousPanelOpen.current !== panelOpen) setCompactPane(pane => panelOpen ? "objects" : pane === "objects" ? null : pane);
     previousPanelOpen.current = panelOpen;
   }, [panelOpen]);
+  // Back to Canvas closes a compact sheet without changing the desktop
+  // preference. A fresh request must reopen it even when panelOpen is true.
+  useEffect(() => { if (controlsRequest) setCompactPane("objects"); }, [controlsRequest]);
   useEffect(() => { if (inspectorRequest) { setRightOpen(true); setCompactPane("properties"); } }, [inspectorRequest]);
   useEffect(() => { if (canvasEditingMode && canvasEditingMode !== "placement") setCompactPane(null); }, [canvasEditingMode]);
   const leftVisible = compact ? compactPane === "objects" : panelOpen;
@@ -38,6 +39,13 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && focused.closest('[hidden], [inert]')) focused.blur();
   }, [leftVisible, rightVisible, phone]);
+  useEffect(() => {
+    if (!phone || !rightVisible || !inspectorRequest) return;
+    const inspector = document.getElementById("objects-panel");
+    const scroll = inspector?.querySelector<HTMLElement>('[data-testid="inspector-scroll"]');
+    if (scroll) scroll.scrollTop = 0;
+    inspector?.querySelector<HTMLElement>('[data-testid="inspector-properties-header"] h3')?.focus({ preventScroll: true });
+  }, [phone, rightVisible, inspectorRequest]);
   const showLeftRestore = !compact && !leftVisible;
   const showRightRestore = !compact && !rightVisible;
   const toggleLeft = useCallback(() => {
@@ -56,7 +64,7 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
   }, [phone, toggleLeft]);
   const toggleRight = () => { if (compact) setCompactPane(rightVisible ? null : "properties"); else setRightOpen(!rightOpen); };
   const collapseClass = "absolute right-1 top-1 z-40 h-11 w-11";
-  return <MobileCanvasOverlayContext.Provider value={overlayRoot}>
+  return <MobileWorkspaceActionsContext.Provider value={phone ? { toggleWorkflow: toggleLeft, showCanvas: () => setCompactPane(null) } : null}>
     <div className={cn("flex h-full min-h-0 flex-col", phone && "compact-canvas")} style={{ maxHeight: Math.max(120, availableHeight - 56) }} data-testid="inspector-workspace">
       {header && <div className={cn("shrink-0 border-b bg-background", phone && "hidden")}>{header}</div>}
       <div className="relative grid min-h-0 flex-1" style={{ gridTemplateColumns: `${!phone && leftVisible ? "min(280px, max(0px, calc(100% - 480px)))" : showLeftRestore ? "32px" : "0px"} minmax(0,1fr) ${!phone && rightVisible ? "min(340px, max(0px, calc(100% - 480px)))" : showRightRestore ? "32px" : "0px"}` }}>
@@ -71,9 +79,9 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
           {toolbar && <div className="flex min-h-11 shrink-0 items-center border-b bg-background px-1" aria-label="Editing tools">{toolbar}</div>}
           <div className={cn("flex min-h-0 flex-1", landscapeSide ? "flex-row" : "flex-col")}>
           <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden" data-testid="inspector-workspace-canvas">
-            {canvas}<div ref={setOverlayRoot} className="pointer-events-none absolute inset-0 z-30" />
+            {canvas}
           </div>
-          {phone && mobileActions && <div className={cn("mobile-workspace-actions shrink-0 overflow-y-auto border-t bg-background p-2", landscapeSide && "w-60 border-l border-t-0")} data-testid="mobile-workspace-actions"><MobileWorkspaceActionsContext.Provider value={{ toggleWorkflow: toggleLeft, showCanvas: () => setCompactPane(null) }}>{mobileActions}</MobileWorkspaceActionsContext.Provider></div>}
+          {phone && mobileActions && <div className={cn("mobile-workspace-actions shrink-0 overflow-y-auto border-t bg-background p-2", landscapeSide && "w-60 border-l border-t-0")} data-testid="mobile-workspace-actions">{mobileActions}</div>}
           </div>
         </div>
         {showRightRestore && <CollapsedPanelRail label="Properties" side="right" controls="objects-panel" onExpand={toggleRight} className="col-start-3 row-start-1" testId="properties-restore-rail" />}
@@ -88,5 +96,5 @@ export function InspectorWorkspace({ panel, canvas, inspector, panelOpen, onPane
         <Button variant={rightVisible ? "secondary" : "ghost"} className="h-11 flex-1 gap-2" aria-expanded={rightVisible} aria-controls="objects-panel" onClick={toggleRight}><PanelRightOpen className="h-4 w-4" />All properties</Button>
       </nav>}
     </div>
-  </MobileCanvasOverlayContext.Provider>;
+  </MobileWorkspaceActionsContext.Provider>;
 }

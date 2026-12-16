@@ -1,12 +1,12 @@
 import { parentPort, workerData } from "node:worker_threads";
-import type { Point, Rect } from "../../shared/geometry/types";
+import type { Rect } from "../../shared/geometry/types";
 import { LibraryError, type LibraryErrorCode } from "../../shared/project-library/format";
-import type { TraceContourEdit } from "./contour-edits";
 import {
   editTraceOutlineInNode,
   inspectPhotoInNode,
   tracePhotoInNode,
   type CalibrationOverride,
+  type EditTraceOutlineInput,
   type EditTraceOutlineRuntimeResult,
   type InspectPhotoRuntimeResult,
   type TracePhotoRuntimeResult,
@@ -33,21 +33,7 @@ export type TraceWorkerTask =
       includeVertices?: boolean;
       includeInlineJpeg?: boolean;
     }
-  | {
-      kind: "edit-trace-outline";
-      svgText?: string;
-      contours?: { outer: Point[]; holes?: Point[][] }[];
-      workingSizePx?: { width: number; height: number };
-      mmPerPx?: number;
-      photoBytes?: Uint8Array;
-      roi?: Rect;
-      viewCropPx?: Rect;
-      calibrationOverride?: CalibrationOverride;
-      edits: TraceContourEdit[];
-      annotateVertices?: boolean;
-      includeVertices?: boolean;
-      includeInlineJpeg?: boolean;
-    };
+  | ({ kind: "edit-trace-outline" } & EditTraceOutlineInput);
 
 export type TraceWorkerReply =
   | { ok: true; result: InspectPhotoRuntimeResult | TracePhotoRuntimeResult | EditTraceOutlineRuntimeResult }
@@ -80,20 +66,7 @@ const port = parentPort!;
         includeInlineJpeg: task.includeInlineJpeg,
       });
     } else {
-      result = await editTraceOutlineInNode({
-        svgText: task.svgText,
-        contours: task.contours,
-        workingSizePx: task.workingSizePx,
-        mmPerPx: task.mmPerPx,
-        photoBytes: task.photoBytes,
-        roi: task.roi,
-        viewCropPx: task.viewCropPx,
-        calibrationOverride: task.calibrationOverride,
-        edits: task.edits,
-        annotateVertices: task.annotateVertices,
-        includeVertices: task.includeVertices,
-        includeInlineJpeg: task.includeInlineJpeg,
-      });
+      result = await editTraceOutlineInNode(task);
     }
     const transferable =
       result.overlayPng.byteOffset === 0 &&

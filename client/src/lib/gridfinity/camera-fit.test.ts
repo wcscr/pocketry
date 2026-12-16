@@ -3,6 +3,18 @@ import { describe, expect, it } from "vitest";
 import { fitDistanceMm } from "./camera-fit";
 
 describe("fitDistanceMm", () => {
+  it.each([
+    { widthMm: 655, lengthMm: 42, heightMm: 44 },
+    { widthMm: 42, lengthMm: 42, heightMm: 210 },
+    { widthMm: 100, lengthMm: 100, heightMm: 7 },
+    { widthMm: 210, lengthMm: 210, heightMm: 22, bottomZMm: -12 },
+  ])("keeps the whole model in the tighter frustum across rotation and panel toggles: %o", size => {
+    for (const aspect of [1024 / 768, 768 / 1024, 390 / 768, 75 / 900]) {
+      const distance = fitDistanceMm(size, 40, aspect);
+      const halfAngle = Math.atan(Math.tan(Math.PI / 9) * Math.min(1, aspect));
+      expect(distance * Math.sin(halfAngle)).toBeGreaterThan(Math.hypot(size.widthMm, size.lengthMm, size.heightMm) / 2);
+    }
+  });
   it("grows with the bin", () => {
     const small = fitDistanceMm({ widthMm: 83.5, lengthMm: 83.5, heightMm: 45 }, 40, 1.6);
     const large = fitDistanceMm({ widthMm: 293.5, lengthMm: 419.5, heightMm: 45 }, 40, 1.6);

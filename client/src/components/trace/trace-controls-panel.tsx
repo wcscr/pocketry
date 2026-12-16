@@ -62,7 +62,7 @@ import { cn } from "@/lib/utils";
 import { HelpHint } from "@/components/ui/help-hint";
 import { useToast } from "@/hooks/use-toast";
 import { useShapeLibrary } from "@/state/shape-library";
-import { hasPendingManualCalibration, useTrace } from "@/state/trace-store";
+import { hasPendingManualCalibration, useTrace, type TraceState } from "@/state/trace-store";
 
 import { CalibrationDownloads } from "./calibration-downloads";
 import { AutoCalibrationOptions } from "./auto-calibration-options";
@@ -108,6 +108,19 @@ export interface TraceControlsPanelProps {
     template: TemplateVariant,
     usePaperScale?: boolean | Calibration,
   ) => void;
+}
+
+/** The result follows the current history entry through Undo and Redo.
+ * Older recovery drafts can have an outline without detection provenance. */
+export function outlineSummary(store: TraceState, calibrated: boolean, hasRegion: boolean): string {
+  if (!calibrated) return "Set scale";
+  if (store.processingTask === "detecting-outline") return "Detecting…";
+  if (!store.outline.length) return hasRegion ? "No outline" : "Select region";
+  const entry = store.history.stack[store.history.index];
+  if (entry?.label === "Import outline" || entry?.label === "Replace outline with import") return "Imported";
+  if (entry?.hasManualEdits) return "Edited";
+  if (entry?.hasManualEdits === false && store.rawOutline.length && store.detectedImageUrl === store.imageUrl && store.imageUrl) return "Detected";
+  return "Outline ready";
 }
 
 const TRACE_SETTINGS_SECTION_DETAILS = TRACE_WORKFLOW_SECTIONS;
@@ -160,13 +173,15 @@ export function TraceControlsPanel({
     perspectiveCorrection,
     perspectiveOriginalImageUrl,
     region,
-    sensitivity,
     margin,
     processing,
   } = store;
   const { toast } = useToast();
   useEffect(() => {
     if (!active || !settingsSectionRequest) return;
+    // Output actions live directly in the workflow list. Leave the current
+    // properties in place when search focuses that group.
+    if (showSection && settingsSectionRequest.id === "trace-settings-output") return;
     if (showSection) showSection(settingsSectionRequest.id);
     else revealPanelSection(settingsSectionRequest.id, TRACE_SETTINGS_SECTION_DETAILS);
   }, [active, settingsSectionRequest, showSection]);
@@ -837,17 +852,7 @@ export function TraceControlsPanel({
           title="Outline"
           icon={Settings2}
           tone="blue"
-          summary={
-            !scale.mmPerPx || reviewingScale
-              ? "Set scale first"
-              : !hasDetectionRegion
-                ? "Set region first"
-                : sensitivity === 128
-                  ? "Auto"
-                  : sensitivity < 128
-                    ? `+${128 - sensitivity}`
-                    : `${128 - sensitivity}`
-          }
+          summary={outlineSummary(store, !!scale.mmPerPx && !reviewingScale, hasDetectionRegion)}
           defaultOpen={
             guidedSection === "detection" ||
             (guidedSection === null &&

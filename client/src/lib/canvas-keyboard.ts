@@ -32,7 +32,7 @@ export function canHandleCanvasShortcut(event: KeyboardEvent): boolean {
   // Command shortcuts have no native editing meaning on these controls.
   // Keep unmodified keys and text-entry/composite widgets with their owner.
   const command = (event.ctrlKey || event.metaKey) && !event.altKey &&
-    ["z", "y", "d", "a"].includes(event.key.toLowerCase());
+    ["z", "y", "d", "a", "k"].includes(event.key.toLowerCase());
   const commandControl = command && control?.matches([
     'button:not([role])', '[role="button"]', '[role="tab"]',
     '[role="switch"]', '[role="checkbox"]', '[role="radio"]',

@@ -17,19 +17,27 @@ type FolderDraftPublished = (target: FolderDraft, match: FolderDraftMatch) => Pr
 const LEGACY_STORAGE_KEY = "pocketry:library-storage";
 export const LIBRARY_STORAGE_KEY = "pocketry:library-storage:v2";
 
-/** Before 1.41, opting out left a dormant folder choice behind. Keep the library
+function legacyLibraryStorage(): LibraryStorage | null {
+  if (localStorage.getItem(LEGACY_STORAGE_KEY) !== "folder") return null;
+  return localStorage.getItem(EXPERIMENTAL_FEATURES_KEY) === "true" ? "folder" : "browser";
+}
+
+/** Before 1.44, opting out left a dormant folder choice behind. Keep the library
  * that was actually active, without touching the saved directory handle. */
 export function migrateLibraryStorage(): void {
   try {
-    if (localStorage.getItem(LIBRARY_STORAGE_KEY) !== null || localStorage.getItem(LEGACY_STORAGE_KEY) !== "folder") return;
-    const wasActive = localStorage.getItem(EXPERIMENTAL_FEATURES_KEY) === "true";
-    localStorage.setItem(LIBRARY_STORAGE_KEY, wasActive ? "folder" : "browser");
-  } catch { /* Browser storage remains the default when preferences are blocked. */ }
+    if (localStorage.getItem(LIBRARY_STORAGE_KEY) !== null) return;
+    const previous = legacyLibraryStorage();
+    if (previous) localStorage.setItem(LIBRARY_STORAGE_KEY, previous);
+  } catch { /* The provider can still read the old choice if only writes are blocked. */ }
 }
 
 export function useLibraryStorage() {
   const [storage, setStorage] = useState<LibraryStorage>(() => {
-    try { return localStorage.getItem(LIBRARY_STORAGE_KEY) === "folder" ? "folder" : "browser"; }
+    try {
+      const saved = localStorage.getItem(LIBRARY_STORAGE_KEY) ?? legacyLibraryStorage();
+      return saved === "folder" ? "folder" : "browser";
+    }
     catch { return "browser"; }
   });
   // A temporary loss of picker support must not erase the user's folder preference.
@@ -292,17 +300,25 @@ export function useFolderLibrary(enabled = true) {
     const selected = await writableFolder();
     const backup = await exportProjectLibrary();
     const existing = new Set((await new ConnectedLibrary(selected).list({ includeDeleted: true })).map(project => project.projectId));
+    let unreadable = 0;
     const changes = backup.projects.flatMap(project => {
       if (existing.has(project.id)) return [];
       try {
         return [{ projectId: project.id, name: project.name, doc: readFolderProject(project.doc), parents: [] }];
       } catch (error) {
         if (!(error instanceof LibraryError)) throw error;
+        unreadable++;
         return [];
       }
     });
-    if (!changes.length) { setMessage("No new readable browser projects to copy."); return; }
-    return startBatches(selected, crypto.randomUUID(), "copy", changes);
+    const added = changes.length ? await startBatches(selected, crypto.randomUUID(), "copy", changes) : 0;
+    if (added === undefined) return;
+    const existingCount = backup.projects.length - added - unreadable;
+    const summary = [added === 1 ? "Copied 1 project." : `Copied ${added} projects.`];
+    if (existingCount) summary.push(`Skipped ${existingCount} previously copied to this folder.`);
+    if (unreadable) summary.push(`Could not read ${unreadable}. Keep a full backup from Browser storage.`);
+    setMessage(backup.projects.length ? summary.join(" ") : "No named browser projects to copy.");
+    return added;
   });
 
   const importBackup = (input: unknown) => run(async () => {
