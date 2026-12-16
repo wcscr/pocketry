@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.2 — 2026-12-16
+
+- The local outline editor finds the original photo for automatically calibrated SVGs and warns when it uses a blank background.
+- The single-SVG bin planner can place a finger scoop across a narrow shaft when a central slot and an end scoop do not fit.
+- Local exports include a readable project name and keep format labels such as `fit-check` even for long names.
+
 ## 1.42.1 — 2026-12-15
 
 - Explained the four 3MF choices, illustrated both fit tests and added diagrams for the editor layouts.

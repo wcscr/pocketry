@@ -575,7 +575,8 @@ describe("node-trace-runtime and Node-portable processImage", () => {
     const imported = importSvgShape(editedInline.svgText, { name: "Sym Tool", id: "sym-1" });
     expect(imported.bboxMm.maxX - imported.bboxMm.minX).toBeCloseTo(editedInline.outlineSummary.widthMm, 0);
 
-    // Standalone edit preserves both sourcePhotoSha256 and calibration provenance (including hyphenated modes).
+    // Standalone edit preserves both sourcePhotoSha256 and calibration provenance (including hyphenated modes)
+    // and explicitly warns that the overlay rendered on a blank background without a photo.
     const standaloneFromCalibrated = await editTraceOutlineInNode({
       svgText: traced.svgText,
       edits: [{ type: "simplify", contourIndex: 0, toleranceMm: 0.4 }],
@@ -583,6 +584,7 @@ describe("node-trace-runtime and Node-portable processImage", () => {
     expect(standaloneFromCalibrated.sourcePhotoSha256).toBe(traced.sourceSha256);
     expect(standaloneFromCalibrated.svgText).toContain(`sourcePhotoSha256=${traced.sourceSha256}`);
     expect(standaloneFromCalibrated.svgText).toContain(`calibration=${traced.calibrationStatus}`);
+    expect(standaloneFromCalibrated.warnings.some(w => /blank background without a photo/i.test(w))).toBe(true);
 
     // Reopening a traced SVG against a different same-sized photo is rejected (no silent source rebinding).
     const otherPhotoBytes = await buildCalibratedSheetPhoto(38, 18, 4);
