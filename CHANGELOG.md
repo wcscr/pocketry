@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.42.3 — 2026-12-16
+
+- Added the domain verification file for Pocketry’s Printables Apps listing.
+
 ## 1.42.2 — 2026-12-16
 
 - The local outline editor finds the original photo for automatically calibrated SVGs and warns when it uses a blank background.
