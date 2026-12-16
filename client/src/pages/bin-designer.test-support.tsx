@@ -176,6 +176,10 @@ vi.mock("@/lib/project/persist", () => ({
   readProjectOverview: vi.fn(async () => ({ doc: null, activeProjectId: null })),
   loadProjectLibrary: vi.fn(async () => ({ activeProjectId: null, projects: [] })),
   saveProjectDoc: vi.fn(async () => true),
+  saveProjectDocResult: vi.fn(async (doc: ProjectDoc, id: string | null) =>
+    await ProjectPersistence.saveProjectDoc(doc, id) ? { success: true } : { success: false, error: new Error("Save failed") }),
+  keepBothProjects: vi.fn(),
+  saveRetainedProject: vi.fn(),
   prepareFolderSave: vi.fn(async () => {}),
   advanceFolderDraft: vi.fn(async () => ({ activeProjectId: null, projects: [] })),
   saveFolderDraft: vi.fn(async () => ({ activeProjectId: null, projects: [] })),
@@ -311,6 +315,9 @@ beforeEach(() => {
   binGeometryMock.hasStackingRim = true;
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(null);
   vi.mocked(ProjectPersistence.saveProjectDoc).mockResolvedValue(true);
+  vi.mocked(ProjectPersistence.keepBothProjects).mockReset();
+  vi.mocked(ProjectPersistence.saveRetainedProject).mockReset();
+  vi.mocked(ProjectPersistence.saveProjectDocResult).mockReset();
   vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({
     activeProjectId: null,
     projects: [],

@@ -46,6 +46,7 @@ import { projectDestinationKey } from "@/lib/project/destination";
 import { useBinGeometry } from "@/lib/gridfinity/use-bin-geometry";
 import ryobiReloadFixture from "@shared/gridfinity/fixtures/ryobi-split-reload.pocketry.json";
 import * as ProjectPersistence from "@/lib/project/persist";
+import { ProjectStorageConflictError } from "@/lib/project/storage";
 import { loadSampleLibrary } from "@/lib/project/samples";
 import { AppWelcome } from "@/components/layout/app-welcome";
 
@@ -349,6 +350,69 @@ describe("BinDesignerPage", () => {
     expect(exported.history!.stack[0].doc.cutouts).toHaveLength(1);
   });
 
+  it.each(["commit", "reject", "late conflict"])("recovers the latest unsaved visit after leaving Bin during a save (%s)", async outcome => {
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(EMPTY_PROJECT);
+    const route = memoryLocation({ path: "/bin" });
+    const { container, unmount } = render(<Router hook={route.hook}><PanelProvider><ProjectActivityProvider><ShapeLibraryProvider>
+      <ProjectStatusBar /><Route path="/bin"><BinDesignerPage /></Route>
+    </ShapeLibraryProvider></ProjectActivityProvider></PanelProvider></Router>);
+    const button = (name: string) => [...container.querySelectorAll("button")].find(b => b.textContent === name);
+    const canUnload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const width = (size: number) => {
+      const input = container.querySelector<HTMLInputElement>('[aria-label="Width in standard cells"]')!;
+      React.act(() => {
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(size));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      React.act(() => input.blur());
+    };
+    try {
+      await flushHydration();
+      width(3);
+      const conflict = () => projectSaveMock.onSaved!(false, new ProjectStorageConflictError());
+      if (outcome === "late conflict") {
+        React.act(() => route.navigate("/"));
+        React.act(conflict);
+      } else {
+        React.act(conflict);
+        let finish!: () => void;
+        vi.mocked(ProjectPersistence.keepBothProjects).mockImplementationOnce(doc => new Promise((resolve, reject) => {
+          const project = { id: "copy", name: "Recovered", updatedAt: "2026-12-16T00:00:00Z" };
+          finish = () => outcome === "reject" ? reject(new DOMException("Full", "QuotaExceededError"))
+            : resolve({ doc, project, library: { activeProjectId: project.id, projects: [project] } });
+        }));
+        React.act(() => button("Keep both")!.click());
+        width(5);
+        React.act(() => route.navigate("/"));
+        expect(canUnload()).toBe(false);
+        expect(button("Keep both")).toBeUndefined();
+        await React.act(async () => finish());
+      }
+      const latest = outcome === "late conflict" ? 3 : 5;
+      expect(canUnload()).toBe(false);
+      React.act(() => button("Download unsaved work")!.click());
+      const [blob] = vi.mocked(downloadBlob).mock.lastCall!;
+      const json = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
+      expect(JSON.parse(json).spec.gridX).toBe(latest);
+      vi.mocked(ProjectPersistence.saveRetainedProject).mockRejectedValueOnce(new ProjectStorageConflictError()).mockResolvedValueOnce("Recovered edits");
+      await React.act(async () => button("Keep both")!.click());
+      expect(canUnload()).toBe(false);
+      expect(button("Download unsaved work")).toBeTruthy();
+      if (outcome !== "reject") {
+        vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4 }) });
+        React.act(() => route.navigate("/bin"));
+        await flushHydration();
+      }
+      await React.act(async () => button("Keep both")!.click());
+      expect(ProjectPersistence.saveRetainedProject).toHaveBeenLastCalledWith(expect.objectContaining({ spec: expect.objectContaining({ gridX: latest }) }));
+      if (outcome !== "reject") expect(vi.mocked(useBinGeometry).mock.lastCall![0].gridX).toBe(4);
+      expect(button("Download unsaved work")).toBeUndefined();
+      expect(button("Keep both")).toBeUndefined();
+      expect(canUnload()).toBe(true);
+    } finally { unmount(); }
+  });
+
   it("retains failed edits separately when the Library closes on Trace", async () => {
     const stored = { ...EMPTY_PROJECT, name: "Socket tray" };
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(stored);
@@ -552,6 +616,83 @@ describe("BinDesignerPage", () => {
       expect(container.querySelector('[data-testid="export-blocked-reasons"]')).toBeNull();
       expect(container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.disabled).toBe(false);
     } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
+  });
+
+  it.each([false, true])("keeps edits available on recovery failure and switches from the recovered copy (mobile=%s)", async mobile => {
+    const cutter = parseProjectDoc(ryobiReloadFixture)!;
+    const original = { id: "original", name: "Tray", updatedAt: "2026-12-16T00:00:00Z" };
+    const project = { ...original, id: "copy", name: "Tray (recovered)" };
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(cutter);
+    vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: original.id, projects: [original] });
+    vi.mocked(ProjectPersistence.keepBothProjects)
+      .mockRejectedValueOnce(new DOMException("Full", "QuotaExceededError"))
+      .mockResolvedValueOnce({ project, doc: { ...cutter, name: project.name }, library: { activeProjectId: project.id, projects: [original, project] } });
+    const { container, unmount } = renderPage({ mobile });
+    try {
+      await flushHydration();
+      React.act(() => projectSaveMock.onSaved?.(false, new ProjectStorageConflictError()));
+      const banner = () => container.querySelector('[data-testid="bin-save-error"]');
+      const click = async (label: string) => React.act(async () => {
+        [...banner()!.querySelectorAll("button")].find(button => button.textContent === label)!.click();
+      });
+      await click("Keep both");
+      expect(banner()?.textContent).toContain("storage is full");
+      await click("Download backup");
+      expect(downloadBlob).toHaveBeenCalledOnce();
+      await click("Keep both");
+      expect(ProjectPersistence.keepBothProjects).toHaveBeenLastCalledWith(expect.objectContaining({
+        name: original.name, cutouts: cutter.cutouts, shapes: cutter.shapes,
+      }));
+      expect(banner()).toBeNull();
+      expect(vi.mocked(useBinGeometry).mock.lastCall![2]!.cutouts).toEqual(cutter.cutouts);
+      openSettingsSection(container, "project");
+      React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
+      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-new-project"]')!.click());
+      expect(ProjectPersistence.saveProjectDoc).toHaveBeenCalledWith(expect.objectContaining({ name: project.name, cutouts: cutter.cutouts }), project.id);
+      expect(ProjectPersistence.startNewProject).toHaveBeenCalledOnce();
+    } finally { unmount(); }
+  });
+
+  it.each([true, false])("offers recovery on a conflicting switch before autosave, with cancel and retry in place (named=%s)", async named => {
+    const original = { id: "original", name: "Tray", updatedAt: "2026-12-16T00:00:00Z" };
+    const project = { ...original, id: "copy", name: "Tray (recovered)" };
+    const other = { ...original, id: "other", name: "Other" };
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, name: named ? original.name : undefined,
+      spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 5 }) });
+    vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: named ? original.id : null, projects: [original, other] });
+    const failure = { success: false, error: new ProjectStorageConflictError() } as const;
+    if (named) vi.mocked(ProjectPersistence.saveProjectDocResult).mockResolvedValueOnce(failure);
+    else vi.mocked(ProjectPersistence.openProjectFromLibrary).mockRejectedValueOnce(failure.error);
+    vi.mocked(ProjectPersistence.keepBothProjects).mockResolvedValueOnce({ project, doc: { ...EMPTY_PROJECT, name: project.name },
+      library: { activeProjectId: project.id, projects: [original, other, project] } });
+    vi.mocked(ProjectPersistence.openProjectFromLibrary).mockResolvedValueOnce({ project: other, doc: { ...EMPTY_PROJECT, name: other.name },
+      library: { activeProjectId: other.id, projects: [original, other, project] } });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "project");
+      await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
+      const selectOther = async () => React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-open-project-other"]')!.click());
+      if (!named) await selectOther();
+      const openOther = named ? selectOther : async () => React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-discard-draft-open"]')!.click());
+      const respond = async (label: string) => React.act(async () => {
+        [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(button => button.textContent === label)!.click();
+      });
+      await openOther();
+      await respond("Cancel");
+      expect(ProjectPersistence.keepBothProjects).not.toHaveBeenCalled();
+      expect(ProjectPersistence.openProjectFromLibrary).toHaveBeenCalledTimes(named ? 0 : 1);
+      expect(container.querySelector('[data-testid="bin-save-error"]')).toBeTruthy();
+      await openOther();
+      expect(ProjectPersistence.saveProjectDocResult).toHaveBeenCalledTimes(named ? 1 : 0);
+      await respond("Keep both");
+      expect(container.querySelector('[data-testid="bin-save-error"]')).toBeNull();
+      if (!named) expect(document.querySelector('[data-testid="button-discard-draft-open"]')?.textContent).toBe("Open project");
+      await openOther();
+      expect(ProjectPersistence.saveProjectDoc).toHaveBeenCalledWith(expect.objectContaining({ name: project.name }), project.id);
+      expect(ProjectPersistence.openProjectFromLibrary).toHaveBeenLastCalledWith(other.id);
+      expect(ProjectPersistence.openProjectFromLibrary).toHaveBeenCalledTimes(named ? 1 : 2);
+    } finally { unmount(); }
   });
 
   it.each([false, true])("shows save failure and downloads a backup outside the controls (mobile=%s)", async mobile => {

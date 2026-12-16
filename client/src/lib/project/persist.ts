@@ -181,7 +181,7 @@ function toSnapshot(library: StoredProjectLibrary): ProjectLibrarySnapshot {
 
 function mutateLibrary<T>(
   mutation: (library: StoredProjectLibrary, tx: ProjectMutation) => Promise<T>,
-  readOnly = false,
+  mode: "write" | "read" | "keep-both" | "append-recovery" = "write",
   condition?: { matches: (tx: ProjectMutation) => boolean; otherwise: T },
 ): Promise<T> {
   const result = libraryMutationQueue.then(async () => {
@@ -191,12 +191,17 @@ function mutateLibrary<T>(
     // A completion for a superseded draft is a no-op. It also must not adopt
     // the other tab's snapshot as this tab's autosave baseline.
     if (condition && !condition.matches(tx)) return condition.otherwise;
-    if (!readOnly && expectedStorage && !sameProjectStorage(expectedStorage, snapshot)) {
+    // Only explicit recovery can build a write from a newer snapshot. It still
+    // has to win the same atomic comparison against that exact snapshot.
+    const stale = mode !== "read" && expectedStorage && !sameProjectStorage(expectedStorage, snapshot);
+    if (mode === "write" && stale) {
       throw new ProjectStorageConflictError();
     }
     const result = await mutation(library, tx);
     if (tx.entries.size) await commitProjectStorage(snapshot, [...tx.entries]);
-    if (!readOnly) expectedStorage = tx.nextSnapshot();
+    // Appending a past visit must not authorize an unrelated stale editor
+    // to overwrite the current working copy on its next autosave.
+    if (mode !== "read" && !(mode === "append-recovery" && stale)) expectedStorage = tx.nextSnapshot();
     return result;
   });
   libraryMutationQueue = result.then(
@@ -299,7 +304,7 @@ export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null, { reco
     const result = toSnapshot(library);
     if (restoredDoc && !library.activeProjectId && tx.folderDraft) result.folderDraft = tx.folderDraft;
     return result;
-  }, restoredDoc === undefined);
+  }, restoredDoc === undefined ? "read" : "write");
 }
 
 /** Include pending edits to the active named project without waiting for autosave.
@@ -579,7 +584,7 @@ export async function readSavedProject(projectId: string): Promise<{ doc: Projec
     const doc = parseProjectDoc(stored.doc);
     if (!doc) throw new Error("That project could not be read in this Pocketry version.");
     return { doc, name: stored.name };
-  }, true);
+  }, "read");
 }
 
 export async function openProjectFromLibrary(
@@ -617,6 +622,10 @@ export async function deleteProjectFromLibrary(
 
 function appendDraft(library: StoredProjectLibrary, projects: StoredProject[], doc: ProjectDoc, name: string) {
   if (library.activeProjectId) throw new Error("The current project changed. Keep it open and try again.");
+  appendProject(projects, doc, name);
+}
+
+function appendProject(projects: StoredProject[], doc: ProjectDoc, name: string) {
   if (projects.some(project => project.name.localeCompare(name, undefined, { sensitivity: "accent" }) === 0)) {
     throw new ProjectNameConflictError(name);
   }
@@ -624,7 +633,46 @@ function appendDraft(library: StoredProjectLibrary, projects: StoredProject[], d
   if (!draft) throw new Error("The draft could not be saved. Keep it open and download a backup.");
   let id = makeProjectId();
   while (projects.some(project => project.id === id)) id = makeProjectId();
-  projects.push({ id, name, updatedAt: new Date().toISOString(), doc: { ...draft, name } });
+  const project = { id, name, updatedAt: new Date().toISOString(), doc: { ...draft, name } };
+  projects.push(project);
+  return project;
+}
+
+/** A retained visit has no live editor. Only append its named copy, leaving
+ * the working document, folder metadata and active autosave target alone. */
+export async function saveRetainedProject(doc: ProjectDoc): Promise<string> {
+  return mutateLibrary(async (library, tx) => {
+    const projects = [...library.projects];
+    const name = availableProjectName(cleanProjectName(doc.name ?? "Untitled project"), projects, "recovered");
+    appendProject(projects, doc, name);
+    tx.set(PROJECT_LIBRARY_KEY, { ...library, projects });
+    return name;
+  }, "append-recovery");
+}
+
+/** Resolve a stale editor without ever targeting an existing entry. The other
+ * tab may have left only a working draft, or its working copy may differ from
+ * the named version. Preserve that document too before moving the autosave ID. */
+export async function keepBothProjects(local: ProjectDoc): Promise<OpenedLibraryProject> {
+  return mutateLibrary(async (library, tx) => {
+    const projects = [...library.projects];
+    if (tx.current != null) {
+      const current = parseProjectDoc(tx.current);
+      if (!current) throw new Error("The other working copy could not be read. Download a backup of your edits.");
+      const active = projects.find(project => project.id === library.activeProjectId);
+      const saved = active && parseProjectDoc(active.doc);
+      if (!saved || restoredDocumentKey(saved) !== restoredDocumentKey(current)) {
+        const name = tx.folderDraft?.name ?? current.name ?? "Untitled project";
+        appendProject(projects, current, availableProjectName(cleanProjectName(name), projects, "recovered"));
+      }
+    }
+    const source = cleanProjectName(local.name ?? "Untitled project");
+    const name = availableProjectName(source, projects, "recovered");
+    const { doc, ...project } = appendProject(projects, local, name);
+    const next = { ...library, projects, activeProjectId: project.id };
+    tx.setMany([[CURRENT_PROJECT_KEY, doc], [PROJECT_LIBRARY_KEY, next]]);
+    return { doc, project, library: toSnapshot(next) };
+  }, "keep-both");
 }
 
 /** Replaces the working copy. Optionally save an unnamed draft to the library
@@ -697,7 +745,7 @@ export async function advanceFolderDraft(target: FolderDraft, match: FolderDraft
     tx.setWorkingCopy(doc, target);
     if (library.activeProjectId) tx.set(PROJECT_LIBRARY_KEY, next);
     return toSnapshot(next);
-  }, false, {
+  }, "write", {
     otherwise: undefined,
     matches: tx => {
       if ("requestId" in match) return tx.folderSaveRequest === match.requestId;

@@ -28,6 +28,8 @@ import {
   duplicateProjectInLibrary,
   exportProjectLibrary,
   importProjectToLibrary,
+  keepBothProjects,
+  saveRetainedProject,
   openLinkedProjectCopy,
   loadProjectDoc,
   readProjectOverview,
@@ -288,6 +290,122 @@ describe("current project persistence", () => {
     await expect(importProjectToLibrary(DOC)).rejects.toThrow("another tab");
     expect([...memory]).toEqual(durable);
     expect((await otherTab.loadProjectDoc())!.spec.gridX).toBe(4);
+  });
+
+  it.each([false, true])("keeps both histories and resumes saves on a separate ID (named: %s)", async named => {
+    const name = named ? "Tray" : "Untitled project";
+    const initial = named ? await saveProjectToLibrary(DOC, name, null) : await startNewProject(DOC);
+    vi.resetModules();
+    const other = await import("./persist");
+    await other.loadProjectDoc();
+    const narrow = { spec: DOC.spec, cutouts: [], fingerHoles: [] };
+    const stack = [{ doc: narrow, label: "Start" }, { doc: { ...narrow, spec: WIDE_DOC.spec }, label: "Widen" }];
+    const remote = { ...WIDE_DOC, ...(named && { name }), history: { stack, index: 1 } };
+    expect(await other.saveProjectDoc(remote, initial.activeProjectId)).toBe(true);
+    const local = { ...DOC, ...(named && { name }), history: { stack, index: 0 } };
+    expect(await saveProjectDoc(local, initial.activeProjectId)).toBe(false);
+    const copy = await keepBothProjects(local);
+    const [original, recovered] = copy.library.projects;
+    expect(copy.library.projects).toHaveLength(2);
+    if (named) expect(original.id).toBe(initial.activeProjectId);
+    expect(copy.library.activeProjectId).toBe(recovered.id);
+    expect(recovered.id).not.toBe(original.id);
+    expect(copy.doc).toEqual({ ...local, name: name + " (recovered)" });
+    expect(await saveProjectDoc(DOC, initial.activeProjectId)).toBe(false);
+    expect(await other.saveProjectDoc(DOC, initial.activeProjectId)).toBe(false);
+    const edited = { ...copy.doc, keepBinSize: true };
+    expect(await saveProjectDoc(edited, recovered.id)).toBe(true);
+    await startNewProject(DOC);
+    expect((await openProjectFromLibrary(original.id)).doc).toEqual({ ...remote, name });
+    await importProjectToLibrary({ ...DOC, name: "Sample" });
+    expect((await openProjectFromLibrary(recovered.id)).doc).toEqual(edited);
+    expect(await loadProjectDoc()).toEqual(edited);
+  });
+
+  it.each([false, true])("appends a retained visit without changing autosave ownership (stale: %s)", async stale => {
+    const { activeProjectId } = await saveProjectToLibrary(DOC, "Tray", null);
+    if (stale) {
+      vi.resetModules();
+      const other = await import("./persist");
+      await other.loadProjectDoc();
+      expect(await other.saveProjectDoc({ ...WIDE_DOC, name: "Tray" }, activeProjectId)).toBe(true);
+    }
+    const before = structuredClone([...memory]);
+    const overview = await readProjectOverview();
+    const retained = { ...DOC, name: "Tray", keepBinSize: true };
+    vi.mocked(set).mockRejectedValueOnce(new DOMException("Full", "QuotaExceededError"));
+    await expect(saveRetainedProject(retained)).rejects.toMatchObject({ name: "QuotaExceededError" });
+    expect([...memory]).toEqual(before);
+    expect(await saveRetainedProject(retained)).toBe("Tray (recovered)");
+    expect(await readProjectOverview()).toEqual(overview);
+    expect(await saveProjectDoc({ ...DOC, name: "Tray", keepBinSize: true }, activeProjectId)).toBe(!stale);
+    if (stale) expect(await readProjectOverview()).toEqual(overview);
+    const saved = await loadProjectLibrary();
+    expect(saved.activeProjectId).toBe(activeProjectId);
+    expect((await readSavedProject(saved.projects[1].id)).doc).toEqual({ ...retained, name: "Tray (recovered)" });
+  });
+
+  it("keeps the folder draft and its pending save when recovering a past visit", async () => {
+    const target = { connectionId: "c4ccffa3-afc6-4590-b914-3325d870774e", projectId: "tray",
+      revision: "a".repeat(64), name: "Tray" };
+    await saveFolderDraft(WIDE_DOC, target);
+    await prepareFolderSave(WIDE_DOC, "pending");
+    await saveRetainedProject({ ...DOC, name: "Tray" });
+    expect(await readProjectOverview()).toMatchObject({ doc: WIDE_DOC, activeProjectId: null, folderDraft: target });
+    expect(await advanceFolderDraft({ ...target, revision: "b".repeat(64) }, { requestId: "pending" })).toBeDefined();
+  });
+
+  it("keeps the stale baseline after a failed recovery and retries against the newest library", async () => {
+    const original = await saveProjectToLibrary(DOC, "Tray", null);
+    vi.resetModules();
+    const other = await import("./persist");
+    await other.loadProjectDoc();
+    const second = await other.saveProjectToLibrary(WIDE_DOC, "Tray (recovered)", null);
+    const before = structuredClone([...memory]);
+    vi.mocked(setMany).mockRejectedValueOnce(new DOMException("Full", "QuotaExceededError"));
+    const local = { ...DOC, name: "Tray", keepBinSize: true };
+    await expect(keepBothProjects(local)).rejects.toMatchObject({ name: "QuotaExceededError" });
+    expect([...memory]).toEqual(before);
+    await expect(startNewProject(DOC)).rejects.toThrow("another tab");
+    await other.startNewProject(WIDE_DOC);
+    const recovered = await keepBothProjects(local);
+    expect(recovered.project.name).toBe("Tray (recovered 2)");
+    expect(recovered.library.projects.slice(0, 2)).toEqual(second.projects);
+    expect((await readSavedProject(original.activeProjectId!)).doc.spec).toEqual(DOC.spec);
+    expect((await readSavedProject(recovered.library.projects[2].id)).doc.spec).toEqual(WIDE_DOC.spec);
+  });
+
+  it("rejects a competing write during recovery without adopting its snapshot", async () => {
+    await startNewProject(DOC);
+    vi.resetModules();
+    const other = await import("./persist");
+    await other.loadProjectDoc();
+    await other.startNewProject(WIDE_DOC);
+    const outcomes = await Promise.allSettled([other.startNewProject({ ...WIDE_DOC, keepBinSize: true }), keepBothProjects(DOC)]);
+    expect(outcomes[0].status).toBe("fulfilled");
+    expect(outcomes[1]).toMatchObject({ status: "rejected", reason: { name: "ProjectStorageConflictError" } });
+    expect(await readProjectOverview()).toMatchObject({ doc: { ...WIDE_DOC, keepBinSize: true } });
+    expect(await saveProjectDoc(DOC, null)).toBe(false);
+    expect((await loadProjectLibrary()).projects).toHaveLength(0);
+  });
+
+  it("keeps a divergent working copy as well as its named project and the open edits", async () => {
+    const named = await saveProjectToLibrary(DOC, "Tray", null);
+    memory.set("tooltrace:project:v1", { ...WIDE_DOC, name: "Tray" });
+    const local = { ...DOC, name: "Tray", keepBinSize: true };
+    const recovered = await keepBothProjects(local);
+    const [original, draft, copy] = recovered.library.projects;
+    expect(original).toEqual(named.projects[0]);
+    expect((await readSavedProject(original.id)).doc).toEqual({ ...DOC, name: "Tray" });
+    expect((await readSavedProject(draft.id)).doc).toEqual({ ...WIDE_DOC, name: "Tray (recovered)" });
+    expect((await readSavedProject(copy.id)).doc).toEqual({ ...local, name: "Tray (recovered 2)" });
+    expect(recovered.library.activeProjectId).toBe(copy.id);
+  });
+
+  it("leaves unreadable working copies intact during recovery", async () => {
+    memory.set("tooltrace:project:v1", { schemaVersion: 999 });
+    await expect(keepBothProjects(DOC)).rejects.toThrow("could not be read");
+    expect([...memory]).toEqual([["tooltrace:project:v1", { schemaVersion: 999 }]]);
   });
 
   it("allows exactly one concurrent tab to commit over a shared snapshot", async () => {

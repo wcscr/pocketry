@@ -5,13 +5,14 @@ import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { PROJECT_SCHEMA_VERSION, type ProjectDoc } from "@shared/gridfinity/project";
-import { readProjectOverview } from "@/lib/project/persist";
+import { readProjectOverview, saveRetainedProject } from "@/lib/project/persist";
+import { ProjectStorageConflictError } from "@/lib/project/storage";
 import { downloadBlob } from "@/lib/download";
 import { projectActivityLabel, ProjectActivityProvider, useProjectActivityActions } from "@/state/project-activity";
 import { PanelProvider, usePanelState } from "./panel-context";
 import { ProjectStatusBar } from "./project-status-bar";
 
-vi.mock("@/lib/project/persist", () => ({ readProjectOverview: vi.fn() }));
+vi.mock("@/lib/project/persist", () => ({ readProjectOverview: vi.fn(), saveRetainedProject: vi.fn() }));
 vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn() }));
 const DOC: ProjectDoc = { schemaVersion: PROJECT_SCHEMA_VERSION, name: "Socket tray", spec: parseBinSpec({ gridX: 3, gridY: 2, heightUnits: 6 }), shapes: [], cutouts: [], fingerHoles: [] };
 let host: HTMLDivElement, root: Root;
@@ -43,6 +44,43 @@ it("shows the saved project on Trace, updates the tab title and opens its librar
   React.act(() => host.querySelector<HTMLButtonElement>('[aria-label="Manage project: Socket tray"]')!.click());
   expect(host.querySelector("output")!.dataset.libraryRequested).toBe("true");
   expect(document.title).toBe("Socket tray · Trace · Pocketry");
+});
+
+it("warns before unloading until all unsaved visits have been recovered", async () => {
+  await render();
+  const canUnload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  const first = Symbol(), second = Symbol();
+  expect(canUnload()).toBe(true);
+  for (const visit of [first, second]) {
+    React.act(() => actions.publish({ name: "Tray", activeProjectId: null, status: "error", error: "Conflict", hasDocument: true }, DOC, visit));
+  }
+  expect(canUnload()).toBe(false);
+  React.act(() => actions.saved(true, undefined, second));
+  expect(canUnload()).toBe(false);
+  React.act(() => actions.saved(true, undefined, first));
+  expect(canUnload()).toBe(true);
+});
+
+it("only removes the selected conflict and never rebinds a new visit during a pending recovery", async () => {
+  await render();
+  for (const name of ["First", "Second"]) {
+    const visit = Symbol();
+    React.act(() => actions.publish({ name, activeProjectId: null, status: "saving", error: null, hasDocument: true }, { ...DOC, name }, visit));
+    React.act(() => actions.saved(false, new ProjectStorageConflictError(), visit));
+  }
+  let finish!: (name: string) => void;
+  vi.mocked(saveRetainedProject).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  React.act(() => button("Keep both · Second").click());
+  expect(button("Keep both · Second").disabled).toBe(true);
+  expect(saveRetainedProject).toHaveBeenCalledWith({ ...DOC, name: "Second" });
+  React.act(() => actions.publish({ name: DOC.name!, activeProjectId: "socket", status: "saved", error: null, hasDocument: true }, DOC, Symbol()));
+  await React.act(async () => finish("Second"));
+  expect(host.textContent).toContain("Project: Socket tray");
+  expect(button("Download unsaved work").title).toContain("First");
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  await React.act(async () => button("Keep both").click());
+  expect(button("Download unsaved work")).toBeUndefined();
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
 });
 
 it("offers a direct recovery download of the latest in-memory edits after leaving Bin", async () => {

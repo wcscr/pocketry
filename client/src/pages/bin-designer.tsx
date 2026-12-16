@@ -44,6 +44,8 @@ import { EditHistoryMenu } from "@/components/history/edit-history-menu";
 import { usePanelState } from "@/components/layout/panel-context";
 import { BinEditingWorkspace } from "@/components/gridfinity/selection-inspector";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ProjectStorageConflictError } from "@/lib/project/storage";
 import { Ultim8Link } from "@/components/ui/ultim8-link";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -90,6 +92,7 @@ import {
   exportProjectLibrary,
   importProjectLibrary,
   importProjectToLibrary,
+  keepBothProjects,
   loadProjectDoc,
   loadProjectLibrary,
   openProjectFromLibrary,
@@ -98,6 +101,7 @@ import {
   renameProjectInLibrary,
   advanceFolderDraft, prepareFolderSave, saveFolderDraft,
   saveProjectDoc,
+  saveProjectDocResult,
   saveProjectToLibrary,
   startNewProject,
   type ProjectLibrarySnapshot,
@@ -345,6 +349,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   }, [committedSpec, bin.hydrated, projectBusy, toast]);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "error">("saving");
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<"banner" | "dialog" | null>(null);
   const [projectLibraryError, setProjectLibraryError] = useState<string | null>(null);
   const [draftName, setDraftName] = useState<string | null>(null);
   const [linkedCopyName, setLinkedCopyName] = useState<string | null>(null);
@@ -414,6 +419,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         if (cancelled) return;
         setProjectRestoreFailed(true);
         setSaveStatus("error");
+        if (cause instanceof ProjectStorageConflictError) setConflict("banner");
         setSaveError(cause instanceof Error ? cause.message : "The saved project could not be recovered. Keep this page open and download a backup.");
         toast({ title: "Could not restore project to library",
           description: `${cause instanceof Error ? cause.message : String(cause)} Your current design is still open. Export it or save it with a new name to keep your work.`,
@@ -485,7 +491,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     const message = success ? null : error?.name === "QuotaExceededError"
       ? "Browser storage is full. Keep this page open and download a backup of your edits."
       : error?.message ?? "Could not save in this browser. Keep this page open and download a backup of your edits.";
-    projectActivity?.saved(success, message ? new Error(message) : undefined, activityVisit);
+    projectActivity?.saved(success, error instanceof ProjectStorageConflictError ? error : message ? new Error(message) : undefined, activityVisit);
+    if (error instanceof ProjectStorageConflictError) setConflict("banner");
     setSaveStatus(success ? "saved" : "error");
     setSaveError(message);
   }), [projectActivity, activityVisit]);
@@ -511,7 +518,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   // Flush pending edits first. Persistence checks that the copy still matches.
   useEffect(() => {
     editor.current = {
-      flush: async () => bin.hydrated && !projectBusy && !projectRestoreFailed && await saveProject.flush(),
+      flush: async () => bin.hydrated && !projectBusy && !projectRestoreFailed && !conflict && await saveProject.flush(),
       adopt: (target, saved) => {
         saveProject.cancel();
         const draft = { ...currentProjectDoc, name: undefined };
@@ -524,7 +531,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       },
     };
     return () => { editor.current = null; };
-  }, [editor, bin.hydrated, projectBusy, projectRestoreFailed, saveProject, currentProjectDoc]);
+  }, [editor, bin.hydrated, projectBusy, projectRestoreFailed, conflict, saveProject, currentProjectDoc]);
   const folderStatus = useMemo(() => {
     if (!folderProject && libraryStorage !== "folder") return undefined;
     const connected = !!activeFolderDraft && folderLibrary.canWrite;
@@ -537,17 +544,60 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     libraryStorage, newerFolderUpdate, folderVersion, currentProjectDoc]);
   const destinationKey = useMemo(() => projectDestinationKey(browserWorkingDoc, projectLibrary.activeProjectId), [browserWorkingDoc, projectLibrary.activeProjectId]);
   useEffect(() => {
-    if (browsing || !bin.hydrated || projectBusy || projectRestoreFailed) return;
+    if (browsing || !bin.hydrated || projectBusy || projectRestoreFailed || conflict) return;
     setSaveStatus("saving");
     saveProject(browserWorkingDoc, projectLibrary.activeProjectId);
-  }, [browsing, bin.hydrated, browserWorkingDoc, saveProject, projectLibrary.activeProjectId, projectBusy, projectRestoreFailed]);
+  }, [browsing, bin.hydrated, browserWorkingDoc, saveProject, projectLibrary.activeProjectId, projectBusy, projectRestoreFailed, conflict]);
+
+  // An attempted switch can discover the conflict before autosave fires.
+  // Offer recovery over the open dialog so the user can retry in place.
+  const showConflict = useCallback((cause: unknown) => {
+    if (browsing || !(cause instanceof ProjectStorageConflictError)) return false;
+    saveProject.cancel();
+    setSaveStatus("error");
+    setSaveError(cause.message);
+    setConflict("dialog");
+    return true;
+  }, [browsing, saveProject]);
+
+  async function handleKeepBoth() {
+    if (!conflict || projectBusy) return;
+    setProjectBusy(true);
+    saveProject.cancel();
+    try {
+      const recovered = await keepBothProjects(currentProjectDoc);
+      // Keep the live editor and undo cursor intact. A later edit made while
+      // the transaction was pending will autosave to the new ID only.
+      setProjectLibrary(recovered.library);
+      setProjectLibraryError(null);
+      setFolderProject(null);
+      setLinkedCopyName(null);
+      setDraftName(recovered.project.name);
+      setRestoredDestination(projectDestinationKey(recovered.doc, recovered.project.id));
+      setProjectRestoreFailed(false);
+      setConflict(null);
+      setSaveError(null);
+      setSaveStatus("saved");
+      projectActivity?.saved(true, undefined, activityVisit, { submitted: currentProjectDoc, recovered });
+      toast({ title: "Both versions kept", description: `Saved “${recovered.project.name}” in this browser’s library.` });
+    } catch (cause) {
+      setSaveStatus("error");
+      const message = cause instanceof ProjectStorageConflictError ? "Projects changed again. Try Keep both again or download a backup."
+        : (cause instanceof DOMException || cause instanceof Error) && cause.name === "QuotaExceededError" ? "Browser storage is full. Download a backup before closing this tab."
+        : "Could not save a separate project. Keep this tab open and download a backup.";
+      setSaveError(message);
+      projectActivity?.saved(false, new Error(message), activityVisit, { submitted: currentProjectDoc });
+    } finally {
+      setProjectBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (browsing && (!managedProject || projectBusy)) return;
     projectActivity?.publish({ folder: folderStatus, name: currentProjectName, activeProjectId: projectLibrary.activeProjectId,
       status: projectRestoreFailed ? "error" : !bin.hydrated ? "loading" : projectBusy ? "saving" : saveStatus,
-      error: saveError, hasDocument: bin.hydrated, destinationKey }, bin.hydrated ? currentProjectDoc : null, activityVisit);
-  }, [browsing, managedProject, projectActivity, folderStatus, currentProjectName, projectLibrary.activeProjectId, projectRestoreFailed, bin.hydrated, projectBusy, saveStatus, saveError, currentProjectDoc, activityVisit, destinationKey]);
+      error: saveError, conflict: !!conflict, hasDocument: bin.hydrated, destinationKey }, bin.hydrated ? currentProjectDoc : null, activityVisit);
+  }, [browsing, managedProject, projectActivity, folderStatus, currentProjectName, projectLibrary.activeProjectId, projectRestoreFailed, bin.hydrated, projectBusy, saveStatus, saveError, conflict, currentProjectDoc, activityVisit, destinationKey]);
 
   useEffect(() => {
     const flush = () => { void saveProject.flush(); };
@@ -916,12 +966,18 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   /** Save while the outgoing named project still owns the autosave target. */
   const saveBeforeReplacingProject = useCallback(async () => {
     saveProject.cancel();
+    // Once a conflict is visible, require an explicit recovery decision even
+    // if another tab has since undone its edit and restored our old snapshot.
+    if (conflict) throw new ProjectStorageConflictError();
     if (!projectLibrary.activeProjectId) return;
-    const saved = await saveProjectDoc(browserWorkingDoc, projectLibrary.activeProjectId);
-    setSaveStatus(saved ? "saved" : "error");
-    if (!saved) setSaveError("Your current changes could not be saved. Keep this page open and download a backup before switching projects.");
-    if (!saved) throw new Error("Your current changes could not be saved. The current project has been kept open.");
-  }, [saveProject, browserWorkingDoc, projectLibrary.activeProjectId]);
+    const result = await saveProjectDocResult(browserWorkingDoc, projectLibrary.activeProjectId);
+    setSaveStatus(result.success ? "saved" : "error");
+    if (!result.success) {
+      if (result.error instanceof ProjectStorageConflictError) throw result.error;
+      setSaveError("Your current changes could not be saved. Keep this page open and download a backup before switching projects.");
+      throw new Error("Your current changes could not be saved. The current project has been kept open.");
+    }
+  }, [saveProject, browserWorkingDoc, projectLibrary.activeProjectId, conflict]);
 
   const loadFolderProject = useCallback(async (document: ProjectDoc, target: FolderDraft) => {
     const draft = { ...document, name: undefined };
@@ -1026,6 +1082,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         });
         return true;
       } catch (cause) {
+        if (showConflict(cause)) return false;
         toast({
           title: source === "sample" ? "Could not open sample" : "Could not import backup",
           description: cause instanceof Error ? cause.message : String(cause),
@@ -1036,7 +1093,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setProjectBusy(false);
       }
     },
-    [library, dispatch, saveBeforeReplacingProject, toast, libraryStorage, folderLibrary, loadFolderProject,
+    [library, dispatch, saveBeforeReplacingProject, showConflict, toast, libraryStorage, folderLibrary, loadFolderProject,
       currentProjectDoc, currentProjectName, folderProject, folderStatus, saveWorkingFolderDraft, bin.hydrated, projectRestoreFailed],
   );
 
@@ -1067,12 +1124,13 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       toast({ title: "Editable copy opened", description: `“${name}” is ready to edit. Save it to your library when you’re ready.` });
       return true;
     } catch (cause) {
+      if (showConflict(cause)) return false;
       toast({ title: "Could not open linked design", description: cause instanceof Error ? cause.message : String(cause), variant: "destructive" });
       return false;
     } finally {
       setProjectBusy(false);
     }
-  }, [library, dispatch, saveBeforeReplacingProject, toast]);
+  }, [library, dispatch, saveBeforeReplacingProject, showConflict, toast]);
 
   const handleNewProject = useCallback(async (saveDraftName?: string, fixture = false): Promise<boolean> => {
     const defaults = ultim8Defaults(INITIAL_BIN_SPEC, DEFAULT_ULTIM8_BODY_THICKNESS_MM, DEFAULT_BIN_MATERIALS.binColor, DEFAULT_ULTIM8_FOOTPRINT_MM);
@@ -1121,6 +1179,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       });
       return true;
     } catch (cause) {
+      if (showConflict(cause)) return false;
       toast({
         title: "Could not start project",
         description: cause instanceof Error ? cause.message : String(cause),
@@ -1130,7 +1189,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     } finally {
       setProjectBusy(false);
     }
-  }, [library, dispatch, saveBeforeReplacingProject, currentProjectDoc, toast, libraryStorage, saveWorkingFolderDraft, folderProject]);
+  }, [library, dispatch, saveBeforeReplacingProject, showConflict, currentProjectDoc, toast, libraryStorage, saveWorkingFolderDraft, folderProject]);
 
   /** Persist the exact fixture destination before Trace unmounts the designer. */
   const traceFixture = async (): Promise<void> => {
@@ -1160,6 +1219,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     setProjectBusy(true);
     saveProject.cancel();
     try {
+      if (conflict) throw new ProjectStorageConflictError();
       if (libraryStorage === "folder") {
         const target = await saveWorkingFolderDraft(name, asNew ? null : folderProject);
         if (!target) return false;
@@ -1184,6 +1244,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       });
       return true;
     } catch (cause) {
+      if (showConflict(cause)) return false;
       toast({
         title: "Could not save project",
         description: cause instanceof Error ? cause.message : String(cause),
@@ -1193,7 +1254,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     } finally {
       setProjectBusy(false);
     }
-  }, [currentProjectDoc, projectLibrary.activeProjectId, saveProject, toast, libraryStorage, saveWorkingFolderDraft, folderProject]);
+  }, [currentProjectDoc, projectLibrary.activeProjectId, saveProject, conflict, showConflict, toast, libraryStorage, saveWorkingFolderDraft, folderProject]);
 
   const handleDuplicateProject = useCallback(async (projectId: string): Promise<string | null> => {
     setProjectBusy(true);
@@ -1270,6 +1331,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       });
       return true;
     } catch (cause) {
+      if (showConflict(cause)) return false;
       toast({
         title: "Could not open project",
         description: cause instanceof Error ? cause.message : String(cause),
@@ -1279,7 +1341,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     } finally {
       setProjectBusy(false);
     }
-  }, [library, dispatch, saveBeforeReplacingProject, toast]);
+  }, [library, dispatch, saveBeforeReplacingProject, showConflict, toast]);
 
   const handleDeleteProject = useCallback(
     async (projectId: string): Promise<boolean> => {
@@ -1669,9 +1731,23 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
             }}>Add waiting tools to {currentProjectName ?? "this unnamed bin"}</Button>
           </div>}
           {saveError && <div role="alert" data-testid="bin-save-error" className="z-40 flex shrink-0 flex-wrap items-center gap-2 border-b border-destructive/40 bg-background px-3 py-2 text-sm text-destructive">
-            <p className="min-w-0 flex-1">{saveError}</p>
+            <p className="min-w-0 flex-[1_1_14rem]">{saveError}</p>
+            {conflict && <Button className="min-h-11" disabled={projectBusy} onClick={handleKeepBoth}>Keep both</Button>}
             {bin.hydrated && <Button variant="outline" className="min-h-11 shrink-0" onClick={handleExportProject}>Download backup</Button>}
           </div>}
+          <AlertDialog open={conflict === "dialog"} onOpenChange={open => { if (!open && !projectBusy) setConflict("banner"); }}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Keep both versions?</AlertDialogTitle>
+                <AlertDialogDescription>{saveError} Then retry your previous action.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={projectBusy}>Cancel</AlertDialogCancel>
+                <Button variant="outline" onClick={handleExportProject}>Download backup</Button>
+                <Button disabled={projectBusy} onClick={handleKeepBoth}>Keep both</Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           {newerFolderUpdate && newerFolderUpdate.scope === folderUpdateScope && folderLibrary.canWrite && !folderLibrary.legacyFolder && (
             <div role="status" data-testid="folder-newer-version-banner" className="z-40 flex shrink-0 flex-wrap items-center gap-2 border-b bg-amber-500/10 px-3 py-2 text-sm">
               <p className="min-w-0 flex-1">
