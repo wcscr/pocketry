@@ -3290,6 +3290,7 @@ export function ProjectControls({
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectError, setNewProjectError] = useState(false);
+  useEffect(() => { setNewProjectError(false); }, [activeProjectId]);
   const unsavedDraft = !activeProjectId && hasDraftWork;
   /** One transaction serves the New Project button and the fixture entry. */
   const createNewProject = async (saveDraftName?: string): Promise<void> => {
@@ -3341,6 +3342,8 @@ export function ProjectControls({
   const [pendingLibraryFile, setPendingLibraryFile] = useState<File | null>(null);
   const [libraryImportMode, setLibraryImportMode] = useState<LibraryImportMode>("merge");
   const [pendingOpenProject, setPendingOpenProject] = useState<ProjectOpenTarget | null>(null);
+  const pendingProjectName = pendingOpenProject?.kind === "library" ? pendingOpenProject.project.name
+    : pendingOpenProject?.kind === "link" ? pendingOpenProject.name : pendingOpenProject?.doc.name ?? "Imported project";
   const keepDraftButtonRef = useRef<HTMLButtonElement>(null);
   const { toast } = useToast();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -4156,10 +4159,10 @@ export function ProjectControls({
           if (openProjectSourceRef.current?.isConnected) openProjectSourceRef.current.focus({ preventScroll: true });
         }}>
           <AlertDialogHeader className="min-w-0 [overflow-wrap:anywhere]">
-            <AlertDialogTitle>Replace the current draft?</AlertDialogTitle>
+            <AlertDialogTitle>{activeProjectId ? `Open “${pendingProjectName}”?` : "Replace the current draft?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              This draft has work that is not saved in your library. Opening “{pendingOpenProject?.kind === "library" ? pendingOpenProject.project.name : pendingOpenProject?.kind === "link" ? pendingOpenProject.name : pendingOpenProject?.doc.name}”
-              {" "}will replace it. Keep working to save or export the draft first.
+              {activeProjectId ? `Your edits are saved as “${currentProjectName}” in this browser’s library.`
+                : `This draft has work that is not saved in your library. Opening “${pendingProjectName}” will replace it. Keep working to save or export the draft first.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex flex-wrap gap-2">
@@ -4170,7 +4173,7 @@ export function ProjectControls({
             <AlertDialogCancel ref={keepDraftButtonRef} className="min-h-11" disabled={busy}>Keep working</AlertDialogCancel>
             <AlertDialogAction
               disabled={busy}
-              className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={cn("min-h-11", !activeProjectId && "bg-destructive text-destructive-foreground hover:bg-destructive/90")}
               onClick={(event) => {
                 // Keep the choice available if opening the project fails.
                 event.preventDefault();
@@ -4178,7 +4181,7 @@ export function ProjectControls({
               }}
               data-testid="button-discard-draft-open"
             >
-              {busy ? "Opening…" : "Discard draft and open"}
+              {busy ? "Opening…" : activeProjectId ? "Open project" : "Discard draft and open"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

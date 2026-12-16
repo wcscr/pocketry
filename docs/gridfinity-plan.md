@@ -128,6 +128,12 @@ replacing a nonempty unnamed draft. Failed saves or imports must retain recovera
 data and must not silently switch the autosave target. A portable project does
 not include the original Trace photo; users must retain it separately.
 
+When another tab changes browser storage, autosave pauses. **Keep both** saves
+the open edits under a fresh library ID and preserves any separate working
+draft from the other tab in the same IndexedDB transaction. The editor keeps
+its undo history. If storage changes again during recovery, the transaction
+fails without replacing either version. Retry or download a backup.
+
 The server serves the editor and static assets. The retired image-upload API and
 storage scaffold are removed. [Self-hosting](self-hosting.md) does not change
 where user projects are stored; container backups do not back up browser data.

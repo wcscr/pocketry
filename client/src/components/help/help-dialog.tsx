@@ -255,6 +255,10 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               On a phone, open <strong>Library</strong> in the top bar.
             </p>
             <p className="mt-1 text-muted-foreground">
+              If another tab saves first, choose <strong>Keep both</strong> in Bin to continue editing a separate copy.
+              Both versions stay in this browser’s library. If the save fails, download a backup before closing this tab.
+            </p>
+            <p className="mt-1 text-muted-foreground">
               Choose <strong>Library → Open a sample</strong> to search by tool or brand.
               In an empty editor, a sample link opens a copy automatically in browser storage. For a connected folder, choose <strong>Open a copy</strong>.
               If a design is open, choose <strong>Save and open</strong> to keep it or <strong>Cancel</strong> to stay.

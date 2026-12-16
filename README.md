@@ -180,6 +180,11 @@ features in **App settings** to choose **Local folder** in Library Settings.
 Use **Download editable backup** for a `.pocketry.json` copy. Keep the original photo
 separately from the backup.
 
+If another tab saves first, choose **Keep both** in Bin. Pocketry saves your
+edits as a separate project in this browser’s library and keeps it open.
+The other version stays in the library too. If storage is full, choose
+**Download backup** before closing the tab.
+
 To share an editable design, use [Open in Pocketry links](docs/open-in-pocketry.md)
 with a public JSON file hosted over HTTPS or shared through Google Drive on a site
 with Drive enabled. The recipient can save the editable copy using the Library

@@ -37,6 +37,17 @@ export function ProjectActivityProvider({ children }: { children: ReactNode }) {
   const currentVisit = useRef<symbol>(DEFAULT_VISIT);
   const visits = useRef(new Map<symbol, { doc: ProjectDoc; saved: boolean }>());
   const [recoveries, setRecoveries] = useState<{ id: number; visit: symbol; doc: ProjectDoc }[]>([]);
+  // These copies exist only in this tab, including after leaving Bin. Ask the
+  // browser to warn before a reload or close would throw them away.
+  useEffect(() => {
+    if (!recoveries.length) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [recoveries.length]);
   const nextRecoveryId = useRef(0);
   const retainRecovery = useCallback((visit: symbol, doc: ProjectDoc) => {
     const id = ++nextRecoveryId.current;

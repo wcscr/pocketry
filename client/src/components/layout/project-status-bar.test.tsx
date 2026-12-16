@@ -45,6 +45,21 @@ it("shows the saved project on Trace, updates the tab title and opens its librar
   expect(document.title).toBe("Socket tray · Trace · Pocketry");
 });
 
+it("warns before unloading until all unsaved visits have been recovered", async () => {
+  await render();
+  const canUnload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  const first = Symbol(), second = Symbol();
+  expect(canUnload()).toBe(true);
+  for (const visit of [first, second]) {
+    React.act(() => actions.publish({ name: "Tray", activeProjectId: null, status: "error", error: "Conflict", hasDocument: true }, DOC, visit));
+  }
+  expect(canUnload()).toBe(false);
+  React.act(() => actions.saved(true, undefined, second));
+  expect(canUnload()).toBe(false);
+  React.act(() => actions.saved(true, undefined, first));
+  expect(canUnload()).toBe(true);
+});
+
 it("offers a direct recovery download of the latest in-memory edits after leaving Bin", async () => {
   await render();
   React.act(() => actions.publish({ name: "Unsaved changes", activeProjectId: "socket", status: "saving", error: null, hasDocument: true }, { ...DOC, name: "Unsaved changes", spec: { ...DOC.spec, gridX: 5 } }));
