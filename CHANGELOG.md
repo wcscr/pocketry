@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.43.0 — 2026-12-16
+
+- Open a bin, fixture, or fit check in PrusaSlicer on desktop or EasyPrint in a new tab. Both ask before uploading the model to Prusa. Save 3MF and Save STL still work locally.
+
 ## 1.42.3 — 2026-12-16
 
 - Added the domain verification file for Pocketry’s Printables Apps listing.

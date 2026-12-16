@@ -240,6 +240,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               Choose <strong>Save surface fit test STL</strong>.
               Print at <strong>100% scale</strong> and try the openings. Check pocket depth and baseplate fit separately.
               To print a filled silhouette instead, select one pocket and use <strong>Tool fit template</strong>.
+              {" "}Each test also offers EasyPrint and, on desktop, PrusaSlicer. Confirm to upload just that test STL to Prusa.
             </p>
           </li>
         </ol>
@@ -287,6 +288,11 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               <li><strong>Painted model for Bambu</strong> keeps colors in one model. Separate named parts are lost.</li>
               <li><strong>Prusa project preview</strong> sets up filament slots and colors. Select your actual printer and print settings.</li>
             </ul>
+            <p className="mt-1 text-muted-foreground">
+              Save STL and Save 3MF download locally. <strong>Open in PrusaSlicer</strong> on desktop
+              and <strong>Print with EasyPrint</strong> both ask before uploading the 3MF to Prusa.
+              EasyPrint opens in a new tab and requires a Prusa account. Check filament assignments for painted models.
+            </p>
             <p className="mt-1 text-muted-foreground">In your slicer, use <strong>100% scale</strong> and review the layer preview before printing.</p>
           </li>
         </ol>

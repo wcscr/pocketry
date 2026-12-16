@@ -136,6 +136,10 @@ at **100% scale** (recommended thickness **0.6–0.8 mm**) and try the real
 tools. Adjust the outline or clearance as needed. This checks openings, not
 depth or baseplate fit. The older screenshot shows a 1.2 mm test.
 
+Below each STL download, **Open in PrusaSlicer** (desktop) and **Print with EasyPrint**
+send just that fit check to Prusa after confirmation. Both respect the chosen thickness
+and shape. Select a pocket to send its filled **Tool fit template** instead.
+
 ![The original Wolfbox tool-outline fit check in Bambu Studio, with a 1.2 mm thickness shown in the model information](docs/images/fit-check-slicer.jpg)
 
 ### 5. Export and print the finished bin
@@ -150,7 +154,13 @@ STL saves geometry without colors. Choose the 3MF format that fits your slicer.
 
 ![The 3MF dialog offers One color, Separate parts, Painted model for Bambu, and Prusa project preview, with an optional editable backup](docs/images/export-3mf.jpg)
 
-Open the file in your slicer at **100% scale** and check the layer preview before printing.
+To send a bin or fixture directly to a slicer, choose **Open in PrusaSlicer**
+on desktop or **Print with EasyPrint** in a new tab. Both ask before uploading
+the 3MF to Prusa. EasyPrint requires a Prusa account. Pocketry sends a painted
+model when you use color regions or fixed text. Check the filament assignments
+in the slicer. Use **Save 3MF → Prusa project preview** for automatic preview slots.
+
+Use **100% scale** and check the layer preview before printing.
 
 ![The original printed black-and-orange Wolfbox bin with the duster, nozzles, and cable in place](docs/images/printed-bin-loaded.jpg)
 
@@ -193,6 +203,13 @@ The hosted version uploads a tool photograph only when a visitor explicitly
 submits a Trace photo report. The local Node server serves the editor and static
 assets only; the retired `/api/images` endpoints
 return 404 and do not accept or store uploads.
+
+**Save STL** and **Save 3MF** keep the model on your device. Choosing **Upload and open**
+for either Prusa destination sends the printable 3MF (including modeled lettering)
+or a fit-check STL directly to Prusa with a generic filename and public Pocketry attribution. Photos,
+project names and editable project files stay local. [Prusa’s transfer service](https://slicer.printables.com/developers/import)
+accepts up to 100 MB. Its temporary link lasts 30 minutes and the temporary file
+is deleted within a day. Projects imported into EasyPrint may remain in your account.
 
 ## Feedback
 

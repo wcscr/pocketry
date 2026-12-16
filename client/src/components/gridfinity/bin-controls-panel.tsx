@@ -117,6 +117,7 @@ import {
   resolvePocketDepth,
   pocketName,
   type DepthSpec,
+  type CutoutPlacement,
   type TracedShape,
 } from "@shared/gridfinity/cutout";
 import { resolvePocketSplit } from "@shared/gridfinity/pocket-split";
@@ -210,6 +211,7 @@ import { PocketDepthSummary, PocketInsertionControls, PocketMeasurements, Pocket
 import { ObjectGroupControls } from "./object-group-controls";
 import { ExportConfirmationDialog } from "./export-confirmation-dialog";
 import { ThreeMfDialog, type ThreeMfFormat } from "./three-mf-dialog";
+import { SlicerExport } from "./slicer-export";
 import { FingerAccessShapeControls } from "./finger-access-shape-controls";
 import { INITIAL_BIN_SPEC, binReducer, useBin, type BinState } from "@/state/bin-store";
 import { useShapeLibrary } from "@/state/shape-library";
@@ -223,6 +225,11 @@ const formatUnitCount = (value: number): string =>
 
 export type ConstructionGroupId = "walls" | "compartments" | "floor" | "base" | "labels";
 export type ConstructionDisclosureState = Partial<Record<ConstructionGroupId, boolean>>;
+
+/** A fit check always uses the chosen test geometry, independently of the full model. */
+export type FitTestRequest =
+  | { kind: "surface"; style: SurfaceFitCheckStyle; thicknessMm: number }
+  | { kind: "template"; shape: TracedShape; cutout: CutoutPlacement; thicknessMm: number };
 
 export interface BinControlsPanelProps {
   /** Session UI state survives both inspector navigation and responsive remounts. */
@@ -259,6 +266,8 @@ export interface BinControlsPanelProps {
   previewIsDraft?: boolean;
   exporting: boolean;
   onExport: (format: ThreeMfFormat | "stl", includeProject: boolean) => void;
+  buildSlicerModel: (format: "3mf" | "3mf-bambu") => Promise<Blob>;
+  buildFitModel: (request: FitTestRequest) => Promise<Blob>;
   onExportSnapLabels: () => void;
   onExportFitCheck: (cutoutId: string, depthMm: number, includeProject: boolean) => void;
   onExportSurfaceFitCheck: (thicknessMm: number, includeProject: boolean, style: SurfaceFitCheckStyle) => void;
@@ -348,6 +357,8 @@ export function BinControlsPanel({
   previewIsDraft = false,
   exporting,
   onExport,
+  buildSlicerModel,
+  buildFitModel,
   onExportSnapLabels,
   onExportFitCheck,
   onExportSurfaceFitCheck,
@@ -793,6 +804,7 @@ export function BinControlsPanel({
     });
   };
 
+  const surfaceDisabled = exporting || hasNonTextErrors || (effectiveSurfaceFitCheckStyle === "outline" && cutouts.length === 0);
   const fitTestControls = (
           <div
             className="space-y-3 rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-3"
@@ -847,7 +859,7 @@ export function BinControlsPanel({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  disabled={exporting || hasNonTextErrors || (effectiveSurfaceFitCheckStyle === "outline" && cutouts.length === 0)}
+                  disabled={surfaceDisabled}
                   onClick={() =>
                     setPendingExport({
                       title: "Save surface fit test STL?",
@@ -863,6 +875,11 @@ export function BinControlsPanel({
                   <Download className="h-4 w-4" />
                   {exporting ? "Building…" : "Save surface fit test STL"}
                 </Button>
+                <SlicerExport disabled={surfaceDisabled} format="STL"
+                  description={effectiveSurfaceFitCheckStyle === "outline"
+                    ? `Tool outlines · ${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide · ${surfaceFitCheckThicknessMm} mm thick`
+                    : `Full surface · ${surfaceFitCheckThicknessMm} mm thick`}
+                  buildModel={() => buildFitModel({ kind: "surface", style: effectiveSurfaceFitCheckStyle, thicknessMm: surfaceFitCheckThicknessMm })} />
               </div>
             )}
 
@@ -911,6 +928,9 @@ export function BinControlsPanel({
                   <Download className="h-4 w-4" />
                   {exporting ? "Building…" : "Save fit template STL"}
                 </Button>
+                <SlicerExport disabled={exporting} format="STL"
+                  description={`${selectedCutout.profileBottom ? "Source profile" : "Filled outline"} of “${pocketName(selectedCutout, selectedShape)}” · ${fitCheckDepthMm} mm thick`}
+                  buildModel={() => buildFitModel({ kind: "template", cutout: selectedCutout, shape: selectedShape, thicknessMm: fitCheckDepthMm })} />
               </div>
             ) : cutouts.length > 0 ? (
               <p className="border-t pt-2.5 text-[11px] text-muted-foreground">
@@ -2845,6 +2865,9 @@ export function BinControlsPanel({
                 Save STL
               </Button>
             </div>
+            <SlicerExport disabled={exporting || hasErrors} format="3MF" description={exportDimensions}
+              painted={hasSelectedMulticolor} floorWarning={hasFloorMaterialWarning}
+              buildModel={() => buildSlicerModel(hasSelectedMulticolor ? "3mf-bambu" : "3mf")} />
           </div>
           {hasSnapLabelErrors && <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
             <p className="font-medium">Fix these problems before exporting the snap-in labels.</p>
