@@ -270,8 +270,9 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               Keep your original Trace photo separately. <strong>Export library</strong> saves all named projects in the selected storage.
             </p>
             <p className="mt-1 text-muted-foreground">
-              To save to a folder, enable experimental features in <strong>App settings</strong> and choose
+              In a supported desktop browser, choose
               <strong> Library → Settings → Local folder</strong>. Choose a folder and use <strong>Save current project</strong>.
+              Use <strong>Copy browser projects</strong> to copy named projects. Switch back to <strong>Browser storage</strong> to open the originals.
               When you return to the tab, Pocketry checks for newer, removed or competing folder versions before replacing work.
             </p>
           </li>
@@ -310,9 +311,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
           </p>
           <p>
             <strong>App settings → Enable experimental features</strong> adds advanced Trace editing,
-            slanted bin walls, snap-in labels, linked pockets and finger access, grouped objects
-            and local folder storage. Opening a project keeps your preference. Existing experimental
-            geometry stays visible and exportable.
+            slanted bin walls, snap-in labels, linked pockets and finger access, and grouped objects.
+            Opening a project keeps your preference. Existing experimental geometry stays visible and exportable.
           </p>
           <nav aria-label="More guides" className="flex flex-wrap gap-x-4 text-foreground [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:underline [&_a]:underline-offset-4">
             <a href="/quick-start/" target="_blank" rel="noopener noreferrer">Photo-to-bin quick start<span className="sr-only"> (opens in a new tab)</span></a>

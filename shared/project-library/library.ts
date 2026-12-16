@@ -272,6 +272,21 @@ export class ConnectedLibrary {
     return visibleProjects(projects, includeDeleted);
   }
 
+  /** Compare many browser projects against one scan. Read only matching
+   * heads and keep at most one decoded publication between comparisons. */
+  async copySnapshot() {
+    const index = await this.scan();
+    let last: { id: string; publication: Publication } | undefined;
+    return {
+      projects: index.projects,
+      read: async (id: string, head: ProjectHead) => {
+        const revision = index.revisions.get(head.revision)!;
+        if (last?.id !== revision.id) last = { id: revision.id, publication: await this.readPublication(revision) };
+        return this.readChange(revision, last.publication, id).doc;
+      },
+    };
+  }
+
   /** Browser view of a current journal and any older snapshots beside it. */
   async browse() {
     const { projects, revisions, legacyFile, requests } = await this.scan();

@@ -35,7 +35,7 @@ import { mergeValidationIssues } from "@shared/gridfinity/validation-issues";
 import { issueSettingsTarget } from "@/lib/gridfinity/issue-settings";
 import { MobileBinActions } from "@/components/gridfinity/mobile-bin-actions";
 import { FolderLibraryContent, FolderLibrarySettings } from "@/components/project/folder-library";
-import { useFolderLibrary, useLibraryStorage } from "@/hooks/use-folder-library";
+import { useProjectLibrary } from "@/state/project-library";
 import type { FolderDraft, FolderDraftMatch, FolderIntent } from "@/lib/project/browser-folder";
 import { BinControlsPanel, ProjectControls, type ProjectControlsProps, type ConstructionDisclosureState, type FitTestRequest } from "@/components/gridfinity/bin-controls-panel";
 import { BinViewport, type MaterialColorTarget } from "@/components/gridfinity/bin-viewport";
@@ -274,9 +274,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   const edgeBandColor = colorStackingRim ? stackingRimColor : binColor;
   const [folderVersion, setFolderVersion] = useState<string>();
   const [folderProject, setFolderProject] = useState<FolderDraft | null>(null);
-  const [preferredLibraryStorage, setLibraryStorage] = useLibraryStorage();
-  const libraryStorage = experimentalEnabled ? preferredLibraryStorage : "browser";
-  const folderLibrary = useFolderLibrary(libraryStorage === "folder");
+  const { storage: [libraryStorage, setLibraryStorage], folderLibrary, editor } = useProjectLibrary();
   const activeFolderDraft = libraryStorage === "folder" && folderProject?.connectionId === folderLibrary.folder?.id
     ? folderProject : null;
   const folderUpdateScope = activeFolderDraft
@@ -516,6 +514,24 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   const browserWorkingDoc = useMemo(() => folderProject && !projectLibrary.activeProjectId
     ? { ...currentProjectDoc, name: undefined } : currentProjectDoc,
   [currentProjectDoc, folderProject, projectLibrary.activeProjectId]);
+  // The upgrade can switch a mounted editor without reloading the page.
+  // Flush pending edits first. Persistence checks that the copy still matches.
+  useEffect(() => {
+    editor.current = {
+      flush: async () => bin.hydrated && !projectBusy && !projectRestoreFailed && await saveProject.flush(),
+      adopt: (target, saved) => {
+        saveProject.cancel();
+        const draft = { ...currentProjectDoc, name: undefined };
+        setProjectLibrary(saved);
+        setFolderProject(target);
+        setManagedProject(true);
+        setFolderVersion(JSON.stringify(draft));
+        setRestoredDestination(projectDestinationKey(draft, null));
+        setActivityVisit(Symbol("Opened folder copy"));
+      },
+    };
+    return () => { editor.current = null; };
+  }, [editor, bin.hydrated, projectBusy, projectRestoreFailed, saveProject, currentProjectDoc]);
   const folderStatus = useMemo(() => {
     if (!folderProject && libraryStorage !== "folder") return undefined;
     const connected = !!activeFolderDraft && folderLibrary.canWrite;
@@ -1556,8 +1572,9 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     onOpenProject: handleOpenProject,
     onDeleteProject: handleDeleteProject,
     onRefreshProjects: handleRefreshProjects,
-    libraryStorage: experimentalEnabled ? {
+    libraryStorage: {
       mode: libraryStorage, choose: setLibraryStorage, refresh: folderLibrary.refresh,
+      folderSupported: folderLibrary.supported,
       folderName: folderLibrary.canWrite ? folderLibrary.folder?.name : undefined,
       folderHasProjects: folderLibrary.projects.length > 0,
       legacyFolder: folderLibrary.legacyFolder,
@@ -1569,15 +1586,21 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         folderLibrary.staleDraftSave.base.projectId === folderProject.projectId &&
         folderLibrary.staleDraftSave.base.revision === folderProject.revision,
       clearFeedback: folderLibrary.clearFeedback,
-    } : undefined,
+    },
     renderFolderLibrary: ({ onOpened, onSave, hasDraft }) => <FolderLibraryContent
       library={folderLibrary} active={folderProject} busy={!bin.hydrated || projectBusy}
       hasDraft={hasDraft} onOpen={handleOpenFolderProject} onOpened={onOpened} onRenameDraft={recordFolderSave}
       onSave={onSave} onResume={handleResumeFolderSave} onExportDraft={handleExportProject} onExportCompact={exportCompactProject} />,
     renderFolderLibrarySettings: onRecovered => <FolderLibrarySettings library={folderLibrary} busy={!bin.hydrated || projectBusy}
+      onOpenCopy={projectLibrary.activeProjectId && !folderLibrary.copyReport?.issues.length &&
+        folderLibrary.copyReport?.matched.has(projectLibrary.activeProjectId) ? async () => {
+          if (!await editor.current?.flush()) return;
+          if (await folderLibrary.confirmBrowserCopy(projectLibrary.activeProjectId, (target, _doc, saved) =>
+            editor.current?.adopt(target, saved))) onRecovered();
+        } : undefined}
       onRecover={async () => { if (await folderLibrary.recoverLegacy()) onRecovered(); }} />,
     folderStatus,
-    openedInFolder: experimentalEnabled && !!folderProject,
+    openedInFolder: !!folderProject,
     onExportLibrary: () => void handleExportLibrary(),
     onExportCompactLibrary: () => void handleExportLibrary(true),
     onExportCompactProject: handleExportCompactProject,

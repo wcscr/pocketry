@@ -7,7 +7,7 @@ import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import airdusterV9 from "@shared/gridfinity/fixtures/airduster-v9.pocketry.json";
 import ryobiReloadFixture from "@shared/gridfinity/fixtures/ryobi-split-reload.pocketry.json";
 import {
-  exportProjectLibrary, importProjectLibrary, loadProjectDoc,
+  adoptBrowserCopy, exportProjectLibrary, importProjectLibrary, loadProjectDoc,
   loadProjectLibrary, openProjectFromLibrary, saveProjectDoc, saveProjectToLibrary,
 } from "./persist";
 
@@ -29,6 +29,32 @@ const backup = (docs: Record<string, unknown>[] = [DOC]): LibraryBackup => ({
 });
 
 beforeEach(async () => { memory.clear(); await loadProjectDoc(); vi.clearAllMocks(); });
+
+describe("switching to a verified folder copy", () => {
+  const target = {
+    connectionId: "e6f74650-5d0c-4638-a1a8-fc10929cc567", projectId: "copy", revision: "a".repeat(64), name: "Tray (browser copy)",
+  };
+
+  it("restores the folder draft and leaves the named browser original intact through edits", async () => {
+    const saved = await saveProjectToLibrary(DOC, "Tray", null);
+    const before = await exportProjectLibrary();
+    const next = await adoptBrowserCopy(saved.activeProjectId!, target, { ...DOC, name: target.name });
+    expect(next.activeProjectId).toBeNull();
+    const doc = (await loadProjectDoc())!;
+    expect((await loadProjectLibrary(doc)).folderDraft).toEqual(target);
+    await saveProjectDoc({ ...doc, keepBinSize: !doc.keepBinSize }, null);
+    expect(await exportProjectLibrary()).toEqual(before);
+    expect((await loadProjectLibrary(await loadProjectDoc())).folderDraft).toEqual(target);
+  });
+
+  it("refuses handoff when the original changed after copying", async () => {
+    const saved = await saveProjectToLibrary(DOC, "Tray", null);
+    await saveProjectDoc({ ...DOC, name: "Tray", keepBinSize: !DOC.keepBinSize }, saved.activeProjectId);
+    await expect(adoptBrowserCopy(saved.activeProjectId!, target, DOC)).rejects.toThrow();
+    expect((await loadProjectLibrary()).activeProjectId).toBe(saved.activeProjectId);
+    expect((await loadProjectDoc())!.keepBinSize).toBe(!DOC.keepBinSize);
+  });
+});
 
 describe("library JSON transfer", () => {
   it("keeps independent colors through library backup, import, switches and reload", async () => {

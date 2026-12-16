@@ -691,6 +691,25 @@ export async function prepareFolderSave(doc: ProjectDoc, requestId: string): Pro
   });
 }
 
+/** Rebind only an unchanged, named browser project. The original remains a
+ * separate library entry. Never replace a new draft or a pending folder save. */
+export function adoptBrowserCopy(sourceId: string, target: FolderDraft, copied: ProjectDoc): Promise<ProjectLibrarySnapshot> {
+  return mutateLibrary(async (library, tx) => {
+    const current = parseProjectDoc(tx.current);
+    const original = library.projects.find(project => project.id === sourceId);
+    const source = original && parseProjectDoc(original.doc);
+    if (!current || !original || !source || library.activeProjectId !== sourceId || tx.folderDraft || tx.folderSaveRequest ||
+        restoredDocumentKey({ ...current, name: original.name }) !== restoredDocumentKey({ ...copied, name: original.name }) ||
+        restoredDocumentKey({ ...source, name: original.name }) !== restoredDocumentKey({ ...copied, name: original.name })) {
+      throw new ProjectStorageConflictError();
+    }
+    const next = { ...library, activeProjectId: null };
+    tx.setWorkingCopy(current, target);
+    tx.set(PROJECT_LIBRARY_KEY, next);
+    return toSnapshot(next);
+  });
+}
+
 /** Open a folder revision as the working copy. */
 export async function saveFolderDraft(doc: ProjectDoc, target: FolderDraft): Promise<ProjectLibrarySnapshot> {
   return mutateLibrary(async (library, tx) => {

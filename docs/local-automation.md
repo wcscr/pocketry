@@ -68,7 +68,7 @@ insertion, or baseplate fit.
 ## Setup
 
 From a checkout with Node.js 26, run `npm ci` and `npm run build:automation`.
-In Pocketry, enable experimental features in **App settings**. Open **Library → Settings → Local folder**, choose a folder, and save a named project.
+In Pocketry, open **Library → Settings → Local folder**, choose a folder, and save a named project.
 Pass the absolute path to the resulting `pocketry-library` subdirectory.
 
 ```sh

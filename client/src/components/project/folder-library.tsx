@@ -143,7 +143,29 @@ export function FolderLibraryContent({ library, active, busy, hasDraft, onOpen, 
   </div>;
 }
 
-function FolderFeedback({ library }: { library: FolderLibrary }) {
+export function BrowserCopyIssues({ library, onSeparate }: { library: FolderLibrary; onSeparate: () => void }) {
+  const issues = library.copyReport?.issues;
+  if (!issues?.length) return null;
+  const labels = {
+    different: "Folder version differs",
+    deleted: "Removed from this folder",
+    conflicted: "Competing folder versions",
+    unreadable: "Unreadable in this version",
+  };
+  return <div className="space-y-2 text-sm">
+    <p role="alert">Copy incomplete. These browser projects still need attention.</p>
+    <ul className="max-h-36 list-disc overflow-y-auto pl-5">
+      {issues.map(({ name, reason }, index) => <li key={index} className="break-words">{name} · {labels[reason]}</li>)}
+    </ul>
+    {issues.some(issue => issue.reason === "unreadable") && <p>Export a full backup from Browser storage to keep unreadable projects.</p>}
+    {issues.some(issue => issue.reason !== "unreadable") && <>
+      <p>Save readable projects under new names and leave existing folder versions untouched.</p>
+      <Button className="min-h-11" disabled={library.busy} onClick={onSeparate}>Save separate copies</Button>
+    </>}
+  </div>;
+}
+
+export function FolderFeedback({ library }: { library: FolderLibrary }) {
   return <>
     {library.error && <p role="alert" className="break-words text-sm text-destructive">{library.error}</p>}
     {library.message && <p role="status" className="break-words text-sm">{library.message}</p>}
@@ -164,7 +186,12 @@ function FolderRecovery({ disabled, onRecover }: { disabled: boolean; onRecover:
   </div>;
 }
 
-export function FolderLibrarySettings({ library, busy, onRecover }: { library: FolderLibrary; busy: boolean; onRecover: () => void }) {
+export function FolderLibrarySettings({ library, busy, onRecover, onOpenCopy }: {
+  library: FolderLibrary;
+  busy: boolean;
+  onRecover: () => void;
+  onOpenCopy?: () => void;
+}) {
   const disabled = busy || library.busy;
   return <div className="space-y-3">
     <div className="space-y-2 rounded-md border p-3">
@@ -175,13 +202,13 @@ export function FolderLibrarySettings({ library, busy, onRecover }: { library: F
           : "Use Browser storage here, or open Pocketry in desktop Chrome or Edge to connect a folder."}</HelpHint>
       </div>
       <div className="flex flex-wrap gap-2">
-        {library.folder && !library.canWrite && <Button size="sm" className="min-h-11" disabled={disabled} onClick={() => void library.renew()}>Restore folder access</Button>}
+        {library.folder && !library.connectionChanged && !library.canWrite && <Button size="sm" className="min-h-11" disabled={disabled} onClick={() => void library.renew()}>Restore folder access</Button>}
         {library.supported && <Button size="sm" variant={library.folder ? "outline" : "default"} className="min-h-11" disabled={disabled} onClick={() => void library.connect()}>
           {library.folder ? library.canWrite ? "Change folder" : "Choose folder again" : "Choose a folder"}
         </Button>}
         {library.canWrite && <Button size="sm" variant="outline" className="min-h-11" disabled={disabled}
           onClick={() => void library.refresh()}>Refresh project list</Button>}
-        {library.folder && <Button size="sm" variant="ghost" className="min-h-11" disabled={disabled}
+        {library.folder && !library.connectionChanged && <Button size="sm" variant="ghost" className="min-h-11" disabled={disabled}
           onClick={() => void library.disconnect()}>Disconnect folder</Button>}
       </div>
     </div>
@@ -192,5 +219,7 @@ export function FolderLibrarySettings({ library, busy, onRecover }: { library: F
       <HelpHint label="copying browser projects">Copy the named projects saved in this browser into the connected folder. You can still open the originals from Browser storage.</HelpHint>
     </div>}
     <FolderFeedback library={library} />
+    <BrowserCopyIssues library={library} onSeparate={() => void library.copyBrowserProjects(true)} />
+    {onOpenCopy && <Button className="min-h-11" disabled={disabled} onClick={onOpenCopy}>Open copied project</Button>}
   </div>;
 }
