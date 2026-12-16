@@ -29,6 +29,7 @@ import {
   exportProjectLibrary,
   importProjectToLibrary,
   keepBothProjects,
+  saveRetainedProject,
   openLinkedProjectCopy,
   loadProjectDoc,
   readProjectOverview,
@@ -319,6 +320,39 @@ describe("current project persistence", () => {
     await importProjectToLibrary({ ...DOC, name: "Sample" });
     expect((await openProjectFromLibrary(recovered.id)).doc).toEqual(edited);
     expect(await loadProjectDoc()).toEqual(edited);
+  });
+
+  it.each([false, true])("appends a retained visit without changing autosave ownership (stale: %s)", async stale => {
+    const { activeProjectId } = await saveProjectToLibrary(DOC, "Tray", null);
+    if (stale) {
+      vi.resetModules();
+      const other = await import("./persist");
+      await other.loadProjectDoc();
+      expect(await other.saveProjectDoc({ ...WIDE_DOC, name: "Tray" }, activeProjectId)).toBe(true);
+    }
+    const before = structuredClone([...memory]);
+    const overview = await readProjectOverview();
+    const retained = { ...DOC, name: "Tray", keepBinSize: true };
+    vi.mocked(set).mockRejectedValueOnce(new DOMException("Full", "QuotaExceededError"));
+    await expect(saveRetainedProject(retained)).rejects.toMatchObject({ name: "QuotaExceededError" });
+    expect([...memory]).toEqual(before);
+    expect(await saveRetainedProject(retained)).toBe("Tray (recovered)");
+    expect(await readProjectOverview()).toEqual(overview);
+    expect(await saveProjectDoc({ ...DOC, name: "Tray", keepBinSize: true }, activeProjectId)).toBe(!stale);
+    if (stale) expect(await readProjectOverview()).toEqual(overview);
+    const saved = await loadProjectLibrary();
+    expect(saved.activeProjectId).toBe(activeProjectId);
+    expect((await readSavedProject(saved.projects[1].id)).doc).toEqual({ ...retained, name: "Tray (recovered)" });
+  });
+
+  it("keeps the folder draft and its pending save when recovering a past visit", async () => {
+    const target = { connectionId: "c4ccffa3-afc6-4590-b914-3325d870774e", projectId: "tray",
+      revision: "a".repeat(64), name: "Tray" };
+    await saveFolderDraft(WIDE_DOC, target);
+    await prepareFolderSave(WIDE_DOC, "pending");
+    await saveRetainedProject({ ...DOC, name: "Tray" });
+    expect(await readProjectOverview()).toMatchObject({ doc: WIDE_DOC, activeProjectId: null, folderDraft: target });
+    expect(await advanceFolderDraft({ ...target, revision: "b".repeat(64) }, { requestId: "pending" })).toBeDefined();
   });
 
   it("keeps the stale baseline after a failed recovery and retries against the newest library", async () => {

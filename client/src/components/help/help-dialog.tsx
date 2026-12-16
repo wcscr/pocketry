@@ -256,7 +256,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             </p>
             <p className="mt-1 text-muted-foreground">
               If another tab saves first, choose <strong>Keep both</strong> in Bin to continue editing a separate copy.
-              Both versions stay in this browser’s library. If the save fails, download a backup before closing this tab.
+              If you already left Bin, choose <strong>Keep both</strong> in the top bar to save your edits in
+              this browser’s library without switching projects. If the save fails, download a backup before closing this tab.
             </p>
             <p className="mt-1 text-muted-foreground">
               Choose <strong>Library → Open a sample</strong> to search by tool or brand.

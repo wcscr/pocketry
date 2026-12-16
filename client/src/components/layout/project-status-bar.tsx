@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { projectActivityLabel, useProjectActivity, useProjectActivityActions } from "@/state/project-activity";
 import { usePanelState } from "./panel-context";
@@ -15,6 +16,19 @@ export function ProjectStatusBar() {
   const route = useAppRoute();
   const { requestLibrary, setNewProjectRequested, setProjectStatusHost, hasWorkspaceProjectStatus } = usePanelState();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [keeping, setKeeping] = useState(false);
+  const { toast } = useToast();
+  async function keepBoth(id: number) {
+    setKeeping(true);
+    try {
+      const name = await actions?.saveRecovery(id);
+      if (name) toast({ title: "Both versions kept", description: `Saved “${name}” in this browser’s library. The open project is unchanged.` });
+    } catch {
+      toast({ title: "Could not save a separate project", description: "Retry Keep both or download unsaved work before closing this tab.", variant: "destructive" });
+    } finally {
+      setKeeping(false);
+    }
+  }
   const recoveries = activity?.recoveryBackups ?? [];
   useEffect(() => { if (recoveries.length < 2) setRecoveryOpen(false); }, [recoveries.length]);
   const isTraceRoute = route === "trace";
@@ -45,6 +59,11 @@ export function ProjectStatusBar() {
       onClick={() => { setNewProjectRequested(true); navigate("/bin"); }}>
       <FilePlus2 className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">{isTraceRoute ? "New bin project" : "New project"}</span>
     </Button>}
+    {recoveries.filter(copy => copy.canKeep && (!copy.current || (route !== "bin" && route !== "fixture"))).map(copy =>
+      <Button key={copy.id} size="sm" className="h-auto min-h-11 max-w-48 whitespace-normal break-all" disabled={keeping}
+        title={`Save unsaved edits to ${copy.name} as a separate browser project`} onClick={() => void keepBoth(copy.id)}>
+        {recoveries.length > 1 ? `Keep both · ${copy.name}` : "Keep both"}
+      </Button>)}
     {hasUnsavedWork && (recoveries.length < 2 ? <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-40 shrink-0 whitespace-normal text-destructive"
       title={`Download unsaved work: ${recoveries[0]?.name ?? name}`}
       onClick={() => recoveries.length ? actions?.downloadRecovery(recoveries[0].id) : actions?.downloadBackup()}>Download unsaved work</Button> :

@@ -181,7 +181,7 @@ function toSnapshot(library: StoredProjectLibrary): ProjectLibrarySnapshot {
 
 function mutateLibrary<T>(
   mutation: (library: StoredProjectLibrary, tx: ProjectMutation) => Promise<T>,
-  mode: "write" | "read" | "keep-both" = "write",
+  mode: "write" | "read" | "keep-both" | "append-recovery" = "write",
   condition?: { matches: (tx: ProjectMutation) => boolean; otherwise: T },
 ): Promise<T> {
   const result = libraryMutationQueue.then(async () => {
@@ -193,12 +193,15 @@ function mutateLibrary<T>(
     if (condition && !condition.matches(tx)) return condition.otherwise;
     // Only explicit recovery can build a write from a newer snapshot. It still
     // has to win the same atomic comparison against that exact snapshot.
-    if (mode === "write" && expectedStorage && !sameProjectStorage(expectedStorage, snapshot)) {
+    const stale = mode !== "read" && expectedStorage && !sameProjectStorage(expectedStorage, snapshot);
+    if (mode === "write" && stale) {
       throw new ProjectStorageConflictError();
     }
     const result = await mutation(library, tx);
     if (tx.entries.size) await commitProjectStorage(snapshot, [...tx.entries]);
-    if (mode !== "read") expectedStorage = tx.nextSnapshot();
+    // Appending a past visit must not authorize an unrelated stale editor
+    // to overwrite the current working copy on its next autosave.
+    if (mode !== "read" && !(mode === "append-recovery" && stale)) expectedStorage = tx.nextSnapshot();
     return result;
   });
   libraryMutationQueue = result.then(
@@ -633,6 +636,18 @@ function appendProject(projects: StoredProject[], doc: ProjectDoc, name: string)
   const project = { id, name, updatedAt: new Date().toISOString(), doc: { ...draft, name } };
   projects.push(project);
   return project;
+}
+
+/** A retained visit has no live editor. Only append its named copy, leaving
+ * the working document, folder metadata and active autosave target alone. */
+export async function saveRetainedProject(doc: ProjectDoc): Promise<string> {
+  return mutateLibrary(async (library, tx) => {
+    const projects = [...library.projects];
+    const name = availableProjectName(cleanProjectName(doc.name ?? "Untitled project"), projects, "recovered");
+    appendProject(projects, doc, name);
+    tx.set(PROJECT_LIBRARY_KEY, { ...library, projects });
+    return name;
+  }, "append-recovery");
 }
 
 /** Resolve a stale editor without ever targeting an existing entry. The other

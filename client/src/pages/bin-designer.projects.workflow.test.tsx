@@ -350,6 +350,69 @@ describe("BinDesignerPage", () => {
     expect(exported.history!.stack[0].doc.cutouts).toHaveLength(1);
   });
 
+  it.each(["commit", "reject", "late conflict"])("recovers the latest unsaved visit after leaving Bin during a save (%s)", async outcome => {
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(EMPTY_PROJECT);
+    const route = memoryLocation({ path: "/bin" });
+    const { container, unmount } = render(<Router hook={route.hook}><PanelProvider><ProjectActivityProvider><ShapeLibraryProvider>
+      <ProjectStatusBar /><Route path="/bin"><BinDesignerPage /></Route>
+    </ShapeLibraryProvider></ProjectActivityProvider></PanelProvider></Router>);
+    const button = (name: string) => [...container.querySelectorAll("button")].find(b => b.textContent === name);
+    const canUnload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const width = (size: number) => {
+      const input = container.querySelector<HTMLInputElement>('[aria-label="Width in standard cells"]')!;
+      React.act(() => {
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(size));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      React.act(() => input.blur());
+    };
+    try {
+      await flushHydration();
+      width(3);
+      const conflict = () => projectSaveMock.onSaved!(false, new ProjectStorageConflictError());
+      if (outcome === "late conflict") {
+        React.act(() => route.navigate("/"));
+        React.act(conflict);
+      } else {
+        React.act(conflict);
+        let finish!: () => void;
+        vi.mocked(ProjectPersistence.keepBothProjects).mockImplementationOnce(doc => new Promise((resolve, reject) => {
+          const project = { id: "copy", name: "Recovered", updatedAt: "2026-12-16T00:00:00Z" };
+          finish = () => outcome === "reject" ? reject(new DOMException("Full", "QuotaExceededError"))
+            : resolve({ doc, project, library: { activeProjectId: project.id, projects: [project] } });
+        }));
+        React.act(() => button("Keep both")!.click());
+        width(5);
+        React.act(() => route.navigate("/"));
+        expect(canUnload()).toBe(false);
+        expect(button("Keep both")).toBeUndefined();
+        await React.act(async () => finish());
+      }
+      const latest = outcome === "late conflict" ? 3 : 5;
+      expect(canUnload()).toBe(false);
+      React.act(() => button("Download unsaved work")!.click());
+      const [blob] = vi.mocked(downloadBlob).mock.lastCall!;
+      const json = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
+      expect(JSON.parse(json).spec.gridX).toBe(latest);
+      vi.mocked(ProjectPersistence.saveRetainedProject).mockRejectedValueOnce(new ProjectStorageConflictError()).mockResolvedValueOnce("Recovered edits");
+      await React.act(async () => button("Keep both")!.click());
+      expect(canUnload()).toBe(false);
+      expect(button("Download unsaved work")).toBeTruthy();
+      if (outcome !== "reject") {
+        vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4 }) });
+        React.act(() => route.navigate("/bin"));
+        await flushHydration();
+      }
+      await React.act(async () => button("Keep both")!.click());
+      expect(ProjectPersistence.saveRetainedProject).toHaveBeenLastCalledWith(expect.objectContaining({ spec: expect.objectContaining({ gridX: latest }) }));
+      if (outcome !== "reject") expect(vi.mocked(useBinGeometry).mock.lastCall![0].gridX).toBe(4);
+      expect(button("Download unsaved work")).toBeUndefined();
+      expect(button("Keep both")).toBeUndefined();
+      expect(canUnload()).toBe(true);
+    } finally { unmount(); }
+  });
+
   it("retains failed edits separately when the Library closes on Trace", async () => {
     const stored = { ...EMPTY_PROJECT, name: "Socket tray" };
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(stored);

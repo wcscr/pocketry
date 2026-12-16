@@ -491,7 +491,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     const message = success ? null : error?.name === "QuotaExceededError"
       ? "Browser storage is full. Keep this page open and download a backup of your edits."
       : error?.message ?? "Could not save in this browser. Keep this page open and download a backup of your edits.";
-    projectActivity?.saved(success, message ? new Error(message) : undefined, activityVisit);
+    projectActivity?.saved(success, error instanceof ProjectStorageConflictError ? error : message ? new Error(message) : undefined, activityVisit);
     if (error instanceof ProjectStorageConflictError) setConflict("banner");
     setSaveStatus(success ? "saved" : "error");
     setSaveError(message);
@@ -518,7 +518,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   // Flush pending edits first. Persistence checks that the copy still matches.
   useEffect(() => {
     editor.current = {
-      flush: async () => bin.hydrated && !projectBusy && !projectRestoreFailed && await saveProject.flush(),
+      flush: async () => bin.hydrated && !projectBusy && !projectRestoreFailed && !conflict && await saveProject.flush(),
       adopt: (target, saved) => {
         saveProject.cancel();
         const draft = { ...currentProjectDoc, name: undefined };
@@ -531,7 +531,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       },
     };
     return () => { editor.current = null; };
-  }, [editor, bin.hydrated, projectBusy, projectRestoreFailed, saveProject, currentProjectDoc]);
+  }, [editor, bin.hydrated, projectBusy, projectRestoreFailed, conflict, saveProject, currentProjectDoc]);
   const folderStatus = useMemo(() => {
     if (!folderProject && libraryStorage !== "folder") return undefined;
     const connected = !!activeFolderDraft && folderLibrary.canWrite;
@@ -578,13 +578,15 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       setConflict(null);
       setSaveError(null);
       setSaveStatus("saved");
-      projectActivity?.saved(true, undefined, activityVisit);
-      toast({ title: "Both versions kept", description: `You’re editing “${recovered.project.name}” in this browser’s library.` });
+      projectActivity?.saved(true, undefined, activityVisit, { submitted: currentProjectDoc, recovered });
+      toast({ title: "Both versions kept", description: `Saved “${recovered.project.name}” in this browser’s library.` });
     } catch (cause) {
       setSaveStatus("error");
-      setSaveError(cause instanceof ProjectStorageConflictError ? "Projects changed again. Try Keep both again or download a backup."
+      const message = cause instanceof ProjectStorageConflictError ? "Projects changed again. Try Keep both again or download a backup."
         : (cause instanceof DOMException || cause instanceof Error) && cause.name === "QuotaExceededError" ? "Browser storage is full. Download a backup before closing this tab."
-        : "Could not save a separate project. Keep this tab open and download a backup.");
+        : "Could not save a separate project. Keep this tab open and download a backup.";
+      setSaveError(message);
+      projectActivity?.saved(false, new Error(message), activityVisit, { submitted: currentProjectDoc });
     } finally {
       setProjectBusy(false);
     }
@@ -594,8 +596,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     if (browsing && (!managedProject || projectBusy)) return;
     projectActivity?.publish({ folder: folderStatus, name: currentProjectName, activeProjectId: projectLibrary.activeProjectId,
       status: projectRestoreFailed ? "error" : !bin.hydrated ? "loading" : projectBusy ? "saving" : saveStatus,
-      error: saveError, hasDocument: bin.hydrated, destinationKey }, bin.hydrated ? currentProjectDoc : null, activityVisit);
-  }, [browsing, managedProject, projectActivity, folderStatus, currentProjectName, projectLibrary.activeProjectId, projectRestoreFailed, bin.hydrated, projectBusy, saveStatus, saveError, currentProjectDoc, activityVisit, destinationKey]);
+      error: saveError, conflict: !!conflict, hasDocument: bin.hydrated, destinationKey }, bin.hydrated ? currentProjectDoc : null, activityVisit);
+  }, [browsing, managedProject, projectActivity, folderStatus, currentProjectName, projectLibrary.activeProjectId, projectRestoreFailed, bin.hydrated, projectBusy, saveStatus, saveError, conflict, currentProjectDoc, activityVisit, destinationKey]);
 
   useEffect(() => {
     const flush = () => { void saveProject.flush(); };

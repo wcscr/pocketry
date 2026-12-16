@@ -134,6 +134,12 @@ draft from the other tab in the same IndexedDB transaction. The editor keeps
 its undo history. If storage changes again during recovery, the transaction
 fails without replacing either version. Retry or download a backup.
 
+If you leave Bin while a save is pending, the header keeps any unsaved edits
+available, including edits made during recovery. **Keep both** in the header
+adds those edits to the browser library without switching the current project
+or changing its save destination. Keep the tab open until the edits are saved
+or downloaded.
+
 The server serves the editor and static assets. The retired image-upload API and
 storage scaffold are removed. [Self-hosting](self-hosting.md) does not change
 where user projects are stored; container backups do not back up browser data.
