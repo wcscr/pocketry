@@ -738,8 +738,9 @@ describe("Trace detection workflow", () => {
     const first = makeFolder("Old workshop");
     const second = makeFolder("New workshop");
     vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
-    vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(first);
-    vi.spyOn(BrowserLibraryFolder, "choose").mockResolvedValue(second);
+    let selected = first;
+    vi.spyOn(BrowserLibraryFolder, "saved").mockImplementation(async () => selected);
+    vi.spyOn(BrowserLibraryFolder, "choose").mockImplementation(async () => selected = second);
     vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({ projects: [], hasPublishedRevisions: false, canRecoverLegacy: false });
     let library!: ReturnType<typeof useProjectLibrary>;
     function LibraryProbe() { library = useProjectLibrary(); return null; }

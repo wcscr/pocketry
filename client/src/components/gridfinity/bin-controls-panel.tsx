@@ -3572,6 +3572,10 @@ export function ProjectControls({
             <DialogHeader className="min-w-0 [overflow-wrap:anywhere]">
               <DialogTitle>{renaming ? "Rename project" : usingFolder ? "Save project to local folder" : "Save project to library"}</DialogTitle>
             </DialogHeader>
+            {usingFolder && !project && libraryStorage?.folderName && <p className="break-words text-sm">
+              Save to <strong>{libraryStorage.folderName}</strong>.
+              {!updatingFolderProject && activeProjectId && " This creates a new folder project. To edit an existing copy, open it in Library first."}
+            </p>}
             <div className="min-w-0 space-y-2">
               <div className="flex items-center gap-1">
                 <Label htmlFor="project-library-name">Project name</Label>
@@ -3604,7 +3608,7 @@ export function ProjectControls({
                 </Button>
               </> : <>
                 <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
-                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
+                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : usingFolder && activeProjectId ? "Save as new project" : "Save project"}
                 </Button>
                 {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
                   disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}

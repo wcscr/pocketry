@@ -1,23 +1,50 @@
 import { useRef, useState, type ReactNode } from "react";
 import { FolderOpen } from "lucide-react";
-import { FolderFeedback } from "@/components/project/folder-library";
+import { BrowserCopyIssues, FolderFeedback } from "@/components/project/folder-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { projectDestinationKey } from "@/lib/project/destination";
+import { useProjectActivity, useProjectActivityActions } from "@/state/project-activity";
 import { useProjectLibrary } from "@/state/project-library";
 
 /** A connection, a copy, and selecting the working library are separate choices. */
 export function LibraryUpgrade({ dismiss, mobileNotice }: { dismiss: () => void; mobileNotice?: ReactNode }) {
-  const { storage: [mode, choose], folderLibrary: library } = useProjectLibrary();
+  const { storage: [mode, choose], folderLibrary: library, editor } = useProjectLibrary();
   const [setup, setSetup] = useState(false);
-  const [copyCount, setCopyCount] = useState<number>();
-  const [copying, setCopying] = useState(false);
+  const activity = useProjectActivity();
+  const actions = useProjectActivityActions();
+  const [problem, setProblem] = useState("");
+  const report = library.copyReport;
+  const activeId = activity?.activeProjectId ?? null;
+  const target = activeId ? report?.matched.get(activeId) : null;
+  const [operation, setOperation] = useState<"copy" | "separate" | "switch">();
+  const copying = !!operation;
   const title = useRef<HTMLHeadingElement>(null);
   const browser = mode === "browser";
   const blocked = library.legacyFolder || library.pending.length > 0;
-  const copy = async () => {
-    setCopying(true);
-    try { setCopyCount(await library.copyBrowserProjects()); }
-    finally { setCopying(false); }
+  const transfer = async (operation: "copy" | "separate" | "switch") => {
+    setOperation(operation);
+    setProblem("");
+    try {
+      if (editor.current && !await editor.current.flush()) {
+        setProblem("Save your current work in the browser before continuing.");
+        return;
+      }
+      if (operation !== "switch") {
+        await library.copyBrowserProjects(operation === "separate");
+        return;
+      }
+      const confirmed = await library.confirmBrowserCopy(activeId, (copy, doc, saved) => {
+        if (editor.current) editor.current.adopt(copy, saved);
+        else actions?.publish({
+          name: copy.name, activeProjectId: null, hasDocument: true, status: "saved", error: null,
+          folder: { name: library.folder?.name, confirmed: true }, destinationKey: projectDestinationKey({ ...doc, name: undefined }, null),
+        }, doc);
+      });
+      if (!confirmed) return;
+      choose("folder");
+      dismiss();
+    } finally { setOperation(undefined); }
   };
 
   return <Dialog open onOpenChange={open => { if (!open && !copying) dismiss(); }}>
@@ -46,21 +73,28 @@ export function LibraryUpgrade({ dismiss, mobileNotice }: { dismiss: () => void;
         if (browser) void library.refresh();
       }}>Copy to a local folder…</Button> : <>
         <div className="space-y-2 rounded-md border p-3 text-sm">
-          {library.folder && <p className="break-words font-medium">{library.folder.name}</p>}
-          {library.busy && <p role="status">{copying ? "Copying projects…" : "Checking folder access…"}</p>}
-          {!library.folder && !library.busy && <Button className="min-h-11 w-full" onClick={() => void library.connect()}>Choose a folder</Button>}
-          {library.folder && !library.canWrite && !library.busy &&
+          {library.folder && !library.connectionChanged && <p className="break-words font-medium">{library.folder.name}</p>}
+          {library.busy && <p role="status">{operation === "switch" ? "Verifying copies…" : copying ? "Copying projects…" : "Checking folder access…"}</p>}
+          {(!library.folder || library.connectionChanged) && !library.busy && <Button className="min-h-11 w-full" onClick={() => void library.connect()}>Choose a folder</Button>}
+          {library.folder && !library.connectionChanged && !library.canWrite && !library.busy &&
             <Button className="min-h-11 w-full" onClick={() => void library.renew()}>Restore folder access</Button>}
           {blocked ? <p>Open Library → Settings → Local folder to finish recovery or resume a pending save before copying.</p> :
-            library.canWrite && copyCount === undefined && <>
+            library.canWrite && !report && <>
               <p>Existing folder projects won’t be overwritten.</p>
-              <Button className="min-h-11 w-full" disabled={library.busy} onClick={() => void copy()}>Copy browser projects</Button>
+              <Button className="min-h-11 w-full" disabled={library.busy || copying} onClick={() => void transfer("copy")}>Copy browser projects</Button>
             </>}
           <FolderFeedback library={library} />
+          <BrowserCopyIssues library={library} onSeparate={() => void transfer("separate")} />
+          {problem && <p role="alert" className="text-destructive">{problem}</p>}
         </div>
-        {copyCount !== undefined && browser && <>
-          <p className="text-sm">{copyCount > 0 && "To edit a copy, switch to Local folder and open it in Library. "}Use <strong>Save current project</strong> to write changes to the folder.</p>
-          <Button className="min-h-11" onClick={() => { choose("folder"); dismiss(); }}>Use local folder</Button>
+        {report && !report.issues.length && browser && !blocked && library.canWrite && <>
+          <p className="break-words text-sm">
+            {target ? <>Switching opens <strong>{target.name}</strong> from the folder. Your browser original stays separate. </> :
+              <>Switching keeps the current draft in this browser. Open a folder project in Library to edit it. </>}
+            Use <strong>Save current project</strong> to write edits to the folder.
+          </p>
+          <Button className="min-h-11" disabled={copying || library.busy || activity?.status === "loading" || (!!activeId && !target)}
+            onClick={() => void transfer("switch")}>Use local folder</Button>
         </>}
       </>}
       <Button variant={library.supported ? "outline" : "default"} className="min-h-11" disabled={copying} onClick={dismiss}>

@@ -12,13 +12,24 @@ longer switches libraries.
 The first time you return to Trace or Bin after upgrading, you can choose
 **Keep using browser storage** or **Copy to a local folder…**. Check the folder,
 then choose **Copy browser projects**. Choose **Use local folder** to switch.
-Open a copy in Library to edit it. The originals remain available under
-**Library → Settings → Browser storage** in the same browser profile on the same site.
-You can also copy later from **Library → Settings → Local folder**.
+If a named browser project is open, switching opens its verified folder copy.
+Choose **Save current project** to write edits to the folder. The originals
+remain under **Library → Settings → Browser storage** on the same site in
+the same browser profile. Unnamed drafts stay in the browser.
 
-Only named projects are copied. Drafts stay in the browser. The two libraries
-do not sync. Copying again skips previously copied projects, including ones
-deleted from the folder. Check the result before clearing any browser data.
+You can also copy later from **Library → Settings → Local folder**. Choose
+**Open copied project** to continue editing the copy of your current project.
+Until you open a copy, edits to an open browser original still autosave there.
+
+The two libraries do not sync. Copying again reuses matching projects. If a
+folder project differs, was deleted, or has competing versions, choose
+**Save separate copies** to keep both versions under separate names. Pocketry
+leaves existing folder versions and deletions intact. If any projects cannot
+be read, export a full backup from Browser storage before clearing site data.
+
+If another tab changes the connected folder, choose the intended folder again.
+After an interrupted transfer, open that folder in Library and choose
+**Check and resume**. Check the results before clearing any browser data.
 
 If Local folder is unavailable, Pocketry uses Browser storage and keeps your
 folder preference. To switch browsers, use **Library → Settings → Export library**
