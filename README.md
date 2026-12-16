@@ -154,6 +154,14 @@ STL saves geometry without colors. Choose the 3MF format that fits your slicer.
 
 ![The 3MF dialog offers One color, Separate parts, Painted model for Bambu, and Prusa project preview, with an optional editable backup](docs/images/export-3mf.jpg)
 
+Exports record the Pocketry version that wrote the file. Look for `designedWith`
+in each editable project JSON, `Application` in the 3MF model, the first 80 bytes
+of a binary STL, or a comment in SVG and DXF files. The project’s `schemaVersion`
+identifies the data format. Re-exporting an older design records the current app version.
+Pocketry upgrades older projects when opening them. New saves and backups use
+project schema 70. Update older installations and local automation tools before
+opening these files or sharing a connected folder between versions.
+
 To send a bin or fixture directly to a slicer, choose **Open in PrusaSlicer**
 on desktop or **Print with EasyPrint** in a new tab. Both ask before uploading
 the 3MF to Prusa. EasyPrint requires a Prusa account. For color regions or fixed text, Pocketry sends

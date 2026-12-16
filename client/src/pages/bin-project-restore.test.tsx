@@ -1,3 +1,4 @@
+import { POCKETRY_APPLICATION } from "@shared/export-metadata";
 import "@/lib/project/mock-storage";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
@@ -156,7 +157,7 @@ describe("named project recovery through the Bin workspace", () => {
       await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
       expect(page.container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Saved to Library in this browser");
       expect(await loadProjectDoc()).toEqual({ ...working, transformOrigins: recordTransformOrigins({ pockets: [], fingerHoles: [] }, working.history.stack.map(e => e.doc)), name: "Ryobi Cutter (recovered)" });
-      expect((await exportProjectLibrary()).projects.find(project => project.id === originalId)!.doc).toEqual(original);
+      expect((await exportProjectLibrary()).projects.find(project => project.id === originalId)!.doc).toEqual({ ...original, designedWith: POCKETRY_APPLICATION });
 
       await page.unmount();
       page = await mountPage();
@@ -169,7 +170,7 @@ describe("named project recovery through the Bin workspace", () => {
       expect(document.querySelector('[data-testid="button-discard-draft-open"]')).toBeNull();
       expect((await loadProjectLibrary()).activeProjectId).toBe(otherId);
       const stored = (await exportProjectLibrary()).projects.find(project => project.id === recovered.activeProjectId)!;
-      expect(stored.doc).toEqual({ ...working, transformOrigins: recordTransformOrigins({ pockets: [], fingerHoles: [] }, working.history.stack.map(e => e.doc)), name: "Ryobi Cutter (recovered)" });
+      expect(stored.doc).toEqual({ ...working, designedWith: POCKETRY_APPLICATION, transformOrigins: recordTransformOrigins({ pockets: [], fingerHoles: [] }, working.history.stack.map(e => e.doc)), name: "Ryobi Cutter (recovered)" });
     } finally { await page.unmount(); }
   });
 

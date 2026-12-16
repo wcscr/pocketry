@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import { fingerHoleSchema, parseCutoutPlacement, type TracedShape } from "@shared/gridfinity/cutout";
 import { binFootprintMm } from "@shared/gridfinity/standard";
 import { parseBinSpec } from "@shared/gridfinity/types";
@@ -55,6 +56,8 @@ describe("layoutRingsMm", () => {
     const svg = await generateLayoutSVG(SPEC, [], BY_ID, [hole]);
     const dxf = await generateLayoutDXF(SPEC, [], BY_ID, [hole]);
     expect(svg.match(/ L /g)!.length).toBeGreaterThan(ring.length);
+    expect(svg).toContain(`<!-- Designed with Pocketry ${version} -->`);
+    expect(dxf).toContain(`999\nDesigned with Pocketry ${version}\n`);
     expect(dxf).toContain(`90\n${ring.length}\n`);
   });
 

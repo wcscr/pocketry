@@ -1,3 +1,4 @@
+import { APPLICATION_LABEL } from "@shared/export-metadata";
 import { strToU8, zipSync } from "fflate";
 import { escapeXml } from "@shared/xml-text";
 import { prusaColorProject, prusaPalette } from "./prusa-color-project";
@@ -306,7 +307,7 @@ function buildModelXml(
   if (options.title) {
     parts.push(` <metadata name="Title">${escapeXml(options.title)}</metadata>\n`);
   }
-  parts.push(' <metadata name="Application">Pocketry</metadata>\n');
+  parts.push(` <metadata name="Application">${escapeXml(APPLICATION_LABEL)}</metadata>\n`);
   if (painting !== null) {
     parts.push(` <metadata name="slic3rpe:MmPaintingVersion">${painting.version}</metadata>\n`);
   }

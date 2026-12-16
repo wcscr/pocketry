@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import { LibraryError, readFolderProject } from "../../shared/project-library/format";
-import { serializeProjectDoc } from "../../shared/gridfinity/project";
+import { serializeProjectDoc, serializeProjectFile } from "../../shared/gridfinity/project";
 import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../project-library/node-folder";
 import { folderFixture, modelBrowserFolder } from "../project-library/folder.test-support";
 import { AutomationService, inlineCompute } from "./service";
@@ -71,7 +71,7 @@ describe("local automation commands", () => {
     expect(summary).not.toHaveProperty("history");
     const output = await restarted.commands.export_revision.execute({ projectId: id, revision, format: "backup" }, new AbortController().signal);
     const backup = await readFile(output.artifact.path, "utf8");
-    expect(backup).toBe(JSON.stringify(serializeProjectDoc(reopened.doc)));
+    expect(backup).toBe(JSON.stringify(serializeProjectFile(reopened.doc)));
     expect(readFolderProject(JSON.parse(backup))).toEqual(reopened.doc);
   });
 

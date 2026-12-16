@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
@@ -19,7 +20,7 @@ describe("Prusa 3MF painting", () => {
     expect(writeThreeMf(objects, OPTIONS)).toEqual(bytes);
     expect(Object.keys(entries).sort()).toEqual(["3D/3dmodel.model", FACETS_PATH, "[Content_Types].xml", "_rels/.rels"]);
     expect(strFromU8(entries["[Content_Types].xml"])).toContain('Extension="json" ContentType="application/json"');
-    expect(model).toContain('<metadata name="Application">Pocketry</metadata>');
+    expect(model).toContain(`<metadata name="Application">Pocketry ${version}</metadata>`);
     expect(model).toContain('xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06"');
     expect(model).toContain('<metadata name="slic3rpe:MmPaintingVersion">1</metadata>');
     expect(model.match(/<m:color /g)).toHaveLength(2);

@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import { describe, expect, it } from "vitest";
 
 import { PROJECT_SCHEMA_VERSION, parseProjectDoc, type ProjectDoc } from "@shared/gridfinity/project";
@@ -42,7 +43,10 @@ describe("portable model export naming", () => {
     const source = structuredClone(doc);
     const project = prepareProjectExport(source, "Layout 2", "", date);
     source.spec.gridX = 6;
-    expect(parseProjectDoc(JSON.parse(await project.backup.text()))).toEqual({ ...doc, name: "Layout 2" });
+    const file = JSON.parse(await project.backup.text());
+    expect(file.designedWith).toEqual({ name: "Pocketry", version });
+    expect(file.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(parseProjectDoc(file)).toEqual({ ...doc, name: "Layout 2" });
     expect(project.backup.type).toBe("application/json");
   });
 });

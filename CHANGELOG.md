@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.45.0 — 2026-12-16
+
+- Project backups, 3MF, STL, SVG, and DXF files now record which Pocketry version exported them.
+- Pocketry opens older projects automatically. Update to 1.45.0 or later to open new saves and backups that use project schema 70.
+
 ## 1.44.1 — 2026-12-16
 
 - If another tab saves first, choose **Keep both** to keep editing a separate copy without reloading or losing either version.

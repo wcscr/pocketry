@@ -1501,7 +1501,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         );
         const stl = await buildFitModel(
           { kind: "template", shape, cutout, thicknessMm: depthMm },
-          `Pocketry ${pocketName(cutout, shape)} fit template ${depthLabel} mm`,
+          `${pocketName(cutout, shape)} fit template ${depthLabel} mm`,
         );
         downloadModelWithProject(stl, "stl", project, includeProject);
         toast({
@@ -1537,7 +1537,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         );
         const stl = await buildFitModel(
           { kind: "surface", thicknessMm, style },
-          `Pocketry ${label} ${style === "outline" ? "tool outlines" : "surface fit test"} ${thicknessLabel} mm`,
+          `${label} ${style === "outline" ? "tool outlines" : "surface fit test"} ${thicknessLabel} mm`,
         );
         downloadModelWithProject(stl, "stl", project, includeProject);
         toast({

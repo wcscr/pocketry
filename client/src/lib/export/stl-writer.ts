@@ -1,3 +1,5 @@
+import { DESIGNED_WITH } from "@shared/export-metadata";
+
 /**
  * Binary STL serialisation, split from `./stl` so mesh producers that never
  * touch the tracing pipeline (the Gridfinity bin exporter, Node scripts) can
@@ -12,14 +14,6 @@ export interface StlMesh {
   indices: Uint32Array;
 }
 
-/**
- * Default 80-byte header.
- *
- * It must not begin with `solid`: that word starts an *ASCII* STL, and several
- * readers sniff the first five bytes rather than checking the file length.
- */
-const DEFAULT_HEADER = "Pocketry binary STL";
-
 export const STL_HEADER_BYTES = 80;
 export const STL_TRIANGLE_BYTES = 50;
 
@@ -28,7 +22,7 @@ export const STL_TRIANGLE_BYTES = 50;
  * triangle count, then 50 bytes per facet — normal, three vertices, and a
  * 2-byte attribute count — all little-endian `Float32`.
  */
-export function writeBinarySTL(mesh: StlMesh, header?: string): ArrayBuffer {
+export function writeBinarySTL(mesh: StlMesh, description = "binary STL"): ArrayBuffer {
   const { positions, indices } = mesh;
   if (indices.length % 3 !== 0) {
     throw new Error(
@@ -43,7 +37,9 @@ export function writeBinarySTL(mesh: StlMesh, header?: string): ArrayBuffer {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
 
-  bytes.set(encodeHeader(header ?? DEFAULT_HEADER));
+  // Stamp first so long descriptions cannot truncate the version or make
+  // readers mistake a leading "solid" for the start of an ASCII STL.
+  bytes.set(encodeHeader(`${DESIGNED_WITH} | ${description}`));
   view.setUint32(STL_HEADER_BYTES, triangles, true);
 
   let offset = STL_HEADER_BYTES + 4;
@@ -117,11 +113,10 @@ function facetNormal(
  * multi-byte character truncated at byte 80 leaves a mangled sequence.
  */
 function encodeHeader(text: string): Uint8Array {
-  const source = /^\s*solid/i.test(text) ? `binary ${text}` : text;
   const bytes = new Uint8Array(STL_HEADER_BYTES);
-  const limit = Math.min(STL_HEADER_BYTES, source.length);
+  const limit = Math.min(STL_HEADER_BYTES, text.length);
   for (let i = 0; i < limit; i++) {
-    const code = source.charCodeAt(i);
+    const code = text.charCodeAt(i);
     bytes[i] = code >= 32 && code < 127 ? code : 32;
   }
   return bytes;

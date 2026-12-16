@@ -1,3 +1,4 @@
+import { DESIGNED_WITH } from "@shared/export-metadata";
 import { isValidRing } from "@shared/geometry/rings";
 import type { Outline, Ring } from "@shared/geometry/types";
 
@@ -75,7 +76,7 @@ export function dxfFromModelRings(rings: readonly Ring[], comment: string): stri
     lines.push(String(value));
   };
 
-  pair(999, "Pocketry outline export");
+  pair(999, DESIGNED_WITH);
   pair(999, comment);
 
   pair(0, "SECTION");
