@@ -1,6 +1,6 @@
 {
   "name": "pocketry",
-  "version": "1.45.1",
+  "version": "1.46.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -25,7 +25,9 @@
     "generate:calibration-templates": "tsx scripts/generate-calibration-templates.ts",
     "generate:reference-strip": "tsx scripts/generate-reference-strip.ts",
     "export:bin": "tsx scripts/export-bin.ts",
-    "build:automation": "node scripts/build-automation.mjs"
+    "build:automation": "node scripts/build-automation.mjs",
+    "build:mcp-package": "tsx scripts/build-mcp-package.ts",
+    "test:mcp-package": "tsx scripts/smoke-test-mcp-package.ts"
   },
   "dependencies": {
     "@dusrel/image-webp": "1.0.1",
