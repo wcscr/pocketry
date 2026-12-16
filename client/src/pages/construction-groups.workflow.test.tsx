@@ -38,7 +38,7 @@ function openVisibleSection(container: HTMLElement, section: "construction" | "s
       if (workflow && properties && !properties.hidden) {
         React.act(() => properties.querySelector<HTMLButtonElement>('[data-testid="button-back-to-canvas"]')!.click());
       }
-      React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Workflow")!.click());
+      React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "All settings")!.click());
     }
   }
   openSettingsSection(container, section);

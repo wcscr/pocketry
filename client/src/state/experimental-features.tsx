@@ -8,8 +8,8 @@ export const STRAIGHT_RUN_TOLERANCE_KEY = "pocketry:straight-run-tolerance-mm";
 export const EDITOR_LAYOUT_KEY = "pocketry:editor-layout";
 export type EditorLayout = "standard" | "workflow";
 export const EDITOR_LAYOUTS = [
-  { value: "workflow", label: "Workflow + properties", description: "Default on desktop. Workflow and properties in separate panels." },
-  { value: "standard", label: "Original Single Panel UI", description: "Workflow and properties together in one panel." },
+  { value: "workflow", label: "Two panels", description: "Default on desktop. Choose a step on the left and edit its settings on the right." },
+  { value: "standard", label: "One panel", description: "Keep steps and settings together. Default on smaller screens." },
 ] as const;
 const isEditorLayout = (value: string | null): value is EditorLayout => EDITOR_LAYOUTS.some(layout => layout.value === value);
 function readLayout(implicitLayout: EditorLayout): EditorLayout {

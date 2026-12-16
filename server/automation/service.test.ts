@@ -3264,7 +3264,7 @@ describe("local automation commands", () => {
     expect(Array.isArray(traced.suspectSegments)).toBe(true);
     expect((previewWithoutVertices.warnings as string[]).some(w => /blank background without a photo/i.test(w))).toBe(true);
 
-    // Auto-resolves photoRef by sourcePhotoSha256 when editing an auto-calibrated SVG without passing photoRef.
+    // Simulate an older trace whose matching photo no longer auto-calibrates.
     const driverPhotoBytes = await readFile(join(root, "driver-photo.png"));
     const driverSha = createHash("sha256").update(driverPhotoBytes).digest("hex");
     const autoCalSvg = [
@@ -3274,47 +3274,17 @@ describe("local automation commands", () => {
       `</svg>`,
     ].join("\n");
     await writeFile(join(root, "auto-cal-tool.svg"), autoCalSvg);
-    let autoResolvedPhotoLen = 0;
-    const autoResolveService = new AutomationService(
-      library,
-      {
-        write: (extension, bytes, label) => folder.publishArtifact(extension, bytes, label),
-        writeOverlay: (extension, bytes, s) => folder.publishOverlay(extension, bytes, s),
-        remove: (artifactPath) => folder.removeArtifact(artifactPath),
-        model: async () => new Uint8Array(),
-      },
-      nodeProjectEditLocks(folder),
-      folder,
-      {
-        ...inlineCompute(),
-        editTraceOutline: async (input) => {
-          autoResolvedPhotoLen = input.photoBytes?.byteLength ?? 0;
-          return {
-            sourcePhotoSha256: driverSha,
-            workingSizePx: { width: 320, height: 240 },
-            roi: { x: 100, y: 80, width: 120, height: 80 },
-            overlayCropPx: { x: 80, y: 60, width: 160, height: 120 },
-            mmPerPx: 0.25,
-            outlineSummary: { widthMm: 30, heightMm: 20, partCount: 1, holeCount: 0, vertexCount: 4 },
-            crossesItself: false,
-            suspectSegments: [],
-            svgText: autoCalSvg,
-            warnings: [],
-            overlayPng: new Uint8Array([137, 80, 78, 71]),
-          };
-        },
-      },
-    );
-    try {
-      const autoRes = await autoResolveService.commands.edit_trace_outline.execute({
-        svgRef: "auto-cal-tool.svg",
-        edits: [],
-      }, signal);
-      expect(autoResolvedPhotoLen).toBe(driverPhotoBytes.byteLength);
-      expect(autoRes.photoRef).toBe("driver-photo.png");
-    } finally {
-      autoResolveService.close();
-    }
+    const reopen = { svgRef: "auto-cal-tool.svg", edits: [] };
+    const fallback = await traceService.commands.edit_trace_outline.execute(reopen, signal);
+    expect(fallback).not.toHaveProperty("photoRef");
+    expect(fallback.sourcePhotoSha256).toBe(driverSha);
+    expect(fallback.warnings).toContainEqual(expect.stringMatching(/blank background.*uncalibrated/i));
+    await expect(traceService.commands.edit_trace_outline.execute({
+      ...reopen, photoRef: "driver-photo.png",
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/uncalibrated/i) });
+    await expect(traceService.commands.edit_trace_outline.execute({
+      ...reopen, calibrationOverride,
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/requires photoRef/i) });
 
     const zoomedPreview = await traceService.commands.edit_trace_outline.execute({
       svgRef: "traced-driver.svg",

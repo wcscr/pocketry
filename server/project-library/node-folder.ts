@@ -30,7 +30,8 @@ export const OVERLAY_CACHE_SUBDIR = "overlays";
 export const MAX_CACHED_OVERLAYS = 32;
 export const MAX_CACHED_OVERLAYS_TOTAL_BYTES = 32 * 1024 * 1024;
 export const MAX_IMPORT_ENTRIES = 500;
-const OPTIONAL_EXPORT_SLUG = "(?:[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?-)?";
+const MAX_EXPORT_SLUG = 48;
+const OPTIONAL_EXPORT_SLUG = `(?:[a-z0-9](?:[a-z0-9-]{0,${MAX_EXPORT_SLUG - 2}}[a-z0-9])?-)?`;
 const SVG_IMPORT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.[sS][vV][gG]$/;
 const EXPORTED_SVG_ARTIFACT = new RegExp(
   `^pocketry-export-${OPTIONAL_EXPORT_SLUG}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.svg$`,
@@ -46,7 +47,12 @@ const EXPORTED_ANY_ARTIFACT = new RegExp(
   "i",
 );
 
-function sanitizeArtifactLabel(label?: string): string {
+export interface ArtifactLabel {
+  name?: string;
+  formatTag?: string;
+}
+
+function slugPart(label: string | undefined, limit: number): string {
   if (!label) return "";
   return label
     .normalize("NFKD")
@@ -54,9 +60,18 @@ function sanitizeArtifactLabel(label?: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 48)
+    .slice(0, limit)
     .replace(/-+$/g, "");
 }
+
+/** Keep the format visible even when the project name fills the filename budget. */
+function artifactSlug(label?: ArtifactLabel): string {
+  const tag = slugPart(label?.formatTag, MAX_EXPORT_SLUG);
+  const available = MAX_EXPORT_SLUG - (tag ? tag.length + 1 : 0);
+  const name = available > 0 ? slugPart(label?.name, available) : "";
+  return [name, tag].filter(Boolean).join("-");
+}
+
 const CACHED_OVERLAY_ARTIFACT = /^pocketry-overlay-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpe?g)$/i;
 const RESERVED_PREFIX = /^pocketry-/i;
 const WINDOWS_RESERVED_DEVICE_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
@@ -286,7 +301,7 @@ export class NodeLibraryFolder implements LibraryFolder {
   async publishArtifact(
     extension: "stl" | "3mf" | "svg" | "pocketry.json" | "png" | "jpg",
     bytes: Uint8Array,
-    label?: string,
+    label?: ArtifactLabel,
   ): Promise<string> {
     if (
       extension !== "stl" &&
@@ -298,7 +313,7 @@ export class NodeLibraryFolder implements LibraryFolder {
     ) {
       throw new TypeError("Invalid artifact format.");
     }
-    const slug = sanitizeArtifactLabel(label);
+    const slug = artifactSlug(label);
     const name = slug
       ? `pocketry-export-${slug}-${randomUUID()}.${extension}`
       : `pocketry-export-${randomUUID()}.${extension}`;

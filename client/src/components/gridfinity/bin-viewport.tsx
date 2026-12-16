@@ -114,6 +114,9 @@ export interface BinViewportProps {
   onPositionText?: () => void;
   /** Outer bin dimensions; the camera re-fits when these change. */
   fitSize: FitSize;
+  /** Session-only signals, independent of geometry and undo history. */
+  projectVisit?: symbol;
+  fitRequest?: number;
   /** Placed tool outlines in bin-frame XY millimetres. */
   measurementOutlines?: readonly Outline[];
   /** Open split boundaries in the same bin-frame XY millimetres. */
@@ -248,38 +251,79 @@ function PlanarRulerScene({
   );
 }
 
-/**
- * Re-frames the camera whenever the bin's outer dimensions change — a 7×10
- * bin must not swallow a camera positioned for a 2×2 — while preserving the
- * user's orbit direction, so growing the bin reads as "zoom out", not as a
- * teleport.
- */
-function CameraFit({ size }: { size: FitSize }): null {
-  const camera = useThree((state) => state.camera) as PerspectiveCamera;
-  const controls = useThree((state) => state.controls) as unknown as {
-    target: Vector3;
-    update: () => void;
-  } | null;
+/** Orbit changes direction, while a real pan or dolly changes the target or
+ * distance. Only compare those values between user start and end events:
+ * programmatic updates and damping also emit change events. */
+export function CameraFit({ size, fitRequest, projectVisit }: {
+  size: FitSize; fitRequest?: number; projectVisit?: symbol;
+}): null {
+  const camera = useThree(state => state.camera) as PerspectiveCamera;
+  const controls = useThree(state => state.controls) as unknown as React.ElementRef<typeof OrbitControls> | null;
+  const width = useThree(state => state.size.width);
+  const height = useThree(state => state.size.height);
+  const gesture = useRef<{ target: Vector3; distance: number } | null>(null);
+  const manual = useRef(false);
+  const pending = useRef<(() => void) | null>(null);
+  const previous = useRef({ fitRequest, projectVisit });
 
   useEffect(() => {
-    const target = new Vector3(0, 0, size.heightMm / 2 + (size.bottomZMm ?? 0));
-    const previousTarget = controls?.target ?? target;
-    const direction = camera.position.clone().sub(previousTarget);
-    if (direction.lengthSq() < 1) direction.set(150, -170, 109);
-    direction.normalize();
+    if (!controls) return;
+    const start = () => {
+      gesture.current ??= { target: controls.target.clone(), distance: controls.getDistance() };
+    };
+    const end = () => {
+      const before = gesture.current;
+      if (!before) return;
+      gesture.current = null;
+      if (before.target.distanceTo(controls.target) > 1e-5 || Math.abs(before.distance - controls.getDistance()) > 1e-5) {
+        manual.current = true;
+      }
+      pending.current?.();
+      pending.current = null;
+    };
+    controls.addEventListener("start", start);
+    controls.addEventListener("end", end);
+    controls.domElement?.addEventListener("pointercancel", end);
+    window.addEventListener("blur", end);
+    return () => {
+      controls.removeEventListener("start", start);
+      controls.removeEventListener("end", end);
+      controls.domElement?.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", end);
+      gesture.current = null;
+    };
+  }, [controls]);
 
-    const distance = fitDistanceMm(size, camera.fov, camera.aspect);
-    camera.position.copy(target.clone().addScaledVector(direction, distance));
-    if (controls) {
+  useEffect(() => {
+    if (!controls || width <= 0 || height <= 0) return;
+    const fit = () => {
+      const reset = previous.current.fitRequest !== fitRequest || previous.current.projectVisit !== projectVisit;
+      if (manual.current && !reset) return;
+      previous.current = { fitRequest, projectVisit };
+      manual.current = false;
+      if (reset && controls.enableDamping) {
+        // Flush the residual pan before recentering so it can't drift away again.
+        controls.enableDamping = false;
+        controls.update();
+        controls.enableDamping = true;
+      }
+      const target = new Vector3(0, 0, size.heightMm / 2 + (size.bottomZMm ?? 0));
+      const direction = camera.position.clone().sub(controls.target);
+      if (direction.lengthSq() < 1) direction.set(150, -170, 109);
+      camera.aspect = width / height;
+      const distance = fitDistanceMm(size, camera.fov, camera.aspect);
+      camera.far = Math.max(6000, distance * 2);
+      camera.updateProjectionMatrix();
+      camera.position.copy(target).addScaledVector(direction.normalize(), distance);
       controls.target.copy(target);
       controls.update();
-    } else {
-      camera.lookAt(target);
-    }
-    // Refit on dimension changes (and once controls attach) — never on
-    // orbit, which lives inside controls.
-  }, [size.widthMm, size.lengthMm, size.heightMm, size.bottomZMm, camera, controls]);
-
+    };
+    const frame = requestAnimationFrame(() => {
+      if (gesture.current) pending.current = fit;
+      else fit();
+    });
+    return () => { cancelAnimationFrame(frame); pending.current = null; };
+  }, [width, height, size.widthMm, size.lengthMm, size.heightMm, size.bottomZMm, camera, controls, fitRequest, projectVisit]);
   return null;
 }
 
@@ -313,6 +357,8 @@ export function BinViewport({
   onRetryPreview,
   onPositionText,
   fitSize,
+  projectVisit,
+  fitRequest,
   measurementOutlines = EMPTY_MEASUREMENT_OUTLINES,
   measurementSplitBoundaries = EMPTY_MEASUREMENT_PATHS,
   measurementPlaneZMm = fitSize.heightMm,
@@ -330,6 +376,9 @@ export function BinViewport({
   const [panActive, setPanActive] = useState(false);
   const [rulerFeedback, setRulerFeedback] = useState<{ screen: Point; snapped: boolean } | null>(null);
   const laidOut = containerSize.width > 0 && containerSize.height > 0;
+  // Retain the existing camera through a transient zero-sized panel.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { if (laidOut) setMounted(true); }, [laidOut]);
   const [rulerActive, setRulerActive] = useState(false);
   const openObjectMenu = useBinObjectContextMenu();
   const inspector = useSelectionInspector();
@@ -458,7 +507,7 @@ export function BinViewport({
     // TransformControls clears the canvas's inline touch-action on release.
     // The stable parent must keep later pinches in OrbitControls, not page zoom.
     <div ref={containerRef} className="absolute inset-0 touch-none" data-testid="bin-viewport">
-      {laidOut ? (
+      {laidOut || mounted ? (
         <PreviewBoundary>
         <Canvas
           camera={{ position: [150, -170, 130], up: [0, 0, 1], fov: 40, near: 1, far: 6000 }}
@@ -563,7 +612,7 @@ export function BinViewport({
             enableDamping
             dampingFactor={0.12}
           />
-          <CameraFit size={fitSize} />
+          <CameraFit size={fitSize} fitRequest={fitRequest} projectVisit={projectVisit} />
         </Canvas>
         </PreviewBoundary>
       ) : null}

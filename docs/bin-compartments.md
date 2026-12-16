@@ -16,6 +16,22 @@ compartments off retains its counts and thickness and leaves Scoop bottoms uncha
 the scoop then spans the undivided bin. Re-enabling restores the previous grid, or
 starts with two rows for a new 1 by 1 design. Older grids remain enabled. No
 Experimental opt-in is required.
+
+To add a rectangle, square or circle, choose **Construction → Interior → Solid
+for pockets**, then **Add**. In a hollow bin, **Go to Interior** takes you to
+that choice without changing your design. You can also use this link from the
+error list for an existing project.
+
+A hollow bin has no top surface for lettering. After switching back to Solid,
+use **Restore to bin surface** beside the label or its error to return the
+lettering to its original position. If the earlier location is unknown, use
+**Choose location**. Check the preview for new overlaps before exporting.
+You can undo a placement without changing the interior.
+
+The 3D view fits the bin as the workspace changes size. Orbit to change the
+angle. Panning or zooming keeps your framing until you choose **Fit** or open
+another project.
+
 Upright scoops curve from each row's front wall (-Y) into its floor. Slanted
 bins automatically face scoops toward the obtuse angle: +X right, -X left,
 +Y back, -Y front. Their radius is half the hollow height, capped at half the

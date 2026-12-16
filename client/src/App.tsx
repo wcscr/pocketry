@@ -4,6 +4,7 @@ import { Route, Switch, useLocation } from "wouter";
 
 import { HelpDialog } from "@/components/help/help-dialog";
 import { FeedbackDialog, type FeedbackKind } from "@/components/help/feedback-dialog";
+import { ToolSearch } from "@/components/layout/tool-search";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppShell } from "@/components/layout/app-shell";
 import { AppWelcome } from "@/components/layout/app-welcome";
@@ -11,7 +12,7 @@ import { ExperimentalFeaturesDialog } from "@/components/layout/experimental-fea
 import { ExperimentalFeaturesProvider } from "@/state/experimental-features";
 import { WORKSPACES } from "@/components/layout/workspaces";
 import { ABOUT_PATH, BIN_DESIGNER_ROUTE, BIN_PATH, FEEDBACK_PATH, ULTIM8_HELP_PATH, useAppRoute } from "@/components/layout/app-routes";
-import { PanelProvider, usePanelState } from "@/components/layout/panel-context";
+import { PanelProvider, usePanelState, useLibraryRequested } from "@/components/layout/panel-context";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import About from "@/pages/about";
@@ -41,13 +42,17 @@ export function Router(): JSX.Element {
     window.addEventListener("hashchange", followLegacyHelp);
     return () => window.removeEventListener("hashchange", followLegacyHelp);
   }, [navigate]);
+  const route = useAppRoute();
+  const browsing = useLibraryRequested();
+  const designer = route === "bin" || route === "fixture";
   return (
+    <>
     <Switch>
       <Route path={ULTIM8_HELP_PATH}><Ultim8Help /></Route>
       {/* The shell opens the shared feedback dialog without mounting a workspace. */}
       <Route path={FEEDBACK_PATH}>{null}</Route>
       {/* One route keeps the designer mounted while entry replaces the URL. */}
-      <Route path={BIN_DESIGNER_ROUTE}><BinDesignerPage /></Route>
+      <Route path={BIN_DESIGNER_ROUTE}>{null}</Route>
       {WORKSPACES.filter(workspace => workspace.path !== BIN_PATH).map(({ path, component: Workspace }) => (
         // Rendered as a child rather than passed as `component`, because
         // wouter's `component` prop requires the RouteComponentProps signature
@@ -61,6 +66,10 @@ export function Router(): JSX.Element {
       </Route>
       <Route component={NotFound} />
     </Switch>
+    {/* Keep the source mounted. A confirmed open promotes the same manager
+        to the editor, without loading a second copy or replaying the action. */}
+    {(designer || browsing) && <BinDesignerPage browsing={!designer} />}
+    </>
   );
 }
 
@@ -102,6 +111,7 @@ function Shell() {
           if (!open && isFeedbackLink) navigate("/", { replace: true });
         }}
       />
+      <ToolSearch />
       <ExperimentalFeaturesDialog />
       <AppWelcome />
     </>

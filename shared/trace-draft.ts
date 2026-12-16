@@ -53,6 +53,7 @@ const historyEntry = z.object({
   detection: z.object({ rawOutline: outline, sensitivity: finite.min(0).max(255),
     boundaryMethod: z.enum(["auto", "color", "teed"]), includeInteriorHoles: z.boolean() }).optional(),
   hasManualEdits: z.boolean().optional(),
+  detectedRegion: frameFields.region.unwrap().optional(),
   estimatedEdgeRegions: z.array(z.array(vec2Schema).min(3)).optional(),
   detectionHints: detectionHints.optional(),
   photoFrame: z.object(frameFields).optional(),

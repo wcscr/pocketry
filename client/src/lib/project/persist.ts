@@ -250,7 +250,7 @@ function restoredDocumentKey(doc: ProjectDoc): string {
  * it stranded as a draft or overwriting either version. Recovery failures reject
  * so the UI can keep the document open and pause autosave until it is saved.
  */
-export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null): Promise<ProjectLibrarySnapshot> {
+export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null, { recover = true } = {}): Promise<ProjectLibrarySnapshot> {
   return mutateLibrary(async (library, tx) => {
     if (restoredDoc !== undefined) {
       const current = parseProjectDoc(tx.current);
@@ -263,7 +263,7 @@ export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null): Promi
         throw new ProjectStorageConflictError();
       }
     }
-    if (!library.activeProjectId && restoredDoc?.name) {
+    if (recover && !library.activeProjectId && restoredDoc?.name) {
       const doc = parseProjectDoc(restoredDoc);
       if (!doc?.name) return toSnapshot(library);
       const sourceName = doc.name;
@@ -347,17 +347,24 @@ function availableProjectName(name: string, projects: readonly StoredProject[], 
 }
 
 /** Save a project file as a new library entry and open it in one transaction. */
-export async function importProjectToLibrary(input: ProjectDoc): Promise<OpenedLibraryProject> {
+export async function importProjectToLibrary(input: ProjectDoc, outgoingDraft?: ProjectDoc): Promise<OpenedLibraryProject> {
   const doc = parseProjectDoc(input);
   if (!doc) throw new Error("Not a supported Pocketry project file.");
   const sourceName = cleanProjectName(doc.name ?? "Imported project");
   return mutateLibrary(async (library, tx) => {
-    const name = availableProjectName(sourceName, library.projects, "imported");
+    // One commit saves the outgoing draft and activates the incoming sample.
+    // A conflict or a full disk must leave the working copy untouched.
+    const projects = [...library.projects];
+    if (outgoingDraft) {
+      const draftName = cleanProjectName(outgoingDraft.name || "Untitled project");
+      appendDraft(library, projects, outgoingDraft, availableProjectName(draftName, projects, "recovered"));
+    }
+    const name = availableProjectName(sourceName, projects, "imported");
     let id = makeProjectId();
-    while (library.projects.some((project) => project.id === id)) id = makeProjectId();
+    while (projects.some((project) => project.id === id)) id = makeProjectId();
     const project = { id, name, updatedAt: new Date().toISOString() };
     const namedDoc = { ...doc, name };
-    const next = { ...library, activeProjectId: id, projects: [...library.projects, { ...project, doc: namedDoc }] };
+    const next = { ...library, activeProjectId: id, projects: [...projects, { ...project, doc: namedDoc }] };
     // A failed import must preserve both the outgoing working copy and its
     // autosave target; writing these keys separately can leave them mismatched.
     tx.setMany([[CURRENT_PROJECT_KEY, namedDoc], [PROJECT_LIBRARY_KEY, next]]);
@@ -608,23 +615,24 @@ export async function deleteProjectFromLibrary(
   });
 }
 
+function appendDraft(library: StoredProjectLibrary, projects: StoredProject[], doc: ProjectDoc, name: string) {
+  if (library.activeProjectId) throw new Error("The current project changed. Keep it open and try again.");
+  if (projects.some(project => project.name.localeCompare(name, undefined, { sensitivity: "accent" }) === 0)) {
+    throw new ProjectNameConflictError(name);
+  }
+  const draft = parseProjectDoc(doc);
+  if (!draft) throw new Error("The draft could not be saved. Keep it open and download a backup.");
+  let id = makeProjectId();
+  while (projects.some(project => project.id === id)) id = makeProjectId();
+  projects.push({ id, name, updatedAt: new Date().toISOString(), doc: { ...draft, name } });
+}
+
 /** Replaces the working copy. Optionally save an unnamed draft to the library
  * in the same transaction: failure must leave the draft open and intact. */
 export async function startNewProject(doc: ProjectDoc, saveDraft?: { doc: ProjectDoc; name: string }): Promise<ProjectLibrarySnapshot> {
   return mutateLibrary(async (library, tx) => {
     const projects = [...library.projects];
-    if (saveDraft) {
-      if (library.activeProjectId) throw new Error("The current project changed. Keep it open and try again.");
-      const name = cleanProjectName(saveDraft.name);
-      if (projects.some(project => project.name.localeCompare(name, undefined, { sensitivity: "accent" }) === 0)) {
-        throw new ProjectNameConflictError(name);
-      }
-      const draft = parseProjectDoc(saveDraft.doc);
-      if (!draft) throw new Error("The draft could not be saved. Keep it open and download a backup.");
-      let id = makeProjectId();
-      while (projects.some(project => project.id === id)) id = makeProjectId();
-      projects.push({ id, name, updatedAt: new Date().toISOString(), doc: { ...draft, name } });
-    }
+    if (saveDraft) appendDraft(library, projects, saveDraft.doc, cleanProjectName(saveDraft.name));
     const next = { ...library, activeProjectId: null, projects };
     tx.setMany([[CURRENT_PROJECT_KEY, doc], [PROJECT_LIBRARY_KEY, next]]);
     return toSnapshot(next);

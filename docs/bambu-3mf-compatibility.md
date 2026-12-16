@@ -5,11 +5,11 @@ The separate-part fix remains tracked in [issue #211](https://github.com/wcscr/p
 
 ## Export and filament setup
 
-Choose **Export → Save 3MF**:
+Choose **Export → Save 3MF** and pick the format for your slicer.
 
-- **Bambu 3MF** (`-compatible-multicolor-`): map the displayed colors to your
-  filaments during import. This file includes painting but no printer settings.
-- **Prusa color preview 3MF** (`-prusa-color-preview-`): use **File → Open Project**
+- For **Painted model for Bambu** (`-compatible-multicolor-`), map the displayed colors
+  to your filaments during import. This file includes painting but no printer settings.
+- For **Prusa project preview** (`-prusa-color-preview-`), use **File → Open Project**
   in PrusaSlicer 2.9.7 or 3.0 alpha12/alpha13. It automatically creates one slot
   per unique color and applies Pocketry's RGB colors and painted regions.
   Importing only geometry skips the slot/color setup.
@@ -26,8 +26,8 @@ Saved user presets are not overwritten.
 Inspect the sliced layer preview before printing. The export supports up to 255
 unique painted colors, subject to the slicer's and printer's own material limits.
 Repeated RGB colors share a filament slot, in their first-appearance order in the
-export. If a design exceeds 255 colors, use regular **Multi-color 3MF** or reduce
-its colors; the compatible export reports the limit instead of dropping paint.
+export. If a design exceeds 255 colors, choose **Separate parts** or reduce
+the color count. The compatible export reports the limit instead of dropping paint.
 
 Both options concatenate the printable meshes into one object. They preserve
 coordinates, triangle winding, and distinct vertex identities, including
@@ -35,9 +35,9 @@ components that touch. They neither weld nor remesh the parts. Body, inserts,
 and text consequently stop appearing as separate named parts in the slicer.
 Keep the optional editable Pocketry project backup to change them later.
 
-Both files identify Pocketry as their application. Regular **Multi-color 3MF**,
-single-color 3MF, and STL remain available. Regular multi-color export preserves named parts for
-manual filament assignment; it does not include this painting compatibility data.
+Both files identify Pocketry as their application. Choose **Separate parts** to keep named
+parts for manual filament assignment without painting metadata. **One color** and STL
+remain available.
 
 ## Painting format
 

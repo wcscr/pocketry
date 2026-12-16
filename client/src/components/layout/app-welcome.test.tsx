@@ -162,7 +162,7 @@ describe("first-use welcome", () => {
     expect(storage.setItem).not.toHaveBeenCalled();
     await React.act(async () => dialog()!.querySelector<HTMLButtonElement>('[aria-label="About project storage"]')!.click());
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Projects save in this browser by default.");
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Export project");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Download editable backup");
   });
 
   it("welcomes desktop and phone users while keeping other routes unobstructed", async () => {
@@ -179,9 +179,9 @@ describe("first-use welcome", () => {
   });
 
   it.each([
-    ["/bin", "Trace a Photo", "/"],
+    ["/bin", "Open Trace", "/"],
     ["/", "Design a Bin", "/bin"],
-    ["/", "Trace a Photo", "/"],
+    ["/", "Open Trace", "/"],
     ["/bin", "Design a Bin", "/bin"],
   ])("takes %s users to the workspace for %s without changing their settings", async (from, action, to) => {
     await navigate(from);
@@ -239,9 +239,26 @@ describe("first-use welcome", () => {
     expect(dialog()).not.toBeNull();
   });
 
-  it("persists Trace a Photo and does not reopen on navigation, resizing or a later page session", async () => {
+  it("runs the mounted input synchronously once, without navigating", async () => {
     await render();
-    await close("Trace a Photo");
+    const pick = vi.fn();
+    await React.act(async () => panelState.registerTraceEntry(pick));
+    await close("Choose a photo");
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(route.navigate).not.toHaveBeenCalled();
+  });
+
+  it("continues existing work without requesting a picker", async () => {
+    await render();
+    await React.act(async () => panelState.registerTraceEntry("continue"));
+    await close("Continue Trace");
+    expect(panelState.focusPhotoRequested).toBe(false);
+    expect(route.navigate).not.toHaveBeenCalled();
+  });
+
+  it("persists Open Trace and does not reopen on navigation, resizing or a later page session", async () => {
+    await render();
+    await close("Open Trace");
     expect(storage.setItem).toHaveBeenCalledWith(KEY, "dismissed");
     expect(dialog()).toBeNull();
     await navigate("/bin");
@@ -289,7 +306,7 @@ describe("first-use welcome", () => {
     storage.setItem.mockImplementation(() => { throw new DOMException("Quota exceeded", "QuotaExceededError"); });
     await render();
     expect(dialog()).not.toBeNull();
-    await close("Trace a Photo");
+    await close("Open Trace");
     await navigate("/bin");
     await resize(1280);
     await resize(390);

@@ -37,9 +37,9 @@ const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() })
 export const svgFingerAccessOptionsSchema = z.object({
   /**
    * "auto" (default) replicates Pocketry's sample patterns: one crossing
-   * oblong-deep-scoop across a graspable section, falling back to one end
-   * deep-scoop in narrow bins, or omitting access cleanly when no good fit
-   * exists. "sides"/"ends"/"both" place round cutouts along the object's OBB
+   * oblong-deep-scoop across a graspable section. For elongated tools, try
+   * an end deep-scoop, then a wider search for a crossing on a narrow shaft.
+   * Omit access if none fits. "sides"/"ends"/"both" place round cutouts along the object's OBB
    * axes. "none" omits access. "custom" uses exact bin-local centers.
    */
   placement: z.enum(["auto", "sides", "ends", "both", "none", "custom"]).default("auto"),

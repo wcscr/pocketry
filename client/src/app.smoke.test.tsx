@@ -5,6 +5,21 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { initialTraceState } from "./state/trace-store";
+import { loadTraceDraft, traceDraftSnapshot } from "./lib/trace-draft";
+
+vi.mock("./lib/trace-draft", async importOriginal => ({
+  ...await importOriginal<typeof import("./lib/trace-draft")>(),
+  loadTraceDraft: vi.fn(async () => null),
+  saveTraceDraft: vi.fn(async () => {}),
+}));
+
+async function renderWithPhoto() {
+  vi.mocked(loadTraceDraft).mockResolvedValueOnce(traceDraftSnapshot({ ...initialTraceState,
+    imageUrl: "data:image/png;base64,dGVzdA==", fileName: "Test", imageSize: { width: 800, height: 600 },
+  }));
+  await act(async () => renderApp());
+}
 
 /**
  * Whole-app render smoke tests.
@@ -90,7 +105,7 @@ function openTraceSettings(section: "detect" | "scale" | "output"): void {
 describe("App", () => {
   it("keeps right-side properties through Trace, Bin, Library and a fresh app mount", async () => {
     window.history.replaceState(null, "", "/bin?layout=workflow");
-    renderApp();
+    await renderWithPhoto();
     const inspector = () => container.querySelector('[aria-label="Selection inspector"]');
     expect(inspector()).not.toBeNull();
     clickWorkspace("Trace");
@@ -99,7 +114,7 @@ describe("App", () => {
     expect(container.querySelector('[aria-label="Photo tracing workflow"]')).not.toBeNull();
     clickWorkspace("Bin");
     expect(inspector()).not.toBeNull();
-    const library = [...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(link => link.textContent?.trim() === "Library")!;
+    const library = [...container.querySelectorAll<HTMLButtonElement>("nav button")].find(link => link.textContent?.trim() === "Library")!;
     await act(async () => library.click());
     expect(inspector()).not.toBeNull();
     expect(window.location.search).toBe("");
@@ -200,10 +215,10 @@ describe("App", () => {
         ?.getAttribute("href"),
     ).toBe("/");
     expect(
-      [...container.querySelectorAll("nav a")].map((link) =>
+      [...container.querySelectorAll("nav a, nav button[aria-haspopup=dialog]")].map((link) =>
         link.textContent?.trim(),
       ),
-    ).toEqual(["Trace", "Bin", "Library", "Samples (opens in a new tab)"]);
+    ).toEqual(["Trace", "Bin", "Library", "Browse samples ↗ (opens in a new tab)"]);
     expect(container.querySelector('header a[href="/samples/"]')?.getAttribute("target")).toBe("_blank");
     expect(container.querySelector('header a[href="https://github.com/wcscr/pocketry"]')).toBeNull();
   });
@@ -357,8 +372,8 @@ describe("App", () => {
     expect(workspace?.parentElement?.classList.contains("hidden")).toBe(false);
   });
 
-  it("toggles the desktop controls panel with [ and ignores it inside text inputs", () => {
-    renderApp();
+  it("toggles the desktop controls panel with [ and ignores it inside text inputs", async () => {
+    await renderWithPhoto();
     expect(container.querySelector('[aria-label="Hide controls"]')).not.toBeNull();
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "[", bubbles: true }));
@@ -381,13 +396,15 @@ describe("App", () => {
   it("shows the empty state before an image is loaded", () => {
     renderApp();
     // The dropzone belongs in the empty canvas, not in the controls panel.
-    expect(container.querySelector('[aria-label="Get started"] [aria-current="page"]')?.textContent).toBe("Trace a Photo");
+    expect(container.querySelectorAll('[aria-label="Choose a photo"]')).toHaveLength(1);
+    expect(container.querySelector('[data-testid="trace-settings-index"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Trace properties"]')).toBeNull();
     expect(container.textContent).toContain(
-      "Put your tool on a plain, contrasting background and photograph it from above.",
+      "Photograph your tool from above on a plain, contrasting background.",
     );
     expect(container.textContent).toContain("Choose a photo");
     expect(container.querySelector('[data-testid="global-project-status"]')?.textContent).toContain("Untitled project");
-    expect(container.querySelector('#trace-settings-source')?.textContent).not.toContain("Untitled");
+    expect(container.querySelector('#trace-settings-source')).toBeNull();
     expect(container.textContent).not.toContain("0 × 0 px");
     expect(
       container.querySelector('[data-testid="button-source-image"]'),
@@ -404,7 +421,8 @@ describe("App", () => {
     });
     const help = document.querySelector<HTMLElement>('[role="dialog"]');
     expect(help?.querySelectorAll("ol > li")).toHaveLength(7);
-    expect(help?.textContent).toContain("Workflow + properties");
+    expect(help?.textContent).toContain("Two panels");
+    expect(help?.textContent).toContain("One panel");
     expect(help?.textContent).toContain("Confirm scale");
     expect(help?.textContent).toContain("Add to Bin");
     expect(help?.textContent).toContain("Export Tool Outline");
@@ -413,9 +431,9 @@ describe("App", () => {
     expect(help?.textContent).toContain("Save 3MF");
     expect(help?.textContent).toContain("Download optional calibration aids");
     expect(help?.querySelector('[aria-label="Download a measurement aid as 3MF"]')).toBeNull();
-    expect(help?.textContent).toContain("All properties");
-    expect(help?.textContent).not.toContain("All settings");
-    expect(help?.textContent).toContain("Save this draft to Library");
+    expect(help?.textContent).toContain("Back to objects");
+    expect(help?.textContent).toContain("All settings");
+    expect(help?.textContent).toContain("Save to Library");
     expect(help?.textContent).toContain("Import project");
 
     await act(async () => help!.querySelector<HTMLAnchorElement>('a[href="/feedback"]')!.click());
@@ -433,8 +451,8 @@ describe("App", () => {
     expect(html).toContain("h-dvh");
   });
 
-  it("exposes the panel toggle, so a collapsed panel can be recovered", () => {
-    renderApp();
+  it("exposes the panel toggle, so a collapsed panel can be recovered", async () => {
+    await renderWithPhoto();
     // WorkspaceLayout persists panel size in localStorage; without a visible
     // toggle a user who collapses it has no way back on the next visit.
     const toggle = container.querySelector('[aria-label="Hide controls"]');
@@ -443,8 +461,8 @@ describe("App", () => {
     expect(toggle!.closest("header")).toBeNull();
   });
 
-  it("renders the controls panel sections", () => {
-    renderApp();
+  it("renders the controls panel sections", async () => {
+    await renderWithPhoto();
     const text = container.textContent ?? "";
     for (const section of [
       "Photo",
@@ -458,17 +476,17 @@ describe("App", () => {
     }
   });
 
-  it("keeps trace settings scannable and visibly gates later workflow steps", () => {
-    renderApp();
+  it("keeps trace settings scannable and visibly gates later workflow steps", async () => {
+    await renderWithPhoto();
 
     const index = container.querySelector('[data-testid="trace-settings-index"]');
     expect(index?.textContent).toContain("Find a setting");
     expect(index?.textContent).not.toContain("Color by purpose");
 
     for (const [id, tone, state] of [
-      ["trace-settings-source", "slate", "open"],
-      ["trace-settings-scale", "amber", "closed"],
-      ["trace-settings-detect", "blue", "closed"],
+      ["trace-settings-source", "slate", "closed"],
+      ["trace-settings-scale", "amber", "open"],
+      ["trace-settings-detect", "blue", "open"],
       ["trace-settings-crop", "rose", "closed"],
       ["trace-settings-margin", "violet", "closed"],
       ["trace-settings-output", "emerald", "open"],
@@ -490,12 +508,12 @@ describe("App", () => {
       "trace-settings-detect",
     ]);
 
-    for (const section of ["scale", "crop", "detect", "margin", "output"]) {
+    for (const section of ["crop", "detect", "margin", "output"]) {
       const jump = container.querySelector<HTMLButtonElement>(
         `[aria-controls="trace-settings-${section}"]`,
       );
       expect(jump?.disabled).toBe(true);
-      expect(jump?.title).toContain("source image");
+      expect(jump?.title).toContain(["crop", "detect"].includes(section) ? "scale" : "Detect a tool");
     }
     openTraceSettings("output");
     expect(
@@ -504,26 +522,23 @@ describe("App", () => {
     ).toBe("open");
   });
 
-  it("does not expose detection controls before source and scale", () => {
+  it("does not expose editing steps before a photo", () => {
     renderApp();
-    openTraceSettings("detect");
-    expect(
-      container.querySelector("#trace-settings-detect")?.getAttribute("data-state"),
-    ).toBe("closed");
+    expect(container.querySelector("#trace-settings-detect")).toBeNull();
     expect(container.textContent).not.toContain("Sensitivity");
     expect(container.querySelector("#margin")).toBeNull();
   });
 
-  it("disables export until something has been traced", () => {
-    renderApp();
+  it("disables export until something has been traced", async () => {
+    await renderWithPhoto();
     const buttons = [...container.querySelectorAll("button")];
     const save = buttons.find((b) => b.textContent === "Export Tool Outline");
     expect(save).toBeDefined();
     expect(save?.disabled).toBe(true);
   });
 
-  it("gates Add to bin behind a trace and a calibration", () => {
-    renderApp();
+  it("gates Add to bin behind a trace and a calibration", async () => {
+    await renderWithPhoto();
     const addToBin = container.querySelector(
       '[data-testid="button-add-to-bin"]',
     ) as HTMLButtonElement | null;
@@ -539,19 +554,19 @@ describe("App", () => {
     expect(container.querySelector("[data-ruler-calibration]")).toBeNull();
   });
 
-  it("keeps the active Trace session across Bin navigation", () => {
-    renderApp();
+  it("keeps the active Trace session across Bin navigation", async () => {
+    await renderWithPhoto();
     expect(
-      container.querySelector("#trace-settings-source")?.getAttribute("data-state"),
+      container.querySelector("#trace-settings-scale")?.getAttribute("data-state"),
     ).toBe("open");
 
     clickWorkspace("Bin");
     expect(window.location.pathname).toBe("/bin");
     clickWorkspace("Trace");
     expect(window.location.pathname).toBe("/");
-    expect(container.querySelector('[aria-label="Get started"] [aria-current="page"]')?.textContent).toBe("Trace a Photo");
+    expect(container.querySelector('[aria-label="Choose a photo"]')).toBeNull();
     expect(
-      container.querySelector("#trace-settings-source")?.getAttribute("data-state"),
+      container.querySelector("#trace-settings-scale")?.getAttribute("data-state"),
     ).toBe("open");
   });
 });

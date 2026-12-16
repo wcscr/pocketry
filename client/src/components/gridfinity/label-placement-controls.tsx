@@ -13,19 +13,20 @@ function compactLocation(key: string): string {
   return match ? `R${Number(match[1]) + 1} C${Number(match[2]) + 1}` : key === "bin" ? "Bin" : "Outer";
 }
 
-export function LabelLocationPicker({ id, label, location, locations, onChange }: {
+export function LabelLocationPicker({ id, label, location, locations, onChange, placeholder = "Place" }: {
   id?: string;
   label: string;
   location?: string;
   locations: readonly string[];
+  placeholder?: string;
   onChange: (location: string) => void;
 }): JSX.Element {
   const missing = !!location && !locations.includes(location);
   const title = location ? labelTabName(location) + (missing ? " (missing)" : "") : "Choose a location";
   return <Select value={location ?? ""} disabled={!locations.length} onValueChange={onChange}>
     <SelectTrigger id={id} aria-label={label} title={title}
-      className="h-9 min-w-0 gap-0.5 px-1.5 text-xs" data-missing-location={missing || undefined}>
-      <SelectValue placeholder="Place">{location ? `${compactLocation(location)}${missing ? " !" : ""}` : undefined}</SelectValue>
+      className="h-auto min-h-9 min-w-0 gap-0.5 whitespace-normal px-1.5 text-xs leading-tight [&>span]:line-clamp-none [@media(pointer:coarse)]:min-h-11" data-missing-location={missing || undefined}>
+      <SelectValue placeholder={placeholder}>{location ? `${compactLocation(location)}${missing ? " !" : ""}` : undefined}</SelectValue>
     </SelectTrigger>
     <SelectContent>
       {missing && <SelectItem value={location!} disabled>{title}</SelectItem>}

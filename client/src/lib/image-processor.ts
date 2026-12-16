@@ -155,7 +155,7 @@ export interface ProcessOptions {
   /** Optional detection runtime override for headless/Node execution. */
   runtime?: ProcessImageRuntime;
   /** Surfaces recoverable problems (a backend fallback, say) to the user. */
-  onNotice?: (title: string, message: string) => void;
+  onNotice?: (title: string, message: string, kind?: "estimated-edge") => void;
 }
 
 export interface ProcessResult {
@@ -266,7 +266,8 @@ export async function processImage(
 
   if (result.inferredOccludedEdge) {
     onNotice?.("Review the edge beneath the measurement aid",
-      "The aid was removed from the trace. The edge it covers is estimated from the visible outline; check those points, or retake the photo with the aid fully inside the tool.");
+      "The aid was removed from the trace. The edge it covers is estimated from the visible outline; check those points, or retake the photo with the aid fully inside the tool.",
+      result.estimatedEdgeRegions?.length ? "estimated-edge" : undefined);
   }
   if (detect.boundary === "teed" && result.refinement?.status === "fallback") {
     onNotice?.("Using color detection", result.refinement.reason === "teed-unavailable"

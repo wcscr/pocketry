@@ -1255,7 +1255,35 @@ describe("TraceCanvas edit history", () => {
       React.act(() => trace!.redo()); expect(trace!.curves).toEqual(curves);
     } finally { React.act(() => root.unmount()); restore(); }
   });
-  it.each(["click", "tiny", "cancel", "escape", "commit", "decline"])("preserves edited geometry through region %s", async gesture => {
+  it("previews the first reverse drag locally and uses release coordinates without a history edit", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const restore = installIdentitySvgCoordinates();
+    const host = document.createElement("div"); document.body.append(host);
+    const root = createRoot(host);
+    let trace!: TraceStore;
+    function Probe() { trace = useTrace(); return null; }
+    const reprocess = vi.fn();
+    try {
+      await React.act(async () => root.render(<TraceProvider><SeedMeasurementScale /><Probe /><TooltipProvider><TraceCanvas onReprocess={reprocess} /></TooltipProvider></TraceProvider>));
+      React.act(() => trace.dispatch({ type: "SET_MODE", mode: "region" }));
+      const before = trace.history;
+      const svg = host.querySelector("svg")!;
+      Object.defineProperty(svg, "setPointerCapture", { value: () => {} });
+      const pointer = (type: string, x: number, y: number) => React.act(() => svg.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y })));
+      pointer("pointerdown", 80, 70);
+      pointer("pointermove", 72, 62);
+      expect(trace.region).toBeNull();
+      expect(host.querySelector('[data-testid="detection-region-outline"]')?.getAttribute("width")).toBe("8");
+      pointer("pointerup", 10, 20);
+      expect(trace.region).toEqual({ x: 10, y: 20, width: 70, height: 50 });
+      expect(reprocess).toHaveBeenCalledWith(trace.region);
+      expect(trace.history).toBe(before);
+    } finally { React.act(() => root.unmount()); restore(); host.remove(); }
+  });
+
+  it.each(["click", "tiny", "cancel", "escape", "lost", "resize", "commit", "decline"])("preserves edited geometry through region %s", async gesture => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("ResizeObserver", NoopResizeObserver);
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -1274,8 +1302,12 @@ describe("TraceCanvas edit history", () => {
       React.act(() => trace.dispatch({ type: "SET_MODE", mode: "region" }));
       pointer("pointerdown", 20, 20);
       if (gesture !== "click") pointer("pointermove", gesture === "tiny" ? 22 : 70, 70);
+      expect(trace!.region).toEqual(before.region);
+      if (gesture === "lost") pointer("lostpointercapture", 70, 70);
+      if (gesture === "resize") vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
       if (gesture === "escape") React.act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-      pointer(gesture === "cancel" ? "pointercancel" : "pointerup", 70, 70);
+      pointer(gesture === "cancel" ? "pointercancel" : "pointerup", gesture === "click" ? 20 : gesture === "tiny" ? 22 : 70, 70);
+      if (!["commit", "decline"].includes(gesture)) expect(document.querySelector('[role="alertdialog"]')).toBeNull();
       expect(trace!.outline).toBe(before.outline);
       expect(trace!.history).toBe(before.history);
       expect(trace!.region).toEqual(before.region);

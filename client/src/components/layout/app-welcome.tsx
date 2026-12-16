@@ -47,7 +47,9 @@ function MobileNotice() {
 export function AppWelcome(): JSX.Element {
   const [location, navigate] = useLocation();
   const search = useSearch();
-  const { setSampleLibraryRequested } = usePanelState();
+  const { setSampleLibraryRequested, traceEntry, setFocusPhotoRequested } = usePanelState();
+  const entry = location === "/" ? traceEntry : null;
+  const focusPhotoAfterClose = useRef(false);
   const mobileLayout = useIsMobile();
   const touch = useHasTouchInput();
   const onPhone = mobileLayout && touch;
@@ -90,7 +92,8 @@ export function AppWelcome(): JSX.Element {
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
+          if (focusPhotoAfterClose.current) setFocusPhotoRequested(true);
+          else if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
         }}
       >
         {noticeOnly ? <>
@@ -113,7 +116,13 @@ export function AppWelcome(): JSX.Element {
           </DialogHeader>
           <div className="my-4">
             <StartDesignActions
-              onTracePhoto={() => start("/")}
+              photoLabel={entry === "continue" ? "Continue Trace" : entry ? "Choose a photo" : "Open Trace"}
+              onTracePhoto={() => {
+                // Keep the input click in the user's activation, even on iOS.
+                if (typeof entry === "function") entry();
+                focusPhotoAfterClose.current = entry !== "continue";
+                start("/");
+              }}
               onDesignBin={() => start("/bin")}
               onOpenSamples={() => { setSampleLibraryRequested(true); start("/bin"); }} />
           </div>
@@ -136,7 +145,7 @@ export function AppWelcome(): JSX.Element {
                 <div>
                   <h3 className="inline font-semibold">2. Trace your tool.</h3>{" "}
                   <p className="inline text-muted-foreground">
-                    Set the scale and refine the outline.
+                    Set the scale, draw a box around the tool and review the outline.
                   </p>
                 </div>
               </li>
@@ -145,7 +154,7 @@ export function AppWelcome(): JSX.Element {
                 <div>
                   <h3 className="inline font-semibold">3. Make it fit.</h3>{" "}
                   <p className="inline text-muted-foreground">
-                    Arrange, check fit, and export.
+                    Choose Add to Bin. Check the depth and print a thin fit test before the full bin.
                   </p>
                 </div>
               </li>
@@ -157,7 +166,7 @@ export function AppWelcome(): JSX.Element {
           </details>
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
             <span>Project storage</span>
-            <HelpHint label="project storage">Projects save in this browser by default. Use Export project in Bin to keep a copy. To connect a local folder, enable experimental features in App settings.</HelpHint>
+            <HelpHint label="project storage">Projects save in this browser by default. Use Save to Library to name a draft. In Bin, choose Download editable backup to keep a copy. To connect a local folder, enable experimental features in App settings.</HelpHint>
           </div>
         </div>}
       </DialogContent>

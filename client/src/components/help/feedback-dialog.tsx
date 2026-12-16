@@ -1,3 +1,4 @@
+import { useDialogReturn } from "@/components/layout/panel-context";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { feedbackSchema, type Feedback } from "@shared/feedback-schema";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ export function FeedbackDialog({ open, kind: initialKind, onOpenChange }: {
   kind: FeedbackKind;
   onOpenChange: (open: boolean) => void;
 }): JSX.Element {
+  const restoreFocus = useDialogReturn();
   const [kind, setKind] = useState(initialKind);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
@@ -82,7 +84,7 @@ export function FeedbackDialog({ open, kind: initialKind, onOpenChange }: {
   return <Dialog open={open} onOpenChange={(next) => { if (!sending) onOpenChange(next); }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto [&>button:last-child]:h-11 [&>button:last-child]:w-11"
       onOpenAutoFocus={() => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
-      onCloseAutoFocus={(event) => { event.preventDefault(); if (returnFocus.current?.isConnected) returnFocus.current.focus(); }}>
+      onCloseAutoFocus={(event) => { restoreFocus?.(event); if (event.defaultPrevented) return; event.preventDefault(); if (returnFocus.current?.isConnected) returnFocus.current.focus(); }}>
       <DialogHeader>
         <DialogTitle>Send feedback</DialogTitle>
         <DialogDescription>Send a private message to the Pocketry team. No account required.</DialogDescription>

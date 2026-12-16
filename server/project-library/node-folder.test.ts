@@ -400,8 +400,8 @@ describe("NodeLibraryFolder staged-plan retention", () => {
     // Publish PNG & JPG overlay artifacts and confirm they are excluded from listPhotos and blocked from readPhoto.
     const pngArtifactPath = await folder.publishArtifact("png", validPng);
     const jpgArtifactPath = await folder.publishArtifact("jpg", Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
-    const labeledSvgArtifactPath = await folder.publishArtifact("svg", encode("<svg/>"), "Folding Pocket Knife — Layout!");
-    const labeledPngArtifactPath = await folder.publishArtifact("png", validPng, "Knife Overlay");
+    const labeledSvgArtifactPath = await folder.publishArtifact("svg", encode("<svg/>"), { name: "Folding Pocket Knife", formatTag: "Layout!" });
+    const labeledPngArtifactPath = await folder.publishArtifact("png", validPng, { name: "Knife Overlay" });
     const pngArtifactName = pngArtifactPath.split("/").pop()!;
     const jpgArtifactName = jpgArtifactPath.split("/").pop()!;
     const labeledSvgArtifactName = labeledSvgArtifactPath.split("/").pop()!;
@@ -414,6 +414,17 @@ describe("NodeLibraryFolder staged-plan retention", () => {
     await expect(folder.readPhoto(labeledPngArtifactName)).rejects.toMatchObject({ code: "validation" });
     await folder.removeArtifact(labeledSvgArtifactPath);
     await folder.removeArtifact(labeledPngArtifactPath);
+
+    for (const tag of ["layout", "fit-check", "multicolor", "bambu", "prusa"]) {
+      const path = await folder.publishArtifact("svg", encode("<svg/>"), { name: "É".repeat(80), formatTag: tag });
+      const filename = path.split("/").pop()!;
+      expect(filename.startsWith(`pocketry-export-${"e".repeat(47 - tag.length)}-${tag}-`)).toBe(true);
+      expect((await folder.listSvgImports()).imports.map(i => i.name)).not.toContain(filename);
+      await folder.removeArtifact(path);
+    }
+    const tagOnly = await folder.publishArtifact("svg", encode("<svg/>"), { name: "工具", formatTag: "layout" });
+    expect(tagOnly.split("/").pop()).toMatch(/^pocketry-export-layout-[0-9a-f-]+\.svg$/);
+    await folder.removeArtifact(tagOnly);
 
     // Symlinked and hardlinked photos must be skipped by listPhotos and rejected by readPhoto.
     const outsideDir = await mkdtemp(join(tmpdir(), "pocketry-outside-photo-"));

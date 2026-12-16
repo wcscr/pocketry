@@ -4,7 +4,7 @@ import { contextMenuPoint, usesNativeEditingMenu } from "@/components/ui/pointer
 import { Circle, Square, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { ringArea } from "@shared/geometry/rings";
+import { ringArea, ringBounds } from "@shared/geometry/rings";
 import { curveRing } from "@shared/geometry/curves";
 import { mmPerPixel } from "@shared/geometry/scale";
 import { OUTER_RING, type RingRef } from "@shared/geometry/types";
@@ -34,7 +34,7 @@ export function RingList(): JSX.Element {
 function RingListContent(): JSX.Element {
   const { enabled: advancedEditing } = useExperimentalFeatures();
   const openMenu = useContourContextMenu();
-  const { outline, curves, selection, calibration, region, processing, sourceRevision, dispatch } = useTrace();
+  const { outline, curves, selection, calibration, region, processing, processingTask, sourceRevision, dispatch } = useTrace();
   const [changingRole, setChangingRole] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
   const latest = useRef({ outline, sourceRevision });
@@ -77,7 +77,7 @@ function RingListContent(): JSX.Element {
   if (outline.length === 0) {
     return (
       <p role="status" className="text-xs text-muted-foreground">
-        {processing ? "Looking for the tool’s outline…"
+        {processingTask === "detecting-outline" ? "Looking for the tool’s outline…"
           : region ? "No outline found. Choose Add manual contour to trace manually, increase Sensitivity, or redraw the region around the whole tool."
           : "No outline yet. Set a detection region around the tool."}
       </p>
@@ -136,6 +136,10 @@ function RingListContent(): JSX.Element {
         const isOuter = ref.ringIndex === OUTER_RING;
         const isSelected = references.some(reference => sameRingRef(selection, reference));
         const canDelete = isOuter ? shellCount > 1 : true;
+        const label = isOuter ? `Shape ${ref.shapeIndex + 1}` : `Hole ${holeNumber}`;
+        // Curves are sampled in outline for the canvas. Measure those edges,
+        // never the potentially much smaller bounds of editable anchors.
+        const bounds = mmPerPx === null ? null : ringBounds(ring);
 
         return (
           <li key={`${ref.shapeIndex}:${ref.ringIndex}`} onContextMenu={event => { if (!usesNativeEditingMenu(event.target) && openMenu?.(ref, contextMenuPoint(event))) event.preventDefault(); }}>
@@ -156,14 +160,11 @@ function RingListContent(): JSX.Element {
                 ) : (
                   <Circle className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
                 )}
-                <span className="truncate">
-                  {isOuter
-                    ? `Shape ${ref.shapeIndex + 1}`
-                    : `Hole ${holeNumber}`}
-                </span>
-                {references.length > 1 && <span className="shrink-0 text-muted-foreground" title={`Shared by ${references.length} pockets`}>Shared</span>}
-                <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">
-                  {curves ? curveRing(curves, ref)?.length ?? ring.length : ring.length} pts · {describeArea(ringArea(ring))}
+                <span className="min-w-0">
+                  <strong className="block font-medium">{label}</strong>
+                  {bounds && mmPerPx !== null && <span className="block tabular-nums text-muted-foreground" title="Approximate width × length along the photo axes">
+                    ≈ {((bounds.maxX - bounds.minX) * mmPerPx).toFixed(1)} × {((bounds.maxY - bounds.minY) * mmPerPx).toFixed(1)} mm
+                  </span>}
                 </span>
               </button>
 
@@ -192,6 +193,11 @@ function RingListContent(): JSX.Element {
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
+            <details className="px-2 pb-1 text-xs text-muted-foreground">
+              <summary className="cursor-pointer py-1">{label} details{references.length > 1 && <span title={`Shared by ${references.length} pockets`}> · Shared</span>}</summary>
+              <p>{curves ? curveRing(curves, ref)?.length ?? ring.length : ring.length} pts · {describeArea(ringArea(ring))}</p>
+              {references.length > 1 && <p>Shared by shapes {references.map(reference => reference.shapeIndex + 1).join(", ")}</p>}
+            </details>
           </li>
         );
       })}

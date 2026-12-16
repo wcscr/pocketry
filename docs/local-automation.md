@@ -32,9 +32,10 @@ Recheck the solid opening after clearance.
 
 `stage_svg_bin` and `preview_svg_bin` require the measured seating depth
 (`options.objectDepthMm`), default to 0.3 mm clearance, auto-rotate, and
-`fingerAccess.placement: "auto"` (which places one crossing `oblong-deep-scoop`
-across a graspable section, falls back to one end `deep-scoop` in narrow bins,
-or omits automatic access with a warning when no clean fit exists).
+`fingerAccess.placement: "auto"`. The planner first tries a central crossing
+`oblong-deep-scoop`. For elongated tools it next tries an end `deep-scoop`,
+then checks for a crossing farther out or across a narrow shaft. If no scoop
+fits, it omits finger access and returns a warning.
 Set `options.clearanceMm` explicitly for a drop-in pocket and disable
 `options.autoRotate` to retain photo orientation. For an existing pocket,
 `update_pocket` takes `settings: { clearanceMm: 0.5 }`. The `layout-svg`
@@ -142,6 +143,22 @@ Example structured content for an empty folder.
 {"ok":true,"result":{"projects":[],"nextAfter":null}}
 ```
 
+## Reopening a traced SVG
+
+When you omit `photoRef` in `edit_trace_outline`, Pocketry looks for the original
+photo of a trace calibrated on a sheet or measurement strip. It checks up to
+32 eligible photos in the library root (64 MiB total) for an exact match to
+`sourcePhotoSha256`. Renaming a photo is fine. If the search misses it, pass
+its filename as `photoRef`. For manual calibration, supply both `photoRef` and
+the original `calibrationOverride`.
+
+If the photo is missing or the automatic match no longer agrees with the SVG
+canvas or calibration, the editor uses the SVG's own scale and warns that the
+overlay has a blank background. An SVG without a physical scale still needs
+`mmPerPx` or a compatible calibrated photo. The reply includes `photoRef` only
+when the overlay uses the photo. An incompatible explicit `photoRef` fails
+validation so you can correct the selection.
+
 ## Command surface
 
 | Command | Effect |
@@ -151,7 +168,7 @@ Example structured content for an empty folder.
 | `list_imports` | List root `.svg` outlines (`imports[].name`, for `svgRef`) and root photos (`.jpg`/`.jpeg`/`.png`/`.webp` as `photos[].filename`, for `photoRef`, excluding generated `pocketry-export-*` overlays) directly inside the connected library folder. |
 | `inspect_photo` | Validate a root photo (`<= 10 MiB`, `<= 50 MP`, `<= 16,384 px` per side, still JPEG/PNG/WebP only), apply EXIF orientation, auto-calibrate (Pocketry ArUco sheet, measurement aid, or optional `calibrationOverride` in uncalibrated `workingSizePx`: clockwise `paper-corners` with optional `orientation: "portrait"\|"landscape"`, or `manual-ruler`), rectify when applicable, and save a gridded diagnostic overlay PNG in `.pocketry-cache/overlays/pocketry-overlay-<uuid>.png`. Default to local `overlayArtifact.path`; pass `includeOverlayImage: true` on MCP only after obtaining user consent for the session/batch to also return a bounded inline JPEG (`<= 512 KiB`) image block (rejected on CLI). |
 | `trace_photo` | Calibrate/rectify a root photo, trace a tool outline inside `roi` (or `defaultSafeRoi` on a recognized Pocketry calibration sheet) using the shared OpenCV/TEED + cleanup/straightening pipeline (optional `boundary`, `highDetail`, `sensitivity`, `includeInteriorHoles`, `marginMm`, `annotateVertices` to draw working-pixel grid ticks + numbered vertex dots, `includeVertices` to return compact indexed vertex rings), return `suspectSegments` hints (zero-width fold-backs, sharp reversals, isolated nubs with vertex index spans and padded `boundsPx`), write an ROI-zoomed contour verification overlay PNG into `.pocketry-cache/overlays/` (reporting `overlayCropPx` in working pixels; default to local `overlayArtifact.path`, passing `includeOverlayImage: true` on MCP only with user consent for the session/batch), and optionally save a calibrated `<stem>.svg` (`saveSvgName`, refusing overwrites, `pocketry-*` names, and reserved device names) ready for `stage_svg_bin` or `add_svg_pocket`. |
-| `edit_trace_outline` | For compound tools, use `replace_span` for a single grip, taper or face. `apply_symmetry` acts on the selected contour as a whole. See the [storage-footprint guidance](assistant-skills/core/pocketry-photo-tracing-guide.md#estimate-the-footprint-of-a-tool-in-a-storage-pocket). Reopen with `edits: []` (which hides vertex labels by default; pass `annotateVertices: true` to show them) and request `includeVertices: true` for returned coordinates. Inline source and edit points share a 20,000-vertex budget. Replacement requires the same source filename and its current SHA-256. Save inline contours to a new filename. Edit a traced or SVG contour directly in working-pixel coordinates (`svgRef` or inline `contours` — including `trace_photo(includeVertices: true)` output unchanged — optionally paired with `photoRef` + `roi` + `calibrationOverride` to re-render the ROI-zoomed verification overlay on the rectified photo, verifying `sourcePhotoSha256` and calibration scale parity when reopening a traced SVG; when `photoRef` is omitted on an auto-calibrated SVG, Pocketry auto-resolves a matching root photo by `sourcePhotoSha256` or warns if the overlay renders on a blank background). Use `viewCropPx` to zoom the overlay onto a feature or `suspectSegments[].boundsPx` without changing the ROI or contour. Supports ordered batches (up to 32 edits; order multiple non-wrapping index-shifting edits from highest index to lowest index within a batch, and apply wrapped `replace_span` edits crossing vertex `0` separately before refreshing indices) of `replace_span`, `delete_vertices`, `move_vertex`, `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role` (`pocket`\|`hole`), `apply_symmetry` (`left`\|`right`\|`average`, optional `alignUpright`), and `simplify` (`toleranceMm`), re-normalizes orientation, rejects zero-area pockets, flags crossings (`crossesItself`, refusing to save crossing outlines) and `suspectSegments` (fold-backs, sharp reversals, isolated nubs), writes an overlay PNG into `.pocketry-cache/overlays/` (optional `annotateVertices`, defaulting to `true` when `edits` is non-empty and `false` when `edits` is empty; default to local `overlayArtifact.path`, passing `includeOverlayImage: true` on MCP only with user consent for the session/batch), and optionally saves via non-overwriting `saveSvgName` or lock-serialized compare-and-swap `replaceSvg` (`{ svgRef, expectedSha256 }`). |
+| `edit_trace_outline` | For compound tools, use `replace_span` for a single grip, taper or face. `apply_symmetry` acts on the selected contour as a whole. See the [storage-footprint guidance](assistant-skills/core/pocketry-photo-tracing-guide.md#estimate-the-footprint-of-a-tool-in-a-storage-pocket). Reopen with `edits: []` (which hides vertex labels by default; pass `annotateVertices: true` to show them) and request `includeVertices: true` for returned coordinates. Inline source and edit points share a 20,000-vertex budget. Replacement requires the same source filename and its current SHA-256. Save inline contours to a new filename. Edit a traced or SVG contour directly in working-pixel coordinates (`svgRef` or inline `contours` — including `trace_photo(includeVertices: true)` output unchanged — optionally paired with `photoRef` + `roi` + `calibrationOverride` to re-render the ROI-zoomed verification overlay on the rectified photo, verifying `sourcePhotoSha256` and calibration scale parity when reopening a traced SVG). See [Reopening a traced SVG](#reopening-a-traced-svg) for automatic matching. Use `viewCropPx` to zoom the overlay onto a feature or `suspectSegments[].boundsPx` without changing the ROI or contour. Supports ordered batches (up to 32 edits; order multiple non-wrapping index-shifting edits from highest index to lowest index within a batch, and apply wrapped `replace_span` edits crossing vertex `0` separately before refreshing indices) of `replace_span`, `delete_vertices`, `move_vertex`, `insert_vertex`, `add_contour`, `remove_contour`, `set_contour_role` (`pocket`\|`hole`), `apply_symmetry` (`left`\|`right`\|`average`, optional `alignUpright`), and `simplify` (`toleranceMm`), re-normalizes orientation, rejects zero-area pockets, flags crossings (`crossesItself`, refusing to save crossing outlines) and `suspectSegments` (fold-backs, sharp reversals, isolated nubs), writes an overlay PNG into `.pocketry-cache/overlays/` (optional `annotateVertices`, defaulting to `true` when `edits` is non-empty and `false` when `edits` is empty; default to local `overlayArtifact.path`, passing `includeOverlayImage: true` on MCP only with user consent for the session/batch), and optionally saves via non-overwriting `saveSvgName` or lock-serialized compare-and-swap `replaceSvg` (`{ svgRef, expectedSha256 }`). |
 | `read_project` | Saved summary with optional pinned `revision`. Choose `detail: "layout"` for compact IDs/dimensions/envelope (including physical `baseHeightMm`, `defaultPocketFloorMm`, base hardware, wall slant, dormant compartment state, computed `labelTabSurfaces` writable bounds or `null` when covered by the lip, active `snapLabels` metadata, conservative world-space pocket `boundsMm`, and effective/requested pocket and finger-access edge radii) without polygon vertices, or `"geometry"` / `"history"` explicitly. |
 | `validate_project` | Document and layout findings without building solids |
 | `begin_edit` | Acquire an MCP edit session and return the current revision and an edit token |
@@ -254,6 +271,10 @@ geometry checks and serialization happen at export. Exports can still fail
 after a cheap validation passes. Each successful export returns a generated
 local path, size, digest, and exact input revision. Exporting twice can
 create two artifacts. It does not create another project revision.
+The export filename reserves space within its 48-character label for the
+format (for example, `fit-check` or `bambu`) before shortening the project name.
+When the label has no usable ASCII letters or digits, only the UUID follows
+`pocketry-export-` before the extension.
 
 The CLI accepts 65 MiB of JSON input. MCP accepts 8 MiB per newline-delimited
 message and one active tool call per server. The MCP `initialize` reply includes

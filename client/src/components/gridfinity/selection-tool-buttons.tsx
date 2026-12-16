@@ -1,3 +1,4 @@
+import { BasicPocketToolbar } from "./basic-pocket-dialog";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlignHorizontalDistributeCenter, ArrowLeft, ChevronDown, History, Link2, MoreHorizontal, Move3D, Rotate3D, MousePointer2, Redo2, Undo2 } from "lucide-react";
@@ -59,10 +60,13 @@ export function SelectionToolButtons({ count, onActivate, inactive = false, pann
     if (textSelected && (tool === "translate" || tool === "rotate")) dispatch({ type: "SET_TEXT_TOOL", tool });
     dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" }); onActivate(); inspector.setTool(tool);
   };
-  const modeLabel = editorMode.startsWith("draw-") ? `Draw ${editorMode.slice(5)}` : editorMode === "contour" ? "Edit contour" : editorMode === "footprint" ? "Edit footprint" : editorMode === "split" ? "Split pocket" : "Choose label edge";
+  if (editorMode.startsWith("draw-")) {
+    return createPortal(<BasicPocketToolbar onCancel={() => activate("properties")} />, inspector.toolbar);
+  }
+  const modeLabel = editorMode === "contour" ? "Edit contour" : editorMode === "footprint" ? mobile ? "Tap cells to toggle" : "Click cells or the dashed border to change the footprint" : editorMode === "split" ? "Split pocket" : "Choose label edge";
   const editingStatus = <div className="flex min-w-0 flex-1 items-center justify-between gap-2 text-xs" role="status">
-    <span className="truncate">{modeLabel}</span>
-    <Button size="sm" className="min-h-11" aria-label={editorMode.startsWith("draw-") ? "Cancel drawing" : "Finish canvas editing"} onClick={() => activate("properties")}>{editorMode.startsWith("draw-") ? "Cancel" : "Done"}</Button>
+    <span className="pointer-events-none min-w-0 leading-tight">{modeLabel}</span>
+    <Button size="sm" className="min-h-11" aria-label="Finish canvas editing" onClick={() => activate("properties")}>Done</Button>
   </div>;
   if (!mobile && editorMode !== "placement") return createPortal(editingStatus, inspector.toolbar);
   return createPortal(<>

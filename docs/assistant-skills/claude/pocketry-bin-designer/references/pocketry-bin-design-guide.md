@@ -205,8 +205,8 @@ App facts (from Pocketry's help and calibration docs):
 
 Pocketry's **Trace** workspace (at the site root):
 
-1. **Choose a photo** (or **Trace a Photo** on the empty start screen, which
-   opens the photo picker directly).
+1. **Choose a photo** opens the picker. **Open Trace** takes you to the
+   photo area, and **Continue Trace** keeps an existing trace intact.
 2. **Set the real size**: accept **Correct perspective & use scale** (sheet),
    **Correct perspective & use aid scale** (aid) or **Accept detected scale**.
    For detected paper corners, confirm **A4** / **US Letter** and drag any
@@ -496,9 +496,13 @@ pocket next to it must be moved by hand), **Duplicate** (right-click menu),
 insertion path** chooses **No extra insertion path**, **Vertical drop-in**, or
 **Follow pocket angle** (edited later under **Insertion path**, separate from
 **Extra pocket clearance**). **Add pocket**
-also draws basic **Rectangle**, **Square** and **Circle** pockets (drag on the
-canvas on desktop; a dialog asks Width, Length and Depth on touch devices) or
-**Import SVG pocket** from a closed vector outline.
+also draws basic **Rectangle**, **Square** and **Circle** pockets. Drag on the
+canvas or choose **Enter dimensions**. Touch and keyboard selection open the
+dialog directly. **Place in center** uses the entered size. **Draw on canvas**
+uses the dragged size. Both keep the selected **Cut depth** or **Leave floor**
+rule. Use **Import SVG pocket** for a closed vector outline. The Trace margin
+is already in the source shape before scaling. Extra clearance applies per
+edge after scaling. Positive kept-hole offsets preserve more material.
 
 ## 8. Finger access
 
@@ -775,10 +779,14 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   `.pocketry.json` backup (**Export compact copy** / **Export compact
   library** omits undo and redo history); **Import project** opens an editable
   backup. Keep the original photo separately.
-- **Library → Sample Library** and https://pocketry.xyz/samples/ offer 18
+- **Library → Open a sample** and https://pocketry.xyz/samples/ offer 18
   editable sample designs across 16 example pages (including print photos and
   derived variants) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
+  Direct sample links open an editable copy automatically in an empty editor
+  using browser storage. For a connected folder, choose **Open a copy** first.
+  With a project open, choose **Save and open** or **Cancel**. Only discard
+  an unsaved draft when the person explicitly asks you to.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
   file (or Google Drive where enabled).
 - **Connected local folder & local automation (CLI / MCP):** enable **App

@@ -1,10 +1,36 @@
 # Changelog
 
+## 1.42.2 — 2026-12-16
+
+- The local outline editor finds the original photo for automatically calibrated SVGs and warns when it uses a blank background.
+- The single-SVG bin planner can place a finger scoop across a narrow shaft when a central slot and an end scoop do not fit.
+- Local exports include a readable project name and keep format labels such as `fit-check` even for long names.
+
+## 1.42.1 — 2026-12-15
+
+- Explained the four 3MF choices, illustrated both fit tests and added diagrams for the editor layouts.
+- Added a task index to Help and updated the quick start and mobile instructions.
+
+## 1.42.0 — 2026-12-15
+
+- Made photo selection available directly from Welcome and simplified the empty Trace screen.
+- Added precise dimensions during drawing, easier access to object settings on phones and clearer depth, margin and clearance summaries.
+
+## 1.41.0 — 2026-12-15
+
+- Added local search for settings and tools. Use Search or Ctrl+K (⌘K on Mac).
+- Kept the current workspace open while browsing Library, clarified save destinations and restored keyboard focus after dialogs.
+- Added sample search and direct library import. Sample links open an editable copy automatically in an empty editor using browser storage. Folder saves require confirmation. With work open, save and switch in one click or explicitly discard an unsaved draft.
+
+## 1.40.4 — 2026-12-15
+
+- Added recovery for labels moved by an interior change and a shortcut to Interior when a hollow bin cannot accept pockets.
+- Added Fit to the 3D view and kept automatic framing through layout changes until you pan or zoom.
+
 ## 1.40.3 — 2026-12-15
 
-- `edit_trace_outline` now auto-resolves a matching auto-calibrated root photo via `sourcePhotoSha256` when `photoRef` is omitted, and warns explicitly whenever an overlay renders on a blank background without a photo.
-- Single-SVG automatic finger access now checks outer narrow-shaft crossing stations when neither a central crossing slot nor an end scoop fits a long stepped tool in a narrow bin (still preserving walls, stacking lip, and enclosed islands).
-- `export_revision` now includes a sanitized project/format slug in exported filenames (`pocketry-export-<slug>-<uuid>.<ext>`) for easier browsing in the library folder.
+- Kept the photo still while selecting a Trace region and added a warning when the outline may be clipped.
+- Added a focused review for estimated edges and moved hints away from canvas controls on small screens.
 
 ## 1.40.2 — 2026-12-15
 

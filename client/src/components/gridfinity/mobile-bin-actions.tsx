@@ -1,3 +1,6 @@
+import { simplePocketSize } from "@/lib/gridfinity/basic-shape";
+import { clearanceSummary } from "@/lib/gridfinity/clearance-summary";
+import { ObjectName } from "./object-list-controls";
 import { Fragment, useEffect } from "react";
 import { arbitrarySizePatch } from "@shared/gridfinity/bin-size";
 import { fingerMagnetDepthHint, refinedFingerDepthLimit, refinedMagnetsActive } from "@shared/gridfinity/refined-magnet-compatibility";
@@ -36,6 +39,7 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
   const fingerSizeLimits = finger ? fingerHoleSizeLimits(finger, bin.spec) : null;
   const magnetDepthLimit = finger && refinedMagnetsActive(bin.spec) ? refinedFingerDepthLimit(bin.spec, finger) : null;
   const shape = shapes.find(item => item.id === cutout?.shapeId);
+  const size = cutout && shape && bin.selection.length === 1 ? simplePocketSize(bin.spec, shape, cutout) : null;
   const selectionTitle = bin.selection.length > 1 ? `${bin.selection.length} objects selected` : text ? surfaceTextName(text) : cutout ? pocketName(cutout, shape) : finger ? finger.name ?? "Finger access" : isJig ? "Fixture" : "Bin";
   const activeTool = mobileTools && mobileTools.tool !== "properties" && bin.editorMode === "placement" && (bin.selection.length > 0 || text) ? mobileTools.tool : null;
   const canvasTool = activeTool === "translate" || activeTool === "rotate";
@@ -46,6 +50,12 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
   const resetTool = () => { if (mobileTools?.tool !== "properties") mobileTools?.setTool("properties"); };
   const openProperties = () => {
     onOpenChange(false);
+    if (mobileTools) mobileTools.origin.current = null;
+    if (!bin.selection.length && !text && (workspace || onWorkflow)) {
+      resetTool();
+      (workspace?.toggleWorkflow ?? onWorkflow)?.();
+      return;
+    }
     mobileTools?.setTool("properties");
     if (inspector && (bin.selection.length || text)) { inspector.setTool("properties"); inspector.openInspector(); }
     else onMore(text ? "bin-settings-text" : cutout ? "bin-settings-pockets" : finger ? "bin-settings-finger-holes" : "bin-settings-size");
@@ -74,15 +84,15 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
   };
   const mm = (value: number) => `${value.toFixed(1)} mm`;
   return <div>
-    {!open && (!activeTool || canvasTool) && <p className="mb-1 truncate text-[11px] text-muted-foreground" aria-live="polite">{activeTool ? toolTitle : selectionTitle}</p>}
+    {!open && (!activeTool || canvasTool) && <p className="mb-1 truncate text-[11px] text-muted-foreground" aria-live="polite"><ObjectName name={activeTool ? toolTitle : selectionTitle} />{!activeTool && size && <span className="block">{size}</span>}</p>}
     {activeTool && (!canvasTool || open) && <MobileAdjustmentTray className="max-h-[200px] [&_input]:text-base" title={toolTitle}
-      onClose={() => { if (!canvasTool) resetTool(); onOpenChange(false); }} onMore={openProperties}>
+      onClose={() => { if (!canvasTool) resetTool(); onOpenChange(false); }} moreLabel="All settings" onMore={openProperties}>
       {text && (activeTool === "translate" || activeTool === "rotate") ? <SurfaceTextTransformControls mode={activeTool} /> :
         <div ref={mobileTools!.setControls} className="[&_button]:min-h-11 [&_input:not([type=checkbox])]:min-h-11 [&_select]:min-h-11" data-testid="mobile-object-tool-controls" />}
     </MobileAdjustmentTray>}
     {open && !activeTool && <MobileAdjustmentTray title={selectionTitle === "Bin" ? "Adjust bin" : selectionTitle === "Fixture" ? "Adjust fixture" : selectionTitle}
-      onClose={() => onOpenChange(false)} onMore={openProperties}>
-      {text ? <SurfaceTextQuickControls /> : bin.selection.length > 1 ? <p className="text-xs">Use All properties to edit geometry and manage groups.</p> : finger && fingerSizeLimits ? <>
+      onClose={() => onOpenChange(false)} moreLabel="All settings" onMore={openProperties}>
+      {text ? <SurfaceTextQuickControls /> : bin.selection.length > 1 ? <p className="text-xs">Use All settings to edit geometry and manage groups.</p> : finger && fingerSizeLimits ? <>
         {magnetDepthLimit !== null && <p role="status" className="text-xs">{fingerMagnetDepthHint(magnetDepthLimit)}</p>}
         {(magnetDepthLimit === null || magnetDepthLimit >= 1) && <LabelledSlider id="quick-finger-depth" label="Finger access depth" value={effectiveFingerHoleDepthMm(finger)} min={1} max={Math.min(fingerSizeLimits.depthMm, magnetDepthLimit ?? Infinity)} step={0.5} format={mm} touchTarget onChange={depthMm => updateFingerDepth(depthMm, true)} onCommit={depthMm => updateFingerDepth(depthMm, false)} />}
       </> : cutout?.depthPending ? <p className="text-xs">Depth needed. Choose Set depth beside the bin.</p> : cutout && depth ? <Fragment key={`${cutout.id}-${bin.selectedPocketSection}-${depth.mode}`}>
@@ -91,7 +101,7 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
             aria-pressed={bin.selectedPocketSection === section} onClick={() => bin.dispatch({ type: "SELECT_CUTOUT", id: cutout.id, section })}>Section {section === 0 ? "A" : "B"}</Button>)}
         </div>}
         <div className="grid grid-cols-2 gap-4">
-          {depth.mode === "through" ? <p className="text-xs">{cutout.role === "hole" ? hasRigidPocket(cutout) ? "Keeps the original volume. Change kept depth in All properties." : "Keeps material through the bin. Change kept depth in All properties." : "Through pocket. Change depth mode in All properties."}</p> :
+          {depth.mode === "through" ? <p className="text-xs">{cutout.role === "hole" ? hasRigidPocket(cutout) ? "Keeps the original volume. Change kept depth in All settings." : "Keeps material through the bin. Change kept depth in All settings." : "Through pocket. Change depth mode in All settings."}</p> :
             <LabelledSlider id="quick-pocket-depth" label={cutout.role === "hole" ? depth.mode === "remaining" ? "Bottom height" : "Kept depth" : depth.mode === "remaining" ? "Floor thickness" : "Pocket depth"}
               value={depth.mode === "remaining" ? depth.floorThicknessMm : depth.value} min={depth.mode === "remaining" ? 0 : 1}
               max={Math.max(7, bin.spec.heightUnits * 7)} step={0.5} format={mm} touchTarget
@@ -100,7 +110,8 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
           <LabelledSlider id="quick-pocket-clearance" label={cutout.role === "hole" ? "Hole offset" : "Extra clearance"} value={cutout.clearanceMm} min={-2} max={2} step={0.1} format={mm} touchTarget
             onChange={value => updateClearance(value, true)} onCommit={value => updateClearance(value, false)} />
         </div>
-        {cutout.role === "hole" && <p className="mt-2 text-xs text-muted-foreground">Positive offset keeps more material and reduces the surrounding pocket opening.</p>}
+        {shape && <p className="mt-2 text-xs text-muted-foreground">{clearanceSummary(shape, cutout)}</p>}
+        {cutout.role === "hole" && <p className="mt-2 text-xs text-muted-foreground">Positive offset keeps more material and reduces the surrounding pocket opening. Negative offset keeps less.</p>}
       </Fragment> : <>
         {isJig ? <LabelledSlider id="quick-bin-height" label="Body thickness" value={bin.spec.heightUnits * 7} min={bin.spec.footprint.kind === "rectangle" ? 2 : 7} max={MAX_HEIGHT_UNITS * 7} step={bin.spec.footprint.kind === "rectangle" ? 0.5 : 3.5} format={mm} touchTarget
           onChange={value => bin.dispatch({ type: "PATCH_SPEC", patch: { ...arbitrarySizePatch(bin.spec), heightUnits: value / 7, ...(value < 7 ? { lip: "none" } : {}) }, transient: true })}
@@ -110,7 +121,7 @@ export function MobileBinActions({ open, onOpenChange, onMore, onExport, onWorkf
       </>}
     </MobileAdjustmentTray>}
     <div className="flex gap-2">
-      <Button variant="outline" className="min-h-11 min-w-0 flex-1 px-2" onClick={() => { resetTool(); onOpenChange(false); (workspace?.toggleWorkflow ?? onWorkflow ?? (() => onMore("bin-settings-size")))(); }}>Workflow</Button>
+      {!open && (!activeTool || canvasTool) && <Button variant="outline" className="min-h-11 min-w-0 flex-1 whitespace-normal px-1 text-xs" onClick={openProperties}>All settings</Button>}
       <Button variant="outline" className="min-h-11 min-w-0 flex-1 px-2" onClick={() => {
         workspace?.showCanvas();
         if (activeTool && !canvasTool) { resetTool(); onOpenChange(false); }

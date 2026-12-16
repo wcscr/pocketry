@@ -140,3 +140,13 @@ it("shows an actionable error toast when a contour fails normalization instead o
     variant: "destructive",
   }));
 });
+
+it("shows the margin already included in the contour without applying another offset", () => {
+  trace = { ...trace, margin: 0.5 };
+  render();
+  expect(host.textContent).toContain("Trace +0.50 mm · Extra 0.00 mm per edge");
+  add();
+  expect(mocks.addShape.mock.calls[0][0]).toMatchObject({
+    traceMarginMm: 0.5, bboxMm: { minX: -10, maxX: 10, minY: -5, maxY: 5 },
+  });
+});

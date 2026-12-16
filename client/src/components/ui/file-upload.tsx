@@ -31,6 +31,7 @@ export function FileUpload({
 
   return (
     <div
+      id="trace-photo-start"
       {...getRootProps({ role: "button", "aria-label": "Choose a photo", "aria-describedby": hintId })}
       className={cn(
         "border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors",

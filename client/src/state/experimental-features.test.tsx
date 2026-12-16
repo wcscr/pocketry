@@ -125,13 +125,16 @@ it("detects experimental projects without changing the preference or data", () =
   expect(linked).toEqual(before);
 });
 
-it("defaults to Original Single Panel UI on narrow screens and offers only the two supported layouts", () => {
+it("defaults to One panel on narrow screens and offers only the two supported layouts", () => {
   mount();
   expect(state.editorLayout).toBe("standard");
   expect(state.inspectorEnabled).toBe(false);
   React.act(() => state.setSettingsOpen(true));
   const choices = document.querySelectorAll<HTMLInputElement>('input[name="editor-layout"]');
   expect([...choices].map(choice => choice.value)).toEqual(["workflow", "standard"]);
+  expect([...choices].map(choice => choice.getAttribute("aria-label"))).toEqual(["Two panels", "One panel"]);
+  expect([...choices].map(choice => choice.closest("label")?.querySelector('svg[aria-hidden="true"]')?.getAttribute("data-layout")))
+    .toEqual(["workflow", "standard"]);
   expect(choices[1].checked).toBe(true);
   expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain("Objects left");
   expect(document.querySelector('#experimental-layout-recommendation')).toBeNull();
@@ -201,7 +204,7 @@ it("restores workflow from a link and uses the screen default when another tab s
   expect(state.inspectorEnabled).toBe(false);
 });
 
-it("lets desktop users switch back to Original Single Panel UI in Settings and remembers it", () => {
+it("lets desktop users switch back to One panel in Settings and remembers it", () => {
   vi.stubGlobal("innerWidth", 1440);
   mount();
   expect(state.editorLayout).toBe("workflow");
@@ -210,7 +213,7 @@ it("lets desktop users switch back to Original Single Panel UI in Settings and r
   const choices = [...document.querySelectorAll<HTMLInputElement>('input[name="editor-layout"]')];
   expect(choices[0].checked).toBe(true);
   expect(choices[0].closest("label")!.textContent).toContain("Default on desktop");
-  const original = choices.find(choice => choice.closest("label")!.textContent?.includes("Original Single Panel UI"))!;
+  const original = choices.find(choice => choice.closest("label")!.textContent?.includes("One panel"))!;
   React.act(() => original.click());
   expect(state.editorLayout).toBe("standard");
   expect(localStorage.getItem(EDITOR_LAYOUT_KEY)).toBe("standard");

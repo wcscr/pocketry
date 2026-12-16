@@ -71,8 +71,8 @@ for tracing and editing.
 ### 1. Trace the tools
 
 This example uses the [Wolfbox MF70 Airduster Kit](samples/wolfbox-mf70-airduster-kit/).
-To skip tracing, open it from **Library → Sample Library**. The screenshots
-show version 1.12.0; see [image sources](docs/images/README.md).
+To skip tracing, open it from **Library → Open a sample**. The editor screenshots
+show Pocketry 1.42.1. See [image sources](docs/images/README.md).
 
 Photograph each tool from above on contrasting paper. Print the optional
 [v3 A4 or US Letter calibration sheet and surface measurement aids](docs/calibration/object-reference-strip.md)
@@ -83,7 +83,12 @@ Place one paper or 3D measurement aid flat on the raised surface near the
 dimension that matters, without covering the tool's edge; keep both aid markers
 visible. This measures scale at the tool's height instead of the paper.
 
-In **Trace**, open the original photo and accept **Correct perspective & use
+Use **Choose a photo** to open the original. **Open Trace** takes you to the
+photo area when the picker is unavailable. **Continue Trace** keeps a restored
+photo and its edits. After calibration, each outline shows its approximate
+width and length along the photo axes.
+
+Accept **Correct perspective & use
 scale** for the sheet or **Correct perspective & use aid scale** for a detected
 aid. If Pocketry finds the paper corners instead, confirm **A4** or **US Letter**,
 drag any numbered handle that needs adjustment, then apply the correction. If
@@ -104,6 +109,17 @@ Arrange pockets in **Layout**, add finger access, and set depths. Choose
 **Construction → Base & mounting → Bottom → Flat bottom** for a standalone bin.
 To add vector artwork, use **Add pocket → Import SVG pocket** with a closed SVG.
 
+For a rectangle, square or circle, select the shape and drag, or use
+**Enter dimensions**. On touch devices the dimensions dialog opens first.
+**Place in center** uses the entered size. **Draw on canvas** uses the size
+you drag. Both use the chosen cut depth or remaining floor. The clearance
+summary shows the margin already in the Trace outline and any extra allowance
+applied per edge in Bin after scaling.
+
+On a phone, **Adjust** offers quick changes. **All settings** opens the full
+editor. Tap a name to edit that object, then use **Back to objects** to return
+to its row. Use the checkboxes to select several objects together.
+
 ![The four Wolfbox kit pockets and two lifting scoops in Layout, with the 4 by 4 cell and 6.5u bin settings visible](docs/images/bin-layout.jpg)
 
 ### 3. Check tool shapes and sizes
@@ -111,7 +127,7 @@ To add vector artwork, use **Add pocket → Import SVG pocket** with a closed SV
 Compare pockets with real tools using **Measure between contours** and **Size &
 scale**. Check depth and floor thickness in **3D**.
 
-![The Layout ruler measures 145.30 mm between two points on the duster contour beside its size and depth controls](docs/images/ruler-check.jpg)
+![The Layout ruler measures 141.24 mm between two points on the duster contour beside the depth controls](docs/images/ruler-check.jpg)
 
 ### 4. Print a fit check
 
@@ -125,21 +141,32 @@ depth or baseplate fit. The older screenshot shows a 1.2 mm test.
 ### 5. Export and print the finished bin
 
 Set every pocket's depth, then choose **Export → Save 3MF** or **Save STL**.
-Open it in your slicer at **100% scale** and check the layer preview. For color,
-choose **Multi-color 3MF**, **Bambu 3MF**, or **Prusa color preview 3MF**.
-Select your printer and materials before printing.
+STL saves geometry without colors. Choose the 3MF format that fits your slicer.
 
-![Current 3MF choices: Single-color, Multi-color, Bambu, and Prusa color preview](docs/images/export-3mf.jpg)
+- **One color** uses the body color.
+- **Separate parts** keeps named parts for assigning colors.
+- **Painted model for Bambu** keeps colors in one model and discards separate part names.
+- **Prusa project preview** sets up colors and filament slots. Select your actual printer and print settings.
+
+![The 3MF dialog offers One color, Separate parts, Painted model for Bambu, and Prusa project preview, with an optional editable backup](docs/images/export-3mf.jpg)
+
+Open the file in your slicer at **100% scale** and check the layer preview before printing.
 
 ![The original printed black-and-orange Wolfbox bin with the duster, nozzles, and cable in place](docs/images/printed-bin-loaded.jpg)
 
 ![The original printed bin with the duster removed, showing its shaped pocket and orange floor](docs/images/printed-bin-pocket.jpg)
 
+### Find a tool or setting
+
+Choose **Search** or press Ctrl+K (⌘K on Mac). On a phone, open **More options → Find tools and settings**.
+Try “too tight” for pocket clearance or a Trace margin. Search uses a local list of controls.
+It does not read project names or send queries anywhere. Escape returns to the editor.
+
 ### Save an editable copy
 
-Save to **Library** to keep named projects in this browser. Enable experimental
+Choose **Save to Library** to keep named projects in this browser. Enable experimental
 features in **App settings** to choose **Local folder** in Library Settings.
-Use **Export project** for a `.pocketry.json` backup. Keep the original photo
+Use **Download editable backup** for a `.pocketry.json` copy. Keep the original photo
 separately from the backup.
 
 To share an editable design, use [Open in Pocketry links](docs/open-in-pocketry.md)
@@ -150,8 +177,7 @@ controls.
 ## Privacy
 
 If tracing is not working well, choose **Report tracing problem** below
-**Restart outline detection** in the Outline controls, or below the photo before
-scale and region setup. Review the sharing warning and photo, optionally describe
+the Trace photo. Look for the speech bubble with an exclamation mark. Review the sharing warning and photo, optionally describe
 the problem and provide a reply email, then select **Send photo report**. The form
 sends the photo, tracing settings and outline, app version, browser details, and
 description to the project maintainer (**pocketryapp@gmail.com**). Pocketry
@@ -279,7 +305,7 @@ accessible only on this computer by default. Stop it with `docker compose down`.
 
 Follow the [self-hosting guide](docs/self-hosting.md) for access from other devices,
 HTTPS, static hosting, upgrades, and backup/restore instructions. Projects remain
-in each user's browser. Use **Export project** and **Export library** for
+in each user's browser. Use **Download editable backup** and **Export library** for
 backups—copying the server or container does not back up your designs.
 
 ### Command-line export

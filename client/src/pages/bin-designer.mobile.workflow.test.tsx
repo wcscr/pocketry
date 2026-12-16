@@ -4,7 +4,6 @@ import {
   flushHydration,
   renderPage,
   openSettingsSection,
-  openMobileProperties,
   toolButton,
   clickBinHistory,
   selectPocket,
@@ -34,7 +33,7 @@ it.each([false, true])("prototype has one object list and preserves identity whe
     leftScroll.scrollTop = 230;
     const leftButton = (kind: string, id: string) => workflow.querySelector<HTMLButtonElement>(`[data-testid="button-select-${kind === "finger" ? "finger-hole-" : ""}${id}"]`)!;
     const click = (label: string) => { const button = toolButton(container, label); React.act(() => button.click()); };
-    const showWorkflow = () => { if (workflow.hidden) React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Workflow')!.click()); };
+    const showWorkflow = () => { if (workflow.hidden) React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Back to objects')!.click()); };
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
     expect(workflow.querySelectorAll('button[data-testid^="button-select-"]')).toHaveLength(3);
     expect(workflow.querySelector('[aria-label^="Rename "]')).toBeNull();
@@ -44,7 +43,7 @@ it.each([false, true])("prototype has one object list and preserves identity whe
       [leftButton('finger', 'workflow-f'), workflow.querySelector('[data-testid="button-add-finger-hole"]')!],
     ]) expect(row.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     React.act(() => leftButton('pocket', 'workflow-0').click());
-    if (mobile) openMobileProperties();
+    if (mobile) expect(inspector.closest("[hidden]")).toBeNull();
     expect(leftButton('pocket', 'workflow-0').getAttribute('aria-pressed')).toBe('true');
     expect(workflow.querySelector<HTMLInputElement>('[aria-label="Include Tool 1 in selection"]')!.checked).toBe(true);
     expect(inspector.querySelector('#pocket-properties')!.closest('[hidden]')).toBeNull();
@@ -56,8 +55,7 @@ it.each([false, true])("prototype has one object list and preserves identity whe
     else click('Collapse properties panel');
     showWorkflow();
     React.act(() => leftButton('pocket', 'workflow-0').click());
-    if (mobile) openMobileProperties();
-    else click('Expand properties panel');
+    if (!mobile) click('Expand properties panel');
     expect(inspector.closest('[hidden]')).toBeNull();
     expect(inspector.querySelector('[data-testid="inspector-properties-header"] h3')!.textContent).toBe('Tool 1');
 
@@ -71,7 +69,7 @@ it.each([false, true])("prototype has one object list and preserves identity whe
     expect(workflow.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(2);
     showWorkflow();
     React.act(() => leftButton('finger', 'workflow-f').click());
-    if (mobile) openMobileProperties();
+    if (mobile) expect(inspector.closest("[hidden]")).toBeNull();
     expect(leftButton('pocket', 'workflow-1').getAttribute('aria-pressed')).toBe('false');
     expect(leftButton('finger', 'workflow-f').getAttribute('aria-pressed')).toBe('true');
     expect(inspector.querySelector('#finger-access-properties')!.closest('[hidden]')).toBeNull();
@@ -134,7 +132,8 @@ it.each([false, true])("prototype toolbar opens scoped link/unlink controls with
     const choose = (name: string) => React.act(() => container.querySelector<HTMLInputElement>(`[aria-label="Include ${name} in selection"]`)!.click());
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
     expect(disabled('Link and unlink selected objects')).toBe(true);
-    selectPocket(container, cutouts[0].id);
+    if (mobile) choose('Tool 1');
+    else selectPocket(container, cutouts[0].id);
     expect(disabled('Link and unlink selected objects')).toBe(true);
     choose('Tool 2'); choose('Tool access');
     expect(disabled('Arrange selected objects')).toBe(false);
@@ -193,13 +192,18 @@ it.each([
     React.act(() => { window.innerWidth = width; window.dispatchEvent(new Event("resize")); });
     await flushHydration();
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
-    selectPocket(container, cutout.id);
+    React.act(() => container.querySelector<HTMLInputElement>('[aria-label="Include Tool in selection"]')!.click());
     const canvas = container.querySelector('[data-testid="layout-canvas"]')!;
     const panel = container.querySelector<HTMLElement>(layout === "workflow" ? "#objects-panel" : '[data-testid="mobile-properties-panel"]')!;
     expect(panel.hidden).toBe(true);
     const toolbar = container.querySelector('[aria-label="Editing tools"]')!;
     expect(toolbar.querySelector('[data-testid="button-bin-undo"]')).not.toBeNull();
-    expect(toolbar.querySelector('[data-testid="button-layout-ruler"]')).not.toBeNull();
+    expect(toolbar.querySelector('[data-testid="workflow-hint-slot"]')).not.toBeNull();
+    if (!toolbar.querySelector('[data-testid="button-layout-ruler"]')) {
+      React.act(() => toolbar.querySelector('[aria-label="Tools"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      expect(document.querySelector('[role="menu"] [data-testid="button-layout-ruler"]')).not.toBeNull();
+      React.act(() => document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true})));
+    }
     expect(container.querySelector('[data-testid="bin-history-toolbar"]')).toBeNull();
     expect(container.querySelector('[data-testid="layout-tool-toolbar"]')).toBeNull();
     const dock = () => container.querySelector('[data-testid="mobile-object-tool-controls"]')!;
@@ -233,7 +237,7 @@ it.each([
     expect(toolbar.querySelector('[aria-label="Rotate selected objects"]')!.getAttribute('aria-pressed')).toBe('true');
     React.act(() => toolbar.querySelector<HTMLButtonElement>('[aria-label="Move selected objects"]')!.click());
     adjust();
-    React.act(() => [...container.querySelectorAll<HTMLButtonElement>(".mobile-adjustment-tray button")].find(button => button.textContent === "All properties")!.click());
+    React.act(() => [...container.querySelectorAll<HTMLButtonElement>(".mobile-adjustment-tray button")].find(button => button.textContent === "All settings")!.click());
     expect(panel.hidden).toBe(false);
     expect(container.querySelector('[data-testid="layout-canvas"]')).toBe(canvas);
   } finally { unmount(); }
@@ -282,21 +286,27 @@ it("phone panes require explicit opening and keep canvas and selection through e
     const properties=container.querySelector<HTMLElement>('#objects-panel')!;
     const workflow=container.querySelector<HTMLElement>('#workflow-panel')!;
     expect(properties.hidden).toBe(true); expect(workflow.hidden).toBe(true);
-    click('Workflow'); selectPocket(container,'phone-0');
-    expect(properties.hidden).toBe(true); expect(workflow.hidden).toBe(false);
+    click('All settings'); selectPocket(container,'phone-0');
+    expect(properties.hidden).toBe(false); expect(workflow.hidden).toBe(true);
+    click('Back to objects'); expect(workflow.hidden).toBe(false);
     expect(container.querySelector('.mobile-adjustment-tray')).toBeNull();
     click('Adjust'); expect(workflow.hidden).toBe(true);
     expect(container.querySelector('.mobile-adjustment-tray')?.textContent).toContain('Tool 1');
-    selectPocket(container,'phone-1');
+    click('Done');
+    click('All settings');
+    click('Back to objects');
+    selectPocket(container, 'phone-1');
+    React.act(()=>container.querySelector<HTMLButtonElement>('#objects-panel [data-testid="button-back-to-canvas"]')!.click());
+    click('Adjust');
     expect(container.querySelector('.mobile-adjustment-tray')?.textContent).toContain('Tool 2');
-    click('All properties'); expect(properties.hidden).toBe(false);
+    click('All settings'); expect(properties.hidden).toBe(false);
     expect(container.querySelector('.mobile-adjustment-tray')).toBeNull();
     React.act(()=>container.querySelector<HTMLButtonElement>('#objects-panel [data-testid="button-back-to-canvas"]')!.click());
-    selectPocket(container,'phone-0'); expect(properties.hidden).toBe(true);
+    expect(properties.hidden).toBe(true);
     click('Export'); expect(properties.hidden).toBe(false);
     expect(container.querySelector('[data-testid="button-export-3mf"]')!.closest('[hidden]')).toBeNull();
     expect(container.querySelector('[data-testid="layout-canvas"]')).toBe(canvas);
-    expect(container.querySelector<HTMLInputElement>('[aria-label="Include Tool 1 in selection"]')!.checked).toBe(true);
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Include Tool 2 in selection"]')!.checked).toBe(true);
     expect(container.querySelector('[data-testid="editor-project-header"]')!.closest('.hidden')).not.toBeNull();
   } finally {unmount();window.history.replaceState(null,'',originalUrl);}
 });
@@ -322,7 +332,7 @@ it.each([false, true])("workflow layout routes every section to matching propert
     expect(left.querySelector('#bin-settings-finger-holes')).not.toBeNull();
     expect(left.querySelectorAll('button[data-testid^="workflow-section-"]')).toHaveLength(6);
     const header = container.querySelector('[data-testid="editor-project-header"]')!;
-    expect([...header.querySelectorAll('button')].map(button => button.textContent).filter(Boolean)).toEqual(['Check fit', 'Export']);
+    expect([...header.querySelectorAll('button')].map(button => button.textContent).filter(Boolean)).toEqual(['Save to Library', 'Check fit', 'Export']);
     expect(left.querySelector('[aria-label="Width in standard cells"]')).toBeNull();
     for (const [name, tone, selector] of [
       ['Bin size', 'blue', '[aria-label="Width in standard cells"]'],
@@ -351,7 +361,7 @@ it.each([false, true])("workflow layout routes every section to matching propert
     chooseSection('Bin size');
     expect(left.querySelector('[aria-label="Thumb — edit finger access properties"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(right.querySelector('[data-testid="inspector-properties-header"] h3')!.textContent).toBe('Bin size');
-    if (mobile) React.act(() => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Workflow')!.click());
+    if (mobile) React.act(() => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Back to objects')!.click());
     openSettingsSection(container, 'finger-holes');
     for (const id of ['bin-settings-finger-holes', 'bin-settings-pockets']) {
       const section = left.querySelector(`#${id}`)!;
@@ -376,8 +386,10 @@ it.each(["standard", "workflow"])("mobile canvas selection and inline editing re
     await flushHydration();
     React.act(()=>container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
     React.act(()=>document.querySelector<HTMLButtonElement>('[aria-label="Show current hint"]')!.click());
-    expect(container.querySelector('.workflow-hint')?.textContent).toContain("Tap text to edit it.");
-    expect(container.querySelector('.workflow-hint')?.textContent).not.toContain("Double-click to edit text");
+    expect(document.querySelector('[role=dialog] .workflow-hint')?.textContent).toContain("Tap text to edit it.");
+    expect(document.querySelector('[role=dialog] .workflow-hint')?.textContent).not.toContain("Double-click to edit text");
+    React.act(() => document.querySelector<HTMLButtonElement>('[aria-label="Dismiss hint"]')!.click());
+    expect(container.querySelector('[aria-label="Editing tools"] [aria-label="Show current hint"]')).not.toBeNull();
     const hit=container.querySelector('[data-testid="surface-text-hit-audit-text"]')!;
     const layer = container.querySelector('[data-testid="surface-text-layer"]')!;
     vi.stubGlobal("DOMPoint", class { constructor(public x: number, public y: number) {} matrixTransform() { return this; } });
@@ -395,4 +407,45 @@ it.each(["standard", "workflow"])("mobile canvas selection and inline editing re
     expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
     expect(document.activeElement).toBe(inline);
   } finally {unmount();window.history.replaceState(null,"",originalUrl);}
+});
+
+it.each(["standard", "workflow"])("reveals each numbered object from its name and restores the list in %s", async layout => {
+  const original = window.location.href;
+  window.history.replaceState(null, "", `/bin?layout=${layout}`);
+  const shape = rectangularShape("coin", "Coin-cell battery");
+  const cutouts = [1, 2, 3].map(i => parseCutoutPlacement({ id: `battery-${i}`, shapeId: shape.id,
+    name: `Long name for a coin-cell battery ${i}`, position: { x: (i - 2) * 22, y: 0 } }));
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, shapes: [shape], cutouts });
+  const { container, unmount } = renderPage({ mobile: true });
+  const click = (text: string) => React.act(() => [...container.querySelectorAll("button")].find(button => button.textContent?.trim() === text)!.click());
+  const settle = async () => React.act(async () => { await new Promise(resolve => setTimeout(resolve, 90)); });
+  try {
+    await flushHydration();
+    click("All settings");
+    if (layout === "standard") {
+      click("Find a setting");
+      const index = container.querySelector('[data-testid="bin-settings-index"]')!;
+      React.act(() => index.querySelector<HTMLButtonElement>('[aria-controls="bin-settings-pockets"]')!.click());
+      expect(index.querySelector('[aria-expanded]')?.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement?.closest("#bin-settings-pockets")).not.toBeNull();
+    }
+    await settle();
+    const list = container.querySelector("#bin-settings-pockets")!.parentElement!;
+    for (const cutout of cutouts) {
+      list.scrollTop = 91;
+      const button = container.querySelector<HTMLButtonElement>(`[data-testid="button-select-${cutout.id}"]`)!;
+      expect(button.getAttribute("aria-label")).toContain(cutout.name);
+      expect(button.querySelector(".tabular-nums")?.textContent?.trim()).toBe(cutout.id.slice(-1));
+      React.act(() => button.click());
+      await settle();
+      const heading = container.querySelector<HTMLElement>(layout === "standard" ? "#pocket-properties-heading" : '[data-testid="inspector-properties-header"] h3')!;
+      expect(heading.textContent).toContain(cutout.name);
+      expect(document.activeElement).toBe(heading);
+      expect(heading.closest("[hidden]")).toBeNull();
+      click("Back to objects");
+      await settle();
+      expect(document.activeElement).toBe(button);
+      expect(list.scrollTop).toBe(91);
+    }
+  } finally { unmount(); window.history.replaceState(null, "", original); }
 });

@@ -46,9 +46,10 @@ import {
   projectIdSchema, projectNameSchema, readFolderProject, requestIdSchema, revisionIdSchema,
 } from "../../shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
-import { MAX_CACHED_OVERLAYS, MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
+import { type ArtifactLabel, MAX_CACHED_OVERLAYS, MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
 import type { TraceContourEdit } from "./contour-edits";
 import { MAX_CONTOUR_EDITS, MAX_CONTOUR_HOLES, MAX_CONTOUR_SHAPES, MAX_CONTOUR_VERTICES, withinContourInputBudget } from "./contour-budget";
+import { extractProvenanceMeta } from "./trace-provenance";
 import { withMcpImages } from "./mcp-images";
 import type {
   CalibrationOverride,
@@ -79,24 +80,18 @@ const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
 const AUTO_PHOTO_SCAN_MAX_FILES = 32;
 const AUTO_PHOTO_SCAN_MAX_BYTES = 64 * 1024 * 1024;
-const AUTO_CALIBRATABLE_STATUSES = new Set(["calibrated", "calibrated-strip"]);
-
-function extractSvgPhotoProvenance(svgText: string): { sourceSha256?: string; calibration?: string } {
-  const match = svgText.match(/<!--\s*Pocketry trace provenance:\s*([\s\S]*?)-->/);
-  if (!match) return {};
-  const fields: Record<string, string> = {};
-  for (const token of match[1].trim().split(/\s+/)) {
-    const eq = token.indexOf("=");
-    if (eq > 0) fields[token.slice(0, eq)] = token.slice(eq + 1);
-  }
-  const rawSha = fields.sourcePhotoSha256;
-  const sourceSha256 = rawSha && /^[0-9a-f]{64}$/i.test(rawSha) ? rawSha.toLowerCase() : undefined;
-  return { sourceSha256, calibration: fields.calibration };
-}
 
 type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json" | "png" | "jpg";
+const EXPORT_FORMAT_TAGS: Partial<Record<AutomationModelFormat | "layout-svg" | "backup", string>> = {
+  "fit-check-stl": "fit-check",
+  "layout-svg": "layout",
+  "3mf-multicolor": "multicolor",
+  "3mf-bambu": "bambu",
+  "3mf-prusa": "prusa",
+};
+
 export interface AutomationArtifacts {
-  write(extension: ArtifactExtension, bytes: Uint8Array, label?: string): Promise<string>;
+  write(extension: ArtifactExtension, bytes: Uint8Array, label?: ArtifactLabel): Promise<string>;
   writeOverlay?(extension: "png" | "jpg", bytes: Uint8Array, signal?: AbortSignal): Promise<string>;
   remove?(artifactPath: string): Promise<void>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
@@ -1148,21 +1143,22 @@ export class AutomationService {
           const loaded = await this.workspace.readPhoto(photoRef, TRACE_PHOTO_MAX_BYTES);
           photoBytes = loaded.bytes;
           checkCancellation(signal);
-        } else if (svgText && this.workspace.listPhotos && this.workspace.readPhoto) {
-          const prov = extractSvgPhotoProvenance(svgText);
-          if (prov.sourceSha256 && prov.calibration && AUTO_CALIBRATABLE_STATUSES.has(prov.calibration)) {
+        } else if (svgText && !calibrationOverride && this.workspace.listPhotos && this.workspace.readPhoto) {
+          const prov = extractProvenanceMeta(svgText);
+          if (prov.sourceSha256 && (prov.calibrationStatus === "calibrated" || prov.calibrationStatus === "calibrated-strip")) {
             const listed = await this.workspace.listPhotos();
             let scannedFiles = 0;
             let scannedBytes = 0;
             for (const candidate of listed.photos) {
               checkCancellation(signal);
               if (scannedFiles >= AUTO_PHOTO_SCAN_MAX_FILES) break;
-              if (candidate.bytes > TRACE_PHOTO_MAX_BYTES) continue;
+              if (candidate.bytes <= 0 || candidate.bytes > TRACE_PHOTO_MAX_BYTES) continue;
               if (scannedBytes + candidate.bytes > AUTO_PHOTO_SCAN_MAX_BYTES) continue;
               scannedFiles += 1;
               scannedBytes += candidate.bytes;
               try {
-                const loaded = await this.workspace.readPhoto(candidate.filename, TRACE_PHOTO_MAX_BYTES);
+                // Do not let a file that grew since listing exceed its reserved byte budget.
+                const loaded = await this.workspace.readPhoto(candidate.filename, candidate.bytes);
                 if ((await digest(loaded.bytes)) === prov.sourceSha256) {
                   photoBytes = loaded.bytes;
                   resolvedPhotoRef = candidate.filename;
@@ -1174,6 +1170,7 @@ export class AutomationService {
             }
           }
         }
+        checkCancellation(signal);
         const normalizedContours = contours?.map(c => ({
           outer: c.outer.map(p => ({ x: p.x, y: p.y })),
           ...(c.holes ? { holes: c.holes.map(h => h.map(p => ({ x: p.x, y: p.y }))) } : {}),
@@ -1184,6 +1181,7 @@ export class AutomationService {
           workingSizePx,
           mmPerPx,
           photoBytes,
+          autoMatchedPhoto: photoBytes !== undefined && photoRef === undefined,
           roi,
           viewCropPx,
           calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
@@ -1253,7 +1251,7 @@ export class AutomationService {
         }
         const response: Record<string, unknown> = {
           ...(svgRef ? { svgRef, sourceSvgSha256 } : {}),
-          ...(resolvedPhotoRef ? { photoRef: resolvedPhotoRef } : {}),
+          ...(edited.usedPhoto && resolvedPhotoRef ? { photoRef: resolvedPhotoRef } : {}),
           ...(edited.sourcePhotoSha256 ? { sourcePhotoSha256: edited.sourcePhotoSha256 } : {}),
           workingSizePx: edited.workingSizePx,
           roi: edited.roi,
@@ -1586,19 +1584,10 @@ export class AutomationService {
               : "3mf";
         const sha256 = await digest(bytes);
         checkCancellation(signal);
-        const formatTag = format === "fit-check-stl"
-          ? "fit-check"
-          : format === "layout-svg"
-            ? "layout"
-            : format === "3mf-multicolor"
-              ? "multicolor"
-              : format === "3mf-bambu"
-                ? "bambu"
-                : format === "3mf-prusa"
-                  ? "prusa"
-                  : "";
-        const label = formatTag ? `${saved.doc.name}-${formatTag}` : saved.doc.name;
-        const path = await this.artifacts.write(extension, bytes, label);
+        const path = await this.artifacts.write(extension, bytes, {
+          name: saved.doc.name,
+          formatTag: EXPORT_FORMAT_TAGS[format],
+        });
         return { projectId, revision, artifact: { format, path, bytes: bytes.byteLength, sha256 } };
       }),
   };

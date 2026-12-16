@@ -152,7 +152,8 @@ function sampleIndex(entries: CatalogEntry[]): string {
   return page("/samples/", "Search sample designs and 3MF downloads",
     "Search editable Pocketry sample designs by tool, brand, model, or feature. Browse fitted tool bins, print photos, and 3MF downloads.", `
   <h1>Pocketry sample projects</h1>
-  <p>Find a bin for your tool, open an editable copy in Pocketry, or download a 3MF to print.</p>
+  <p>Open a sample to save an editable copy in Pocketry or download a 3MF to print. If a design is open, choose Save and open to keep it.</p>
+  <p>Choose <strong>Download editable backup</strong> to keep a project file. Check the fit with your own tools before printing a full bin.</p>
   <p><a href="${rawSamples}/pocketry-sample-library.json">Download the entire editable library</a> to import all designs in <a href="/bin">Bin</a> via <strong>Library → Import library</strong>.</p>
   <h2>Designs and downloads</h2>
   <div id="sample-search" class="sample-search" hidden>
@@ -193,6 +194,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     <a class="open-sample" href="${escape(editorPath(entry.id))}">Open in Pocketry</a>
     ${downloads(entry)}
   </div>
+  <p>Open in Pocketry saves an editable copy. If you have a design open, choose Save and open to keep it.</p>
   ${original ? `<p>Rev 1 (shown in the photos):
     <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·
     <a href="${escape(assetUrl(entry.directory, original.model.file))}">Print model</a></p>` : ""}

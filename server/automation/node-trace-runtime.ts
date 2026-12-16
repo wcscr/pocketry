@@ -40,7 +40,8 @@ import { generateOutlineSVG } from "../../client/src/lib/export/svg";
 import { traceMaterialOutline } from "../../client/src/lib/geometry/contour-role";
 import { fitImageWithin, type ImageRasterLimit } from "../../client/src/lib/geometry/image-rotation";
 import { outlineBounds } from "../../client/src/lib/geometry/outline";
-import { importSvgCanvasOutline, readSvgCanvas } from "../../client/src/lib/geometry/svg-import";
+import { extractProvenanceMeta, type InspectCalibrationStatus, type ProvenanceCalibrationStatus } from "./trace-provenance";
+import { importSvgCanvasOutline, readSvgCanvas, type SvgCanvas } from "../../client/src/lib/geometry/svg-import";
 import { processImage } from "../../client/src/lib/image-processor";
 import {
   applyContourEdits,
@@ -89,14 +90,7 @@ export type CalibrationOverride =
       lengthMm: number;
     };
 
-export type InspectCalibrationStatus =
-  | "calibrated"
-  | "calibrated-strip"
-  | "paper-corners"
-  | "manual-ruler"
-  | "foreign-sheet"
-  | "invalid-strip"
-  | "no-markers";
+export type { InspectCalibrationStatus } from "./trace-provenance";
 
 export interface InspectPhotoInput {
   photoBytes: Uint8Array;
@@ -179,6 +173,8 @@ export interface EditTraceOutlineInput {
   workingSizePx?: { width: number; height: number };
   mmPerPx?: number;
   photoBytes?: Uint8Array;
+  /** Only a hash match discovered by the service may fall back to standalone editing. */
+  autoMatchedPhoto?: boolean;
   roi?: Rect;
   viewCropPx?: Rect;
   calibrationOverride?: CalibrationOverride;
@@ -189,6 +185,7 @@ export interface EditTraceOutlineInput {
 }
 
 export interface EditTraceOutlineRuntimeResult {
+  usedPhoto: boolean;
   sourcePhotoSha256?: string;
   workingSizePx: { width: number; height: number };
   roi: Rect;
@@ -1244,8 +1241,6 @@ function sanitizeXmlCommentToken(value: string): string {
   return cleaned || "unknown";
 }
 
-type ProvenanceCalibrationStatus = InspectCalibrationStatus | "svg-canvas";
-
 function injectTraceProvenanceComment(
   svgText: string,
   meta: {
@@ -1507,44 +1502,10 @@ export async function tracePhotoInNode(input: TracePhotoInput): Promise<TracePho
   }
 }
 
-const PROVENANCE_CALIBRATION_STATUSES = new Set<ProvenanceCalibrationStatus>([
-  "calibrated",
-  "calibrated-strip",
-  "paper-corners",
-  "manual-ruler",
-  "no-markers",
-  "svg-canvas",
-]);
-
 const SCALE_MATCH_REL_TOLERANCE = 1e-3;
 
 function scalesAgree(a: number, b: number): boolean {
   return Math.abs(a - b) / Math.max(a, b) <= SCALE_MATCH_REL_TOLERANCE;
-}
-
-function extractProvenanceMeta(svgText: string): {
-  hasProvenance: boolean;
-  sourceSha256?: string;
-  calibrationStatus?: ProvenanceCalibrationStatus;
-  detector?: string;
-} {
-  const match = svgText.match(/<!--\s*Pocketry trace provenance:\s*([\s\S]*?)-->/);
-  if (!match) return { hasProvenance: false };
-  const fields: Record<string, string> = {};
-  for (const token of match[1].trim().split(/\s+/)) {
-    const eq = token.indexOf("=");
-    if (eq > 0) fields[token.slice(0, eq)] = token.slice(eq + 1);
-  }
-  const rawSha = fields.sourcePhotoSha256;
-  const sourceSha256 = rawSha && /^[0-9a-f]{64}$/i.test(rawSha) ? rawSha.toLowerCase() : undefined;
-  const rawCal = fields.calibration as ProvenanceCalibrationStatus | undefined;
-  const calibrationStatus = rawCal && PROVENANCE_CALIBRATION_STATUSES.has(rawCal) ? rawCal : undefined;
-  return {
-    hasProvenance: true,
-    sourceSha256,
-    calibrationStatus,
-    detector: fields.detector,
-  };
 }
 
 function extractSvgRulerCalibration(svgText: string, expectedMmPerPx: number): Calibration | null {
@@ -1577,6 +1538,33 @@ function outlineHasPositiveAreaAtSvgPrecision(outline: Outline, mmPerPx: number)
   });
 }
 
+/** A mismatched overlay must never change the drawing's coordinates or scale. */
+function svgPhotoMismatch(
+  canvas: SvgCanvas,
+  meta: ReturnType<typeof extractProvenanceMeta>,
+  ws: PreparedWorkspace,
+  explicitScale?: number,
+): string | undefined {
+  if (Math.abs(canvas.width - ws.workingImage.width) > 1.5 || Math.abs(canvas.height - ws.workingImage.height) > 1.5) {
+    return `Source SVG viewBox (${roundNum(canvas.width, 1)}x${roundNum(canvas.height, 1)} px) does not match the rectified photo working size (${ws.workingImage.width}x${ws.workingImage.height} px).`;
+  }
+  if (meta.sourceSha256 && meta.sourceSha256 !== ws.sourceSha256) {
+    return "Source SVG belongs to a different photo (sourcePhotoSha256 mismatch).";
+  }
+  if (ws.mmPerPx === null || !Number.isFinite(ws.mmPerPx) || ws.mmPerPx <= 0) {
+    return `Photo is uncalibrated (${ws.calibrationStatus}).`;
+  }
+  if (meta.calibrationStatus && meta.calibrationStatus !== "svg-canvas" && meta.calibrationStatus !== ws.calibrationStatus) {
+    return `Photo calibration mode (${ws.calibrationStatus}) does not match source SVG calibration (${meta.calibrationStatus}).`;
+  }
+  if (canvas.mmPerUnit === null && explicitScale !== undefined && !scalesAgree(ws.mmPerPx, explicitScale)) {
+    return `Explicit mmPerPx (${roundNum(explicitScale, 6)}) does not match the photo calibration scale (${roundNum(ws.mmPerPx, 6)}).`;
+  }
+  if (canvas.mmPerUnit !== null && !scalesAgree(ws.mmPerPx, canvas.mmPerUnit)) {
+    return `Photo calibration scale (${roundNum(ws.mmPerPx, 6)} mm/px) does not match source SVG scale (${roundNum(canvas.mmPerUnit, 6)} mm/px).`;
+  }
+}
+
 /**
  * Edit a traced or SVG outline directly in working-pixel coordinates, re-normalize,
  * render an ROI-zoomed verification overlay (on the rectified photo when supplied),
@@ -1585,6 +1573,7 @@ function outlineHasPositiveAreaAtSvgPrecision(outline: Outline, mmPerPx: number)
 export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Promise<EditTraceOutlineRuntimeResult> {
   const cv = await loadNodeOpenCV();
   let ws: PreparedWorkspace | null = null;
+  let skippedPhotoReason: string | undefined;
   if (input.photoBytes) {
     ws = await preparePhotoWorkspace(cv, input.photoBytes, input.calibrationOverride);
   } else if (input.calibrationOverride !== undefined) {
@@ -1606,42 +1595,16 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
     }
     const prevMeta = extractProvenanceMeta(input.svgText);
     if (ws) {
-      const dw = Math.abs(canvas.width - ws.workingImage.width);
-      const dh = Math.abs(canvas.height - ws.workingImage.height);
-      if (dw > 1.5 || dh > 1.5) {
-        throw new LibraryError(
-          "validation",
-          `Source SVG viewBox (${roundNum(canvas.width, 1)}x${roundNum(canvas.height, 1)} px) does not match the rectified photo working size (${ws.workingImage.width}x${ws.workingImage.height} px).`,
-        );
+      const mismatch = svgPhotoMismatch(canvas, prevMeta, ws, input.mmPerPx);
+      if (mismatch) {
+        if (!input.autoMatchedPhoto) {
+          throw new LibraryError("validation", `${mismatch} Use the matching photo and calibration or omit photoRef for standalone editing.`);
+        }
+        skippedPhotoReason = mismatch;
+        ws = null;
       }
-      if (prevMeta.sourceSha256 && prevMeta.sourceSha256 !== ws.sourceSha256) {
-        throw new LibraryError(
-          "validation",
-          "Source SVG belongs to a different photo (sourcePhotoSha256 mismatch). Reopen it with its original photoRef or trace the new photo directly.",
-        );
-      }
-      if (ws.mmPerPx === null || !Number.isFinite(ws.mmPerPx) || ws.mmPerPx <= 0) {
-        throw new LibraryError(
-          "validation",
-          `Photo is uncalibrated (${ws.calibrationStatus}). Pass the matching calibrationOverride or omit photoRef for a standalone SVG edit.`,
-        );
-      }
-      if (
-        prevMeta.calibrationStatus &&
-        prevMeta.calibrationStatus !== "svg-canvas" &&
-        prevMeta.calibrationStatus !== ws.calibrationStatus
-      ) {
-        throw new LibraryError(
-          "validation",
-          `Photo calibration mode (${ws.calibrationStatus}) does not match source SVG calibration (${prevMeta.calibrationStatus}). Pass the matching calibration or omit photoRef for a standalone SVG edit.`,
-        );
-      }
-      if (canvas.mmPerUnit !== null && !scalesAgree(ws.mmPerPx, canvas.mmPerUnit)) {
-        throw new LibraryError(
-          "validation",
-          `Photo calibration scale (${roundNum(ws.mmPerPx, 6)} mm/px) does not match source SVG scale (${roundNum(canvas.mmPerUnit, 6)} mm/px). Pass the matching calibrationOverride, omit photoRef for a standalone SVG edit, or re-trace the photo with the new calibration.`,
-        );
-      }
+    }
+    if (ws && ws.mmPerPx !== null) {
       if (input.mmPerPx !== undefined && !scalesAgree(input.mmPerPx, canvas.mmPerUnit ?? ws.mmPerPx)) {
         throw new LibraryError(
           "validation",
@@ -1649,7 +1612,7 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
         );
       }
       workingSizePx = { width: ws.workingImage.width, height: ws.workingImage.height };
-      mmPerPx = canvas.mmPerUnit ?? ws.mmPerPx;
+      mmPerPx = canvas.mmPerUnit ?? (input.autoMatchedPhoto ? input.mmPerPx : undefined) ?? ws.mmPerPx;
       calibration = ws.calibration;
       // Preserve verified photo binding without attributing unattributed/external SVGs to an arbitrary photo.
       sourcePhotoSha256 = prevMeta.sourceSha256;
@@ -1793,15 +1756,15 @@ export async function editTraceOutlineInNode(input: EditTraceOutlineInput): Prom
 
   const warnings = [...(ws?.warnings ?? []), ...edited.warnings];
   if (!ws) {
-    warnings.push(
-      sourcePhotoSha256
-        ? "Overlay rendered on a blank background without a photo; pass photoRef (and calibrationOverride if manually calibrated) to inspect the contour over the source photo."
-        : "Overlay rendered on a blank background without a photo; pass photoRef to inspect the contour over a source photo.",
-    );
+    const blank = "Overlay rendered on a blank background without a photo.";
+    warnings.push(skippedPhotoReason
+      ? `${blank} Skipped the automatic photo match. ${skippedPhotoReason} Editing the SVG at its standalone scale.`
+      : `${blank} Pass photoRef${sourcePhotoSha256 ? " (and calibrationOverride if manually calibrated)" : ""} to inspect the contour over a photo.`);
     warnings.push("Photo-derived dimensions are estimates; verify against calipers or a fit-check print.");
   }
 
   return {
+    usedPhoto: ws !== null,
     ...(sourcePhotoSha256 ? { sourcePhotoSha256 } : {}),
     workingSizePx,
     roi,
