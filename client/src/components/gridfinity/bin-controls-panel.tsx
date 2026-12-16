@@ -266,7 +266,7 @@ export interface BinControlsPanelProps {
   previewIsDraft?: boolean;
   exporting: boolean;
   onExport: (format: ThreeMfFormat | "stl", includeProject: boolean) => void;
-  buildSlicerModel: (format: "3mf" | "3mf-bambu") => Promise<Blob>;
+  buildSlicerModel: (format: "3mf" | "3mf-prusa-transfer") => Promise<Blob>;
   buildFitModel: (request: FitTestRequest) => Promise<Blob>;
   onExportSnapLabels: () => void;
   onExportFitCheck: (cutoutId: string, depthMm: number, includeProject: boolean) => void;
@@ -2867,7 +2867,7 @@ export function BinControlsPanel({
             </div>
             <SlicerExport disabled={exporting || hasErrors} format="3MF" description={exportDimensions}
               painted={hasSelectedMulticolor} floorWarning={hasFloorMaterialWarning}
-              buildModel={() => buildSlicerModel(hasSelectedMulticolor ? "3mf-bambu" : "3mf")} />
+              buildModel={() => buildSlicerModel(hasSelectedMulticolor ? "3mf-prusa-transfer" : "3mf")} />
           </div>
           {hasSnapLabelErrors && <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
             <p className="font-medium">Fix these problems before exporting the snap-in labels.</p>

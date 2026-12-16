@@ -1,3 +1,9 @@
+/** EasyPrint reads the filament palette separately from per-face material IDs. */
+export function prusaPalette(colors: readonly string[]): string {
+  const slots = colors.join(";");
+  return `; filament_colour = ${slots}\n; extruder_colour = ${slots}`;
+}
+
 /** Minimal color-preview project metadata, independently written from Prusa's
  * file formats. These are display slots, not a physical printer configuration.
  * Prusa 3 requires a registered hardware definition even for a preview; XL is
@@ -18,8 +24,7 @@ export function prusaColorProject(colors: readonly string[], extent: number): Re
     `; nozzle_diameter = ${repeated("0.4")}`,
     `; extruder_offset = ${repeated("0x0")}`,
     `; filament_diameter = ${repeated("1.75")}`,
-    `; filament_colour = ${colors.join(";")}`,
-    `; extruder_colour = ${colors.join(";")}`,
+    prusaPalette(colors),
     `; bed_shape = ${bed.map(point => point.join("x")).join(",")}`,
     "; max_print_height = 1000",
     "; single_extruder_multi_material = 0",

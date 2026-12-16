@@ -156,9 +156,10 @@ STL saves geometry without colors. Choose the 3MF format that fits your slicer.
 
 To send a bin or fixture directly to a slicer, choose **Open in PrusaSlicer**
 on desktop or **Print with EasyPrint** in a new tab. Both ask before uploading
-the 3MF to Prusa. EasyPrint requires a Prusa account. Pocketry sends a painted
-model when you use color regions or fixed text. Check the filament assignments
-in the slicer. Use **Save 3MF → Prusa project preview** for automatic preview slots.
+the 3MF to Prusa. EasyPrint requires a Prusa account. For color regions or fixed text, Pocketry sends
+a painted model with the same color palette as **Save 3MF → Prusa project preview**.
+Direct transfers leave your printer settings alone. Check filament assignments
+in the slicer before printing.
 
 Use **100% scale** and check the layer preview before printing.
 

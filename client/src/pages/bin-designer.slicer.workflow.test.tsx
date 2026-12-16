@@ -44,10 +44,11 @@ afterEach(() => {
 
 it.each([
   { layout: "standard", mobile: false, kind: "rim" },
+  { layout: "standard", mobile: true, kind: "rim" },
   { layout: "workflow", mobile: false, kind: "fixture" },
   { layout: "standard", mobile: true, kind: "plain" },
   { layout: "workflow", mobile: true, kind: "text" },
-])("transfers exactly the local $kind 3MF in $layout (mobile=$mobile)", async ({ layout, mobile, kind }) => {
+])("transfers the local $kind geometry and Prusa colors in $layout (mobile=$mobile)", async ({ layout, mobile, kind }) => {
   window.history.replaceState(null, "", "/bin?layout=" + layout);
   if (mobile) vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
   const painted = kind === "text" || kind === "rim";
@@ -98,14 +99,28 @@ it.each([
   await click("Close");
   await click("Save 3MF");
   await act(async () => document.querySelector<HTMLButtonElement>(painted
-    ? '[data-testid="button-export-bambu-3mf"]' : '[data-testid="button-export-single-color-3mf"]')!.click());
+    ? '[data-testid="button-export-prusa-3mf"]' : '[data-testid="button-export-single-color-3mf"]')!.click());
   const transferred = await bytes(sent);
-  expect(transferred).toEqual(await bytes(vi.mocked(downloadBlob).mock.calls[1][0]));
+  const saved = await bytes(vi.mocked(downloadBlob).mock.calls[1][0]);
   const files = unzipSync(transferred);
   const xml = strFromU8(files["3D/3dmodel.model"]);
   expect(xml).not.toContain("Private");
   expect(xml.includes("slic3rpe:mmu_segmentation")).toBe(painted);
-  expect(files["Metadata/Slic3r_PE.config"]).toBeUndefined();
+  const config = "Metadata/Slic3r_PE.config";
+  if (painted) {
+    const preview = unzipSync(saved);
+    const palette = strFromU8(files[config]);
+    const colors = Array.from(xml.matchAll(/<m:color color="(#[0-9A-F]{6})FF"/g), match => match[1]);
+    expect(colors.length).toBeGreaterThan(0);
+    const slots = colors.join(";");
+    expect(palette).toBe(`; filament_colour = ${slots}\n; extruder_colour = ${slots}\n`);
+    expect(strFromU8(preview[config])).toContain(palette);
+    expect(files["3D/3dmodel.model"]).toEqual(preview["3D/3dmodel.model"]);
+    expect(files["Metadata/Slic3r_facets_annotation.json"]).toEqual(preview["Metadata/Slic3r_facets_annotation.json"]);
+  } else {
+    expect(files[config]).toBeUndefined();
+    expect(transferred).toEqual(saved);
+  }
   expect(files["Metadata/PrusaSlicer3_project.json"]).toBeUndefined();
   expect(upload).toHaveBeenCalledOnce();
 });
