@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import type { Calibration } from "@shared/geometry/scale";
 import type { Outline } from "@shared/geometry/types";
 import { describe, expect, it } from "vitest";
@@ -246,6 +247,7 @@ describe("generateOutlineSVG — metadata", () => {
 
   it("omits the metadata block entirely when uncalibrated", () => {
     const svg = generateOutlineSVG(annulus(), { width: 800, height: 450 });
+    expect(svg).toContain(`<!-- Designed with Pocketry ${version} -->`);
     expect(svg).not.toContain("<metadata>");
   });
 });

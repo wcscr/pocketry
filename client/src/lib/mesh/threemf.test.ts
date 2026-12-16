@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -91,7 +92,7 @@ describe("writeThreeMf", () => {
     expect(model.match(/<m:color /g)).toHaveLength(2);
     expect(bambuModelSettings).toBeNull();
     expect(entries).toEqual(["3D/3dmodel.model", "[Content_Types].xml", "_rels/.rels"]);
-    expect(model).toContain('<metadata name="Application">Pocketry</metadata>');
+    expect(model).toContain(`<metadata name="Application">Pocketry ${version}</metadata>`);
     const vertices = [...model.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"\/>/g)].flatMap(match => match.slice(1).map(Number));
     expect(vertices).toEqual(objects.flatMap(object => Array.from(object.mesh.positions)));
     const triangles = [...model.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)" pid="1" p1="(\d+)"\/>/g)].map(match => match.slice(1).map(Number));
@@ -142,7 +143,7 @@ describe("writeThreeMf", () => {
     expect(entries).toEqual(["3D/3dmodel.model", "[Content_Types].xml", "_rels/.rels"]);
     expect(model).toContain('unit="millimeter"');
     expect(model).toContain('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"');
-    expect(model).toContain('<metadata name="Application">Pocketry</metadata>');
+    expect(model).toContain(`<metadata name="Application">Pocketry ${version}</metadata>`);
   });
 
   it("round-trips a manifold mesh with matching counts", () => {

@@ -62,7 +62,7 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
     if (format === "stl") {
       return new Uint8Array(writeBinarySTL(
         { positions: result.mesh.positions, indices: result.mesh.indices },
-        `Pocketry Gridfinity bin ${label}`,
+        `Gridfinity bin ${label}`,
       ));
     }
     const textObjects: ThreeMfObject[] = (result.textMeshes ?? []).map(part => ({

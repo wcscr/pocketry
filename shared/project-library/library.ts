@@ -1,6 +1,6 @@
 import { LIBRARY_FILE_MAX_BYTES, withinImportLimits } from "../gridfinity/import-limits";
 import { PROJECT_LIBRARY_VERSION, type LibraryBackup, type LibraryBackupOptions } from "../gridfinity/library";
-import { serializeProjectDoc, withoutProjectHistory } from "../gridfinity/project";
+import { serializeProjectDoc, serializeProjectFile, withoutProjectHistory } from "../gridfinity/project";
 import { PublicationRejected, type LibraryFolder } from "./adapter";
 import {
   assignedProjectId, canonicalJson, digest, encode, FOLDER_FORMAT_VERSION, FOLDER_LIMITS, inputFingerprint, legacyRevisionId, LegacyFolderError, LibraryError,
@@ -333,7 +333,7 @@ export class ConnectedLibrary {
       const publication = await this.readPublication(revision);
       for (const projectId of projects) {
         const { name, updatedAt, doc } = this.readChange(revision, publication, projectId);
-        const project = { id: projectId, name, updatedAt, doc: serializeProjectDoc(omitHistory ? withoutProjectHistory(doc) : doc) };
+        const project = { id: projectId, name, updatedAt, doc: serializeProjectFile(omitHistory ? withoutProjectHistory(doc) : doc) };
         bytes += encode(JSON.stringify(project)).byteLength + 1;
         if (bytes > LIBRARY_FILE_MAX_BYTES) throw limit("The folder library is too large for a portable backup. Export projects individually.");
         backup.projects.push(project);

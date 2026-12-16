@@ -1,3 +1,4 @@
+import { DESIGNED_WITH } from "../export-metadata";
 import { convexHull } from "../geometry/obb";
 import { dedupeRing, ringBounds, signedArea } from "../geometry/rings";
 import type { Outline, Point, Ring } from "../geometry/types";
@@ -891,6 +892,7 @@ export function renderProjectLayoutSvg(
   lines.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(viewWidth)}mm" height="${fmt(viewHeight)}mm" viewBox="${fmt(svgLeft)} ${fmt(svgTop)} ${fmt(viewWidth)} ${fmt(viewHeight)}" font-family="system-ui, -apple-system, sans-serif"${truncated ? ' data-truncated="true"' : ""}>`,
   );
+  lines.push(`  <!-- ${DESIGNED_WITH} -->`);
   lines.push(`  <title>${escapeXml(titleText)} — 2D layout preview</title>`);
   lines.push(`  <desc>${escapeXml(descText)}</desc>`);
   if (interior.path && dividers.length > 0) {

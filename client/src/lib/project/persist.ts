@@ -20,6 +20,7 @@ import {
   PROJECT_SCHEMA_VERSION,
   projectDocSchema,
   serializeProjectDoc,
+  serializeProjectFile,
   withoutProjectHistory,
   type ProjectDoc,
 } from "@shared/gridfinity/project";
@@ -317,12 +318,10 @@ export async function exportProjectLibrary(currentDoc?: ProjectDoc, { omitHistor
     projects: library.projects.map(project => {
       const draft = currentDoc && project.id === library.activeProjectId ? { ...currentDoc, name: project.name } : undefined;
       const updated = draft ? { ...project, updatedAt: new Date().toISOString() } : project;
-      if (!omitHistory) {
-        return { ...updated, doc: draft ? serializeProjectDoc(draft) : compactDocument(project.doc) as Record<string, unknown> };
-      }
       const doc = draft ?? parseProjectDoc(project.doc);
+      if (!omitHistory) return { ...updated, doc: doc ? serializeProjectFile(doc) : project.doc };
       if (!doc) throw new Error(`Could not compact “${project.name}”. Export a full library backup to include it.`);
-      const compact = serializeProjectDoc(withoutProjectHistory(doc));
+      const compact = serializeProjectFile(withoutProjectHistory(doc));
       if (new TextEncoder().encode(JSON.stringify(compact)).byteLength > PROJECT_FILE_MAX_BYTES || !withinImportLimits(compact)) {
         throw new Error(`“${project.name}” exceeds the project import limits even after removing history. Simplify the design before exporting.`);
       }

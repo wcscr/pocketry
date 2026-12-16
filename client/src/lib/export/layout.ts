@@ -1,3 +1,4 @@
+import { DESIGNED_WITH } from "@shared/export-metadata";
 import { binWidthMm, binLengthMm } from "@shared/gridfinity/bin-size";
 import { hasRigidPocket, rigidPocketFootprint } from "@shared/gridfinity/rigid-pocket";
 import { resolvedPocketGeometry } from "@/lib/gridfinity/pocket-geometry";
@@ -159,6 +160,7 @@ export async function generateLayoutSVG(
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${widthMm}mm" height="${lengthMm}mm" viewBox="0 0 ${widthMm} ${lengthMm}">`,
+    `  <!-- ${DESIGNED_WITH} -->`,
     `  <!-- Pocketry bin layout - ${LAYOUT_COMMENT} -->`,
     ...paths,
     `</svg>`,
@@ -211,6 +213,7 @@ export async function generateUltim8JigSVG(
     return [
       `<?xml version="1.0" encoding="UTF-8"?>`,
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${length}mm" viewBox="0 0 ${width} ${length}">`,
+      `  <!-- ${DESIGNED_WITH} -->`,
       `  <title>Wham Bam Systems ULTIM8-compatible fixture layout</title>`,
       `  <desc>1:1 millimetres. Installed top view, not the pegs-up print orientation. Origin: top-left of the bin bounds. Align peg circles to matching holes in your zero-point-calibrated mat template; this SVG does not assign a bed position. Gray: bin outline. Black: pocket openings. Orange: finger access. Blue: retained peg shafts.</desc>`,
       ...group("bin-outline", "#64748b", [footprintOuterRingMm(spec, EXPORT_QUALITY.circularSegments)]),

@@ -20,6 +20,7 @@ import { downloadBlob } from "@/lib/download";
 import { loadTraceDraft, saveTraceDraft, traceDraftSnapshot } from "@/lib/trace-draft";
 import type { TraceDraft } from "@shared/trace-draft";
 import { generateSTL } from "@/lib/export/stl";
+import { version } from "../../../package.json";
 import { parseProjectDoc } from "@shared/gridfinity/project";
 import type { Outline } from "@shared/geometry/types";
 import { autoCalibrate, type AutoCalibrationResult } from "@/lib/calibrate/auto-calibrate";
@@ -830,6 +831,7 @@ describe("Trace detection workflow", () => {
         const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
         expect(backupName).toBe(filename.replace(/\.[^.]+$/, ".pocketry.json"));
         const json = await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup); });
+        expect(JSON.parse(json).designedWith).toEqual({ name: "Pocketry", version });
         const project = parseProjectDoc(JSON.parse(json));
         expect(project?.shapes[0].bboxMm).toEqual({ minX: -15, maxX: 15, minY: -10, maxY: 10 });
         expect(project?.shapes[0].sourceMmPerPx).toBe(0.5);

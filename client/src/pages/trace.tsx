@@ -68,6 +68,7 @@ import {
 } from "@/lib/calibrate/template";
 import { downloadBlob } from "@/lib/download";
 import { exportFilePart } from "@/lib/project/export";
+import { serializeProjectFile } from "@shared/gridfinity/project";
 import { projectFromTrace } from "@/lib/project/trace-export";
 import { generateDXF } from "@/lib/export/dxf";
 import { exportScale } from "@/lib/export/scale";
@@ -878,7 +879,9 @@ function TraceWorkspace(): JSX.Element {
       const sampled = store.curves ? sampleCurves(store.curves, CURVE_TOLERANCE_MM / (scale.mmPerPx ?? 0.1)) : outline;
       // Capture the optional editable outline before asynchronous STL generation.
       const backup = includeProject
-        ? new Blob([JSON.stringify(projectFromTrace(outline, scale, fileName || "Traced outline", margin ?? 0, store.curves), null, 2)], { type: "application/json" })
+        ? new Blob([JSON.stringify(serializeProjectFile(
+            projectFromTrace(outline, scale, fileName || "Traced outline", margin ?? 0, store.curves),
+          ), null, 2)], { type: "application/json" })
         : null;
       const exportOutline = sampled.some(part => part.holes.length)
         ? await withKernel(kernel => traceMaterialOutline(kernel, sampled)) : sampled;

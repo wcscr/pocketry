@@ -51,6 +51,6 @@ export function measurementAidStl(kernel: Kernel, length: MeasurementAidLength):
   const { mesh } = measurementAidMeshes(kernel, length)[0];
   return writeBinarySTL(
     { positions: new Float32Array(mesh.positions), indices: new Uint32Array(mesh.indices) },
-    `Pocketry ${length} x 15 x 2 mm - paint recessed markings black`,
+    `${length} x 15 x 2 mm - paint recessed markings black`,
   );
 }

@@ -33,7 +33,7 @@ import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
 import { labelTabSurfaces, labelTabWritingArea } from "../../shared/gridfinity/label-tab-surfaces";
 import { renderProjectLayoutSvg } from "../../shared/gridfinity/layout-svg";
 import type { AutomationModelFormat, FitCheckExportOptions } from "./export-worker";
-import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
+import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, serializeProjectFile, type ProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_PROJECT_EDITS, projectEditSchema, svgRefSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
 import { activeSnapLabelFace, activeSnapLabelSettings, snapLabelTabKeys } from "../../shared/gridfinity/snap-label";
@@ -1568,7 +1568,7 @@ export class AutomationService {
           }
         }
         const bytes = format === "backup"
-          ? encode(JSON.stringify(serializeProjectDoc(saved.doc)))
+          ? encode(JSON.stringify(serializeProjectFile(saved.doc)))
           : format === "layout-svg"
             ? encode(await this.compute.renderLayoutSvg(saved.doc, signal))
             : await this.artifacts.model(saved.doc, format, signal, fitCheck);

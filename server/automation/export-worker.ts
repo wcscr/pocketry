@@ -54,7 +54,7 @@ try {
     }, { signal: new AbortController().signal, progress: () => {} });
     bytes = new Uint8Array(writeBinarySTL(
       { positions: result.value.mesh.positions, indices: result.value.mesh.indices },
-      `Pocketry fit check ${binSizeLabel(data.project.spec)}`,
+      `fit check ${binSizeLabel(data.project.spec)}`,
     ));
   } else {
     const model = prepareModelExport(data.project, data.format);

@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import Module, { type ManifoldToplevel } from "manifold-3d";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
 import { planSvgBin, type SvgBinPlan } from "../../shared/gridfinity/svg-bin";
-import { parseProjectDoc, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
+import { parseProjectDoc, serializeProjectFile, type ProjectDoc } from "../../shared/gridfinity/project";
 import { validateBinSpec, validateLayout, type ValidationIssue } from "../../shared/gridfinity/validate";
 import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
 import { createBinWorkerHandlers } from "../../client/src/lib/gridfinity/bin-worker-handlers";
@@ -243,7 +243,7 @@ export async function exportProject(
     || (built.value.textMeshes?.length && project.spec.textColor !== null),
   );
   const threeMf = prepareModelExport(project, wantsMulticolor && hasExtraColorParts ? "3mf-multicolor" : "3mf").serialize(built.value);
-  const projectJson = JSON.stringify(serializeProjectDoc(project), null, 2) + "\n";
+  const projectJson = JSON.stringify(serializeProjectFile(project), null, 2) + "\n";
 
   const directory = resolve(outDir);
   const paths: ExportResult["paths"] = { stl: join(directory, `${name}.stl`), threeMf: join(directory, `${name}.3mf`) };

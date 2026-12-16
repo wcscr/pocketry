@@ -1,7 +1,8 @@
+import { version } from "../../package.json";
 import { describe, expect, it } from "vitest";
 import { curvesFromOutline, editCurves, sampleCurves } from "../geometry/curves";
 
-import { parseProjectDoc, serializeProjectDoc, PROJECT_SCHEMA_VERSION } from "./project";
+import { parseProjectDoc, serializeProjectDoc, serializeProjectFile, PROJECT_SCHEMA_VERSION } from "./project";
 import { MAX_HEIGHT_UNITS, parseBinSpec } from "./types";
 import { rigidPocket } from "./rigid-pocket";
 import { DEFAULT_PEG_BOTTOM } from "./peg-bottom";
@@ -52,6 +53,32 @@ const VALID = {
 };
 
 describe("parseProjectDoc", () => {
+  it("upgrades unstamped schema 69 projects and round-trips their history in stamped backups", () => {
+    const { spec, cutouts, fingerHoles } = VALID;
+    const history = { index: 1, stack: [
+      { label: "Before", doc: { spec, cutouts: [], fingerHoles } },
+      { label: "After", doc: { spec, cutouts, fingerHoles } },
+    ] };
+    const legacy = { ...VALID, schemaVersion: 69, history };
+    const migrated = parseProjectDoc(legacy)!;
+    expect(migrated).toEqual(parseProjectDoc({ ...VALID, history }));
+    expect(migrated.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(legacy.schemaVersion).toBe(69);
+    const file = serializeProjectFile(migrated);
+    expect(file).toMatchObject({ schemaVersion: PROJECT_SCHEMA_VERSION, designedWith: { name: "Pocketry", version } });
+    expect(parseProjectDoc(JSON.parse(JSON.stringify(file)))).toEqual(migrated);
+  });
+
+  it("refreshes the exporting version without changing stored design data", () => {
+    const original = parseProjectDoc(VALID)!;
+    const reopened = parseProjectDoc({ ...VALID, designedWith: { name: "Pocketry", version: "1.0.0" } })!;
+    expect(reopened).toEqual(original);
+    expect(serializeProjectDoc(reopened)).not.toHaveProperty("designedWith");
+    expect(serializeProjectFile(reopened).designedWith).toEqual({ name: "Pocketry", version });
+    expect(parseProjectDoc({ ...VALID, designedWith: { name: "Pocketry", version, extra: true } })).toBeNull();
+    expect(parseProjectDoc({ ...VALID, unknown: "unexpected" })).toBeNull();
+  });
+
   it.each([false, true])("upgrades v60 with stranded labels and optional curve preview data (%s)", withCurves => {
     const before = labelledTabGrid();
     const spec = parseBinSpec({ ...before, compartments: { ...before.compartments, columns: 2 } });

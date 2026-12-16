@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import "@/lib/project/mock-storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { set, setMany } from "idb-keyval";
@@ -114,6 +115,9 @@ describe("library JSON transfer", () => {
     const library = await saveProjectToLibrary(DOC, "Tools", null);
     const updated = { ...DOC, keepBinSize: true };
     const exported = await exportProjectLibrary(updated);
+    expect(exported.projects[0].doc.designedWith).toEqual({ name: "Pocketry", version });
+    const compact = await exportProjectLibrary(undefined, { omitHistory: true });
+    expect(compact.projects[0].doc.designedWith).toEqual({ name: "Pocketry", version });
     expect(exported.projects[0]).toMatchObject({ id: library.activeProjectId, doc: { ...updated, name: "Tools" } });
     expect((await loadProjectDoc())!.keepBinSize).toBeUndefined();
     memory.clear(); await loadProjectDoc();
@@ -138,7 +142,7 @@ describe("library JSON transfer", () => {
     expect(result).toMatchObject({ imported: PROJECT_SCHEMA_VERSION, upgraded: PROJECT_SCHEMA_VERSION - 1 });
     const exported = await exportProjectLibrary();
     exported.projects.forEach((project, index) => {
-      expect(project.doc).toEqual({ ...parseProjectDoc(old[index]), name: `Design ${index}` });
+      expect(project.doc).toEqual({ ...parseProjectDoc(old[index]), designedWith: { name: "Pocketry", version }, name: `Design ${index}` });
       expect(project.doc.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     });
   });
@@ -156,7 +160,7 @@ describe("library JSON transfer", () => {
     const exported = await exportProjectLibrary();
     expect(exported.projects.map(p => p.name)).toEqual(["Design 0", "Design 0 (imported)", "Design 0 (imported 2)"]);
     expect(new Set(exported.projects.map(p => p.id)).size).toBe(3);
-    expect(exported.projects[0].doc).toEqual(before);
+    expect(exported.projects[0].doc).toEqual({ ...before, designedWith: { name: "Pocketry", version } });
   });
 
   it("resolves conflicts within the file and keeps suffixed names within the length limit", async () => {

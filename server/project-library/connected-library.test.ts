@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 import { mkdtemp, readFile, readdir, rm, symlink, link, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -267,6 +268,7 @@ it("backs up the current named documents from a single observed set of heads", a
   ] });
   const compact = await library.backup({ omitHistory: true });
   const [{ doc: full }, first] = backup.projects;
+  expect(full.designedWith).toEqual({ name: "Pocketry", version });
   const { history: serializedHistory, ...current } = full;
   expect(serializedHistory).toBeDefined();
   expect(compact.projects).toEqual([{ ...backup.projects[0], doc: current }, first]);
