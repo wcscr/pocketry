@@ -5,6 +5,13 @@ server, or [host without Docker](#without-docker) using Node or an existing stat
 web host. All options keep designs in each browser; there is no account system,
 upload API, database, shared library, or server-side project storage.
 
+**Save STL** and **Save 3MF** are local downloads. The optional **Open in PrusaSlicer**
+and **Print with EasyPrint** actions both ask before sending the printable 3MF or fit-check STL
+directly from the browser to [Prusa](https://slicer.printables.com/developers/import).
+No proxy, API key or Pocketry server configuration is needed. If you restrict
+outbound requests with a Content Security Policy, allow `https://slicer.printables.com`
+in `connect-src` for transfers. Local downloads still work when transfers are blocked.
+
 ## With Docker
 
 The container serves the built app with Nginx. Node and Vite are build tools only.

@@ -77,6 +77,19 @@ describe("Prusa color-preview project", () => {
   const legacyPath = "Metadata/Slic3r_PE.config";
   const projectPath = "Metadata/PrusaSlicer3_project.json";
 
+  it("shares a deduplicated palette with EasyPrint without sending a printer preset", () => {
+    const objects = [colored("#bc45ef"), colored("#0099aa"), colored("#BC45EF")];
+    const transfer = unzipSync(writeThreeMf(objects, { combineObjects: true, prusaPaint: "with-palette" }));
+    const project = unzipSync(writeThreeMf(objects, preview));
+    const expected = "; filament_colour = #BC45EF;#0099AA\n; extruder_colour = #BC45EF;#0099AA\n";
+    expect(strFromU8(transfer[legacyPath])).toBe(expected);
+    expect(strFromU8(project[legacyPath])).toContain(expected);
+    expect(transfer[projectPath]).toBeUndefined();
+    expect(strFromU8(transfer["[Content_Types].xml"])).toContain('Extension="config" ContentType="text/plain"');
+    expect(transfer["3D/3dmodel.model"]).toEqual(project["3D/3dmodel.model"]);
+    expect(transfer[FACETS_PATH]).toEqual(project[FACETS_PATH]);
+  });
+
   it("sets matching slots and RGB colors in both versions without changing geometry or painting", () => {
     const objects = [colored("#bfbfbf"), { name: "Default", mesh }, colored("#000000"), colored("#BFBFBF")];
     const entries = unzipSync(writeThreeMf(objects, preview));

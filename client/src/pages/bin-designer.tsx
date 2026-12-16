@@ -37,7 +37,7 @@ import { MobileBinActions } from "@/components/gridfinity/mobile-bin-actions";
 import { FolderLibraryContent, FolderLibrarySettings } from "@/components/project/folder-library";
 import { useFolderLibrary, useLibraryStorage } from "@/hooks/use-folder-library";
 import type { FolderDraft, FolderDraftMatch, FolderIntent } from "@/lib/project/browser-folder";
-import { BinControlsPanel, ProjectControls, type ProjectControlsProps, type ConstructionDisclosureState } from "@/components/gridfinity/bin-controls-panel";
+import { BinControlsPanel, ProjectControls, type ProjectControlsProps, type ConstructionDisclosureState, type FitTestRequest } from "@/components/gridfinity/bin-controls-panel";
 import { BinViewport, type MaterialColorTarget } from "@/components/gridfinity/bin-viewport";
 import { LayoutCanvas } from "@/components/gridfinity/layout-canvas";
 import { EditHistoryMenu } from "@/components/history/edit-history-menu";
@@ -1334,16 +1334,21 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [browsing, dispatch, inspectorPrototype, viewMode, bin.selection, bin.selectedSurfaceTextId, bin.editorMode, spec.surfaceTexts]);
 
+  // Downloads and Prusa transfers use the same print-quality geometry and bytes.
+  const buildModel = useCallback(async (model: ReturnType<typeof prepareModelExport>) => {
+    const bytes = model.serialize(await buildOnce(EXPORT_QUALITY, model.options));
+    return new Blob([bytes], {
+      type: model.extension === "3mf" ? "model/3mf" : "application/octet-stream",
+    });
+  }, [buildOnce]);
+
   const handleExport = useCallback(
     async (format: ModelFormat, includeProject: boolean) => {
       setExporting(true);
       try {
         const model = prepareModelExport(exportProjectDoc, format);
         const project = prepareProjectExport(exportProjectDoc, currentProjectName, model.variant);
-        const bytes = model.serialize(await buildOnce(EXPORT_QUALITY, model.options));
-        downloadModelWithProject(new Blob([bytes], {
-          type: model.extension === "3mf" ? "model/3mf" : "application/octet-stream",
-        }), model.extension, project, includeProject);
+        downloadModelWithProject(await buildModel(model), model.extension, project, includeProject);
         toast({
           title: "Saved",
           description: `Exported ${exportProjectDoc.spec.pegBottom ? "fixture" : "bin"} ${model.label} as ${model.displayFormat}${includeProject ? " with an editable project JSON" : ""}.`,
@@ -1360,7 +1365,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setExporting(false);
       }
     },
-    [exportProjectDoc, currentProjectName, buildOnce, toast],
+    [exportProjectDoc, currentProjectName, buildModel, toast],
   );
 
   const handleExportSnapLabels = useCallback(async () => {
@@ -1383,6 +1388,15 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       setExporting(false);
     }
   }, [buildOnce, exportProjectDoc, currentProjectName, edgeBandColor, toast]);
+
+  // Only local downloads pass a descriptive STL header. The default header
+  // keeps the user's tool and project names out of files sent to Prusa.
+  const buildFitModel = useCallback(async (request: FitTestRequest, localHeader?: string) => {
+    const { mesh } = request.kind === "surface"
+      ? await buildSurfaceFitCheck(request.thicknessMm, EXPORT_QUALITY, request.style)
+      : await buildFitCheck(request.shape, request.cutout, request.thicknessMm, EXPORT_QUALITY);
+    return new Blob([writeBinarySTL(mesh, localHeader)], { type: localHeader ? "application/octet-stream" : "model/stl" });
+  }, [buildFitCheck, buildSurfaceFitCheck]);
 
   const handleExportFitCheck = useCallback(
     async (cutoutId: string, depthMm: number, includeProject: boolean) => {
@@ -1407,17 +1421,11 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           currentProjectName,
           `${exportFilePart(pocketName(cutout, shape)) || "tool"}-fit-template-${depthLabel}mm`,
         );
-        const result = await buildFitCheck(shape, cutout, depthMm, EXPORT_QUALITY);
-        const stl = writeBinarySTL(
-          { positions: result.mesh.positions, indices: result.mesh.indices },
+        const stl = await buildFitModel(
+          { kind: "template", shape, cutout, thicknessMm: depthMm },
           `Pocketry ${pocketName(cutout, shape)} fit template ${depthLabel} mm`,
         );
-        downloadModelWithProject(
-          new Blob([stl], { type: "application/octet-stream" }),
-          "stl",
-          project,
-          includeProject,
-        );
+        downloadModelWithProject(stl, "stl", project, includeProject);
         toast({
           title: "Fit template saved",
           description: `Exported “${pocketName(cutout, shape)}” as a ${depthLabel} mm filled outline${includeProject ? " with an editable project JSON" : ""}.`,
@@ -1434,7 +1442,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setExporting(false);
       }
     },
-    [buildFitCheck, exportProjectDoc, currentProjectName, library.shapes, toast],
+    [buildFitModel, exportProjectDoc, currentProjectName, library.shapes, toast],
   );
 
   const handleExportSurfaceFitCheck = useCallback(
@@ -1449,17 +1457,11 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           style === "outline" ? `tool-outlines-${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM}mm-wide-${thicknessLabel}mm-thick`
             : `surface-fit-test-${thicknessLabel}mm`,
         );
-        const result = await buildSurfaceFitCheck(thicknessMm, EXPORT_QUALITY, style);
-        const stl = writeBinarySTL(
-          { positions: result.mesh.positions, indices: result.mesh.indices },
+        const stl = await buildFitModel(
+          { kind: "surface", thicknessMm, style },
           `Pocketry ${label} ${style === "outline" ? "tool outlines" : "surface fit test"} ${thicknessLabel} mm`,
         );
-        downloadModelWithProject(
-          new Blob([stl], { type: "application/octet-stream" }),
-          "stl",
-          project,
-          includeProject,
-        );
+        downloadModelWithProject(stl, "stl", project, includeProject);
         toast({
           title: "Surface fit test saved",
           description: `Exported ${style === "outline" ? `${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines` : "the complete pocket-layout surface"} at ${thicknessLabel} mm thick${includeProject ? " with an editable project JSON" : ""}.`,
@@ -1476,7 +1478,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setExporting(false);
       }
     },
-    [buildSurfaceFitCheck, exportProjectDoc, currentProjectName, toast],
+    [buildFitModel, exportProjectDoc, currentProjectName, toast],
   );
 
   const projectControls = {
@@ -1586,6 +1588,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           previewIsDraft={previewIsDraft}
           exporting={exporting}
           onExport={(format, includeProject) => void handleExport(format, includeProject)}
+          buildSlicerModel={format => buildModel(prepareModelExport(exportProjectDoc, format))}
+          buildFitModel={buildFitModel}
           onExportSnapLabels={() => void handleExportSnapLabels()}
           onExportFitCheck={(cutoutId, depthMm, includeProject) =>
             void handleExportFitCheck(cutoutId, depthMm, includeProject)
