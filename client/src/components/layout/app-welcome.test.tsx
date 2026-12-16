@@ -18,6 +18,7 @@ let values: Map<string, string>;
 let storage: { getItem: ReturnType<typeof vi.fn>; setItem: ReturnType<typeof vi.fn>; removeItem: ReturnType<typeof vi.fn> };
 let resizeListeners: Set<() => void>;
 const KEY = "pocketry:welcome:1.1.1";
+const UPGRADE_KEY = "pocketry:library-upgrade:1.44";
 const MOBILE_KEY = "pocketry:mobile-development-welcome:v2";
 
 it("lets the fixture entry supply its own welcome across replacement and Trace", async () => {
@@ -94,12 +95,14 @@ describe("first-use welcome", () => {
     expect(values.has(MOBILE_KEY)).toBe(false);
     await close("Design a Bin");
     expect(values.get(MOBILE_KEY)).toBe("dismissed");
+    expect(values.get(UPGRADE_KEY)).toBe("dismissed");
     await navigate("/bin");
     expect(dialog()).toBeNull();
   });
 
   it.each(["/", "/bin", "/bin/"])("warns returning phone users once on %s without changing their workspace", async path => {
     values.set(KEY, "dismissed");
+    values.set(UPGRADE_KEY, "dismissed");
     values.set("pocketry:mobile-development-welcome:v1", "dismissed");
     await navigate(path);
     expect(document.activeElement?.textContent).toBe("Pocketry on mobile");
@@ -112,6 +115,70 @@ describe("first-use welcome", () => {
     await navigate("/bin");
     await navigate("/");
     expect(dialog()).toBeNull();
+  });
+
+  it.each(["/", "/bin"])("offers a one-time, optional copy on upgrade at %s", async path => {
+    await resize(1280);
+    values.set(KEY, "dismissed");
+    const picker = vi.fn();
+    vi.stubGlobal("showDirectoryPicker", picker);
+    await navigate(path);
+    expect(dialog()?.textContent).toContain("Library → Settings → Browser storage");
+    expect(dialog()?.textContent).toContain("Copy to a local folder");
+    await close("Keep using browser storage");
+    expect(picker).not.toHaveBeenCalled();
+    expect(storage.setItem).toHaveBeenCalledExactlyOnceWith(UPGRADE_KEY, "dismissed");
+    React.act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    expect(dialog()).toBeNull();
+  });
+
+  it("keeps the browser library selected if the copy fails", async () => {
+    await resize(1280);
+    values.set(KEY, "dismissed");
+    const { BrowserLibraryFolder } = await import("@/lib/project/browser-folder");
+    const { ConnectedLibrary } = await import("@shared/project-library/library");
+    const persistence = await import("@/lib/project/persist");
+    const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+    vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+    vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
+    vi.spyOn(folder, "canWrite").mockResolvedValue(true);
+    vi.spyOn(folder, "pending").mockResolvedValue([]);
+    vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({ projects: [], hasPublishedRevisions: false, canRecoverLegacy: false });
+    const read = vi.spyOn(persistence, "exportProjectLibrary").mockRejectedValue(new Error("Read failed"));
+    try {
+      await render();
+      await close("Copy to a local folder…");
+      expect(read).not.toHaveBeenCalled();
+      await close("Copy browser projects");
+      expect(read).toHaveBeenCalledOnce();
+      expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull();
+      expect(dialog()?.textContent).not.toContain("Use local folder");
+      await close("Keep using browser storage");
+      expect(values.has("pocketry:library-storage:v2")).toBe(false);
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  it("combines phone guidance with the upgrade and explains how to transfer without a picker", async () => {
+    values.set(KEY, "dismissed");
+    await render();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(dialog()?.textContent).toContain("Mobile support");
+    expect(dialog()?.textContent).toContain("Export library");
+    expect(dialog()?.textContent).not.toContain("Copy to a local folder");
+    await close("Close");
+    expect(values.get(UPGRADE_KEY)).toBe("dismissed");
+    expect(values.get(MOBILE_KEY)).toBe("dismissed");
+  });
+
+  it("defers the upgrade for a shared project link", async () => {
+    await resize(1280);
+    values.set(KEY, "dismissed");
+    route.search = "source=project";
+    await navigate("/bin");
+    expect(dialog()).toBeNull();
+    expect(values.has(UPGRADE_KEY)).toBe(false);
   });
 
   it("keeps desktop visits unchanged and never interrupts an edit on resize", async () => {
@@ -163,6 +230,8 @@ describe("first-use welcome", () => {
     await React.act(async () => dialog()!.querySelector<HTMLButtonElement>('[aria-label="About project storage"]')!.click());
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Projects save in this browser by default.");
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Download editable backup");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Library → Settings → Local folder");
+    expect(document.querySelector('[role="tooltip"]')?.textContent).not.toMatch(/experimental/i);
   });
 
   it("welcomes desktop and phone users while keeping other routes unobstructed", async () => {
@@ -296,6 +365,7 @@ describe("first-use welcome", () => {
 
   it("respects dismissals already stored by a previous session", async () => {
     values.set(KEY, "dismissed");
+    values.set(UPGRADE_KEY, "dismissed");
     values.set(MOBILE_KEY, "dismissed");
     await render();
     expect(dialog()).toBeNull();

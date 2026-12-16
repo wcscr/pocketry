@@ -2,9 +2,11 @@ import { IMPORT_LIMIT_ERROR, withinImportLimits } from "@shared/gridfinity/impor
 import { libraryBackupSchema } from "@shared/gridfinity/library";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BrowserLibraryFolder, folderRequestId, type FolderBatchIntent, type FolderDraft, type FolderDraftMatch, type FolderIntent, type FolderSaveIntent } from "@/lib/project/browser-folder";
-import { exportProjectLibrary } from "@/lib/project/persist";
+import { planBrowserCopy, type CopyReport } from "@/lib/project/browser-copy";
+import { adoptBrowserCopy, exportProjectLibrary, type ProjectLibrarySnapshot } from "@/lib/project/persist";
+import { EXPERIMENTAL_FEATURES_KEY } from "@/state/experimental-features";
 import { ConnectedLibrary, partitionFolderChanges, type FolderProject, type RequestOutcome } from "@shared/project-library/library";
-import { assignedProjectId, LegacyFolderError, LibraryError, projectNameSchema, readFolderProject, type Change } from "@shared/project-library/format";
+import { assignedProjectId, LegacyFolderError, LibraryError, projectNameSchema, type Change } from "@shared/project-library/format";
 import { publishRecoveredLibrary, recoverLegacyBackup } from "@shared/project-library/legacy-recovery";
 import type { ProjectDoc } from "@shared/gridfinity/project";
 
@@ -13,16 +15,38 @@ export interface FolderRefreshOptions { requestAccess?: boolean }
 // The save destination can differ from the draft’s original folder connection.
 type DraftSaveAttempt = { base: FolderDraft; connectionId: string };
 type FolderDraftPublished = (target: FolderDraft, match: FolderDraftMatch) => Promise<void>;
-const STORAGE_KEY = "pocketry:library-storage";
+const LEGACY_STORAGE_KEY = "pocketry:library-storage";
+export const LIBRARY_STORAGE_KEY = "pocketry:library-storage:v2";
+
+function legacyLibraryStorage(): LibraryStorage | null {
+  if (localStorage.getItem(LEGACY_STORAGE_KEY) !== "folder") return null;
+  return localStorage.getItem(EXPERIMENTAL_FEATURES_KEY) === "true" ? "folder" : "browser";
+}
+
+/** Before 1.44, opting out left a dormant folder choice behind. Keep the library
+ * that was actually active, without touching the saved directory handle. */
+export function migrateLibraryStorage(): void {
+  try {
+    if (localStorage.getItem(LIBRARY_STORAGE_KEY) !== null) return;
+    const previous = legacyLibraryStorage();
+    if (previous) localStorage.setItem(LIBRARY_STORAGE_KEY, previous);
+  } catch { /* The provider can still read the old choice if only writes are blocked. */ }
+}
 
 export function useLibraryStorage() {
   const [storage, setStorage] = useState<LibraryStorage>(() => {
-    try { return localStorage.getItem(STORAGE_KEY) === "folder" ? "folder" : "browser"; }
+    try {
+      const saved = localStorage.getItem(LIBRARY_STORAGE_KEY) ?? legacyLibraryStorage();
+      return saved === "folder" ? "folder" : "browser";
+    }
     catch { return "browser"; }
   });
-  return [storage, (next: LibraryStorage) => {
+  // A temporary loss of picker support must not erase the user's folder preference.
+  const supported = BrowserLibraryFolder.supported();
+  return [supported ? storage : "browser", (next: LibraryStorage) => {
+    if (next === "folder" && !supported) return;
     setStorage(next);
-    try { localStorage.setItem(STORAGE_KEY, next); } catch { /* The choice still applies in this tab. */ }
+    try { localStorage.setItem(LIBRARY_STORAGE_KEY, next); } catch { /* The choice still applies in this tab. */ }
   }] as const;
 }
 
@@ -39,6 +63,9 @@ export function useFolderLibrary(enabled = true) {
   const [error, setError] = useState("");
   const [errorDetail, setErrorDetail] = useState("");
   const [staleDraftSave, setStaleDraftSave] = useState<DraftSaveAttempt | null>(null);
+  const [copyReport, setCopyReport] = useState<CopyReport>();
+  const [connectionChanged, setConnectionChanged] = useState(false);
+  const connection = useRef<string | null>();
   const running = useRef(false);
   const refreshing = useRef<{ requestAccess: boolean } | null>(null);
   const supported = BrowserLibraryFolder.supported();
@@ -47,6 +74,7 @@ export function useFolderLibrary(enabled = true) {
     setError("");
     setErrorDetail("");
     setStaleDraftSave(null);
+    setCopyReport(undefined);
     setMessage("");
   }, []);
 
@@ -114,7 +142,21 @@ export function useFolderLibrary(enabled = true) {
     }
   }, [clearFeedback]);
 
+  // A refresh in this tab must never adopt a different tab’s picker result.
+  const checkConnection = useCallback((saved: BrowserLibraryFolder | null, expected = connection.current) => {
+    if (expected !== undefined && (saved?.id ?? null) !== expected) {
+      setCanWrite(false);
+      setConnectionChanged(true);
+      throw new LibraryError("storage", "The connected folder changed in another tab. Choose the intended folder again before continuing.");
+    }
+  }, []);
+  const assertConnected = async (selected: BrowserLibraryFolder) => {
+    checkConnection(await BrowserLibraryFolder.saved(), selected.id);
+  };
+
   const load = useCallback(async (selected: BrowserLibraryFolder | null, shouldRequestAccess?: () => boolean) => {
+    connection.current = selected?.id ?? null;
+    setConnectionChanged(false);
     setFolder(selected);
     setCanWrite(false);
     setLegacyFolder(false);
@@ -145,10 +187,14 @@ export function useFolderLibrary(enabled = true) {
     return run(async () => {
       const attempt = { requestAccess };
       refreshing.current = attempt;
-      try { await load(await BrowserLibraryFolder.saved(), () => attempt.requestAccess); }
+      try {
+        const saved = await BrowserLibraryFolder.saved();
+        checkConnection(saved);
+        await load(saved, () => attempt.requestAccess);
+      }
       finally { refreshing.current = null; }
     });
-  }, [run, load]);
+  }, [run, load, checkConnection]);
   useEffect(() => { if (enabled && supported) void refresh(); }, [enabled, refresh, supported]);
 
   const apply = async (selected: BrowserLibraryFolder, intent: FolderSaveIntent,
@@ -156,6 +202,7 @@ export function useFolderLibrary(enabled = true) {
   ): Promise<RequestOutcome> => {
     const service = new ConnectedLibrary(selected);
     const requestId = folderRequestId(intent);
+    await assertConnected(selected);
     await selected.remember(intent);
     let outcome;
     try {
@@ -205,6 +252,7 @@ export function useFolderLibrary(enabled = true) {
       // Every retry uses the same request and project IDs. Confirmed revisions
       // are durable receipts, even if their projects have since been edited.
       for (const [index, changes] of intent.batches.entries()) {
+        await assertConnected(selected);
         const outcome = await service.commit({ requestId: `${intent.requestId}:${index + 1}`, changes });
         if (!("publications" in outcome) || outcome.requestCollision) {
           if ("publications" in outcome) {
@@ -236,6 +284,7 @@ export function useFolderLibrary(enabled = true) {
   const startBatches = async (selected: BrowserLibraryFolder, requestId: string, action: FolderBatchIntent["action"], changes: Change[]) => {
     const intent: FolderBatchIntent = { kind: "batch", requestId, action, batches: partitionFolderChanges(changes) };
     await new ConnectedLibrary(selected).checkTransferCapacity(requestId, intent.batches);
+    await assertConnected(selected);
     await selected.remember(intent);
     return applyBatches(selected, intent);
   };
@@ -245,6 +294,7 @@ export function useFolderLibrary(enabled = true) {
     if (!folder || !await folder.canWrite()) {
       throw new LibraryError("permission", "Connect a local folder or restore folder access in Library.");
     }
+    await assertConnected(folder);
     if ((await folder.pending()).length) {
       throw new LibraryError("conflict", "Check the pending folder save in Library before saving again.");
     }
@@ -273,21 +323,46 @@ export function useFolderLibrary(enabled = true) {
     return target(outcome.publications[0].revision);
   }, active && folder ? { base: active, connectionId: folder.id } : undefined);
 
-  const copyBrowserProjects = () => run(async () => {
+  const copyBrowserProjects = (separate = false) => run(async () => {
     const selected = await writableFolder();
     const backup = await exportProjectLibrary();
-    const existing = new Set((await new ConnectedLibrary(selected).list({ includeDeleted: true })).map(project => project.projectId));
-    const changes = backup.projects.flatMap(project => {
-      if (existing.has(project.id)) return [];
-      try {
-        return [{ projectId: project.id, name: project.name, doc: readFolderProject(project.doc), parents: [] }];
-      } catch (error) {
-        if (!(error instanceof LibraryError)) throw error;
-        return [];
-      }
-    });
-    if (!changes.length) { setMessage("No new readable browser projects to copy."); return; }
-    return startBatches(selected, crypto.randomUUID(), "copy", changes);
+    const service = new ConnectedLibrary(selected);
+    const plan = await planBrowserCopy(backup, service, selected.id, separate);
+    const added = plan.changes.length ? await startBatches(selected, crypto.randomUUID(), "copy", plan.changes) : 0;
+    if (added === undefined) return;
+    const checked = added ? await planBrowserCopy(backup, service, selected.id) : plan;
+    if (checked.changes.length) throw new LibraryError("storage", "Some copies could not be verified. Check the folder and retry.");
+    await assertConnected(selected);
+    setCopyReport(checked.report);
+    const identical = checked.report.matched.size - added;
+    const summary = added === 1 ? "Copied 1 project." : `Copied ${added} projects.`;
+    setMessage(!backup.projects.length ? "No named browser projects to copy." :
+      identical > 0 ? `${summary} ${identical} already match the folder.` : summary);
+    return added;
+  });
+
+  const confirmBrowserCopy = (activeId: string | null,
+    open: (target: FolderDraft, doc: ProjectDoc, saved: ProjectLibrarySnapshot) => void,
+  ) => run(async () => {
+    const selected = await writableFolder();
+    const changed = () => new LibraryError("stale-base", "The library changed. Check the projects and copy again before switching.");
+    if (!copyReport || copyReport.connectionId !== selected.id || copyReport.issues.length) throw changed();
+    const service = new ConnectedLibrary(selected);
+    const { changes, report } = await planBrowserCopy(await exportProjectLibrary(), service, selected.id);
+    if (changes.length || report.issues.length || report.matched.size !== copyReport.matched.size) throw changed();
+    for (const [id, target] of report.matched) {
+      const expected = copyReport.matched.get(id);
+      if (target.projectId !== expected?.projectId || target.revision !== expected.revision) throw changed();
+    }
+    if (activeId) {
+      const target = report.matched.get(activeId);
+      if (!target) throw changed();
+      const current = await service.read(target.projectId);
+      if (current.revision !== target.revision) throw changed();
+      await assertConnected(selected);
+      open(target, current.doc, await adoptBrowserCopy(activeId, target, current.doc));
+    } else await assertConnected(selected);
+    return true;
   });
 
   const importBackup = (input: unknown) => run(async () => {
@@ -345,11 +420,12 @@ export function useFolderLibrary(enabled = true) {
   }, [folder, canWrite, legacyFolder]);
 
   return {
-    supported, folder, projects, pending, canWrite, legacyFolder, canRecoverLegacy: legacyFolder || mixedFolder,
+    supported, folder, projects, pending, canWrite, connectionChanged, copyReport, confirmBrowserCopy, legacyFolder, canRecoverLegacy: legacyFolder || mixedFolder,
     busy, message, error, errorDetail, staleDraftSave, clearFeedback, refresh, checkProjectHeads, save, copyBrowserProjects, withProject, changeProject,
     importBackup,
     recoverLegacy: () => run(async () => {
       if (!folder || (!legacyFolder && !mixedFolder)) return;
+      await assertConnected(folder);
       if (mixedFolder) {
         const selected = await writableFolder();
         await publishRecoveredLibrary(await recoverLegacyBackup(selected), selected);
@@ -372,9 +448,15 @@ export function useFolderLibrary(enabled = true) {
       if (!folder || !await folder.canWrite()) throw new LibraryError("permission", "Restore folder access in Library before exporting.");
       return new ConnectedLibrary(folder).backup({ omitHistory });
     }),
-    disconnect: () => run(async () => { await BrowserLibraryFolder.disconnect(); await load(null); return true; }),
+    disconnect: () => run(async () => {
+      if (folder) await assertConnected(folder);
+      await BrowserLibraryFolder.disconnect();
+      await load(null);
+      return true;
+    }),
     connect: () => run(async () => { const selected = await BrowserLibraryFolder.choose(); await load(selected); return selected; }),
     renew: () => run(async () => {
+      if (folder) await assertConnected(folder);
       if (!folder || !await folder.renew()) throw new LibraryError("permission", "Folder access wasn’t granted.");
       await load(folder);
     }),
@@ -410,6 +492,7 @@ export function useFolderLibrary(enabled = true) {
           if (!canWrite) await new ConnectedLibrary(folder).browse();
           setCanWrite(true);
           const svgText = typeof svgTextOrProducer === "function" ? await svgTextOrProducer() : svgTextOrProducer;
+          await assertConnected(folder);
           const result = await folder.saveSvgImport(stem, svgText);
           setMessage(`Saved ${result.filename} to ${folder.name}.`);
           return { filename: result.filename, folderName: folder.name };

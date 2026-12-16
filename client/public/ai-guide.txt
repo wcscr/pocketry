@@ -39,7 +39,7 @@ https://github.com/wcscr/pocketry#crediting-pocketry.
    showing a local overlay to a hosted model.
    If local automation is available,
    have the person connect **Library → Settings → Local folder** in a supported
-   desktop browser after enabling experimental features in App settings. Use
+   desktop browser. Use
    the CLI or MCP against that folder's `pocketry-library` subdirectory to
    inspect and trace a tool photo placed in the library folder (`list_imports`
    returns both `.svg` files and root photos; call `inspect_photo` to verify

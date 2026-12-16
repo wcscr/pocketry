@@ -175,8 +175,8 @@ It does not read project names or send queries anywhere. Escape returns to the e
 
 ### Save an editable copy
 
-Choose **Save to Library** to keep named projects in this browser. Enable experimental
-features in **App settings** to choose **Local folder** in Library Settings.
+Choose **Save to Library** to keep named projects in this browser. In a supported desktop
+browser, choose **Library → Settings → Local folder** to save projects on your device.
 Use **Download editable backup** for a `.pocketry.json` copy. Keep the original photo
 separately from the backup.
 
@@ -198,8 +198,8 @@ embedded metadata. Nothing is sent until you select Send. See
 [photo reports](docs/tracing-photo-reports.md).
 
 The static application processes images and generates models locally in the
-browser. Projects and drafts can be stored in the browser using IndexedDB. In a supported
-browser, enable experimental features to save named projects to a [connected local folder](docs/library-folder.md).
+browser. Projects and drafts can be stored in the browser using IndexedDB. Supported
+desktop browsers can also save named projects to a [connected local folder](docs/library-folder.md).
 The hosted version uploads a tool photograph only when a visitor explicitly
 submits a Trace photo report. The local Node server serves the editor and static
 assets only; the retired `/api/images` endpoints

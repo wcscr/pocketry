@@ -42,6 +42,7 @@ let root: Root;
 
 beforeEach(() => {
   localStorage.setItem("pocketry:welcome:1.1.1", "dismissed");
+  localStorage.setItem("pocketry:library-upgrade:1.44", "dismissed");
   localStorage.removeItem("pocketry:experimental-features");
   localStorage.removeItem("pocketry:selection-inspector");
   localStorage.removeItem("pocketry:editor-layout");
@@ -74,6 +75,7 @@ afterEach(() => {
   localStorage.removeItem("pocketry:selection-inspector");
   localStorage.removeItem("pocketry:editor-layout");
   localStorage.removeItem("pocketry:welcome:1.1.1");
+  localStorage.removeItem("pocketry:library-upgrade:1.44");
 });
 
 function renderApp(): void {

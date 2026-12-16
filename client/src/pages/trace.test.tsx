@@ -27,6 +27,8 @@ import { detectPaperCorners } from "@/lib/calibrate/paper-corners";
 import type { PerspectiveQuad } from "@/lib/calibrate/perspective";
 import type { DetectionFrame } from "@/components/trace/use-image-source";
 import { TRACE_PHOTO_MAX_BYTES } from "@/lib/trace-photo";
+import { useProjectLibrary } from "@/state/project-library";
+import { LIBRARY_STORAGE_KEY } from "@/hooks/use-folder-library";
 import { BrowserLibraryFolder } from "@/lib/project/browser-folder";
 import { ConnectedLibrary } from "@shared/project-library/library";
 import { Toaster } from "@/components/ui/toaster";
@@ -724,16 +726,57 @@ describe("Trace detection workflow", () => {
     Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true, writable: true });
   });
 
+  it("uses the folder selected in Library without remounting Trace", async () => {
+    const previous = localStorage.getItem(LIBRARY_STORAGE_KEY);
+    const makeFolder = (name: string) => {
+      const folder = new BrowserLibraryFolder({ name } as ConstructorParameters<typeof BrowserLibraryFolder>[0], undefined, name);
+      vi.spyOn(folder, "canWrite").mockResolvedValue(true);
+      vi.spyOn(folder, "pending").mockResolvedValue([]);
+      vi.spyOn(folder, "saveSvgImport").mockResolvedValue({ filename: "outline.svg" });
+      return folder;
+    };
+    const first = makeFolder("Old workshop");
+    const second = makeFolder("New workshop");
+    vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+    let selected = first;
+    vi.spyOn(BrowserLibraryFolder, "saved").mockImplementation(async () => selected);
+    vi.spyOn(BrowserLibraryFolder, "choose").mockImplementation(async () => selected = second);
+    vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({ projects: [], hasPublishedRevisions: false, canRecoverLegacy: false });
+    let library!: ReturnType<typeof useProjectLibrary>;
+    function LibraryProbe() { library = useProjectLibrary(); return null; }
+    const saveButton = () => host.querySelector<HTMLButtonElement>('[data-testid="save-svg-folder"]');
+    try {
+      localStorage.setItem(LIBRARY_STORAGE_KEY, "browser");
+      await React.act(async () => root.render(<PanelProvider><TraceProvider>
+        <SeedExportOutline format="svg" /><TracePage /><LibraryProbe />
+      </TraceProvider></PanelProvider>));
+      expect(saveButton()).toBeNull();
+      await React.act(async () => library.storage[1]("folder"));
+      expect(library.folderLibrary.folder).toBe(first);
+      expect(saveButton()).not.toBeNull();
+      await React.act(async () => { await library.folderLibrary.connect(); });
+      await React.act(async () => saveButton()!.click());
+      expect(second.saveSvgImport).toHaveBeenCalledOnce();
+      expect(first.saveSvgImport).not.toHaveBeenCalled();
+      await React.act(async () => library.storage[1]("browser"));
+      expect(saveButton()).toBeNull();
+    } finally {
+      if (previous === null) localStorage.removeItem(LIBRARY_STORAGE_KEY);
+      else localStorage.setItem(LIBRARY_STORAGE_KEY, previous);
+    }
+  });
+
   it.each(["available", "denied", "unavailable"] as const)("handles Copy filename after a successful folder save when clipboard access is %s", async access => {
     const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-    const previousStorage = localStorage.getItem("pocketry:library-storage");
+    const previousStorage = localStorage.getItem(LIBRARY_STORAGE_KEY);
     const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], undefined, "test-folder");
     const filename = "test-tool-123.svg";
     const writeText = vi.fn().mockImplementation(async () => {
       if (access === "denied") throw new DOMException("Clipboard access denied", "NotAllowedError");
     });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: access === "unavailable" ? undefined : { writeText } });
-    localStorage.setItem("pocketry:library-storage", "folder");
+    setExperimentalTools(false);
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
     vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
     vi.spyOn(folder, "canWrite").mockResolvedValue(true);
@@ -744,7 +787,6 @@ describe("Trace detection workflow", () => {
       await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider>
         <SeedExportOutline format="svg" /><TracePage /><Toaster />
       </TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
-      setExperimentalTools(true);
       const saveButton = () => host.querySelector<HTMLButtonElement>('[data-testid="save-svg-folder"]')!;
       await vi.waitFor(() => expect(saveButton()).not.toBeNull());
       await React.act(async () => saveButton().click());
@@ -758,11 +800,10 @@ describe("Trace detection workflow", () => {
         if (access === "denied") expect(document.body.textContent).toContain(`Copy this filename manually: ${filename}`);
       }
     } finally {
-      setExperimentalTools(false);
       if (previous) Object.defineProperty(navigator, "clipboard", previous);
       else Reflect.deleteProperty(navigator, "clipboard");
-      if (previousStorage === null) localStorage.removeItem("pocketry:library-storage");
-      else localStorage.setItem("pocketry:library-storage", previousStorage);
+      if (previousStorage === null) localStorage.removeItem(LIBRARY_STORAGE_KEY);
+      else localStorage.setItem(LIBRARY_STORAGE_KEY, previousStorage);
     }
   });
 

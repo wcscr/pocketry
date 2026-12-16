@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.44.0 — 2026-12-16
+
+- Connect a folder from **Library → Settings → Local folder** and save SVGs from Trace without enabling experimental features. Your active library stays selected when you upgrade.
+- A one-time notice offers to copy named projects to a folder. Switching opens the verified copy of your current project. The originals stay in Browser storage.
+
 ## 1.43.0 — 2026-12-16
 
 - Open a bin, fixture, or fit check in PrusaSlicer on desktop or EasyPrint in a new tab. Both ask before uploading the model to Prusa. Save 3MF and Save STL still work locally.

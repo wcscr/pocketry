@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { ProjectLibraryProvider } from "@/state/project-library";
 import type { Destination, SearchContext } from "./tool-index";
 import { useWorkspaceDialogs, useDialogFocus } from "./workspace-dialogs";
 import { getMobileLayoutSnapshot } from "@/hooks/use-mobile";
@@ -92,7 +93,9 @@ export function PanelProvider({ children }: { children: ReactNode }): JSX.Elemen
     [searchTarget, searchContext, panelOpen, traceEntry, registerTraceEntry, focusPhotoRequested, traceRestart, registerTraceRestart, dialogs, dialogFocus, newProjectRequested, sampleLibraryRequested, projectStatusHost, hasWorkspaceProjectStatus],
   );
 
-  return <PanelContext.Provider value={value}>{children}</PanelContext.Provider>;
+  return <PanelContext.Provider value={value}>
+    <ProjectLibraryProvider>{children}</ProjectLibraryProvider>
+  </PanelContext.Provider>;
 }
 
 /** The active mobile trace owns its confirmation and cancels pending work on reset. */

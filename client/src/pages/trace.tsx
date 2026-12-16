@@ -15,7 +15,7 @@ import { TraceEditingWorkspace } from "@/components/trace/trace-editing-workspac
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { TraceHandoffOptions, useTraceHandoff } from "@/components/trace/trace-handoff";
 import { MobileTraceActions } from "@/components/trace/mobile-trace-actions";
-import { useFolderLibrary, useLibraryStorage } from "@/hooks/use-folder-library";
+import { useProjectLibrary } from "@/state/project-library";
 import { useWorkspaceViewport } from "@/hooks/use-workspace-viewport";
 import { ToastAction } from "@/components/ui/toast";
 import { TraceCanvas, type OutlineToolRequest } from "@/components/trace/trace-canvas";
@@ -125,9 +125,8 @@ function TraceWorkspace(): JSX.Element {
   const { phone: isMobile, width, height } = useWorkspaceViewport();
   const sideActions = isMobile && width >= 560 && width > height && height < 600;
   const { enabled: advancedEditing, inspectorEnabled, straightRunTolerance } = useExperimentalFeatures();
-  const [preferredLibraryStorage] = useLibraryStorage();
-  const usingLocalFolder = advancedEditing && preferredLibraryStorage === "folder";
-  const folderLibrary = useFolderLibrary(usingLocalFolder);
+  const { storage: [libraryStorage], folderLibrary } = useProjectLibrary();
+  const usingLocalFolder = libraryStorage === "folder";
   const workflowLayout = inspectorEnabled && !isMobile;
   const editingOutline = store.outline.length > 0 && (store.mode === "edit" || store.mode === "remove");
   useEffect(() => {

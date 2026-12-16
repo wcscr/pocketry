@@ -102,6 +102,7 @@ export function projectActivityLabel({ status, activeProjectId, hasDocument, fol
   if (status === "error") return hasDocument ? "Could not save. Download unsaved work." : "Project storage needs attention";
   if (status === "saving") return "Saving…";
   if (!hasDocument) return "No bin project yet";
+  if (folder && activeProjectId) return "Editing browser original · Open its folder copy in Library to edit it";
   if (folder) return folder.confirmed
     ? `Saved to folder${folder.name ? " · " + folder.name : ""}`
     : "Draft in this browser · Folder update pending";

@@ -6,11 +6,13 @@ import { HelpHint } from "@/components/ui/help-hint";
 import { useHasTouchInput, useIsMobile } from "@/hooks/use-mobile";
 import { Box, Camera, Monitor, ScanLine } from "lucide-react";
 import { usePanelState } from "./panel-context";
+import { LibraryUpgrade } from "./library-upgrade";
 import { StartDesignActions } from "./start-design-actions";
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
 import { FirstBinTutorial } from "@/components/help/first-bin-tutorial";
 
 const DISMISSAL_KEY = "pocketry:welcome:1.1.1";
+const LIBRARY_NOTICE_KEY = "pocketry:library-upgrade:1.44";
 const MOBILE_NOTICE_KEY = "pocketry:mobile-development-welcome:v2";
 const dismissedThisSession = new Set<string>();
 
@@ -54,26 +56,33 @@ export function AppWelcome(): JSX.Element {
   const touch = useHasTouchInput();
   const onPhone = mobileLayout && touch;
   const [noticeOnly] = useState(() => wasDismissed(DISMISSAL_KEY));
-  const [dismissed, setDismissed] = useState(() => noticeOnly && (!onPhone || wasDismissed(MOBILE_NOTICE_KEY)));
+  const bin = /^\/bin\/?$/.test(location);
+  const params = new URLSearchParams(search);
+  const linkedEntry = bin && (params.has("sample") || params.has("source") || new URLSearchParams(window.location.hash.slice(1)).has("source"));
+  // Defer the notice on direct links and never interrupt an edit later in the session.
+  const [upgrade] = useState(() => noticeOnly && !wasDismissed(LIBRARY_NOTICE_KEY) && (location === "/" || bin) && !linkedEntry);
+  const [dismissed, setDismissed] = useState(() => noticeOnly && !upgrade && (!onPhone || wasDismissed(MOBILE_NOTICE_KEY)));
   const hasOpened = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const bin = /^\/bin\/?$/.test(location);
-  const sampleEntry = bin && new URLSearchParams(search).has("sample");
-  const open = (location === "/" || bin) && !dismissed && !sampleEntry && (!noticeOnly || onPhone);
+  const open = (location === "/" || bin) && !dismissed && !linkedEntry && (!noticeOnly || onPhone || upgrade);
 
   const dismiss = useCallback(() => {
     setDismissed(true);
     if (!noticeOnly) rememberDismissal(DISMISSAL_KEY);
+    if (!noticeOnly || upgrade) rememberDismissal(LIBRARY_NOTICE_KEY);
     if (onPhone && hasOpened.current) rememberDismissal(MOBILE_NOTICE_KEY);
-  }, [noticeOnly, onPhone]);
+  }, [noticeOnly, onPhone, upgrade]);
 
   useEffect(() => {
     if (dismissed) return;
     // A fixture or sample link supplies its own first step.
     if (open) hasOpened.current = true;
-    else if (hasOpened.current || location.replace(/\/$/, "") === "/ultim8" || sampleEntry) dismiss();
-  }, [open, dismissed, dismiss, location, sampleEntry]);
+    else if (hasOpened.current || location.replace(/\/$/, "") === "/ultim8" || linkedEntry) dismiss();
+  }, [open, dismissed, dismiss, location, linkedEntry]);
+
+  if (open && upgrade) return <LibraryUpgrade dismiss={dismiss}
+    mobileNotice={onPhone && !wasDismissed(MOBILE_NOTICE_KEY) ? <MobileNotice /> : null} />;
 
   const start = (path: "/" | "/bin") => {
     dismiss();
@@ -166,7 +175,7 @@ export function AppWelcome(): JSX.Element {
           </details>
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
             <span>Project storage</span>
-            <HelpHint label="project storage">Projects save in this browser by default. Use Save to Library to name a draft. In Bin, choose Download editable backup to keep a copy. To connect a local folder, enable experimental features in App settings.</HelpHint>
+            <HelpHint label="project storage">Projects save in this browser by default. Use Save to Library to name a draft. In Bin, choose Download editable backup to keep a copy. In a supported desktop browser, choose Library → Settings → Local folder to connect a folder.</HelpHint>
           </div>
         </div>}
       </DialogContent>

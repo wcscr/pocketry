@@ -3129,6 +3129,7 @@ export function BinControlsPanel({
 
 interface LibraryStorageControls {
   mode: LibraryStorage;
+  folderSupported: boolean;
   choose: (storage: LibraryStorage) => void;
   refresh: (options?: FolderRefreshOptions) => void;
   folderName?: string;
@@ -3571,6 +3572,10 @@ export function ProjectControls({
             <DialogHeader className="min-w-0 [overflow-wrap:anywhere]">
               <DialogTitle>{renaming ? "Rename project" : usingFolder ? "Save project to local folder" : "Save project to library"}</DialogTitle>
             </DialogHeader>
+            {usingFolder && !project && libraryStorage?.folderName && <p className="break-words text-sm">
+              Save to <strong>{libraryStorage.folderName}</strong>.
+              {!updatingFolderProject && activeProjectId && " This creates a new folder project. To edit an existing copy, open it in Library first."}
+            </p>}
             <div className="min-w-0 space-y-2">
               <div className="flex items-center gap-1">
                 <Label htmlFor="project-library-name">Project name</Label>
@@ -3603,7 +3608,7 @@ export function ProjectControls({
                 </Button>
               </> : <>
                 <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
-                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
+                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : usingFolder && activeProjectId ? "Save as new project" : "Save project"}
                 </Button>
                 {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
                   disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
@@ -3843,10 +3848,12 @@ export function ProjectControls({
             { mode: "browser", label: "Browser storage", icon: PanelTop },
           ] as const).map(({ mode, label, icon: Icon }) => {
             const selected = libraryStorage.mode === mode;
+            const unavailable = mode === "folder" && !libraryStorage.folderSupported;
             return <Button key={mode} type="button" variant={selected ? "default" : "outline"}
               aria-current={selected || undefined}
+              aria-describedby={unavailable ? "folder-storage-unavailable" : undefined}
               className="h-auto min-h-12 justify-start gap-2 whitespace-normal px-2.5 py-2 text-left"
-              data-testid={`library-storage-${mode}`} disabled={busy || folderBusy}
+              data-testid={`library-storage-${mode}`} disabled={busy || folderBusy || unavailable}
               onClick={() => {
                 libraryStorage.choose(mode);
                 if (mode === "folder") libraryStorage.refresh({ requestAccess: true });
@@ -3858,6 +3865,11 @@ export function ProjectControls({
             </Button>;
           })}
         </div>}
+        {libraryStorage && !libraryStorage.folderSupported && (
+          <p id="folder-storage-unavailable" className="text-xs text-muted-foreground">
+            Local folders are unavailable here. To connect a folder, open Pocketry in desktop Chrome or Edge.
+          </p>
+        )}
         {usingFolder && renderFolderLibrarySettings?.(() => setLibrarySettingsOpen(false))}
         {(!usingFolder || (libraryStorage?.folderName && !libraryStorage.legacyFolder)) && <div className="shrink-0 space-y-1.5 border-t pt-3" data-testid="library-file-backup">
           <div className="flex items-center justify-between gap-2">

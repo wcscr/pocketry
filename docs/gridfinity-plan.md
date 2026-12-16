@@ -119,9 +119,9 @@ explicit choices, geometry links, and font data. See [import limits](import-limi
 for bounded parsing and unsupported/corrupt record handling.
 
 Draft recovery and browser-library projects live in IndexedDB in the current
-browser profile. With experimental features enabled in a supported browser,
-named projects can instead be saved in a [connected local folder](library-folder.md)
-and accessed through the [local CLI or MCP](local-automation.md).
+browser profile. In a supported browser, named projects can instead be saved
+in a [connected local folder](library-folder.md) and accessed through the
+[local CLI or MCP](local-automation.md).
 Project/library exports are explicit backups, not cloud synchronization. Preserve
 an outgoing named project's changes before switching projects; confirm before
 replacing a nonempty unnamed draft. Failed saves or imports must retain recoverable
