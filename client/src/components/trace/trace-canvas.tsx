@@ -70,7 +70,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { hasPendingManualCalibration, useTrace, type TraceMode } from "@/state/trace-store";
+import { hasPendingManualCalibration, processingTaskLabel, useTrace, type TraceMode } from "@/state/trace-store";
 
 import type { CropEdge, EdgeFocusRequest } from "./trace-review";
 import { TraceScene } from "./trace-scene";
@@ -1433,15 +1433,12 @@ function TraceStage({ onReprocess, onCorrection, emptyState, cropEdges, estimate
             </span>
           </CanvasToolbar>
 
-          {/*
-            A small badge rather than an overlay that replaces the scene. The
-            outline used to disappear entirely on every reprocess, which also
-            meant an export started mid-process silently lost the ruler.
-          */}
+          {/* Keep the scene mounted. The status bar announces progress and owns Cancel. */}
           {processing && (
-            <div className="pointer-events-none absolute left-1/2 top-32 md:top-14 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Tracing…
+            <div aria-hidden="true" data-testid="trace-progress-badge"
+              className="pointer-events-none absolute left-1/2 top-1/2 z-30 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-full border border-primary-foreground/80 bg-primary px-5 py-3 text-base font-semibold text-primary-foreground shadow-lg">
+              <Loader2 className="h-5 w-5 shrink-0 motion-safe:animate-spin" />
+              {store.processingTask === "detecting-outline" ? "Tracing…" : processingTaskLabel(store.processingTask)}
             </div>
           )}
         </>

@@ -271,6 +271,23 @@ describe("direct Trace contour edits", () => {
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+  it("centers progress on the canvas and keeps the photo mounted while tracing", () => {
+    const canvas = svg.closest(".trace-canvas")!;
+    const badge = () => canvas.querySelector('[data-testid="trace-progress-badge"]');
+    expect(badge()).toBeNull();
+    React.act(() => trace.dispatch({ type: "SET_PROCESSING", processing: true, task: "detecting-outline" }));
+    expect(badge()?.textContent).toBe("Tracing…");
+    expect(badge()?.getAttribute("aria-hidden")).toBe("true");
+    expect(badge()?.className.split(" ")).toEqual(expect.arrayContaining([
+      "pointer-events-none", "left-1/2", "top-1/2", "-translate-x-1/2", "-translate-y-1/2",
+    ]));
+    expect(canvas.contains(svg)).toBe(true);
+    React.act(() => trace.dispatch({ type: "SET_PROCESSING", processing: true, task: "detecting-markers" }));
+    expect(badge()?.textContent).toBe("Checking calibration markers…");
+    React.act(() => trace.dispatch({ type: "SET_PROCESSING", processing: false }));
+    expect(badge()).toBeNull();
+  });
+
   function pointer(type: string, x: number, y: number, target: Element = svg, pointerType = "mouse", id = 1, primary = true, modifiers: MouseEventInit = {}) {
     React.act(() => {
       const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y, ...modifiers });
