@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.46.2 — 2026-12-17
+
+- Added the Bing Webmaster Tools verification file for pocketry.xyz.
+
 ## 1.46.1 — 2026-12-16
 
 - Update `fast-xml-parser` (`5.12.1`), `semver` (`6.3.2` / `7.8.6`), and `cross-spawn` (`7.1.2`) to resolve upstream security advisories (`npm audit` reports 0 vulnerabilities).
