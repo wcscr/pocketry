@@ -115,6 +115,45 @@ describe("photo worker lifecycle", () => {
     await expect(next).resolves.toBe("ready");client.dispose();
   });
 
+  it("warns early, keeps the same worker after an extension and filters stage updates", async () => {
+    vi.useFakeTimers();
+    const e = endpoint(), client = createDetectionClient(() => e.port);
+    const onSlow = vi.fn(), onStage = vi.fn();
+    const pending = client.detect(image, { boundary: "teed", onStage }, onSlow);
+    e.reply({ id: 1, kind: "stage", value: "inference" });
+    e.reply({ id: 1, kind: "stage", value: "sensitive worker error" });
+    expect(onStage.mock.calls).toEqual([["inference"]]);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(onSlow).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    const extend = onSlow.mock.calls[0][0];
+    expect(extend()).toBe(true);
+    expect(extend()).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(e.terminate).not.toHaveBeenCalled();
+    expect(e.sent).toHaveLength(1);
+    e.reply({ id: 1, kind: "result", payload: "ready" });
+    await expect(pending).resolves.toBe("ready");
+    expect(onSlow).toHaveBeenLastCalledWith(null);
+    expect(extend()).toBe(false);
+    client.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([false, true])("bounds a slow interactive detection even when extended=%s", async extended => {
+    vi.useFakeTimers();
+    const e = endpoint(), client = createDetectionClient(() => e.port), onSlow = vi.fn();
+    const rejected = expect(client.detect(image, {}, onSlow)).rejects.toMatchObject({ name: "TimeoutError" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    if (extended) onSlow.mock.calls[0][0]();
+    await vi.advanceTimersByTimeAsync(extended ? 90_000 : 50_000);
+    await rejected;
+    expect(e.terminate).toHaveBeenCalledOnce();
+    expect(onSlow).toHaveBeenLastCalledWith(null);
+    expect(vi.getTimerCount()).toBe(0);
+    client.dispose();
+  });
+
   it("reports a stalled initialization and releases its worker", async () => {
     vi.useFakeTimers();const e = endpoint();const client = createDetectionClient(() => e.port);
     const pending = client.detect(image);const rejected = expect(pending).rejects.toThrow("Detection took too long");

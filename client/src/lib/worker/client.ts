@@ -13,6 +13,7 @@ export interface CallOptions {
   transfer?: Transferable[];
   /** Receives 0..1 progress updates, if the method reports any. */
   onProgress?: (value: number) => void;
+  onStage?: (value: string) => void;
   /**
    * Supersede key. A new call rejects the previous call on this channel and
    * requests cancellation. This does not interrupt synchronous worker work;
@@ -25,6 +26,7 @@ interface PendingCall {
   resolve: (value: unknown) => void;
   reject: (reason: unknown) => void;
   onProgress?: (value: number) => void;
+  onStage?: (value: string) => void;
   channel?: string;
   detachSignal?: () => void;
 }
@@ -68,6 +70,10 @@ export function createWorkerClient(spawn: () => MessageEndpoint): WorkerClient {
 
   const handleMessage = (event: Event) => {
     const message = (event as MessageEvent).data as WorkerMessage;
+    if (message.kind === "stage") {
+      pending.get(message.id)?.onStage?.(message.value);
+      return;
+    }
     if (message.kind === "progress") {
       pending.get(message.id)?.onProgress?.(message.value);
       return;
@@ -147,6 +153,7 @@ export function createWorkerClient(spawn: () => MessageEndpoint): WorkerClient {
           resolve: resolve as (value: unknown) => void,
           reject,
           onProgress: options.onProgress,
+          onStage: options.onStage,
           channel: options.channel,
         };
 

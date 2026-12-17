@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TRACE_REPORT_SEND_PHOTO_MAX_BYTES } from "@shared/trace-photo-report-schema";
 import { TraceProvider, useTrace, type TraceStore } from "@/state/trace-store";
+import { createDetectionLog } from "@/lib/detect/diagnostics";
 import { TracePhotoReport } from "./trace-photo-report";
 
 vi.mock("@/components/help/turnstile", () => ({ Turnstile: ({ onToken }: { onToken: (token: string) => void }) =>
@@ -12,7 +13,12 @@ let root: Root;
 let host: HTMLDivElement;
 let trace: TraceStore;
 const fetchMock = vi.fn<typeof fetch>();
-function Harness() { trace = useTrace(); return <TracePhotoReport key={trace.sourceRevision} />; }
+let log: ReturnType<typeof createDetectionLog>;
+function Harness() {
+  trace = useTrace();
+  log = React.useMemo(() => createDetectionLog(), [trace.sourceRevision]);
+  return <TracePhotoReport key={trace.sourceRevision} getAttempts={log.snapshot} />;
+}
 function button(text: string) { return [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === text)!; }
 async function click(text: string) { await React.act(async () => button(text).click()); }
 async function loadPhoto(imageUrl = png) { await React.act(async () => trace.dispatch({ type: "SOURCE_LOADED", imageUrl, fileName: "My tool" })); }
@@ -101,6 +107,11 @@ it("offers the maintainer's email when a self-hosted installation lacks the form
 it("submits the captured original photo and optional email after the explicit send click", async () => {
   await loadPhoto(); await click("Report tracing problem");
   const snapshot = trace;
+  const attempt = log.start("teed", "teed", { width: 800, height: 600 });
+  attempt.record("model-verified");
+  attempt.record("inference");
+  attempt.record("processing-timeout");
+  attempt.finish("timed-out");
   await typeInto("textarea", "Missing tip"); await typeInto('input[type="email"]', "visitor@example.com");
   await React.act(async () => trace.dispatch({ type: "SET_SENSITIVITY", sensitivity: 97 }));
   await vi.waitFor(() => expect(button("Complete spam check")).toBeTruthy());
@@ -112,7 +123,10 @@ it("submits the captured original photo and optional email after the explicit se
   const body = JSON.parse(String(post[1]?.body));
   expect(body.photo).toEqual({ type: "image/png", content: png.split(",")[1] });
   expect(body.replyEmail).toBe("visitor@example.com");
-  expect(JSON.parse(body.details)).toMatchObject({ description: "Missing tip", trace: { sensitivity: snapshot.sensitivity } });
+  expect(JSON.parse(body.details)).toMatchObject({ description: "Missing tip", trace: {
+    sensitivity: snapshot.sensitivity,
+    detectionAttempts: [{ model: "verified", stage: "inference", outcome: "timed-out", error: { code: "processing-timeout" } }],
+  } });
   expect(document.querySelector('[role="status"]')?.textContent).toContain("submitted");
 });
 

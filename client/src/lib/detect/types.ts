@@ -1,6 +1,7 @@
 import type { Outline, Rect, Ring } from "@shared/geometry/types";
 import type { EdgeCleanupReport } from "./edge-cleanup";
 import type { BoundaryRecoveryReport } from "./boundary-recovery";
+import type { DetectionEvent } from "./diagnostics";
 import type { SheetInk } from "./sheet-ink";
 
 /**
@@ -88,6 +89,7 @@ export interface DetectOptions {
   debug?: boolean;
   /** Cancels a long-running detection. */
   signal?: AbortSignal;
+  onStage?: (stage: DetectionEvent) => void;
 }
 
 export interface DetectResult {

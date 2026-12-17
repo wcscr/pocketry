@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { version } from "../../../package.json";
+import type { DetectionAttempt } from "./detect/diagnostics";
 import type { TraceState } from "@/state/trace-store";
 import { FEEDBACK_EMAIL } from "./feedback-contact";
 import { inspectPhotoDimensions } from "./photo-dimensions";
@@ -9,6 +10,7 @@ import { TRACE_REPORT_SEND_DETAILS_MAX_BYTES, TRACE_REPORT_SEND_PHOTO_MAX_BYTES,
 export const TRACE_REPORT_NOTE_LIMIT = 2000;
 // Match the existing recovery limit, including photos from older app versions.
 const MAX_PHOTO_BYTES = 45_000_000;
+type ReportTrace = TraceState & { detectionAttempts?: DetectionAttempt[] };
 type ReportPhoto = TracePhotoSubmission["photo"];
 type PhotoSize = { width: number; height: number };
 
@@ -25,7 +27,7 @@ export function traceReportWillResize(photo: string | null): boolean {
 }
 
 /** Include only this Trace photo and settings, never other projects or logs. */
-function prepareTracePhotoReport(trace: TraceState, note: string, userAgent: string, now: Date) {
+function prepareTracePhotoReport(trace: ReportTrace, note: string, userAgent: string, now: Date) {
   const photo = traceReportPhoto(trace);
   if (!photo) throw new Error("Choose a photo before reporting a tracing problem.");
   const comma = photo.indexOf(",");
@@ -67,6 +69,7 @@ function prepareTracePhotoReport(trace: TraceState, note: string, userAgent: str
       manualPerspectivePaper: trace.manualPerspectivePaper,
       region: trace.region,
       boundaryMethod: trace.boundaryMethod,
+      detectionAttempts: trace.detectionAttempts,
       sensitivity: trace.sensitivity,
       includeInteriorHoles: trace.includeInteriorHoles,
       tolerancePx: trace.tolerancePx,
@@ -129,7 +132,7 @@ async function resizeReportPhoto(source: string, sourceType: ReportPhoto["type"]
 }
 
 /** Keep the original attachment when it fits. Resize a copy in the browser otherwise. */
-export async function createTracePhotoSubmission(trace: TraceState, note: string, replyEmail: string,
+export async function createTracePhotoSubmission(trace: ReportTrace, note: string, replyEmail: string,
   userAgent: string, now = new Date()): Promise<TracePhotoSubmission> {
   const report = prepareTracePhotoReport(trace, note, userAgent, now);
   let photo = { type: report.photoType, content: report.photoContent };
@@ -152,7 +155,7 @@ export async function createTracePhotoSubmission(trace: TraceState, note: string
 }
 
 /** Build a local archive for manual recovery or sharing. */
-export function createTracePhotoReport(trace: TraceState, note: string, userAgent: string,
+export function createTracePhotoReport(trace: ReportTrace, note: string, userAgent: string,
   now = new Date()): { bytes: Uint8Array; fileName: string } {
   const report = prepareTracePhotoReport(trace, note, userAgent, now);
   // Give each download its own name so the email points to the exact archive.

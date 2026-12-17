@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- When tracing is slow, keep waiting, try Color contrast with the same selection and scale, or cancel. Pocketry now distinguishes model download timeouts from processing timeouts.
+- Optional photo reports include recent detection times and model loading results to help diagnose tracing problems.
+
 ## 1.46.0 — 2026-12-16
 
 - Add standalone MCP package builder (`npm run build:mcp-package`) producing a self-contained, cross-platform npm package (`dist/mcp-package/`, bundling pure-JS dependencies + OpenCV/TEED/licenses while keeping only the 4 WASM packages external) and an isolated tarball smoke test (`npm run test:mcp-package`).

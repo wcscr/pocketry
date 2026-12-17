@@ -1,5 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { expect, it } from "vitest";
+import { createDetectionLog } from "./detect/diagnostics";
 import { initialTraceState } from "@/state/trace-store";
 import { createTracePhotoReport, createTracePhotoSubmission, traceReportEmailHref, traceReportPhoto, TRACE_REPORT_NOTE_LIMIT } from "./trace-photo-report";
 
@@ -30,6 +31,36 @@ it("preserves original bytes after perspective correction and reports only this 
   expect(strFromU8(files["tracing-details.json"])).not.toMatch(/data:image|corrected|secret=token|private project|otherProject/);
   expect(JSON.stringify(trace)).toBe(before);
   expect(traceReportPhoto(trace)).toBe(png);
+});
+
+it("includes bounded detector diagnostics after a timeout and a manual switch", async () => {
+  const log = createDetectionLog();
+  const raster = { width: 1200, height: 600 };
+  log.start("color", "color", raster).finish("cancelled");
+  const timedOut = log.start("auto", "teed", raster);
+  timedOut.record("model-request");
+  timedOut.record("model-body");
+  timedOut.record("model-timeout");
+  timedOut.finish("timed-out");
+  const slow = log.start("teed", "teed", raster);
+  slow.record("model-verified");
+  slow.record("retry");
+  slow.record("inference");
+  slow.extend();
+  slow.finish("switched");
+  slow.record("cleanup");
+  slow.finish("completed");
+  log.start("color", "color", { width: 300, height: 150 }).finish("completed");
+  const trace = { ...initialTraceState, imageUrl: png, detectionAttempts: log.snapshot() };
+  const submission = await createTracePhotoSubmission(trace, "", "", "browser", now);
+  expect(JSON.parse(submission.details).trace.detectionAttempts).toMatchObject([
+    { requested: "auto", detector: "teed", model: "timed-out", outcome: "timed-out", stage: "model-body",
+      error: { code: "model-timeout", stage: "model-body" } },
+    { model: "verified", outcome: "switched", fallback: "user-selected-color", stage: "inference",
+      retry: true, extended: true, elapsedMs: expect.any(Number), width: 1200, height: 600 },
+    { detector: "color", model: "not-requested", outcome: "completed", width: 300, height: 150 },
+  ]);
+  expect(createDetectionLog().snapshot()).toEqual([]);
 });
 
 it("works before calibration or detection succeeds, without a region or outline", () => {

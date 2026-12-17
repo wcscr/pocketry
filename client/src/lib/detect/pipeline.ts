@@ -18,7 +18,7 @@ import { eraseSheetInk } from "./sheet-ink";
 import { checkDetectionAbort, detectionCheckpoint, refineWithGrabCut } from "./grabcut";
 import { restoreOccludedScore } from "./occlusions";
 import { repairOccludedOutline } from "./occlusion-repair";
-import { createTeedDetector, type TeedDetector } from "./teed";
+import { createTeedDetector, ModelTimeoutError, type TeedDetector } from "./teed";
 import {
   DETECT_DEFAULTS,
   type DetectEngine,
@@ -76,12 +76,17 @@ async function detectPreparedOutline(
         : "High detail could not close a reliable outline. Try leaving more paper around the tool.");
     }
     const started = now();
+    const reason = report.reason;
+    options.onStage?.(reason === "selection-too-tight" || reason === "open-or-unsupported-boundary" ||
+      reason === "fragmented-outline" ? reason : "teed-unavailable");
     // The sheet is still white paper when the learned outline is rejected.
     const fallback = await detectPreparedOutline(image, { ...options, boundary: "color", paperBackground: options.paperBackground ?? true, engine }, runtime, sourceImage);
     return { ...fallback, refinement: report, timings: { ...timings, colorFallback: now() - started } };
   };
   if (options.highDetail && refinement?.status === "skipped") throw new Error("This image already defines its outline with transparency.");
   if (options.boundary === "teed" && refinement?.status === "fallback") return colorFallback(refinement);
+  if (refinement?.reason === "alpha-mask") options.onStage?.("alpha-mask");
+  options.onStage?.("outline");
   const estimatedEdgeRegions: Ring[] = [];
   const inferredOccludedEdge = options.occlusions?.length
     ? time(timings, "occlusions", () => restoreOccludedScore(field, options.occlusions!, estimatedEdgeRegions)) : false;
@@ -238,11 +243,13 @@ async function segment(
 
   if (requested !== "js") {
     try {
+      options.onStage?.("opencv");
       const loadStarted = now();
       const cv = await loadCV();
       timings.initialize = now() - loadStarted;
       await detectionCheckpoint(options.signal);
       const started = now();
+      options.onStage?.("segmentation");
       const field = buildScoreFieldOpenCV(cv, image, options);
       timings.segment = now() - started;
       if (options.boundary === "teed") {
@@ -262,6 +269,8 @@ async function segment(
           timings.learnedEdges = now() - began;
           checkDetectionAbort(options.signal);
           if (error instanceof Error && error.name === "AbortError") throw error;
+          if (error instanceof ModelTimeoutError) throw error;
+          options.onStage?.("teed-failed");
           return { field, engine: "opencv", refinement: { status: "fallback", reason: "teed-unavailable", iterations: 0 } };
         } finally { if (!teed) detector.dispose(); }
       }
@@ -275,6 +284,8 @@ async function segment(
     } catch (error) {
       checkDetectionAbort(options.signal);
       if (error instanceof Error && error.name === "AbortError") throw error;
+      if (error instanceof ModelTimeoutError) throw error;
+      options.onStage?.("opencv-failed");
       if (requested === "opencv") throw error;
       // "auto": fall through to the pure-JS backend. Same algorithm, slower.
       console.warn("[detect] OpenCV unavailable, using the JS backend:", error);
@@ -283,6 +294,8 @@ async function segment(
 
   await detectionCheckpoint(options.signal);
   const started = now();
+  options.onStage?.("js");
+  options.onStage?.("segmentation");
   const field = buildScoreFieldJS(image, options);
   timings.segment = now() - started;
   return { field, engine: "js", ...(options.boundary === "teed" ? { refinement: {
