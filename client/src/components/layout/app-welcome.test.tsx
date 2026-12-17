@@ -86,6 +86,37 @@ afterEach(async () => {
 });
 
 describe("first-use welcome", () => {
+  it.each(["/bin", "/"])("opens %s#editor without a second workspace choice or permanent dismissal", async path => {
+    window.history.replaceState(null, "", path + "#editor");
+    try {
+      await navigate(path);
+      expect(dialog()).toBeNull();
+      window.history.replaceState(null, "", path);
+      await navigate(path === "/" ? "/bin" : "/");
+      expect(dialog()).toBeNull();
+      expect(storage.setItem).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("defers a returning user's library notice until a normal visit", async () => {
+    values.set(KEY, "dismissed");
+    await resize(1280);
+    window.history.replaceState(null, "", "/bin#editor");
+    try {
+      await navigate("/bin");
+      expect(dialog()).toBeNull();
+      expect(values.has(UPGRADE_KEY)).toBe(false);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+    React.act(() => root.unmount());
+    root = createRoot(host);
+    await navigate("/bin");
+    expect(dialog()?.textContent).toContain("Library → Settings → Browser storage");
+  });
+
   it("includes the desktop recommendation in the first phone welcome, without a second prompt", async () => {
     await render();
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);

@@ -69,7 +69,12 @@ describe("public Pocketry guides", () => {
     for (const guide of [quickStart, sampleIndex()]) {
       expect(guide.querySelector(`nav a[href='${generator}']`)).not.toBeNull();
     }
-    for (const route of ["/", "/bin", "/quick-start/", "/samples/"]) {
+    for (const region of [".actions", ".workflows", "footer"]) {
+      for (const href of ["/bin#editor", "/#editor"]) {
+        expect(page.querySelector(`${region} a[href='${href}']`)).not.toBeNull();
+      }
+    }
+    for (const route of ["/quick-start/", "/samples/"]) {
       expect(page.querySelector(`main a[href='${route}']`)).not.toBeNull();
     }
     const examples = page.querySelectorAll<HTMLAnchorElement>(".gallery a");
@@ -92,7 +97,8 @@ describe("public Pocketry guides", () => {
     expect(guide.title).toBe(title);
     expect(guide.querySelectorAll("main h1")).toHaveLength(1);
     expect(guide.querySelector("main h1")?.textContent).toBeTruthy();
-    expect(guide.querySelector("main a[href='/bin']")).not.toBeNull();
+    const binHref = route === generator ? "/bin#editor" : "/bin";
+    expect(guide.querySelector(`main a[href='${binHref}']`)).not.toBeNull();
     expect([...guide.querySelectorAll("script")].map(script => script.getAttribute("src")))
       .toEqual(route === "/samples/" ? ["/sample-search.js"] : []);
     expect(guide.querySelector("meta[name='description']")?.getAttribute("content"))
