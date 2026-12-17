@@ -46,6 +46,7 @@ repository's contributor and agent instructions; agents cannot accept the CLA.
 ## Guides
 
 - [AI assistant guide](/ai-guide.txt): Human-reviewed bin design, local automation handoff, photo reports, issues, and contributions.
+- [Gridfinity bin generator](https://pocketry.xyz/gridfinity-bin-generator/) — size plain and divided bins, make custom cutouts, and choose a print format.
 - [Turn a tool photo into a Gridfinity bin](https://pocketry.xyz/quick-start/)
 - [Searchable sample catalog](https://pocketry.xyz/samples/) — individual sample pages list compatible tools, bin dimensions, previews, editable projects, and 3MF downloads.
 - [Bin design skills for AI assistants](https://raw.githubusercontent.com/wcscr/pocketry/main/docs/assistant-skills/README.md): Detailed guide to photos, tracing, depths, clearance, finger access, layout, and compartments, packaged as a Claude skill, ChatGPT GPT, and Gemini Gem.

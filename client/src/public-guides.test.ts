@@ -11,7 +11,13 @@ import { buildPublicSampleFiles } from "../../server/sample-catalog";
 const site = "https://pocketry.xyz";
 const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/samples/";
 const clientRoot = resolve(import.meta.dirname, "..");
-const guides = ["/quick-start/", "/samples/"];
+const generator = "/gridfinity-bin-generator/";
+const guideTitles = {
+  [generator]: "Gridfinity Bin Generator – Plain Bins, Dividers & Tool Cutouts | Pocketry",
+  "/quick-start/": "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry",
+  "/samples/": "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry",
+};
+const guides = Object.keys(guideTitles);
 const read = (file: string) => readFileSync(resolve(clientRoot, file), "utf8");
 const built = buildPublicSampleFiles(resolve(clientRoot, ".."));
 const parseHtml = (html: string) => new DOMParser().parseFromString(html, "text/html");
@@ -57,12 +63,35 @@ describe("public Pocketry guides", () => {
     expect(sampleIndex().body.textContent).toContain("Download editable backup");
     expect(sampleIndex().body.textContent).toContain("Import library");
   });
-  it.each(guides)("serves indexable guide content and editor links at %s", (route) => {
+  it("connects the generator to both editors, the photo guide and editable print examples", () => {
+    const page = parseHtml(read(`public${generator}index.html`));
+    const quickStart = parseHtml(read("public/quick-start/index.html"));
+    for (const guide of [quickStart, sampleIndex()]) {
+      expect(guide.querySelector(`nav a[href='${generator}']`)).not.toBeNull();
+    }
+    for (const route of ["/", "/bin", "/quick-start/", "/samples/"]) {
+      expect(page.querySelector(`main a[href='${route}']`)).not.toBeNull();
+    }
+    const examples = page.querySelectorAll<HTMLAnchorElement>(".gallery a");
+    expect(examples.length).toBeGreaterThan(0);
+    for (const example of examples) {
+      const route = example.getAttribute("href")!;
+      const sample = parseHtml(built.get(`${route.slice(1)}index.html`)!);
+      expect(sample.querySelector("a.open-sample")).not.toBeNull();
+    }
+    for (const image of page.querySelectorAll<HTMLImageElement>("main img")) {
+      const src = image.getAttribute("src");
+      expect(src?.startsWith(generator)).toBe(true);
+      expect(existsSync(resolve(clientRoot, `public${src}`))).toBe(true);
+      expect(image.alt).toBeTruthy();
+    }
+  });
+
+  it.each(Object.entries(guideTitles))("serves indexable guide content and editor links at %s", (route, title) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
-    expect(guide.title).toBe(route === "/samples/"
-      ? "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry"
-      : "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry");
-    expect(guide.querySelector("main > h1")?.textContent).toBeTruthy();
+    expect(guide.title).toBe(title);
+    expect(guide.querySelectorAll("main h1")).toHaveLength(1);
+    expect(guide.querySelector("main h1")?.textContent).toBeTruthy();
     expect(guide.querySelector("main a[href='/bin']")).not.toBeNull();
     expect([...guide.querySelectorAll("script")].map(script => script.getAttribute("src")))
       .toEqual(route === "/samples/" ? ["/sample-search.js"] : []);
