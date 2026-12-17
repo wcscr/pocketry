@@ -99,6 +99,17 @@ h1 {
 .actions a:first-child { background: var(--orange); border-color: #ee7523; }
 .actions a:hover { border-color: var(--ink); box-shadow: 0 2px 3px #17212d1f; }
 .note { font-size: 0.9rem; }
+.tutorial {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  min-height: 2.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.tutorial span { color: var(--text); font-size: 0.875rem; font-weight: 400; }
+.tutorial:hover { color: var(--ink); }
 .workflows, .questions, .examples .wrap { padding-block: clamp(2.5rem, 5vw, 4.5rem); }
 .workflows, .questions, .gallery { display: grid; }
 .workflows { grid-template-columns: 1fr 1fr; }
@@ -127,6 +138,7 @@ summary { padding-block: 1rem; cursor: pointer; font-weight: 650; font-size: 1.1
 summary::marker { color: var(--link); }
 details:first-child summary { padding-top: 0.3rem; }
 details p { margin-bottom: 1.5rem; }
+details p:has(+ p) { margin-bottom: 0.75rem; }
 footer { border-top: 1px solid var(--line); padding-block: 0.75rem; }
 
 @media (max-width: 52rem) {

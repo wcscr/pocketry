@@ -37,20 +37,33 @@ describe("public Pocketry guides", () => {
     }
   });
 
-  it("links the first-bin video from both the quick start and README", () => {
+  it("links the first-bin video from the generator, quick start and README", () => {
     const video = "https://youtu.be/0zuNKlrABJk";
     const guide = parseHtml(read("public/quick-start/index.html"));
     const shortcut = guide.querySelector<HTMLAnchorElement>('header nav a[href="https://github.com/wcscr/pocketry"] + a');
     expect(shortcut?.textContent).toBe("Tutorial");
     const link = guide.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
     expect(link?.textContent).toContain("TUTORIAL: Your first Gridfinity bin");
-    for (const anchor of [shortcut, link]) {
+    const landing = parseHtml(read(`public${generator}index.html`));
+    const tutorial = landing.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
+    expect(tutorial?.textContent).toContain("Watch the YouTube tutorial");
+    expect(tutorial?.textContent).toContain("10:41");
+    for (const anchor of [shortcut, link, tutorial]) {
       expect(anchor?.getAttribute("href")).toBe(video);
       expect(anchor?.target).toBe("_blank");
       expect(anchor?.relList.contains("noopener")).toBe(true);
       expect(anchor?.relList.contains("noreferrer")).toBe(true);
     }
     expect(read("../README.md")).toContain(`[TUTORIAL: Your first Gridfinity bin](${video})`);
+  });
+
+  it("links directly to both baseplate generators from the drawer FAQ", () => {
+    const landing = parseHtml(read(`public${generator}index.html`));
+    const question = [...landing.querySelectorAll("summary")].find(el => el.textContent === "Where do I get a baseplate?");
+    const answer = question?.closest("details");
+    expect(answer?.textContent).toContain("doesn’t plan drawer layouts or generate baseplates");
+    expect(answer?.querySelector('a[href="https://gridfinity.perplexinglabs.com/pr/gridfinity-rebuilt/0/1"]')?.textContent).toBe("Perplexing Labs");
+    expect(answer?.querySelector('a[href="https://gridfinitylayouttool.com/baseplate"]')?.textContent).toBe("Gridfinity Layout Tool");
   });
 
   it("matches the editor's current fit, export and backup choices", () => {
