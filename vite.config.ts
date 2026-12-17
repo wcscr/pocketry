@@ -4,11 +4,33 @@ import path, { dirname } from "path";
 import { fileURLToPath } from "url";
 import { legalFilesPlugins } from "./server/bundled-notices";
 import { publicSampleCatalogPlugin } from "./server/sample-catalog";
+import { EDITOR_METADATA } from "./shared/editor-metadata";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const legalFiles = legalFilesPlugins(__dirname);
+
+/** Give /bin its own initial HTML while reusing the built editor and hashed assets. */
+function binPagePlugin(): Plugin {
+  const { bin } = EDITOR_METADATA;
+  const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+  const binPage = (html: string) => html
+    .replace(/<title>.*?<\/title>/, () => `<title>${escape(bin.title)}</title>`)
+    .replace(/<meta name="description" content="[^"]*"/, () => `<meta name="description" content="${escape(bin.description)}"`);
+  return {
+    name: "pocketry-bin-page",
+    enforce: "post",
+    transformIndexHtml(html, context) {
+      if (/^\/bin\/?$/.test(context.path.split("?")[0])) return binPage(html);
+    },
+    generateBundle(_options, bundle) {
+      const index = bundle["index.html"];
+      if (index?.type !== "asset" || typeof index.source !== "string") this.error("Missing editor HTML");
+      this.emitFile({ type: "asset", fileName: "bin.html", source: binPage(index.source) });
+    },
+  };
+}
 
 /** Disable Vite's desktop-editor shortcut; Pocketry's browser editors are unaffected. */
 function disableEditorLaunchPlugin(): Plugin {
@@ -26,7 +48,7 @@ function disableEditorLaunchPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), legalFiles.main, disableEditorLaunchPlugin(), publicSampleCatalogPlugin(__dirname)],
+  plugins: [react(), legalFiles.main, disableEditorLaunchPlugin(), publicSampleCatalogPlugin(__dirname), binPagePlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "client", "src"),

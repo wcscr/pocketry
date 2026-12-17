@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.46.3 — 2026-12-17
+
+- Updated page titles and descriptions for basic Gridfinity bins and custom tool cutouts. Trace and Bin tabs keep the project name once you give it one.
+
 ## 1.46.2 — 2026-12-17
 
 - Added the Bing Webmaster Tools verification file for pocketry.xyz.

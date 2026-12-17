@@ -1,12 +1,26 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { EDITOR_METADATA } from "@shared/editor-metadata";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { projectActivityLabel, useProjectActivity, useProjectActivityActions } from "@/state/project-activity";
 import { usePanelState } from "./panel-context";
-import { useAppRoute } from "./app-routes";
+import { useAppRoute, type AppRoute } from "./app-routes";
+
+/** Only actual project names belong in Trace and Bin tab titles. */
+function pageTitle(route: AppRoute, name: string | null): string {
+  switch (route) {
+    case "trace": return name ? name + " · Trace · Pocketry" : EDITOR_METADATA.trace.title;
+    case "bin": return name ? name + " · Bin · Pocketry" : EDITOR_METADATA.bin.title;
+    case "fixture": return (name ?? "Untitled project") + " · Fixture · Pocketry";
+    case "feedback": return "Send feedback · Pocketry";
+    case "help": return "ULTIM8 fixture guide · Pocketry";
+    case "about": return "About · Pocketry";
+    case "not-found": return "Page not found · Pocketry";
+  }
+}
 
 /** Project identity remains visible with collapsed controls and on small screens. */
 export function ProjectStatusBar() {
@@ -34,17 +48,19 @@ export function ProjectStatusBar() {
   const isTraceRoute = route === "trace";
   const isWorkspace = isTraceRoute || route === "bin" || route === "fixture";
   const name = activity?.name ?? "Untitled project";
+  const title = pageTitle(route, activity?.name ?? null);
+  const description = route === "bin" ? EDITOR_METADATA.bin.description : EDITOR_METADATA.trace.description;
   useEffect(() => {
-    const previous = document.title;
-    document.title = route === "feedback" ? "Send feedback · Pocketry"
-      : route === "help" ? "ULTIM8 fixture guide · Pocketry"
-      : route === "bin" ? `${name} · Bin · Pocketry`
-      : route === "fixture" ? `${name} · Fixture · Pocketry`
-      : isTraceRoute ? `${name} · Trace · Pocketry`
-      : route === "about" ? "About · Pocketry"
-      : "Page not found · Pocketry";
-    return () => { document.title = previous; };
-  }, [name, route, isTraceRoute]);
+    const previousTitle = document.title;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const previousDescription = meta?.content;
+    document.title = title;
+    if (meta) meta.content = description;
+    return () => {
+      document.title = previousTitle;
+      if (meta && previousDescription !== undefined) meta.content = previousDescription;
+    };
+  }, [title, description]);
   if (!activity) return null;
   const hasUnsavedWork = recoveries.length > 0 || (activity.status === "error" && activity.hasDocument);
   return <div className="shrink-0 border-b px-2 md:px-3" data-testid="global-project-status">

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
+import { EDITOR_METADATA } from "@shared/editor-metadata";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { PROJECT_SCHEMA_VERSION, type ProjectDoc } from "@shared/gridfinity/project";
 import { readProjectOverview, saveRetainedProject } from "@/lib/project/persist";
@@ -44,6 +45,31 @@ it("shows the saved project on Trace, updates the tab title and opens its librar
   React.act(() => host.querySelector<HTMLButtonElement>('[aria-label="Manage project: Socket tray"]')!.click());
   expect(host.querySelector("output")!.dataset.libraryRequested).toBe("true");
   expect(document.title).toBe("Socket tray · Trace · Pocketry");
+});
+
+it("changes public descriptions with the workspace and keeps project names in the tab only", async () => {
+  const meta = document.createElement("meta");
+  meta.name = "description";
+  meta.content = EDITOR_METADATA.bin.description;
+  document.head.append(meta);
+  try {
+    route.navigate("/bin");
+    await render();
+    expect(document.title).toBe("Socket tray · Bin · Pocketry");
+    expect(meta.content).toBe(EDITOR_METADATA.bin.description);
+    React.act(() => route.navigate("/"));
+    expect(document.title).toBe("Socket tray · Trace · Pocketry");
+    expect(meta.content).toBe(EDITOR_METADATA.trace.description);
+
+    React.act(() => actions.publish({ name: null, activeProjectId: null, status: "saved", error: null, hasDocument: true }, null));
+    expect(document.title).toBe(EDITOR_METADATA.trace.title);
+    React.act(() => route.navigate("/bin"));
+    expect(document.title).toBe(EDITOR_METADATA.bin.title);
+    expect(meta.content).toBe(EDITOR_METADATA.bin.description);
+    expect(host.textContent).toContain("Project: Untitled project");
+  } finally {
+    meta.remove();
+  }
 });
 
 it("warns before unloading until all unsaved visits have been recovered", async () => {

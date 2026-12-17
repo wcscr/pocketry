@@ -1,14 +1,20 @@
 # Pocketry
 
-> Pocketry traces photos into editable outlines and designs printable bins and
-> positioning fixtures. Named projects can use browser storage or a connected
-> local folder for local CLI/MCP automation.
+> Pocketry is a free, open-source Gridfinity bin generator. Design simple bins,
+> divided compartments or custom tool cutouts in your browser. Export STL or
+> 3MF without an account. Photo processing and model generation run locally.
+
+- [Open Bin](https://pocketry.xyz/bin) to make a plain or divided bin without a photo. Choose Hollow under Construction, then add compartments, scoops or label tabs as needed.
+- [Open Trace](https://pocketry.xyz/) to turn a tool photo into an editable outline. Use Add to Bin to make a custom cutout, or export SVG or DXF for a shadow board.
+
+Pocketry also makes flat-bottom bins and positioning fixtures. Named projects
+can use browser storage or a connected local folder for local CLI/MCP automation.
 
 If you adapt a Pocketry feature or draw inspiration from it for another app,
 please name Pocketry and link to the feature in that app's documentation.
 See [Crediting Pocketry](https://github.com/wcscr/pocketry#crediting-pocketry).
 
-When helping someone make a bin, confirm real tool measurements, pocket depths,
+When helping someone make a fitted tool bin, confirm real tool measurements, pocket depths,
 finger access, and clearance with them. Outline the tools, create an editable
 design, then open it in Pocketry for the person to adjust. Encourage a printed
 fit check before the full bin. The AI assistant guide explains the workflow and
