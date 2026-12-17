@@ -10,11 +10,11 @@ const OUT_DIR = path.join(ROOT, "dist", "mcp-package");
 const DIST_DIR = path.join(OUT_DIR, "dist");
 const PUBLIC_DIR = path.join(OUT_DIR, "public");
 
-// Only Node built-ins and the 4 WebAssembly packages remain external dependencies.
-// All pure-JS packages (zod, fflate, fast-xml-parser, svgpath, tree-shaken three font/opentype helpers)
-// are bundled into dist/*.js with full upstream notices appended to NOTICE.txt.
+// Only Node built-ins and the 3 zero-transitive WebAssembly photo codec packages remain external.
+// Pure-JS deps (zod, fflate, fast-xml-parser, svgpath, tree-shaken three font/opentype helpers)
+// and manifold-3d's ESM glue + manifold.wasm are bundled directly so installing @pocketry/mcp
+// avoids manifold-3d's unused glTF/sharp/semver transitive tree while preserving full notices in NOTICE.txt.
 const EXTERNAL_WASM_PACKAGES = [
-  "manifold-3d",
   "@jsquash/jpeg",
   "@jsquash/png",
   "@dusrel/image-webp",
@@ -166,6 +166,9 @@ async function main() {
     writeFile(path.join(OUT_DIR, "NOTICE.txt"), fullNotice, "utf8"),
     writeFile(path.join(OUT_DIR, "package.json"), JSON.stringify(mcpPkg, null, 2) + "\n", "utf8"),
     writeFile(path.join(OUT_DIR, "README.md"), readme, "utf8"),
+    mkdir(path.join(PUBLIC_DIR, "manifold"), { recursive: true }).then(() =>
+      copyFile(require.resolve("manifold-3d/manifold.wasm"), path.join(PUBLIC_DIR, "manifold", "manifold.wasm")),
+    ),
     cp(path.join(ROOT, "client/public/opencv"), path.join(PUBLIC_DIR, "opencv"), { recursive: true }),
     cp(path.join(ROOT, "client/public/models/teed"), path.join(PUBLIC_DIR, "models/teed"), { recursive: true }),
     cp(path.join(ROOT, "client/public/licenses"), path.join(PUBLIC_DIR, "licenses"), { recursive: true }),

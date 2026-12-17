@@ -34,12 +34,20 @@ const isNodeRuntime =
 async function resolveWasmLocation(): Promise<string> {
   if (!isNodeRuntime) return wasmUrl;
 
-  // Held in a variable so bundlers cannot statically follow the specifier
+  // Held in variables so bundlers cannot statically follow Node built-ins
   // into the browser build.
   const nodeModule = "node:module";
-  const { createRequire } = (await import(
-    /* @vite-ignore */ nodeModule
-  )) as typeof import("node:module");
+  const nodeFs = "node:fs";
+  const nodePath = "node:path";
+  const nodeUrl = "node:url";
+  const [{ createRequire }, { existsSync }, { dirname, resolve }, { fileURLToPath }] = await Promise.all([
+    import(/* @vite-ignore */ nodeModule) as Promise<typeof import("node:module")>,
+    import(/* @vite-ignore */ nodeFs) as Promise<typeof import("node:fs")>,
+    import(/* @vite-ignore */ nodePath) as Promise<typeof import("node:path")>,
+    import(/* @vite-ignore */ nodeUrl) as Promise<typeof import("node:url")>,
+  ]);
+  const bundled = resolve(dirname(fileURLToPath(import.meta.url)), "../public/manifold/manifold.wasm");
+  if (existsSync(bundled)) return bundled;
   return createRequire(import.meta.url).resolve("manifold-3d/manifold.wasm");
 }
 

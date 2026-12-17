@@ -6,6 +6,15 @@
 - When tracing is slow, keep waiting, try Color contrast with the same selection and scale, or cancel. Pocketry now distinguishes model download timeouts from processing timeouts.
 - Optional photo reports include recent detection times and model loading results to help diagnose tracing problems.
 
+## 1.46.2 — 2026-12-17
+
+- Added the Bing Webmaster Tools verification file for pocketry.xyz.
+
+## 1.46.1 — 2026-12-16
+
+- Update `fast-xml-parser` (`5.12.1`), `semver` (`6.3.2` / `7.8.6`), and `cross-spawn` (`7.1.2`) to resolve upstream security advisories (`npm audit` reports 0 vulnerabilities).
+- Bundle `manifold-3d`'s ESM glue and `manifold.wasm` directly in `@pocketry/mcp` (`dist/mcp-package/public/manifold/`), removing 39 unused transitive packages (including `sharp` and `semver`) so `@pocketry/mcp` installs only 3 zero-transitive WASM codec packages with 0 advisories.
+
 ## 1.46.0 — 2026-12-16
 
 - Add standalone MCP package builder (`npm run build:mcp-package`) producing a self-contained, cross-platform npm package (`dist/mcp-package/`, bundling pure-JS dependencies + OpenCV/TEED/licenses while keeping only the 4 WASM packages external) and an isolated tarball smoke test (`npm run test:mcp-package`).
