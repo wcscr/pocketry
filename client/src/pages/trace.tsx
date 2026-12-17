@@ -1,5 +1,6 @@
 import { highlightTool } from "@/components/layout/tool-search";
 import { resolveTool } from "@/components/layout/tool-index";
+import { createDetectionLog } from "@/lib/detect/diagnostics";
 import type { DetectionSettings } from "@/components/trace/trace-detection-controls";
 import type { DetectionHint } from "@shared/geometry/detection-hints";
 import { affineHomography, composeHomography, inverseHomography, workingToPhoto } from "@shared/geometry/projective";
@@ -188,11 +189,29 @@ function TraceWorkspace(): JSX.Element {
     if (!store.imageUrl) photoTarget.current?.querySelector<HTMLElement>('[role="button"]')?.focus();
     setFocusPhotoRequested(false);
   }, [focusPhotoRequested, restoring, store.imageUrl, setFocusPhotoRequested]);
+  const detectionLog = useMemo(() => createDetectionLog(), [store.sourceRevision]);
+  const [detectionChoice, setDetectionChoice] = useState<{
+    sourceRevision: number;
+    reason: "slow" | "download" | "processing";
+    proceed: () => void;
+    tryColor?: () => void;
+  } | null>(null);
   const detectionRequest = useRef(0);
   const detectionAbort = useRef<AbortController | null>(null);
   const brushDetection = useRef<AbortController | null>(null);
   useEffect(() => { if (!advancedEditing) brushDetection.current?.abort(); }, [advancedEditing]);
-  useEffect(() => () => detectionAbort.current?.abort(), [store.sourceRevision]);
+  useEffect(() => {
+    setDetectionChoice(null);
+    return () => detectionAbort.current?.abort();
+  }, [store.sourceRevision]);
+  const cancelDetection = () => {
+    setDetectionChoice(null);
+    detectionRequest.current += 1;
+    detectionAbort.current?.abort();
+    detectionAbort.current = null;
+    brushDetection.current = null;
+    dispatch({ type: "SET_PROCESSING", processing: false });
+  };
   const [uploadOpen, setUploadOpen] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
@@ -261,7 +280,8 @@ function TraceWorkspace(): JSX.Element {
     [toast],
   );
 
-  const runDetection = useCallback(async (settings?: DetectionSettings & { hints?: DetectionHint[] }, requestedRegion?: Rect) => {
+  const runDetection = useCallback(async function run(settings?: DetectionSettings & { hints?: DetectionHint[] },
+    requestedRegion?: Rect, switched = false): Promise<void> {
     if (source.status !== "ready") return;
 
     // Tool detection is deliberately gated on an explicit region. Image load
@@ -275,12 +295,17 @@ function TraceWorkspace(): JSX.Element {
     if (!region) return;
 
     const hints = advancedEditing && !requestedRegion && !settings?.restart ? settings?.hints ?? store.detectionHints : [];
+    setDetectionChoice(null);
     const request = ++detectionRequest.current;
     detectionAbort.current?.abort();
     const controller = new AbortController();
     detectionAbort.current = controller;
     brushDetection.current = settings?.hints !== undefined || hints.length > 0 ? controller : null;
     const sourceRevision = store.sourceRevision;
+    const current = () => !controller.signal.aborted && request === detectionRequest.current &&
+      latestStore.current.sourceRevision === sourceRevision;
+    let attempt: ReturnType<typeof detectionLog.start> | undefined;
+    let tryColor: (() => void) | undefined;
     const requestedBoundary = settings?.boundary ?? store.boundaryMethod;
     const includeInteriorHoles = settings?.includeInteriorHoles ?? store.includeInteriorHoles;
     const detectionSettings = { boundaryMethod: requestedBoundary, includeInteriorHoles,
@@ -291,7 +316,7 @@ function TraceWorkspace(): JSX.Element {
     try {
       const candidateFrame = requestedBoundary !== "color" ? await getToolDetectionFrame(region, controller.signal) : null;
       const initialPixels = candidateFrame?.imageData ?? getImageData(region);
-      if (!initialPixels || request !== detectionRequest.current || latestStore.current.sourceRevision !== sourceRevision || controller.signal.aborted) return;
+      if (!initialPixels || !current()) return;
       // Re-read the current photo, including any rotation/perspective warp.
       // This also works after draft recovery or choosing a manual/paper scale;
       // the carrier footprint is independent of the accepted scale ruler.
@@ -319,7 +344,7 @@ function TraceWorkspace(): JSX.Element {
       } catch {
         // Optional reference recognition must not disable ordinary tracing.
       }
-      if (controller.signal.aborted || request !== detectionRequest.current || latestStore.current.sourceRevision !== sourceRevision) return;
+      if (!current()) return;
       const boundary = requestedBoundary === "auto"
         ? !includeInteriorHoles && hasWhitePaperBackground(initialPixels, recognizedSheet) ? "teed" : "color"
         : requestedBoundary;
@@ -330,7 +355,28 @@ function TraceWorkspace(): JSX.Element {
       // a template correction with nothing rotated or straightened since. v2 and v3 sheets share
       // their markers, so the photo itself says whose text areas apply.
       const sheetInk = rectifiedSheetInkRegions(store.perspectiveCorrection, store.imageRotation === 0 && !store.imageAlignment, wholeSheet);
+      attempt = detectionLog.start(requestedBoundary, boundary, imageData, settings?.highDetail);
+      const activeAttempt = attempt;
+      controller.signal.addEventListener("abort", () => activeAttempt.finish("cancelled"), { once: true });
+      if (boundary === "teed") {
+        tryColor = () => {
+          if (!current()) return;
+          activeAttempt.finish("switched");
+          // Re-enter with the same region and marks, sampling the working photo
+          // just like the manual Color contrast control. The new run aborts this one.
+          void run({ ...settings, sensitivity: detectionSettings.sensitivity, includeInteriorHoles,
+            boundary: "color", highDetail: false }, requestedRegion, true);
+        };
+      }
       const result = await processImage(imageData, {
+        onSlow: extend => {
+          if (!current()) return;
+          setDetectionChoice(extend ? { sourceRevision, reason: "slow", tryColor, proceed: () => {
+            if (!current() || !extend()) return;
+            activeAttempt.extend();
+            setDetectionChoice(null);
+          } } : null);
+        },
         autoCleanup: true,
         straightRunToleranceMm: straightRunTolerance,
         smoothBoundary: true,
@@ -343,7 +389,7 @@ function TraceWorkspace(): JSX.Element {
         margin: store.margin,
         calibration: store.calibration,
         detect: {
-          boundary, hints, highDetail: settings?.highDetail,
+          boundary, hints, highDetail: settings?.highDetail, onStage: attempt.record,
           signal: controller.signal,
           occlusions,
           sensitivity: detectionSettings.sensitivity,
@@ -352,11 +398,11 @@ function TraceWorkspace(): JSX.Element {
         },
         // The persistent edge review replaces a toast that would cover it.
         onNotice: (title, description, kind) => {
-          if (kind !== "estimated-edge") notice(title, description);
+          if (current() && kind !== "estimated-edge") notice(title, description);
         },
       });
 
-      if (controller.signal.aborted || request !== detectionRequest.current || latestStore.current.sourceRevision !== sourceRevision) return;
+      if (!current()) return;
       if (settings?.highDetail && !result.outline.length) throw new Error("High detail found no outline in this region.");
       dispatch({
         type: "DETECTED",
@@ -375,12 +421,24 @@ function TraceWorkspace(): JSX.Element {
         svg: result.svg,
         region,
       });
+      attempt.finish("completed");
+      if (switched && result.outline.length) notice("Review the Color contrast outline", "Check for gaps, missing parts and shadows before using the outline.");
       if (settings?.highDetail) notice("High-detail outline ready", "Use Undo to compare with your previous outline.");
       // The legacy fire-and-forget POST /api/images is gone (design doc:
       // "opt-in or removed"): nothing ever read the copies back, and silently
       // uploading every trace is the wrong default for local tooling.
     } catch (error) {
-      if (request !== detectionRequest.current || controller.signal.aborted || latestStore.current.sourceRevision !== sourceRevision) return;
+      if (!current()) return;
+      if (attempt && error instanceof Error && (error.name === "ModelTimeoutError" || error.name === "TimeoutError")) {
+        const download = error.name === "ModelTimeoutError";
+        attempt.record(download ? "model-timeout" : "processing-timeout");
+        attempt.finish("timed-out");
+        setDetectionChoice({ sourceRevision, reason: download ? "download" : "processing", tryColor,
+          proceed: () => { if (current()) void run(settings, requestedRegion, switched); } });
+        return;
+      }
+      attempt?.record("failed");
+      attempt?.finish("failed");
       toast({
         title: settings?.highDetail ? "Kept the previous outline" : "Tracing failed",
         description: error instanceof Error ? error.message : String(error),
@@ -388,7 +446,10 @@ function TraceWorkspace(): JSX.Element {
       });
     } finally {
       if (brushDetection.current === controller) brushDetection.current = null;
-      if (request === detectionRequest.current) dispatch({ type: "SET_PROCESSING", processing: false });
+      if (request === detectionRequest.current) {
+        if (controller.signal.aborted) setDetectionChoice(null);
+        dispatch({ type: "SET_PROCESSING", processing: false });
+      }
     }
     // `store.region` is read through a ref-free closure on purpose: the caller
     // decides when a region change should trigger a retrace.
@@ -414,6 +475,7 @@ function TraceWorkspace(): JSX.Element {
     store.imageRotation,
     store.imageAlignment,
     getToolDetectionFrame,
+    detectionLog,
     store.tolerancePx,
     store.smoothing,
     store.fileName,
@@ -950,13 +1012,7 @@ function TraceWorkspace(): JSX.Element {
             size="sm"
             className="h-11 px-2.5 text-xs"
             data-testid="button-cancel-trace-processing"
-            onClick={() => {
-              detectionRequest.current += 1;
-              detectionAbort.current?.abort();
-              detectionAbort.current = null;
-              brushDetection.current = null;
-              dispatch({ type: "SET_PROCESSING", processing: false });
-            }}
+            onClick={cancelDetection}
           >
             Cancel
           </Button>
@@ -977,7 +1033,7 @@ function TraceWorkspace(): JSX.Element {
     </Dialog>}
     {!store.processing && !store.pendingAutoCalibration && <TraceReview key={`review-${store.sourceRevision}`} sides={cropEdges} onFocus={focusEstimatedEdge} />}
     <div ref={setHintSlot} className="shrink-0 empty:hidden" data-testid="workflow-hint-slot" />
-    <TracePhotoReport key={store.sourceRevision} compact={sideActions || store.processing || !!scaleNotice || cropEdges.length > 0 || store.estimatedEdgeRegions.length > 0} />
+    <TracePhotoReport key={store.sourceRevision} getAttempts={detectionLog.snapshot} compact={sideActions || store.processing || !!scaleNotice || cropEdges.length > 0 || store.estimatedEdgeRegions.length > 0} />
   </div>;
 
   const dropzone = (
@@ -987,6 +1043,30 @@ function TraceWorkspace(): JSX.Element {
 
   return (
     <ContourMenuProvider onProperties={() => openSettings("trace-settings-detect")} onEdit={showCanvas}>
+      {detectionChoice?.sourceRevision === store.sourceRevision && (
+        <AlertDialog open onOpenChange={open => { if (!open) cancelDetection(); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{detectionChoice.reason === "slow" ? "Still tracing the outline" :
+                detectionChoice.reason === "download" ? "Tool edges download timed out" : "Tracing timed out"}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {detectionChoice.reason === "slow" ? "You can wait up to 90 more seconds for processing." :
+                  detectionChoice.reason === "download" ? "Check your connection before trying again." :
+                  "The detector reached its time limit. You can try again."}
+                {detectionChoice.tryColor && detectionChoice.reason === "slow" && " The model download has a separate time limit."}
+                {detectionChoice.tryColor && " Tool edges usually gives a more accurate outline on light paper. Color contrast keeps your scale and selection but may miss parts of the tool."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel className="min-h-11">Cancel</AlertDialogCancel>
+              {detectionChoice.tryColor && <Button className="min-h-11" variant="outline" onClick={detectionChoice.tryColor}>Try Color contrast</Button>}
+              <Button className="min-h-11" onClick={detectionChoice.proceed}>
+                {detectionChoice.reason === "slow" ? "Keep waiting" : "Try again"}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
       {exportDialogOpen && (
         <ExportConfirmationDialog
           title="Export Tool Outline"

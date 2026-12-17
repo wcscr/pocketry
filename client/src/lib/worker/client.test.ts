@@ -59,11 +59,12 @@ describe("worker RPC", () => {
     client.dispose();
   });
 
-  it("delivers progress updates", async () => {
+  it("delivers stage and progress updates", async () => {
     const channel = createChannel();
     serveWorker(
       {
         work: async (_payload: never, ctx: HandlerContext) => {
+          ctx.stage?.("inference");
           ctx.progress(0.5);
           ctx.progress(1);
           return "done";
@@ -72,9 +73,10 @@ describe("worker RPC", () => {
       channel.worker,
     );
     const client = createWorkerClient(() => channel.client);
-    const onProgress = vi.fn();
+    const onProgress = vi.fn(), onStage = vi.fn();
 
-    await expect(client.call("work", null, { onProgress })).resolves.toBe("done");
+    await expect(client.call("work", null, { onProgress, onStage })).resolves.toBe("done");
+    expect(onStage.mock.calls).toEqual([["inference"]]);
     expect(onProgress.mock.calls.map(([v]) => v)).toEqual([0.5, 1]);
     client.dispose();
   });

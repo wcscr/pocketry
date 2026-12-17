@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.47.0 — 2026-12-17
+
+- A larger, high-contrast indicator shows tracing progress in the center of the photo canvas.
+- When tracing is slow, keep waiting, try Color contrast with the same selection and scale, or cancel. Pocketry now distinguishes model download timeouts from processing timeouts.
+- Optional photo reports include recent detection times and model loading results to help diagnose tracing problems.
+
 ## 1.46.2 — 2026-12-17
 
 - Added the Bing Webmaster Tools verification file for pocketry.xyz.

@@ -15,7 +15,7 @@ export interface ReconstructionRequest { source: CurveOutline; dense: Outline; t
 
 export interface DetectRequest {
   image: ImageLike;
-  options: Omit<DetectOptions, "signal">;
+  options: Omit<DetectOptions, "signal" | "onStage">;
 }
 
 /** Serializes WASM work, including calls queued while the runtime is loading. */
@@ -46,10 +46,10 @@ export function createDetectionHandlers(loadCV: () => Promise<OpenCV>) {
       tail = result.catch(() => undefined);
       return result;
     },
-    detect(payload: DetectRequest, { signal }: HandlerContext) {
+    detect(payload: DetectRequest, { signal, stage }: HandlerContext) {
       const result = tail.then(() => {
         checkDetectionAbort(signal);
-        return detectOutline(payload.image, { ...payload.options, signal }, { loadCV, teed });
+        return detectOutline(payload.image, { ...payload.options, signal, onStage: stage }, { loadCV, teed });
       });
       tail = result.catch(() => undefined);
       return result;

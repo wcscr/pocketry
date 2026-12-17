@@ -116,6 +116,9 @@ merely because a button was clicked. Preserve the user's current work.
 
 ## If tracing is not working well
 
+If Tool edges is slow, the user can keep waiting, try Color contrast with
+the same selection and scale, or cancel. Review the outline after switching.
+
 Suggest "Report tracing problem" in the status bar below the Trace photo
 (the speech bubble with an exclamation mark). Reporting is
 available even when calibration or outline detection fails. It is optional;
@@ -126,8 +129,8 @@ approval for the specific photo/report and the destination:
 
 - Recipient: the project maintainer (pocketryapp@gmail.com).
 - Contents: the source photo or a resized copy; tracing settings, calibration,
-  region, and outlines; app version and browser details; and the user's optional
-  problem description and reply address.
+  region, outlines, recent detection times, model loading status, any timeouts,
+  app version, browser details, and the user's optional description and reply address.
 - The attachment comes from the original scene even after perspective correction
   or cropping. Pocketry resizes a copy locally if the source exceeds 5 MiB. The
   original attachment includes embedded metadata such as location if present;

@@ -14,29 +14,81 @@ export const TEED_MODEL_BYTES = 248782;
 export const TEED_HIGH_DETAIL_URL = "/models/teed/teed-768-b50a01b1.onnx";
 export const TEED_HIGH_DETAIL_SHA256 = "b50a01b1f5cf2b4e345fa62ada8ed5e30370f9aebf7a25312eb118f9fbb8ca3c";
 
+export class ModelTimeoutError extends Error {
+  constructor() {
+    super("The Tool edges model download timed out. Check your connection or try Color contrast.");
+    this.name = "ModelTimeoutError";
+  }
+}
+
+// Bound the whole stream, not each chunk. Race abort as well as signalling fetch
+// so a stalled read cannot hold the worker open while cancellation completes.
+async function withDeadline<T>(controller: AbortController, work: () => Promise<T>): Promise<T> {
+  const { signal } = controller;
+  signal.throwIfAborted();
+  let rejectAbort!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    rejectAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", rejectAbort, { once: true });
+  });
+  const timer = setTimeout(() => controller.abort(new ModelTimeoutError()), 15_000);
+  try { return await Promise.race([work(), aborted]); }
+  finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", rejectAbort);
+  }
+}
+
 /** Bounded, self-hosted model download. The graph is verified before import. */
-export async function loadTeedModel(signal?: AbortSignal, request: typeof fetch = fetch, highDetail = false): Promise<Uint8Array> {
+export async function loadTeedModel(signal?: AbortSignal, request: typeof fetch = fetch, highDetail = false,
+  onStage?: DetectOptions["onStage"]): Promise<Uint8Array> {
   checkDetectionAbort(signal);
-  const response = await request(highDetail ? TEED_HIGH_DETAIL_URL : TEED_MODEL_URL, { signal, cache: "force-cache" });
-  if (!response.ok || !response.body) throw new Error("Could not load learned-outline model");
-  const reader = response.body.getReader(), chunks: Uint8Array[] = []; let length = 0;
+  const controller = new AbortController();
+  const cancel = () => controller.abort(signal?.reason);
+  signal?.addEventListener("abort", cancel, { once: true });
+  const chunks: Uint8Array[] = [];
+  let length = 0;
   try {
-    while (true) {
-      checkDetectionAbort(signal);
-      const { value, done } = await reader.read();
-      if (done) break;
-      length += value.length;
-      if (length > TEED_MODEL_BYTES) throw new Error("Unexpected learned-outline model size");
-      chunks.push(value);
+    const response = await withDeadline(controller, () => request(highDetail ? TEED_HIGH_DETAIL_URL : TEED_MODEL_URL,
+      { signal: controller.signal, cache: "force-cache" }));
+    if (!response.ok || !response.body) {
+      onStage?.("model-http");
+      throw new Error("Could not load learned-outline model");
     }
-  } catch (error) { await reader.cancel(); throw error; }
-  finally { reader.releaseLock(); }
-  if (length !== TEED_MODEL_BYTES) throw new Error("Incomplete learned-outline model");
+    onStage?.("model-body");
+    const reader = response.body.getReader();
+    try {
+      await withDeadline(controller, async () => {
+        while (true) {
+          const { value, done } = await reader.read();
+          controller.signal.throwIfAborted();
+          if (done) break;
+          length += value.length;
+          if (length > TEED_MODEL_BYTES) {
+            onStage?.("model-size");
+            throw new Error("Unexpected learned-outline model size");
+          }
+          chunks.push(value);
+        }
+      });
+    } catch (error) {
+      void reader.cancel().catch(() => {});
+      throw error;
+    } finally { reader.releaseLock(); }
+  } finally { signal?.removeEventListener("abort", cancel); }
+  if (length !== TEED_MODEL_BYTES) {
+    onStage?.("model-size");
+    throw new Error("Incomplete learned-outline model");
+  }
+  onStage?.("model-verification");
   const bytes = new Uint8Array(length); let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hash = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, "0")).join("");
-  if (hash !== (highDetail ? TEED_HIGH_DETAIL_SHA256 : TEED_MODEL_SHA256)) throw new Error("Learned-outline model verification failed");
+  if (hash !== (highDetail ? TEED_HIGH_DETAIL_SHA256 : TEED_MODEL_SHA256)) {
+    onStage?.("model-integrity");
+    throw new Error("Learned-outline model verification failed");
+  }
   checkDetectionAbort(signal);
   return bytes;
 }
@@ -49,8 +101,8 @@ export interface TeedResult { field?: ScoreField; reason?: string; cached?: bool
  * Native nets are released explicitly by dispose; worker termination also frees
  * its entire WASM heap. Per-inference Mats always leave through finally.
  */
-export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boolean) => Promise<Uint8Array> =
-  (signal, highDetail) => loadTeedModel(signal, fetch, highDetail)) {
+export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boolean, onStage?: DetectOptions["onStage"]) => Promise<Uint8Array> =
+  (signal, highDetail, onStage) => loadTeedModel(signal, fetch, highDetail, onStage)) {
   let net: NativeNet | undefined;
   let loadedSide = 0;
   const cache = new Map<string, { frame: Uint8Array; edges: Float32Array; width: number; height: number }>();
@@ -80,16 +132,27 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
           cv.copyMakeBorder(bgr, frame, top, modelSide - h - top, left, modelSide - w - left, cv.BORDER_REPLICATE);
           const key = modelSide + ":" + interpolation, previous = cache.get(key);
           if (previous && previous.width === w && previous.height === h && frame.data.every((v, i) => v === previous.frame[i])) {
+            options.onStage?.("model-reused");
             return { edges: previous.edges, width: w, height: h, cached: true };
           }
           if (!net || loadedSide !== modelSide) {
             net?.delete(); net = undefined;
-            const bytes = await load(options.signal, modelSide === MAX_EDGE_SIDE);
+            options.onStage?.("model-request");
+            let bytes: Uint8Array;
+            try { bytes = await load(options.signal, modelSide === MAX_EDGE_SIDE, options.onStage); }
+            catch (error) {
+              checkDetectionAbort(options.signal);
+              options.onStage?.(error instanceof ModelTimeoutError ? "model-timeout" : "model-failed");
+              throw error;
+            }
+            options.onStage?.("model-verified");
+            options.onStage?.("model-import");
             checkDetectionAbort(options.signal);
             cv.FS.writeFile("/pocketry-teed.onnx", bytes);
             try { net = cv.readNetFromONNX("/pocketry-teed.onnx") as NativeNet; loadedSide = modelSide; }
             finally { cv.FS.unlink("/pocketry-teed.onnx"); }
-          }
+          } else options.onStage?.("model-reused");
+          options.onStage?.("inference");
           const blob = track(cv.blobFromImage(frame, 1, new cv.Size(modelSide, modelSide), new cv.Scalar(103.939, 116.779, 123.68, 0), false, false));
           checkDetectionAbort(options.signal);
           net.setInput(blob);
@@ -105,6 +168,7 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
           return { edges, width: w, height: h, cached: false };
         };
         const initial = await infer(side, cv.INTER_LINEAR);
+        options.onStage?.("reconstruction");
         const { width, height } = initial;
         let cached = initial.cached, edges = initial.edges;
         checkDetectionAbort(options.signal);
@@ -136,7 +200,9 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
         if (automatic && scale < 1 && selection.seedCoverage < .95 && result.reason !== "selection-too-tight") {
           const initialSelection = selection;
           try {
+            options.onStage?.("retry");
             const alternate = await infer(side, cv.INTER_AREA);
+            options.onStage?.("reconstruction");
             cached = cached && alternate.cached;
             const retry = reconstructEdges(alternate.edges, width, height, seeds, background, unknownMask);
             const trials = selection.edgeThresholdTrials + retry.selection.edgeThresholdTrials;
@@ -152,6 +218,7 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
             checkDetectionAbort(options.signal);
             if (error instanceof Error && error.name === "AbortError") throw error;
             // A failed optional retry cannot discard the usable first result.
+            options.onStage?.("retry-failed");
             dispose(); cached = false;
             selection = { ...initialSelection, samplingRetry: true };
           }
@@ -159,7 +226,9 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
         if (result.reason) return { reason: result.reason, cached, reconstructionMs: performance.now() - reconstructStarted, selection };
         if (options.highDetail && automatic && selection.seedCoverage < .98) {
           try {
+            options.onStage?.("coarse-pass");
             const coarse = await infer(512, cv.INTER_LINEAR);
+            options.onStage?.("reconstruction");
             cached = cached && coarse.cached;
             const native = track(cv.matFromArray(coarse.height, coarse.width, cv.CV_32FC1, coarse.edges));
             const aligned = track(new cv.Mat());
@@ -174,9 +243,11 @@ export function createTeedDetector(load: (signal?: AbortSignal, highDetail?: boo
             checkDetectionAbort(options.signal);
             if (error instanceof Error && error.name === "AbortError") throw error;
             // The independent coarse pass is optional, including on a cold worker.
+            options.onStage?.("retry-failed");
             dispose(); cached = false;
           }
         }
+        options.onStage?.("edge-cleanup");
         const cleaned = baseline.evidence ? cleanupEdgeMask(result.mask, width, height, { colour, iso: baseline.iso, seeds, unknown: unknownMask }) : undefined;
         const score = cleaned && cleaned.mask !== result.mask ? scoreFromEdgeMask(cleaned.mask, width, height) : result.score;
         const reconstructionMs = performance.now() - reconstructStarted;
