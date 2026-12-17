@@ -1,9 +1,13 @@
 # Pocketry
 
-Pocketry is an open source project that turns photographs of items or tools into
-editable outlines, shadow-board files, and printable bins with Gridfinity or
-flat bottoms. The application runs in the browser, with image processing,
-project storage, and model generation kept on the user's device.
+Pocketry is a free, open-source Gridfinity bin generator that runs in your browser.
+[Open Bin](https://pocketry.xyz/bin) to make a simple bin or add dividers, scoops
+and labels. For a custom tool cutout, [open Trace](https://pocketry.xyz/) and
+trace a photo of your tool. You can download an STL or 3MF without an account
+or CAD experience.
+
+Photo processing, project storage and model generation stay on your device.
+You can also make flat-bottom bins or export SVG and DXF outlines for shadow boards.
 
 **[TUTORIAL: Your first Gridfinity bin](https://youtu.be/0zuNKlrABJk)** · YouTube · 10:41<br>
 Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu Studio.
@@ -39,8 +43,8 @@ Check dimensions against the real items and print a fit test before the final bi
 Gridfinity is a modular, 3D-printable storage system created by
 [Zack Freedman](https://www.youtube.com/c/ZackFreedman). Its bins and holders fit
 a shared baseplate grid, so you can rearrange and expand your storage as your
-collection grows. Pocketry builds on that system by turning tool photos into
-custom Gridfinity bins. It also supports standalone flat-bottomed bins for
+collection grows. Pocketry makes bins for loose parts as well as
+fitted tool holders. It also supports standalone flat-bottomed bins for
 use directly in a drawer or on a worktop, with no Gridfinity baseplate needed.
 
 Watch Zack's [original Gridfinity introduction](https://www.youtube.com/watch?v=ra_9zU-mnl8)

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import sampleLibrary from "../../samples/pocketry-sample-library.json";
 import sampleCatalog from "../../samples/catalog.json";
 import sampleManifest from "../../samples/source-files.json";
+import { EDITOR_METADATA } from "@shared/editor-metadata";
 import { buildPublicSampleFiles } from "../../server/sample-catalog";
 
 const site = "https://pocketry.xyz";
@@ -18,6 +19,18 @@ const sampleRoute = (id: string) => `/samples/${id.replace(/^pocketry-sample-/, 
 const sampleIndex = () => parseHtml(built.get("samples/index.html")!);
 
 describe("public Pocketry guides", () => {
+  it("matches the initial home metadata to the unnamed Trace tab and links both workflows", () => {
+    const home = parseHtml(read("index.html"));
+    expect(home.title).toBe(EDITOR_METADATA.trace.title);
+    expect(home.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(EDITOR_METADATA.trace.description);
+    expect(home.querySelector('main a[href="/bin"]')).not.toBeNull();
+    for (const file of ["public/llms.txt", "../README.md"]) {
+      const copy = read(file);
+      expect(copy).toContain("[Open Bin](https://pocketry.xyz/bin)");
+      expect(copy).toMatch(/\[open Trace\]\(https:\/\/pocketry\.xyz\/\)/i);
+    }
+  });
+
   it("links the first-bin video from both the quick start and README", () => {
     const video = "https://youtu.be/0zuNKlrABJk";
     const guide = parseHtml(read("public/quick-start/index.html"));
@@ -46,12 +59,15 @@ describe("public Pocketry guides", () => {
   });
   it.each(guides)("serves indexable guide content and editor links at %s", (route) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
-    expect(guide.title).toContain("Pocketry");
+    expect(guide.title).toBe(route === "/samples/"
+      ? "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry"
+      : "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry");
     expect(guide.querySelector("main > h1")?.textContent).toBeTruthy();
     expect(guide.querySelector("main a[href='/bin']")).not.toBeNull();
     expect([...guide.querySelectorAll("script")].map(script => script.getAttribute("src")))
       .toEqual(route === "/samples/" ? ["/sample-search.js"] : []);
-    expect(guide.querySelector("meta[name='description']")?.getAttribute("content")).toBeTruthy();
+    expect(guide.querySelector("meta[name='description']")?.getAttribute("content"))
+      .toContain(route === "/samples/" ? "free 3MF" : "tool photo");
     expect(guide.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
     expect(parseHtml(read("index.html")).querySelector(`main a[href='${route}']`)).not.toBeNull();
     expect(read("public/llms.txt")).toContain(`](${site}${route})`);

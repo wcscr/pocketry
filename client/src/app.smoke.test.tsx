@@ -342,9 +342,9 @@ describe("App", () => {
   });
 
   it.each([
-    { path: "/bin/", title: "Untitled project · Bin · Pocketry", workspace: "Bin", newLabel: "New project" },
+    { path: "/bin/", title: "Gridfinity Bin Designer – Dividers, Labels & Custom Cutouts | Pocketry", workspace: "Bin", newLabel: "New project" },
     { path: "/ultim8", title: "Untitled project · Fixture · Pocketry", workspace: "Bin", newLabel: "New project" },
-    { path: "/", title: "Untitled project · Trace · Pocketry", workspace: "Trace", newLabel: "New bin project" },
+    { path: "/", title: "Pocketry – Free Gridfinity Bin Generator & Tool Cutouts", workspace: "Trace", newLabel: "New bin project" },
   ])("shows accurate title, active workspace, and new-project label on $path", ({ path, title, workspace, newLabel }) => {
     window.history.replaceState(null, "", path);
     renderApp();

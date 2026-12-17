@@ -4,6 +4,7 @@ import { writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { EDITOR_METADATA } from "../shared/editor-metadata";
 import { setupVite } from "./vite";
 
 let server: Server;
@@ -71,6 +72,15 @@ it.each([
   expect(response.headers.get("content-type")).toContain("text/html");
   expect(await response.text()).toContain(`<h1>${heading}</h1>`);
 });
+
+it.each(["/bin", "/bin/", "/bin?sample=pocketry-sample-wiha-drivers"])(
+  "serves Bin metadata before JavaScript runs at %s", async route => {
+    const html = await (await fetch(baseUrl + route)).text();
+    expect(html).toContain(`<title>${EDITOR_METADATA.bin.title.replaceAll("&", "&amp;")}</title>`);
+    expect(html).toContain(`<meta name="description" content="${EDITOR_METADATA.bin.description}"`);
+    expect(html).toContain("/src/main.tsx");
+  },
+);
 
 it("serves the generated sitemap as XML in development", async () => {
   const response = await fetch(`${baseUrl}/sitemap.xml`);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.47.1 — 2026-12-17
+
+- Updated page titles and descriptions for basic Gridfinity bins and custom tool cutouts. Trace and Bin tabs keep the project name once you give it one.
+
 ## 1.47.0 — 2026-12-17
 
 - A larger, high-contrast indicator shows tracing progress in the center of the photo canvas.

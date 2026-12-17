@@ -149,8 +149,8 @@ function sampleIndex(entries: CatalogEntry[]): string {
         <div class="links">${downloads(entry)}</div>
       </div>
     </li>`);
-  return page("/samples/", "Search sample designs and 3MF downloads",
-    "Search editable Pocketry sample designs by tool, brand, model, or feature. Browse fitted tool bins, print photos, and 3MF downloads.", `
+  return page("/samples/", "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads",
+    "Find a Gridfinity bin by tool, brand or model. See photos of printed bins, edit a project in Pocketry or download a free 3MF for your slicer.", `
   <h1>Pocketry sample projects</h1>
   <p>Open a sample to save an editable copy in Pocketry or download a 3MF to print. If a design is open, choose Save and open to keep it.</p>
   <p>Choose <strong>Download editable backup</strong> to keep a project file. Check the fit with your own tools before printing a full bin.</p>
