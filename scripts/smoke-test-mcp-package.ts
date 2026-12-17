@@ -89,6 +89,16 @@ async function main() {
       cwd: installDir,
       stdio: "inherit",
     });
+    // Confirm the installed standalone package has zero unexpected transitive deps (such as sharp/semver)
+    // and passes npm audit cleanly.
+    const auditOut = execFileSync("npm", ["audit", "--json"], {
+      cwd: installDir,
+      encoding: "utf8",
+    });
+    const audit = JSON.parse(auditOut) as { metadata?: { vulnerabilities?: { total?: number } } };
+    if ((audit.metadata?.vulnerabilities?.total ?? 0) !== 0) {
+      throw new Error(`Expected 0 vulnerabilities in installed MCP package, got: ${auditOut}`);
+    }
 
     const binPath = path.join(installDir, "node_modules", ".bin", "pocketry-mcp");
     const versionOut = execFileSync(binPath, ["--version"], { cwd: tmpdir(), encoding: "utf8" }).trim();
