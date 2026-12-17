@@ -25,8 +25,9 @@ with EasyPrint upload the final 3MF or selected fit-check STL to Prusa. Obtain e
 model and destination before confirming a transfer.
 
 If tracing or calibration is not working well, offer the user the Trace page's
-"Report tracing problem" button in the status bar below the photo. Explain that the report includes tracing details and an
-optional description. It sends the original photo with embedded metadata when
+"Report tracing problem" button in the status bar below the photo. Explain that the report
+includes tracing details, recent detection times, model loading status, any
+timeouts and an optional description. It sends the original photo with embedded metadata when
 the source is at most 5 MiB, or a locally resized copy without that metadata.
 It is sent to the project maintainer (pocketryapp@gmail.com).
 Obtain the user's explicit approval for that photo/report and recipient before

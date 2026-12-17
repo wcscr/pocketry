@@ -9,7 +9,7 @@ import type { Outline, Point, Rect, Ring } from "@shared/geometry/types";
 import { detectOutline } from "./detect/pipeline";
 import type { OpenCV } from "./detect/segment-opencv";
 import type { TeedDetector } from "./detect/teed";
-import { detectInWorker, reconstructInWorker, simplifyInWorker } from "./detect/worker-client";
+import { detectInWorker, reconstructInWorker, simplifyInWorker, type SlowDetection } from "./detect/worker-client";
 import { recommendedReconstructionTolerance } from "@shared/geometry/contour-reconstruction";
 import { reconstructDetectedForEditing } from "@shared/geometry/detected-cleanup";
 import { AUTO_SMOOTHING_ALLOWANCE, simplifyAcceptedOutline, type AppliedOutlineSimplification } from "@shared/geometry/outline-simplification";
@@ -129,6 +129,7 @@ export interface ProcessImageRuntime {
 }
 
 export interface ProcessOptions {
+  onSlow?: SlowDetection;
   /** Reconstruct the detected boundary before exposing it for editing. */
   autoCleanup?: boolean;
   /** Maximum deviation of a straight edge on new point outlines, in calibrated millimeters. */
@@ -251,12 +252,13 @@ export async function processImage(
     } else {
       result = typeof Worker === "undefined"
         ? await detectOutline(imageData, { ...detectionOptions, engine: "js", refine: "none" })
-        : await detectInWorker(imageData, detectionOptions);
+        : await detectInWorker(imageData, detectionOptions, options.onSlow);
     }
   } catch (error) {
     throw error;
   }
 
+  detect.onStage?.("cleanup");
   if (result.engine === "js" && detect.engine !== "js") {
     onNotice?.(
       "Using the fallback detector",
@@ -270,9 +272,9 @@ export async function processImage(
       result.estimatedEdgeRegions?.length ? "estimated-edge" : undefined);
   }
   if (detect.boundary === "teed" && result.refinement?.status === "fallback") {
-    onNotice?.("Using color detection", result.refinement.reason === "teed-unavailable"
-      ? "Learned outlines could not be loaded. Your photo was traced with the color detector."
-      : "A reliable learned outer outline could not be closed. Color detection was used; try a region with white paper around the whole tool.");
+    onNotice?.("Review the Color contrast outline", result.refinement.reason === "teed-unavailable"
+      ? "Tool edges was unavailable. Color contrast may miss parts of the tool."
+      : "Tool edges could not close the outline. Check for missing parts or try again with white paper around the whole tool.");
   }
 
   const origin = cropped
@@ -319,6 +321,7 @@ export async function processImage(
     } catch (error) {
       checkDetectionAbort(detect.signal);
       if (error instanceof Error && (error.name === "AbortError" || error.name === "WorkerCancelledError")) throw error;
+      if (error instanceof Error && error.name === "TimeoutError") detect.onStage?.("cleanup-timeout");
       cleanup = { applied: false, reason: error instanceof Error ? error.message : "Could not simplify this boundary." };
       onNotice?.("Kept the detected outline", "Automatic line and curve cleanup could not preserve this outline reliably. The detected boundary has been kept for review.");
     }
@@ -374,6 +377,7 @@ export async function processImage(
       } catch (error) {
         checkDetectionAbort(detect.signal);
         if (cancelled(error)) throw error;
+        if (error instanceof Error && error.name === "TimeoutError") detect.onStage?.("cleanup-timeout");
         // A mark, the material allowance or the ripple check objected. The outline as it was is tried next.
         straightening = { applied: false, bridges: 0, reason: error instanceof Error ? error.message : "Could not straighten this boundary." };
       }
@@ -388,6 +392,7 @@ export async function processImage(
     } catch (error) {
       checkDetectionAbort(detect.signal);
       if (cancelled(error)) throw error;
+      if (error instanceof Error && error.name === "TimeoutError") detect.onStage?.("cleanup-timeout");
       smoothing = { applied: false, reason: error instanceof Error ? error.message : "Could not smooth this boundary." };
     }
     result.timings.smoothing = performance.now() - began;

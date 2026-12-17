@@ -147,7 +147,10 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               scale, region, and margin. Undo restores the previous result.
             </p>
             <p className="mt-1 text-muted-foreground">
+              If Tool edges takes a while, choose <strong>Keep waiting</strong> or <strong>Try Color contrast</strong>.
+              Tool edges usually works best on light paper. Color contrast keeps your selection and scale but can miss parts of the tool.
               If tracing still fails, choose <strong>Report tracing problem</strong> below the photo (the speech bubble with an exclamation mark).
+              The report includes recent detection times, model loading status and timeouts.
               Review the photo and sharing warning, optionally add a reply email, then select Send photo report. Nothing is sent until you select Send.
             </p>
             <p className="mt-1 text-muted-foreground">

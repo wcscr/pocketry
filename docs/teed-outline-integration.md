@@ -18,6 +18,21 @@ also support shaded neutral paper. Dark, colored or uncertain
 surroundings use **Color contrast**. Either method can be selected manually.
 Existing saved method choices are preserved, including older color-only drafts.
 
+If a detection is still running after 10 seconds, choose **Keep waiting** to give
+the current worker up to 90 more seconds, or **Cancel** to stop it. Without a
+response, the worker stops at 60 seconds. During **Tool edges**, **Try Color
+contrast** stops the worker and runs the manual color detector on the same
+selection at the working photo resolution. Scale and selection stay in place.
+Tool edges generally traces tools on light paper more accurately. If you
+switch, check the outline for gaps, shadows and missing parts.
+
+The model request and the entire response body each have a separate 15-second
+limit. Waiting longer for processing does not extend these download limits.
+After a timeout, retry, switch to Color contrast if available, or cancel.
+An unavailable or rejected model still uses the existing automatic fallback
+where supported. [Photo reports](tracing-photo-reports.md) can help distinguish
+these cases.
+
 After a **Tool edges** detection, choose **Retry at higher resolution** in Outline
 (or Adjust outline on mobile) to run the same region through the 768 px edge
 model. It uses the current sensitivity and correction marks. Review the

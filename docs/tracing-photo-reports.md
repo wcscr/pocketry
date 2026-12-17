@@ -33,7 +33,19 @@ The email has two attachments:
   working image transforms, calibration, region, detection settings/corrections,
   and current and raw outlines. Coordinates describe the working image.
 
-The report captures the trace when the dialog opens. It contains no other
+The dialog captures the trace when it opens. On Send, `trace.detectionAttempts`
+includes up to three recent attempts for this photo revision. Switching to
+Color contrast keeps the previous attempt available. Each records the requested
+and effective method, input dimensions, elapsed milliseconds, last stage,
+outcome, and any extension, retry, fallback or error code. A verified model
+passed the size and SHA-256 checks. The browser may have served it from cache.
+Reused means the worker already had the network or its edge map. A model
+timeout during the request or body read is distinct from a processing timeout
+after verification. The optional coarse pass has its own model status.
+
+These diagnostics stay in page memory until you change photos, change the photo
+coordinates or leave Trace. They are only shared if you send a report.
+The report contains no other
 projects, browser storage, console logs, or page URL. Preparing it changes neither
 the trace nor its undo history. Choosing another photo resets the dialog.
 The form sends the report through Cloudflare only after the user submits it.

@@ -12,6 +12,8 @@ export interface HandlerContext {
   signal: AbortSignal;
   /** Reports 0..1 progress back to the client. */
   progress: (value: number) => void;
+  /** Named checkpoints for work with no meaningful percentage. */
+  stage?: (value: string) => void;
 }
 
 /** A method the worker exposes. */
@@ -82,6 +84,9 @@ export function serveWorker(
 
     const context: HandlerContext = {
       signal: controller.signal,
+      stage: (value) => {
+        if (!controller.signal.aborted) reply({ id: message.id, kind: "stage", value });
+      },
       progress: (value) => {
         if (!controller.signal.aborted) {
           reply({ id: message.id, kind: "progress", value });

@@ -10,6 +10,7 @@ import { TRACE_REPORT_SEND_PHOTO_MAX_MIB } from "@shared/trace-photo-report-sche
 import { FEEDBACK_EMAIL } from "@/lib/feedback-contact";
 import { createTracePhotoSubmission, traceReportPhoto, traceReportWillResize,
   TRACE_REPORT_NOTE_LIMIT } from "@/lib/trace-photo-report";
+import type { DetectionAttempt } from "@/lib/detect/diagnostics";
 import { useTrace, type TraceState } from "@/state/trace-store";
 
 const CONFIG_ERRORS = {
@@ -19,7 +20,7 @@ const CONFIG_ERRORS = {
 };
 
 /** One stable action from photo load through outline review. */
-export function TracePhotoReport({ compact }: { compact?: boolean }): JSX.Element | null {
+export function TracePhotoReport({ compact, getAttempts }: { compact?: boolean; getAttempts?: () => DetectionAttempt[] }): JSX.Element | null {
   const trace = useTrace();
   const [snapshot, setSnapshot] = useState<TraceState | null>(null);
   const [note, setNote] = useState("");
@@ -68,7 +69,7 @@ export function TracePhotoReport({ compact }: { compact?: boolean }): JSX.Elemen
     if (!snapshot || submitting.current || !token) return;
     submitting.current = true; setSending(true); setError("");
     try {
-      const report = await createTracePhotoSubmission(snapshot, note, replyEmail, navigator.userAgent);
+      const report = await createTracePhotoSubmission({ ...snapshot, detectionAttempts: getAttempts?.() }, note, replyEmail, navigator.userAgent);
       const response = await fetch("/api/trace-report", {
         method: "POST", headers: { "Content-Type": "application/json", "X-Pocketry-Turnstile": token },
         body: JSON.stringify(report), signal: AbortSignal.timeout(45_000),
@@ -113,7 +114,7 @@ export function TracePhotoReport({ compact }: { compact?: boolean }): JSX.Elemen
         <fieldset disabled={sending} className="space-y-4">
           <p className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
             <strong>Sending shares your {resizeNeeded ? "resized" : "original"} photo with the project maintainer ({FEEDBACK_EMAIL}).</strong>{" "}
-            The report also includes your tracing settings, outline, app version, browser details, description, and optional email address.
+            The report also includes your tracing settings, outline, app version, browser details, description, and optional email address. It includes recent detection times, model loading status and any timeouts for this photo.
             {resizeNeeded
               ? ` Pocketry resizes a copy on your device to fit the ${TRACE_REPORT_SEND_PHOTO_MAX_MIB} MiB limit. The copy omits the original embedded metadata.`
               : " Embedded photo metadata, including location if present, is included."}{" "}

@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-import { createTeedDetector, loadTeedModel, TEED_MODEL_URL } from "./teed";
+import { createTeedDetector, loadTeedModel, ModelTimeoutError, TEED_MODEL_URL } from "./teed";
+import { createDetectionLog } from "./diagnostics";
 import { detectOutline } from "./pipeline";
 import type { OpenCV } from "./segment-opencv";
 import * as reconstruction from "./reconstruct-edges";
@@ -32,12 +33,15 @@ describe("self-hosted learned-outline model", () => {
       image.data[i] = image.data[i + 1] = image.data[i + 2] = 40;
     }
     try {
-      const first = await detectOutline(image, { boundary: "teed" }, { loadCV: async () => cv, teed });
+      const log = createDetectionLog();
+      const firstAttempt = log.start("auto", "teed", image);
+      const first = await detectOutline(image, { boundary: "teed", onStage: firstAttempt.record }, { loadCV: async () => cv, teed });
       expect(first.refinement?.cached).toBe(false);
       expect(first.refinement?.automaticSensitivity).toBe(true);
       expect(first.refinement?.edgeThresholdTrials).toBeLessThanOrEqual(28);
       expect(first.outline.length).toBeGreaterThan(0);
-      const cached = await detectOutline(image, { boundary: "teed", sensitivity: 135 }, { loadCV: async () => cv, teed });
+      const cachedAttempt = log.start("teed", "teed", image);
+      const cached = await detectOutline(image, { boundary: "teed", sensitivity: 135, onStage: cachedAttempt.record }, { loadCV: async () => cv, teed });
       expect(cached.refinement?.cached).toBe(true);
       expect(cached.refinement?.automaticSensitivity).toBe(false);
       expect(cached.refinement?.edgeThresholdTrials).toBe(1);
@@ -49,11 +53,19 @@ describe("self-hosted learned-outline model", () => {
       expect(load).toHaveBeenCalledTimes(1);
       teed.dispose();
       const broken = createTeedDetector(async () => { throw new Error("offline"); });
-      const fallback = await detectOutline(image, { boundary: "teed" }, { loadCV: async () => cv, teed: broken });
+      const failedAttempt = log.start("teed", "teed", image);
+      const fallback = await detectOutline(image, { boundary: "teed", onStage: failedAttempt.record }, { loadCV: async () => cv, teed: broken });
       const plain = await detectOutline(image, {}, { loadCV: async () => cv });
       expect(fallback.refinement).toMatchObject({ status: "fallback", reason: "teed-unavailable" });
       expect(fallback.outline).toEqual(plain.outline);
       broken.dispose();
+      expect(log.snapshot()).toMatchObject([{ model: "verified" }, { model: "reused" },
+        { model: "failed", detector: "color", fallback: "teed-unavailable", error: { code: "model-failed" } }]);
+      const stalled = createTeedDetector(async () => { throw new ModelTimeoutError(); });
+      const attempt = log.start("teed", "teed", image);
+      await expect(detectOutline(image, { boundary: "teed", onStage: attempt.record },
+        { loadCV: async () => cv, teed: stalled })).rejects.toThrow(ModelTimeoutError);
+      expect(log.snapshot().at(-1)).toMatchObject({ detector: "teed", model: "timed-out", error: { code: "model-timeout" } });
     } finally { teed.dispose(); }
   }, 30_000);
 
@@ -95,7 +107,12 @@ describe("self-hosted learned-outline model", () => {
         const baseline = {
           score: seeds, evidence: seeds, width: 512, height: 256, iso: 128, otsu: 128, scale: .25, offsetX: 0, offsetY: 0,
         };
-        const result = await detector.segment(cv, image, options, baseline);
+        const log = createDetectionLog();
+        const attempt = log.start("teed", "teed", image);
+        const result = await detector.segment(cv, image, { ...options, onStage: attempt.record }, baseline);
+        if (scenario === "failed-retry") expect(log.snapshot()[0]).toMatchObject({
+          retry: true, model: "verified", error: { code: "retry-failed", stage: "inference" },
+        });
         const retry = !["complete", "manual"].includes(scenario);
         expect(forward).toHaveBeenCalledTimes(retry ? 2 : 1);
         if (retry) expect(inputs[0].some((value, i) => value !== inputs[1][i])).toBe(true);
@@ -171,17 +188,46 @@ describe("self-hosted learned-outline model", () => {
     expect(result.refinement).toMatchObject({ status: "fallback", reason: "fragmented-outline" });
     expect(result.outline).toHaveLength(1);
   });
+  it.each(["request", "body"])("bounds a stalled model %s independently and aborts the transfer", async phase => {
+    vi.useFakeTimers();
+    try {
+      const cancel = vi.fn();
+      let signal: AbortSignal | null | undefined;
+      const request: typeof fetch = (_, init) => {
+        signal = init?.signal;
+        if (phase === "request") return new Promise(() => {});
+        return new Promise(resolve => setTimeout(() => resolve(new Response(new ReadableStream({ cancel }))), 12_000));
+      };
+      const result = expect(loadTeedModel(undefined, request)).rejects.toThrow(ModelTimeoutError);
+      if (phase === "body") await vi.advanceTimersByTimeAsync(12_000);
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await result;
+      expect(signal?.aborted).toBe(true);
+      if (phase === "body") expect(cancel).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("preserves caller cancellation during a download", async () => {
+    const controller = new AbortController();
+    const result = loadTeedModel(controller.signal, () => new Promise(() => {}));
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("verifies the exact bundled graph before returning bytes", async () => {
     const bytes = model();
     const request = vi.fn(async () => new Response(bytes));
     expect(await loadTeedModel(undefined, request)).toEqual(bytes);
-    expect(request).toHaveBeenCalledWith(TEED_MODEL_URL, { cache: "force-cache", signal: undefined });
+    expect(request).toHaveBeenCalledWith(TEED_MODEL_URL, { cache: "force-cache", signal: expect.any(AbortSignal) });
   });
   it("verifies both graph sizes and rejects the standard asset at the high-detail URL", async () => {
     const bytes = new Uint8Array(readFileSync(resolve("client/public/models/teed/teed-768-b50a01b1.onnx")));
     const request = vi.fn(async () => new Response(bytes));
     expect(await loadTeedModel(undefined, request, true)).toEqual(bytes);
-    expect(request.mock.calls[0]).toEqual(["/models/teed/teed-768-b50a01b1.onnx", { cache: "force-cache", signal: undefined }]);
+    expect(request.mock.calls[0]).toEqual(["/models/teed/teed-768-b50a01b1.onnx", { cache: "force-cache", signal: expect.any(AbortSignal) }]);
     await expect(loadTeedModel(undefined, async () => new Response(model()), true)).rejects.toThrow("verification");
     // Four protobuf dimension values change, two each in the input and output.
     const standard = model();

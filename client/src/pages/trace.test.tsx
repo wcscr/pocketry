@@ -1368,6 +1368,58 @@ describe("Trace detection workflow", () => {
     expect(processImageMock.mock.lastCall![1].detect.occlusions).toEqual([[{ x: 20, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 60 }, { x: 20, y: 60 }]]);
   });
 
+  it.each(["Keep waiting", "Try Color contrast", "Cancel"])("handles a slow trace with %s and ignores stale results", async choice => {
+    let current!: ReturnType<typeof useTrace>;
+    function Probe() { current = useTrace(); return null; }
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    const region = { x: 80, y: 90, width: 200, height: 100 };
+    const calibration = { startX: 0, startY: 0, endX: 100, endY: 0, lengthMm: 50 };
+    React.act(() => current.dispatch({ type: "SET_CALIBRATION", calibration }));
+    const imageData = { width: 400, height: 200, data: new Uint8ClampedArray(400 * 200 * 4) };
+    getToolDetectionFrameMock.mockReturnValue({ imageData, region, toWorking: { x: .5, y: .5 } });
+    let finish!: (value: unknown) => void;
+    const extend = vi.fn(() => true);
+    processImageMock.mockImplementationOnce((_, options) => {
+      options.onSlow(extend);
+      return new Promise(resolve => { finish = resolve; });
+    }).mockResolvedValue({ outline: exportOutline, rawOutline: exportOutline, svg: "color" });
+    await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="commit-new-region"]')!.click());
+    const first = processImageMock.mock.calls[0][1];
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(b => b.textContent === choice);
+    expect(button).toBeDefined();
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("may miss parts");
+    await React.act(async () => button!.click());
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(first.detect.signal.aborted).toBe(choice !== "Keep waiting");
+    expect(extend).toHaveBeenCalledTimes(choice === "Keep waiting" ? 1 : 0);
+    expect(current.processing).toBe(choice === "Keep waiting");
+    expect(processImageMock).toHaveBeenCalledTimes(choice === "Try Color contrast" ? 2 : 1);
+    if (choice === "Try Color contrast") {
+      expect(getToolDetectionFrameMock).toHaveBeenCalledOnce();
+      expect(getImageDataMock).toHaveBeenCalledWith(region);
+      expect(processImageMock.mock.lastCall![1]).toMatchObject({ calibration, region: { originalRegion: region },
+        detect: { boundary: "color", highDetail: false } });
+    }
+    await React.act(async () => finish({ outline: exportOutline, rawOutline: exportOutline, svg: "first" }));
+    expect(current.processing).toBe(false);
+    expect(current.calibration).toEqual(calibration);
+    expect(current.region).toEqual(region);
+    expect(current.boundaryMethod).toBe(choice === "Try Color contrast" ? "color" : "teed");
+    expect(current.outline).toEqual(choice === "Cancel" ? [] : exportOutline);
+  });
+
+  it.each(["ModelTimeoutError", "TimeoutError"])("offers explicit recovery after %s", async name => {
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><TracePage /></TraceProvider></PanelProvider>));
+    processImageMock.mockRejectedValueOnce(Object.assign(new Error("private details"), { name }));
+    await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="commit-new-region"]')!.click());
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain(name === "ModelTimeoutError" ? "download timed out" : "Tracing timed out");
+    expect(dialog.textContent).not.toContain("private details");
+    expect(processImageMock).toHaveBeenCalledOnce();
+    await React.act(async () => [...dialog.querySelectorAll("button")].find(b => b.textContent === "Try Color contrast")!.click());
+    expect(processImageMock.mock.lastCall![1].detect.boundary).toBe("color");
+  });
+
   it("announces active outline detection and aborts it when Cancel is clicked", async () => {
     let signal: AbortSignal | undefined;
     processImageMock.mockImplementation((_img, opts) => {
