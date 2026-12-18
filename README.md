@@ -157,14 +157,13 @@ and shape. Select a pocket to send its filled **Tool fit template** instead.
 ### 5. Export and print the finished bin
 
 Set every pocket's depth, then choose **Export → Save 3MF** or **Save STL**.
-STL saves geometry without colors. Choose the 3MF format that fits your slicer.
+STL saves geometry without colors. For 3MF, choose how to save the colors.
 
 - **One color** uses the body color.
-- **Separate parts** keeps named parts for assigning colors.
-- **Painted model for Bambu** keeps colors in one model and discards separate part names.
-- **Prusa project preview** sets up colors and filament slots. Select your actual printer and print settings.
+- **Multicolor** keeps colors in one painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open the file as a project to load the colors, then select your printer and print settings.
+- **Separate parts** keeps named parts for assigning filaments manually.
 
-![The 3MF dialog offers One color, Separate parts, Painted model for Bambu, and Prusa project preview, with an optional editable backup](docs/images/export-3mf.jpg)
+![The 3MF dialog offers One color, Multicolor, and Separate parts, with an optional editable backup](docs/images/export-3mf.jpg)
 
 Exports record the Pocketry version that wrote the file. Look for `designedWith`
 in each editable project JSON, `Application` in the 3MF model, the first 80 bytes
@@ -177,7 +176,7 @@ opening these files or sharing a connected folder between versions.
 To send a bin or fixture directly to a slicer, choose **Open in PrusaSlicer**
 on desktop or **Print with EasyPrint** in a new tab. Both ask before uploading
 the 3MF to Prusa. EasyPrint requires a Prusa account. For color regions or fixed text, Pocketry sends
-a painted model with the same color palette as **Save 3MF → Prusa project preview**.
+a painted model with the same color palette as **Save 3MF → Multicolor**.
 Direct transfers leave your printer settings alone. Check filament assignments
 in the slicer before printing.
 

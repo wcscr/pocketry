@@ -249,8 +249,8 @@ upright bits, coin cells and strips on edge, families of tools).
    0.6–0.8 mm thick, print at 100%. It tests openings only.
 3. If one spot binds, correct the local outline. For a uniformly tight or
    loose fit, verify scale and adjust the positive per-side allowance.
-4. Review warnings, then **Export → Save 3MF** (Single-color, Multi-color,
-   Bambu, Prusa color preview) or **Save STL**. Slicer at 100% scale.
+4. Review warnings, then **Export → Save 3MF** (One color, Multicolor,
+   Separate parts) or **Save STL**. Slicer at 100% scale.
 5. General print advice: PLA/PETG, 0.2 mm layers, 2–3 walls, 10–15% infill,
    no supports, elephant-foot compensation if feet bind.
 6. Save: **Save this draft to Library** and **Project → Export project**

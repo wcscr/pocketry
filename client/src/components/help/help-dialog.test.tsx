@@ -32,7 +32,7 @@ it.each([["/", "Trace"], ["/bin", "Bin"]])("puts the current %s task first and k
       expect(document.activeElement).toBe(index);
     }
     expect(route.history).toEqual([path]);
-    for (const name of ["Library → Open a sample", "Save and open", "Discard draft and open", "Download editable backup", "Painted model for Bambu", "Extra pocket clearance", "Find tools and settings", "All settings"]) {
+    for (const name of ["Library → Open a sample", "Save and open", "Discard draft and open", "Download editable backup", "One color", "Multicolor", "Separate parts", "Extra pocket clearance", "Find tools and settings", "All settings"]) {
       expect(dialog.textContent).toContain(name);
     }
   } finally { React.act(() => root.unmount()); }

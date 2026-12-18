@@ -292,13 +292,11 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             <p className="text-muted-foreground">
               Open <strong>Export</strong>, fix blocking errors and review warnings.
               Choose <strong>Save STL</strong> for geometry without colors, or <strong>Save 3MF</strong>.
-              On a phone, scroll through the four formats and their limitations before choosing one.
             </p>
             <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
               <li><strong>One color</strong> uses the body color.</li>
-              <li><strong>Separate parts</strong> preserves named parts for color assignment.</li>
-              <li><strong>Painted model for Bambu</strong> keeps colors in one model. Separate named parts are lost.</li>
-              <li><strong>Prusa project preview</strong> sets up filament slots and colors. Select your actual printer and print settings.</li>
+              <li><strong>Multicolor</strong> keeps colors in one painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open as a project, then select your printer and print settings.</li>
+              <li><strong>Separate parts</strong> keeps named parts for manual filament assignment.</li>
             </ul>
             <p className="mt-1 text-muted-foreground">
               Save STL and Save 3MF download locally. <strong>Open in PrusaSlicer</strong> on desktop

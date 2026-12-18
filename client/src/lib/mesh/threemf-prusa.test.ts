@@ -67,7 +67,7 @@ describe("Prusa 3MF painting", () => {
 
   it("rejects unsupported painting requests without limiting regular exports", () => {
     expect(() => writeThreeMf([colored("#ffffff")], { prusaPaint: true })).toThrow("requires combined objects");
-    expect(() => writeThreeMf(palette(256), OPTIONS)).toThrow("at most 255 distinct colors");
+    expect(() => writeThreeMf(palette(256), OPTIONS)).toThrow(/at most 255 distinct colors.*Separate parts/);
     expect(() => writeThreeMf(palette(256), { assemble: true })).not.toThrow();
     expect(() => writeThreeMf(Array.from({ length: 256 }, () => colored("#abcdef")), OPTIONS)).not.toThrow();
   });

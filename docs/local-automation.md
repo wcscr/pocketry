@@ -183,7 +183,7 @@ validation so you can correct the selection.
 | `commit_project` | Apply inline `edits` (with optional `previewToken` from `apply_edits` to verify the revision, edits, and referenced SVG files still match the preview) or a CLI-staged `planId` (from `stage_edits`) to an existing project with its expected head token. Over MCP, only `apply_edits` (read-only preview) and `commit_project` (publish) advertise the edit-batch schema so `tools/list` stays compact. |
 | `inspect_request` | Retrieve durable publication evidence after a lost reply. Optionally pass the candidate `revision` when the full folder scan fails. |
 | `keep_both` | Choose a version for the original ID and copy other live heads, given every expected head |
-| `export_revision` | Save STL, 3MF, multicolor 3MF, Bambu 3MF, Prusa 3MF, surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), 2D top-down layout preview SVG (`layout-svg`, no 3D build), or an editable backup from a pinned revision as `pocketry-export-<slug>-<uuid>.<ext>` in the library folder. 3D formats (`stl`, `3mf*`) fail fast with `validation` on layout errors before launching the geometry worker. |
+| `export_revision` | Save STL, [3MF](#export-formats), surface fit-check STL (`fit-check-stl`, optional `thicknessMm` 0.4–3 default 0.6 and `fitCheckStyle` `outline`\|`full` default `outline`), 2D top-down layout preview SVG (`layout-svg`, no 3D build), or an editable backup from a pinned revision as `pocketry-export-<slug>-<uuid>.<ext>` in the library folder. 3D formats (`stl`, `3mf*`) fail fast with `validation` on layout errors before launching the geometry worker. |
 
 In a complex `layout-svg` preview, the header indicates when rigid pockets
 show individual cell edges. The preview keeps their footprints and uses a
@@ -275,6 +275,21 @@ The export filename reserves space within its 48-character label for the
 format (for example, `fit-check` or `bambu`) before shortening the project name.
 When the label has no usable ASCII letters or digits, only the UUID follows
 `pocketry-export-` before the extension.
+
+### Export formats
+
+The `export_revision` format names remain stable for existing scripts.
+
+| Save 3MF choice | CLI/MCP format | Result |
+| --- | --- | --- |
+| One color | `3mf` | Body color |
+| Multicolor | `3mf-prusa` | Painted model for Bambu Studio and PrusaSlicer with Prusa preview settings |
+| Separate parts | `3mf-multicolor` | Named parts for manual filament assignment |
+
+Automation also supports `3mf-bambu` for a painted model without printer
+settings. See [filament setup](bambu-3mf-compatibility.md) before slicing.
+
+### Request limits
 
 The CLI accepts 65 MiB of JSON input. MCP accepts 8 MiB per newline-delimited
 message and one active tool call per server. The MCP `initialize` reply includes
