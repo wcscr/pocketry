@@ -76,7 +76,10 @@ https://github.com/wcscr/pocketry#crediting-pocketry.
    check tests openings, not full pocket depth, insertion, baseplate fit, or
    every grip motion; inspect those separately. Export the final STL or 3MF
    only after the person reviews the revised design. Save STL and Save 3MF
-   download locally. Both Open in PrusaSlicer and Print with EasyPrint send
+   download locally. Choose Multicolor for one painted model or Separate parts
+   for manual filament assignment. Check Bambu Studio filament matches. Open
+   Multicolor as a project in PrusaSlicer and select your actual printer and
+   print settings. Both Open in PrusaSlicer and Print with EasyPrint send
    the printable 3MF or selected fit-check STL to Prusa. Get explicit permission for that model and
    destination before choosing Upload and open.
 

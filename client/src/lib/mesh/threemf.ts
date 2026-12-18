@@ -259,7 +259,7 @@ function prusaPaintCode(slot: number): string {
 function buildPrusaPainting(objects: readonly ThreeMfObject[], palette: MaterialPalette): PrusaPainting | null {
   if (palette.colors.length === 0) return null;
   if (palette.colors.length > 255) {
-    throw new Error("Prusa painting supports at most 255 distinct colors. Reduce the colors or use regular Multi-color 3MF.");
+    throw new Error("Multicolor supports at most 255 distinct colors. Reduce the colors or choose Separate parts.");
   }
   const version = palette.colors.length <= 16 ? 1 : 2;
   const objectCodes = palette.objectIndices.map(index => index === null ? null : prusaPaintCode(index + 1));

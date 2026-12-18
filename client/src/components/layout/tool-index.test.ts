@@ -11,7 +11,10 @@ describe("local tool search", () => {
     expect(findTools("TOO  tight", "Trace")[0].label).toBe("Margin");
     expect(findTools("labels", "Bin").map(result => result.label)).toEqual(["Label tab", "Surface text"]);
     expect(findTools("scoop")[0].label).toBe("Finger access");
-    expect(findTools("Bambu")[0].focus).toBe("save-3mf");
+    for (const term of ["Bambu", "Prusa", "One color", "Separate parts"]) {
+      expect(findTools(term)[0].focus).toBe("save-3mf");
+    }
+    expect(findTools("Multicolor").map(item => item.label)).toEqual(["Materials & Colors", "Save 3MF"]);
     expect(findTools("missing.xx")).toEqual([]);
   });
   it("resolves prerequisites again at selection without changing the design", () => {

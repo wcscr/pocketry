@@ -34,7 +34,7 @@ export const destinations: Destination[] = [
   { area: "Bin", label: "Pockets", path: "", section: "pockets", aliases: "list objects holes shapes depth cutouts" },
   { area: "Bin", label: "Materials & Colors", path: "", section: "materials", aliases: "filament color colour paint multicolor" },
   { area: "Bin", label: "Check fit", path: "", section: "fit", aliases: "fit test template cutaway section slice" },
-  { area: "Bin", label: "Save 3MF", path: "Export", section: "export", focus: "save-3mf", aliases: "bambu studio prusa slicer painted separate parts printer 3mf", hint: "Choose a format before downloading." },
+  { area: "Bin", label: "Save 3MF", path: "Export", section: "export", focus: "save-3mf", aliases: "bambu studio prusa slicer painted one color multicolor separate parts printer 3mf", hint: "Choose a format before downloading." },
   { area: "Bin", label: "Download editable backup", path: "Project", section: "project", focus: "project-backup", aliases: "save file json export project restore" },
   { area: "Trace", label: "Photo", path: "", section: "source", aliases: "upload choose picture camera image replace" },
   { area: "Trace", label: "Scale", path: "", section: "scale", needs: "photo", aliases: "calibration ruler markers perspective paper" },

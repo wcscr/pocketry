@@ -2855,7 +2855,7 @@ export function BinControlsPanel({
                 onClick={() => setPendingExport({
                   title: hasSelectedMulticolor ? "STL will not include your colors" : `Save ${bodyNoun} STL?`,
                   description: exportDimensions + (fixedTextCount ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
-                    ? "STL stores geometry only. Use multi-color 3MF to preserve your selected material colors."
+                    ? "STL stores geometry only. Use Save 3MF → Multicolor to keep your colors."
                     : `Download the complete ${bodyNoun} at print quality.`),
                   confirmLabel: hasSelectedMulticolor ? "Export STL without colors" : "Download STL",
                   onConfirm: (includeProject) => onExport("stl", includeProject),

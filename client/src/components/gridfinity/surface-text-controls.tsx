@@ -90,7 +90,7 @@ export function SurfaceTextControls({ onPositionText }: { onPositionText: () => 
     {!inspector && <SurfaceTextProperties />}
     {labels.length > 0 && <div className="flex items-center gap-1">
       <Button size="sm" variant="outline" className="flex-1" onClick={onPositionText}>Position text in Layout</Button>
-      <HelpHint label="surface text exports">3MF keeps each label as a separate named part for moving, scaling, or coloring in your slicer. Choose multi-color 3MF to preserve the text color. Change the text in Pocketry. STL joins text to the bin.</HelpHint>
+      <HelpHint label="surface text exports">Choose Save 3MF → Multicolor to keep the text color or Separate parts to move, scale, or color each named label in your slicer. Change the text in Pocketry. STL joins text to the bin.</HelpHint>
     </div>}
   </div>;
 }

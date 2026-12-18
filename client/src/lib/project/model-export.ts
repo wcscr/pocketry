@@ -10,6 +10,9 @@ import { EXPORT_QUALITY } from "@/lib/gridfinity/bin";
 import type { BuildBinRequest, BuildBinResult } from "@/lib/gridfinity/worker-api";
 import { binSizeLabel } from "./export";
 
+// Keep the public automation IDs stable. Save 3MF uses 3mf-prusa for the shared
+// painted download and 3mf-multicolor for named parts. 3mf-bambu remains
+// available to scripts that specifically need a file without printer settings.
 export const MODEL_FORMATS = ["stl", "3mf", "3mf-multicolor", "3mf-bambu", "3mf-prusa"] as const;
 export type ModelFormat = typeof MODEL_FORMATS[number];
 
@@ -53,11 +56,9 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
     ...options,
   };
   const extension: "stl" | "3mf" = format === "stl" ? "stl" : "3mf";
-  const variant = prusaColorPreview ? "prusa-color-preview" : slicerCompatible ? "compatible-multicolor" : multicolor ? "multicolor" : "";
-  const displayFormat = prusaTransfer ? "a painted Prusa 3MF"
-    : prusaColorPreview ? "a Prusa color preview 3MF"
-    : slicerCompatible ? "a Bambu multi-color 3MF"
-    : multicolor ? "a multi-color 3MF" : format.toUpperCase();
+  const variant = slicerCompatible ? "multicolor" : multicolor ? "separate-parts" : "";
+  const displayFormat = slicerCompatible ? "a multicolor 3MF"
+    : multicolor ? "a 3MF with separate parts" : format.toUpperCase();
   const serialize = (result: BuildBinResult): Uint8Array => {
     if (format === "stl") {
       return new Uint8Array(writeBinarySTL(

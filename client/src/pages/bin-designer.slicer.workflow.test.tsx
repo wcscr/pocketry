@@ -99,7 +99,7 @@ it.each([
   await click("Close");
   await click("Save 3MF");
   await act(async () => document.querySelector<HTMLButtonElement>(painted
-    ? '[data-testid="button-export-prusa-3mf"]' : '[data-testid="button-export-single-color-3mf"]')!.click());
+    ? '[data-testid="button-export-multicolor-3mf"]' : '[data-testid="button-export-single-color-3mf"]')!.click());
   const transferred = await bytes(sent);
   const saved = await bytes(vi.mocked(downloadBlob).mock.calls[1][0]);
   const files = unzipSync(transferred);

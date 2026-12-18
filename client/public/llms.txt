@@ -20,7 +20,9 @@ design, then open it in Pocketry for the person to adjust. Encourage a printed
 fit check before the full bin. The AI assistant guide explains the workflow and
 the limits of the local CLI/MCP commands.
 
-Save STL and Save 3MF are local downloads. Both Open in PrusaSlicer and Print
+Save STL and Save 3MF are local downloads. Save 3MF offers One color,
+Multicolor (one painted model for Bambu Studio and PrusaSlicer), and
+Separate parts (manual filament assignment). Both Open in PrusaSlicer and Print
 with EasyPrint upload the final 3MF or selected fit-check STL to Prusa. Obtain explicit approval for the
 model and destination before confirming a transfer.
 

@@ -1,9 +1,10 @@
 # Tutorial images
 
 The [README tutorial](../../README.md#basic-process) uses current editor captures
-and explicitly labeled original print and slicer photographs. The four editor
-screenshots show Pocketry 1.42.1 in Chrome 159 at 1440 × 900 on December 15,
-2026. They are direct browser captures without retouching. They show the
+and explicitly labeled original print and slicer photographs. The editor
+screenshots use Chrome 159 at 1440 × 900. Trace, Layout and the ruler show
+Pocketry 1.42.1 on December 15, 2026. The 3MF dialog shows the 1.48.1 development build with the local
+Multicolor update on December 18, 2026. They are direct browser captures without retouching. They show the
 editor workflow and do not establish physical fit.
 
 ## Current editor captures

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.2 — 2026-12-18
+
+- Choose **Save 3MF → Multicolor** for both Bambu Studio and PrusaSlicer. **Separate parts** keeps named parts for manual filament assignment.
+
 ## 1.48.1 — 2026-12-18
 
 - Follow the [compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) to make a plain Gridfinity bin or a labeled screw organizer. Both designs are available in the sample library with editable projects and 3MF downloads.

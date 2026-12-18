@@ -323,8 +323,7 @@ describe("BinDesignerPage", () => {
     ["stl", "", "stl"],
     ["single-color-3mf", "", "3mf"],
     ["multicolor-3mf", "-multicolor", "3mf"],
-    ["bambu-3mf", "-compatible-multicolor", "3mf"],
-    ["prusa-3mf", "-prusa-color-preview", "3mf"],
+    ["separate-parts-3mf", "-separate-parts", "3mf"],
     ["surface-fit-test", "-surface-fit-test-0.6mm", "stl"],
     ["surface-outline", "-tool-outlines-5mm-wide-0.6mm-thick", "stl"],
     ["fit-check", "-Left-wrench-fit-template-0.6mm", "stl"],
@@ -380,19 +379,6 @@ describe("BinDesignerPage", () => {
         container.querySelector<HTMLButtonElement>(`[data-testid="${button}"]`)!.click();
       });
       expect(downloadBlob).not.toHaveBeenCalled();
-      const bambuWarning = document.querySelector('[data-testid="export-bambu-color-warning"]');
-      if (kind.endsWith("3mf")) {
-        expect(bambuWarning?.textContent).toContain("Bambu Studio 2.9.1.70");
-        expect(bambuWarning?.textContent).toContain("loses colors on separate parts");
-        expect(bambuWarning?.textContent).toContain("Painted model for Bambu");
-        expect(bambuWarning?.textContent).toContain("A fix for separate-part imports is in progress");
-        expect(bambuWarning?.querySelector("a")?.getAttribute("href")).toBe("https://github.com/wcscr/pocketry/issues/211");
-        expect(document.querySelector('[data-testid="button-export-multicolor-3mf"]')?.getAttribute("aria-describedby")?.split(" ")).toContain(bambuWarning?.id);
-        expect(document.querySelector('[data-testid="button-export-bambu-3mf"]')?.textContent).toContain("no longer separate named parts");
-        expect(document.querySelector('[data-testid="button-export-prusa-3mf"]')?.textContent).toContain("select your actual printer and print settings before printing");
-      } else {
-        expect(bambuWarning).toBeNull();
-      }
       const checkbox = document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!;
       expect(checkbox.getAttribute("aria-checked")).toBe("false");
       if (includeProject) React.act(() => checkbox.click());
@@ -407,7 +393,7 @@ describe("BinDesignerPage", () => {
       const [model, modelName] = vi.mocked(downloadBlob).mock.calls.at(-1)!;
       expect(modelName).toMatch(new RegExp(`^Layout-2-bin-4x4x6\\.5${suffix.replaceAll(".", "\\.")}-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}\\.${extension}$`));
       expect(model.size).toBeGreaterThan(84);
-      if (kind === "bambu-3mf" || kind === "prusa-3mf") {
+      if (kind === "multicolor-3mf" || kind === "separate-parts-3mf") {
         const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result as ArrayBuffer);
@@ -416,19 +402,24 @@ describe("BinDesignerPage", () => {
         });
         const entries = unzipSync(new Uint8Array(buffer));
         const xml = strFromU8(entries["3D/3dmodel.model"]);
-        expect(xml.match(/<object /g)).toHaveLength(1);
-        expect(xml).toContain('pid="1" p1="1"');
-        expect(entries["Metadata/model_settings.config"]).toBeUndefined();
-        if (kind === "prusa-3mf") {
-          expect(strFromU8(entries["Metadata/Slic3r_PE.config"])).toContain("filament_colour =");
-          expect(JSON.parse(strFromU8(entries["Metadata/PrusaSlicer3_project.json"])).config_containers[0].preset.hw_config.tool_count).toBeGreaterThan(1);
+        if (kind === "multicolor-3mf") {
+          expect(xml.match(/<object /g)).toHaveLength(1);
+          expect(xml).toContain('pid="1" p1="1"');
+          expect(entries["Metadata/model_settings.config"]).toBeUndefined();
+          expect(strFromU8(entries["Metadata/Slic3r_PE.config"])).toContain("filament_colour = #BFBFBF;#000000");
+          expect(JSON.parse(strFromU8(entries["Metadata/PrusaSlicer3_project.json"])).config_containers[0].preset.hw_config.tool_count).toBe(2);
+          expect(xml).toContain('slic3rpe:mmu_segmentation="8"');
+          expect(JSON.parse(strFromU8(entries["Metadata/Slic3r_facets_annotation.json"]))[0].mmSegmentationFacets)
+            .toEqual(expect.arrayContaining([{ triangle: expect.any(Number), dividing: "8" }]));
         } else {
+          expect(xml.match(/<mesh>/g)).toHaveLength(3);
+          expect(xml).toContain("pocket floors");
+          expect(xml).toContain("stacking rim top");
+          expect(xml).not.toContain("mmu_segmentation");
+          expect(entries["Metadata/Slic3r_facets_annotation.json"]).toBeUndefined();
           expect(entries["Metadata/Slic3r_PE.config"]).toBeUndefined();
           expect(entries["Metadata/PrusaSlicer3_project.json"]).toBeUndefined();
         }
-        expect(xml).toContain('slic3rpe:mmu_segmentation="8"');
-        expect(JSON.parse(strFromU8(entries["Metadata/Slic3r_facets_annotation.json"]))[0].mmSegmentationFacets)
-          .toEqual(expect.arrayContaining([{ triangle: expect.any(Number), dividing: "8" }]));
       }
       if (!includeProject) return;
       const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
@@ -487,7 +478,7 @@ describe("BinDesignerPage", () => {
     unmount();
   });
 
-  it("shows all four 3MF outcomes, returns focus on cancel and warns before discarding colors in STL", async () => {
+  it("shows all three 3MF outcomes, returns focus on cancel and warns before discarding colors in STL", async () => {
     const { container, unmount } = renderPage();
     openSettingsSection(container, "export");
 
@@ -504,21 +495,17 @@ describe("BinDesignerPage", () => {
     const dialog = document.querySelector('[role="dialog"]')!;
     const choices = [...dialog.querySelectorAll<HTMLButtonElement>('button[data-testid^="button-export-"]')];
     expect(choices.map(choice => choice.getAttribute("aria-label"))).toEqual([
-      "One color", "Separate parts", "Painted model for Bambu", "Prusa project preview",
+      "One color", "Multicolor", "Separate parts",
     ]);
     expect(choices[0].textContent).toContain("discards");
-    expect(choices[3].textContent).toContain("PrusaSlicer 2.9 and 3.0 alpha");
-    expect(dialog.querySelectorAll("[data-format-overview] li")).toHaveLength(4);
-    expect(
-      document.querySelector('[data-testid="button-export-single-color-3mf"]'),
-    ).not.toBeNull();
-    expect(
-      (
-        document.querySelector(
-          '[data-testid="button-export-multicolor-3mf"]',
-        ) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    expect(choices[1].textContent).toContain("Check filament matches in Bambu Studio");
+    expect(choices[1].textContent).toContain("In PrusaSlicer, open as a project");
+    expect(choices[1].textContent).toContain("select your printer and print settings");
+    expect(choices[2].textContent).toContain("Bambu Studio may assign one filament to all parts");
+    expect(choices[2].getAttribute("aria-describedby")).toContain("export-separate-parts-description");
+    expect(choices.every(choice => !choice.disabled)).toBe(true);
+    expect([...dialog.querySelectorAll("[data-format-overview] li")].map(item => item.textContent))
+      .toEqual(["One color", "Multicolor", "Separate parts"]);
 
     React.act(() => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Cancel")!.click();
@@ -535,7 +522,7 @@ describe("BinDesignerPage", () => {
     expect(
       document.querySelector('[data-testid="button-confirm-export"]'),
     ).not.toBeNull();
-    expect(document.body.textContent).toContain("Use multi-color 3MF");
+    expect(document.body.textContent).toContain("Use Save 3MF → Multicolor");
     unmount();
   });
 
@@ -557,7 +544,7 @@ describe("BinDesignerPage", () => {
     }
   });
 
-  it("hides the Bambu Studio multi-color warning in the 3MF dialog when no multi-color options are enabled", async () => {
+  it("offers only One color and explains how to enable color exports for a plain model", async () => {
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
       ...EMPTY_PROJECT,
       materials: {
@@ -573,12 +560,11 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.querySelector('[data-testid="export-bambu-color-warning"]')).toBeNull();
-      const multicolorButton = document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!;
-      expect(multicolorButton.disabled).toBe(true);
-      expect(multicolorButton.getAttribute("aria-describedby")).not.toContain("bambu-multicolor-import-warning");
-      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-bambu-3mf"]')?.disabled).toBe(true);
-      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-prusa-3mf"]')?.disabled).toBe(true);
+      const dialog = document.querySelector('[role="dialog"]')!;
+      const choices = [...dialog.querySelectorAll<HTMLButtonElement>('button[data-testid^="button-export-"]')];
+      expect(choices.map(choice => choice.disabled)).toEqual([false, true, true]);
+      expect(choices[1].textContent).toContain("Materials & Colors");
+      expect(dialog.textContent).not.toContain("Bambu Studio");
     } finally {
       unmount();
     }

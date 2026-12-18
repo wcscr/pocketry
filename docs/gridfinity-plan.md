@@ -165,15 +165,13 @@ well as in-memory solids. Do not substitute display normals or rounded preview
 coordinates for the printable mesh. [Geometry export integrity](geometry-export-integrity.md)
 records why tiny native-precision features need care at the writer boundary.
 
-The 3MF export dialog warns that Bambu Studio 2.9.1.70 loses colors on separate
-parts. **Painted model for Bambu** combines selected material meshes into one model with
-per-face colors and Prusa painting metadata. It includes no printer settings.
-**Prusa project preview** adds automatic filament slots and RGB colors for
-PrusaSlicer 2.9.7 and 3.0 alpha12/alpha13 when opened as a project. It loads a
-labeled preview printer configuration; select the actual printer and print
-settings before printing. Both options preserve geometry and vertex identities,
-but body, color regions, and text no longer appear as separate named parts.
-**Separate parts** retains named parts for color assignment. See
+**Save 3MF** offers **One color** for the body color, **Multicolor** for
+a single painted model, and **Separate parts** for named parts and manual
+filament assignment. Multicolor preserves geometry and vertex identities.
+Bambu Studio reads the per-face colors and prompts for filament matching.
+Opening the same file as a project in PrusaSlicer loads the filament slots
+and colors with a preview configuration. Select your printer and print
+settings before printing. See
 [Bambu and Prusa compatibility](bambu-3mf-compatibility.md) and
 [issue #211](https://github.com/wcscr/pocketry/issues/211).
 

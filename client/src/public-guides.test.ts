@@ -73,8 +73,8 @@ describe("public Pocketry guides", () => {
 
   it("matches the editor's current fit, export and backup choices", () => {
     const guide = parseHtml(read("public/quick-start/index.html")).body.textContent;
-    for (const label of ["Extra pocket clearance", "Save 3MF", "One color", "Separate parts", "Painted model for Bambu",
-      "Prusa project preview", "Download editable backup", "Save to Library", "All settings"]) expect(guide).toContain(label);
+    for (const label of ["Extra pocket clearance", "Save 3MF", "One color", "Multicolor", "Separate parts",
+      "Bambu Studio", "PrusaSlicer", "Download editable backup", "Save to Library", "All settings"]) expect(guide).toContain(label);
     expect(guide).toContain("Library → Open a sample");
     expect(sampleIndex().body.textContent).toContain("Save and open");
     expect(sampleIndex().body.textContent).not.toContain("Save to Library");
@@ -112,7 +112,7 @@ describe("public Pocketry guides", () => {
   it("connects the hollow-bin guide to both editable projects and their exact catalog downloads", () => {
     const page = parseHtml(read(`public${compartments}index.html`));
     const colors = page.querySelector('img[src="rim.webp"]')?.closest("section");
-    for (const label of ["Stacking rim top", "Color thickness", "Match divider tops to rim color", "Separate parts", "Painted model for Bambu"]) {
+    for (const label of ["Stacking rim top", "Color thickness", "Match divider tops to rim color", "Multicolor", "Separate parts"]) {
       expect(colors?.textContent).toContain(label);
     }
     const landing = parseHtml(read(`public${generator}index.html`));

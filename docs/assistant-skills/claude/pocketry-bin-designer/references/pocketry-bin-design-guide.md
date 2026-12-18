@@ -727,9 +727,10 @@ and correct that span. For a uniformly tight or loose fit, verify scale and
 adjust the per-side allowance. Reprint the fit check after each adjustment.
 
 **Export** (app facts): review warnings, then **Export → Save 3MF** or **Save
-STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
-**Bambu 3MF** (painted colors in one model), **Prusa color preview 3MF**
-(select your real printer and settings after opening). In the slicer, keep
+STL**. Choose **One color** for the body color, **Multicolor** for a painted
+model or **Separate parts** for manual filament assignment. Check filament
+matches in Bambu Studio. In PrusaSlicer, open Multicolor as a project for the
+colors, then select your printer and print settings. In the slicer, keep
 **100% scale** and check the layer preview.
 
 **Print (Rec., general practice, not app settings):**
