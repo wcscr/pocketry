@@ -132,7 +132,7 @@ describe("public Pocketry guides", () => {
     expect(read("public/robots.txt")).toContain(`Sitemap: ${site}/sitemap.xml`);
   });
 
-  it("lists every bundled sample and links to its original editable project and print model", () => {
+  it("links every sample and variant to the same editor and downloads on the list and detail pages", () => {
     const index = sampleIndex();
     const rows = [...index.querySelectorAll(".sample-list > li")];
     expect(rows).toHaveLength(sampleLibrary.projects.length);
@@ -148,7 +148,6 @@ describe("public Pocketry guides", () => {
         const detail = parseHtml(built.get(`${route.slice(1)}index.html`)!);
         expect(detail.querySelector("h1")?.textContent).toBe(names.get(id));
         expect(detail.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
-        expect(detail.querySelector(".open-sample")?.getAttribute("href")).toBe(`/bin?sample=${id}`);
         expect(detail.querySelector("script")).toBeNull();
         const detailImages = [...detail.querySelectorAll("figure img")].map(img => img.getAttribute("src")!);
         const [preview] = detailImages;
@@ -166,10 +165,12 @@ describe("public Pocketry guides", () => {
           expect(existsSync(resolve(clientRoot, "../samples", directory, file))).toBe(true);
           return `${rawSamples}${directory}/${file}`;
         });
-        expect([...row!.querySelectorAll(".links a")].map(link => link.getAttribute("href"))).toEqual(expected);
-        expect([...detail.querySelectorAll("main .links a:not(.open-sample)")].map(link => link.getAttribute("href"))).toEqual(
-          expected,
-        );
+        for (const container of [row!, detail.querySelector("main")!]) {
+          const links = [...container.querySelectorAll(".links a")];
+          expect(links.map(link => link.getAttribute("href"))).toEqual([`/bin?sample=${id}`, ...expected]);
+          expect(links[0].textContent).toBe("Open in Pocketry");
+          expect(links[0].getAttribute("aria-label")).toContain(names.get(id));
+        }
       }
     }
   });
