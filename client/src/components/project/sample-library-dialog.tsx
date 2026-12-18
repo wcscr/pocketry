@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { compartmentsEnabled } from "@shared/gridfinity/compartments";
+import { hollowBinSummary } from "@/lib/project/hollow-bin-summary";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { SampleDetails } from "@/lib/project/sample-details";
@@ -83,14 +83,13 @@ export function SampleLibraryDialog({ open, busy, destination = "Library in this
           {projects.map(project => {
             const details = catalog?.get(project.id);
             const { spec, cutouts } = project.doc;
-            const compartmentBin = spec.fill === "none" && compartmentsEnabled(spec);
-            const count = compartmentBin ? spec.compartments.rows * spec.compartments.columns : cutouts.length;
-            const feature = compartmentBin ? "compartment" : "pocket";
+            const interior = spec.fill === "none" ? hollowBinSummary(spec)
+              : `${cutouts.length} pocket${cutouts.length === 1 ? "" : "s"}`;
             return <li key={project.id} className="flex flex-wrap items-center gap-2 p-3">
               <div className="min-w-0 flex-[1_1_12rem]">
                 <p className="text-sm font-medium">{project.name}</p>
                 {details && <p className="line-clamp-3 text-xs text-muted-foreground">{details.description}</p>}
-                <p className="text-xs text-muted-foreground">{count} {feature}{count === 1 ? "" : "s"}</p>
+                <p className="text-xs text-muted-foreground">{interior}</p>
               </div>
               <Button size="sm" className="min-h-11 shrink-0" disabled={busy}
                 aria-label={`Open a copy of ${project.name}`} onClick={() => onOpenSample(project)}>Open a copy</Button>

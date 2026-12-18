@@ -8,6 +8,7 @@ import { parseBinSpec } from "../shared/gridfinity/types";
 const site = "https://pocketry.xyz";
 const repository = "https://github.com/wcscr/pocketry";
 const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/samples";
+const compartmentGuide = "/guides/gridfinity-compartment-bins/";
 const sampleIdPrefix = "pocketry-sample-";
 
 interface SampleDownloads {
@@ -33,6 +34,8 @@ interface SampleDescription {
   amazonProduct?: { name: string; shortLinkId: string };
   keywords?: string[];
   preview?: string;
+  /** Tutorial examples have model renders and suggested contents instead of print photos. */
+  compartmentGuide?: boolean;
   detailPhotos?: SamplePhoto[];
 }
 
@@ -159,6 +162,7 @@ function sampleIndex(entries: CatalogEntry[]): string {
   <p>Open a sample to save an editable copy in Pocketry or download a 3MF to print. If a design is open, choose Save and open to keep it.</p>
   <p>Choose <strong>Download editable backup</strong> to keep a project file. Check the fit with your own tools before printing a full bin.</p>
   <p><a href="${rawSamples}/pocketry-sample-library.json">Download the entire editable library</a> to import all designs in <a href="/bin">Bin</a> via <strong>Library → Import library</strong>.</p>
+  <p>New to plain bins? <a href="${compartmentGuide}">Make a six-compartment screw organizer</a> from an open bin.</p>
   <h2>Designs and downloads</h2>
   <div id="sample-search" class="sample-search" hidden>
     <label for="sample-query">Search sample designs</label>
@@ -172,7 +176,7 @@ function sampleImages(entry: CatalogEntry): string {
   const images = [...entry.detailPhotos];
   if (entry.preview) images.unshift({
     file: entry.preview,
-    caption: entry.preview.endsWith(".svg") ? "Bin layout" : "Printed bin with tools in place",
+    caption: entry.compartmentGuide ? "3D render · not print-tested" : entry.preview.endsWith(".svg") ? "Bin layout" : "Printed bin with tools in place",
   });
   if (images.length === 0) return "";
   return `<div class="sample-photos">
@@ -200,7 +204,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·
     <a href="${escape(assetUrl(entry.directory, original.model.file))}">Print model</a></p>` : ""}
   <dl class="sample-details">
-    <dt>Tools</dt><dd>${escape(entry.tools.join("; "))}</dd>
+    <dt>${entry.compartmentGuide ? "Suggested contents" : "Tools"}</dt><dd>${escape(entry.tools.join("; "))}</dd>
     <dt>Bin type</dt><dd>${escape(entry.binType)}</dd>
     <dt>Bin dimensions</dt><dd>${escape(entry.dimensions)}</dd>
   </dl>
@@ -212,7 +216,8 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     ${entry.features.map(feature => `<li>${escape(feature)}</li>`).join("\n    ")}
   </ul>
   ${sampleImages(entry)}
-  <p>Check the dimensions and print a fit check if you adapt the design. <a href="${repository}/tree/main/samples/${encodeURIComponent(entry.directory)}">See the original sample notes for fit and print details</a>.</p>
+  ${entry.compartmentGuide ? `<p><a href="${compartmentGuide}">Follow the compartment bin tutorial</a> to adjust the size, dividers and labels.</p>`
+    : `<p>Check the dimensions and print a fit check if you adapt the design. <a href="${repository}/tree/main/samples/${encodeURIComponent(entry.directory)}">See the original sample notes for fit and print details</a>.</p>`}
   ${variants.length ? `<h2>Related designs</h2><ul>${variants.map(other =>
     `<li><a href="${samplePath(other.slug)}">${escape(other.name)}</a></li>`).join("")}</ul>` : ""}`);
 }
@@ -222,7 +227,7 @@ export function buildPublicSampleFiles(root: string): Map<string, string> {
   const entries = loadEntries(root);
   const files = new Map([["samples/index.html", sampleIndex(entries)]]);
   for (const entry of entries) files.set(`${samplePath(entry.slug).slice(1)}index.html`, samplePage(entry, entries));
-  const routes = ["/", "/gridfinity-bin-generator/", "/quick-start/", "/samples/", ...entries.map(entry => samplePath(entry.slug))];
+  const routes = ["/", "/gridfinity-bin-generator/", compartmentGuide, "/quick-start/", "/samples/", ...entries.map(entry => samplePath(entry.slug))];
   files.set("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes.map(route => `  <url><loc>${site}${route}</loc></url>`).join("\n")}

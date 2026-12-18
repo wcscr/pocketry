@@ -20,7 +20,7 @@ it.each(labeledSamples)("keeps $slug labels supported and exportable in the down
     expect(result.solid.decompose().map(part => kernel.arena.track(part))).toHaveLength(1);
     for (const part of result.textParts) {
       expect(part.solid.status()).toBe("NoError");
-      expect(part.solid.boundingBox().min[2]).toBeCloseTo(surfaceTextZ(project.spec), 6);
+      expect(part.solid.boundingBox().min[2]).toBeCloseTo(surfaceTextZ(project.spec, part.label), 6);
       expect(kernel.arena.track(part.solid.intersect(result.bodySolid)).volume()).toBeCloseTo(0, 6);
     }
     const bytes = writeThreeMf([

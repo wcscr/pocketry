@@ -46,6 +46,7 @@ repository's contributor and agent instructions; agents cannot accept the CLA.
 ## Guides
 
 - [AI assistant guide](/ai-guide.txt): Human-reviewed bin design, local automation handoff, photo reports, issues, and contributions.
+- [Make a Gridfinity compartment bin](https://pocketry.xyz/guides/gridfinity-compartment-bins/) — start with a plain 2 × 3 bin, then add six compartments, scoops and raised labels. Both examples open in Bin and include 3MF downloads.
 - [Gridfinity bin generator](https://pocketry.xyz/gridfinity-bin-generator/) — trace tool photos for custom cutouts, size plain and divided bins, and choose a print format.
 - [Turn a tool photo into a Gridfinity bin](https://pocketry.xyz/quick-start/)
 - [Searchable sample catalog](https://pocketry.xyz/samples/) — individual sample pages list compatible tools, bin dimensions, previews, editable projects, and 3MF downloads.

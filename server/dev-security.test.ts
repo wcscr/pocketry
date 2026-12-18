@@ -64,6 +64,7 @@ afterAll(async () => {
 
 it.each([
   ["/gridfinity-bin-generator/", "Gridfinity bin generator"],
+  ["/guides/gridfinity-compartment-bins/", "Make a Gridfinity compartment bin"],
   ["/quick-start/", "Turn a tool photo into a Gridfinity bin"],
   ["/samples/", "Pocketry sample projects"],
   ["/samples/wiha-60mm-drivers/", "Wiha 60 mm drivers"],

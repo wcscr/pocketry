@@ -1,5 +1,6 @@
 import { highlightTool } from "@/components/layout/tool-search";
 import { resolveTool } from "@/components/layout/tool-index";
+import { hollowBinSummary } from "@/lib/project/hollow-bin-summary";
 import { hasSmoothBase } from "@shared/gridfinity/peg-bottom";
 import { activeSnapLabelSettings, SNAP_LABEL_PART_ISSUE_CODE, SNAP_LABEL_SOCKET_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
@@ -1023,9 +1024,11 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setSection(null);
         setProjectLibrary(opened.library);
         setProjectRestoreFailed(false);
+        const summary = source === "sample" && doc.spec.fill === "none" ? hollowBinSummary(doc.spec)
+          : `${doc.shapes.length} shape${doc.shapes.length === 1 ? "" : "s"}, ${doc.cutouts.length} pocket${doc.cutouts.length === 1 ? "" : "s"}`;
         toast({
           title: source === "sample" ? "Sample copy saved to Library" : "Backup imported",
-          description: `${doc.shapes.length} shape${doc.shapes.length === 1 ? "" : "s"}, ${doc.cutouts.length} pocket${doc.cutouts.length === 1 ? "" : "s"}. Saved to your library and opened as “${doc.name}”.`,
+          description: `${summary}. Saved to your library and opened as “${doc.name}”.`,
         });
         return true;
       } catch (cause) {

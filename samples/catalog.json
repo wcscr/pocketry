@@ -127,5 +127,49 @@
       { "file": "photos/printed-bin-overhead.jpg", "caption": "5.0 and 2.4 fixtures sorted by shape" },
       { "file": "photos/printed-bin-drawer.jpg", "caption": "Loaded bin in a tool drawer" }
     ]
+  },
+  "plain-bin": {
+    "description": "A 2 × 3 × 4u hollow Gridfinity bin for loose parts. Start here to add dividers or change the size.",
+    "tools": [
+      "Loose hardware",
+      "Small parts"
+    ],
+    "features": [
+      "One open compartment without dividers or tabs",
+      "Gridfinity feet and a standard stacking lip"
+    ],
+    "keywords": [
+      "basic",
+      "empty",
+      "undivided",
+      "parts tray",
+      "2x3"
+    ],
+    "preview": "preview.webp",
+    "compartmentGuide": true
+  },
+  "six-compartment-bin": {
+    "description": "A 2 × 3 × 4u Gridfinity screw organizer with six scoops and editable raised labels.",
+    "tools": [
+      "Metric screws",
+      "Nuts",
+      "Washers"
+    ],
+    "features": [
+      "Two rows and three columns with 1.2 mm dividers",
+      "A scoop and a full-width label tab in each compartment",
+      "M2, M2.5, M3, M4, M5 and M6 lettering in a separate color"
+    ],
+    "keywords": [
+      "hardware",
+      "fasteners",
+      "divided",
+      "2x3",
+      "6 compartments",
+      "labels",
+      "scoops"
+    ],
+    "preview": "preview.webp",
+    "compartmentGuide": true
   }
 }

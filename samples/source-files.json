@@ -1016,12 +1016,50 @@
           "sha256": "08f98e488933a73fddc716998d12300e2e23f83bde626da618398f58bdc5fad7"
         }
       ]
+    },
+    {
+      "directory": "plain-bin",
+      "model": {
+        "file": "plain-bin.3mf",
+        "sha256": "01d89caf7cb8f05e918d02239be044b3dba9215ffe822f9d17fad9a9203fd203"
+      },
+      "project": {
+        "file": "plain-bin.pocketry.json",
+        "sha256": "42079a23d3a5562d656b118ae19da58f284e94cc483a1067dd4e4c8b1a146de7"
+      },
+      "photos": [],
+      "previews": [
+        {
+          "file": "preview.webp",
+          "sha256": "7610033d6e774b656d4c547ec75f14a12de1731aac6e567ba6f3e646adfdbf8c"
+        }
+      ],
+      "source": "Original Pocketry tutorial design. Exported with Pocketry 1.47.2. Preview rendered from the supplied 3MF."
+    },
+    {
+      "directory": "six-compartment-bin",
+      "model": {
+        "file": "six-compartment-bin.3mf",
+        "sha256": "5c28322d4490f457dca5b8e803280bcdb2bf115262c51d77b833a89487224b1c"
+      },
+      "project": {
+        "file": "six-compartment-bin.pocketry.json",
+        "sha256": "213dfeaeb622f003a152a1ff69f4f8e860969cda76faa078da3eb2443705132d"
+      },
+      "photos": [],
+      "previews": [
+        {
+          "file": "preview.webp",
+          "sha256": "606465045f1c0df0e05bac3c205eb9631c5be983a4632b6f58a7c445d9f484d7"
+        }
+      ],
+      "source": "Original Pocketry tutorial design. Exported with Pocketry 1.47.2. Preview rendered from the supplied 3MF."
     }
   ],
   "library": {
     "file": "pocketry-sample-library.json",
-    "projectCount": 18,
-    "description": "All 18 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "fc0177a5c437eb2224797fef4821faf5c20be55c1c0e8e278575c1c4e68b67cc"
+    "projectCount": 20,
+    "description": "All 20 sample project JSONs, included verbatim in Pocketry library-backup format.",
+    "sha256": "52343f825d37f85391bb0218330a3011cc75a39449c1f96d55ca5be8b2b39374"
   }
 }

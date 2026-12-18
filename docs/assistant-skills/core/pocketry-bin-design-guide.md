@@ -3,8 +3,8 @@
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
 1.38.0 (repository wcscr/pocketry, December 11, 2026) and checked against the
-sample library (18 editable projects across 16 example pages, including derived
-variants). Photos document only the pictured revision. Control names
+original 18 sample projects. The library now also includes two unprinted
+compartment tutorial designs. Photos document only the pictured revision. Control names
 below are the app's own labels, in **bold**. If the person's screen shows
 something different, trust their screen and adjust.
 
@@ -365,7 +365,7 @@ cells for an L-shape or other custom outline; **Reset to rectangle** undoes it.
 
 *Rec.:*
 
-- All 18 sample projects (across 16 example pages, including derived variants)
+- The 18 original sample projects and both tutorial bins
   use the stacking lip and Gridfinity feet. Keep the lip on if bins will stack
   or sit among other Gridfinity bins; choose **Flush rim** for a clean drawer
   insert, especially when pockets come close to the walls.
@@ -779,9 +779,9 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   `.pocketry.json` backup (**Export compact copy** / **Export compact
   library** omits undo and redo history); **Import project** opens an editable
   backup. Keep the original photo separately.
-- **Library → Open a sample** and https://pocketry.xyz/samples/ offer 18
-  editable sample designs across 16 example pages (including print photos and
-  derived variants) to start from. Opening a similar sample and swapping in the
+- **Library → Open a sample** and https://pocketry.xyz/samples/ offer 20
+  editable sample designs across 18 example pages (including two unprinted
+  [compartment tutorial examples](https://pocketry.xyz/guides/gridfinity-compartment-bins/)) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
   Direct sample links open an editable copy automatically in an empty editor
   using browser storage. For a connected folder, choose **Open a copy** first.
