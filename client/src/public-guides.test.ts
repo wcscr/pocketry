@@ -13,7 +13,7 @@ const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/sample
 const clientRoot = resolve(import.meta.dirname, "..");
 const generator = "/gridfinity-bin-generator/";
 const guideTitles = {
-  [generator]: "Gridfinity Bin Generator – Plain Bins, Dividers & Tool Cutouts | Pocketry",
+  [generator]: "Gridfinity Bin Generator – Custom Tool Cutouts, Plain Bins & Dividers | Pocketry",
   "/quick-start/": "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry",
   "/samples/": "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry",
 };
@@ -83,9 +83,8 @@ describe("public Pocketry guides", () => {
       expect(guide.querySelector(`nav a[href='${generator}']`)).not.toBeNull();
     }
     for (const region of [".actions", ".workflows", "footer"]) {
-      for (const href of ["/bin#editor", "/#editor"]) {
-        expect(page.querySelector(`${region} a[href='${href}']`)).not.toBeNull();
-      }
+      const editorLinks = page.querySelectorAll(`${region} a[href$="#editor"]`);
+      expect([...editorLinks].map(link => link.getAttribute("href"))).toEqual(["/#editor", "/bin#editor"]);
     }
     for (const route of ["/quick-start/", "/samples/"]) {
       expect(page.querySelector(`main a[href='${route}']`)).not.toBeNull();
