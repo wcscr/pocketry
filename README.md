@@ -110,7 +110,8 @@ follows the tool, choose **Add to Bin**.
 ### 2. Arrange the pockets
 
 In **Bin**, **Add → Add last trace** copies the current calibrated outline into
-the open bin. If a trace doesn’t fit a rectangular Gridfinity bin, review the
+the open bin. For a hollow bin, choose **Solid for pockets** in **Construction**
+first. If a trace doesn’t fit a rectangular Gridfinity bin, review the
 proposed size before adding it. You can rearrange pockets, keep the layout,
 adjust manually, or cancel. A one-time resize leaves **Keep bin size fixed** on.
 

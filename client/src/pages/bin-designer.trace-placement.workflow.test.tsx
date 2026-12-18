@@ -5,7 +5,7 @@ import { BinDesignerPage, EMPTY_PROJECT, clickBinHistory, flushHydration, openSe
 import { PanelProvider } from "@/components/layout/panel-context";
 import { createBasicPocket } from "@/lib/gridfinity/basic-shape";
 import { useBinGeometry } from "@/lib/gridfinity/use-bin-geometry";
-import { loadProjectDoc } from "@/lib/project/persist";
+import { loadProjectDoc, loadProjectLibrary } from "@/lib/project/persist";
 import { ShapeLibraryProvider } from "@/state/shape-library";
 import { useTrace } from "@/state/trace-store";
 import { parseCutoutPlacement } from "@shared/gridfinity/cutout";
@@ -37,6 +37,32 @@ it("asks before outgrowing the default bin, then adds and resizes in one undo st
   clickBinHistory(container, "redo");
   expect(layout().cutouts).toHaveLength(1);
   expect(prompt()).toBeNull();
+});
+
+it.each(["draft", "named", "redirect"])("keeps Redo intact when restoring a stale trace queue (%s)", async kind => {
+  const { shape, cutout } = createBasicPocket("rectangle", { x: -55, y: -10 }, { x: 55, y: 10 }, "trace")!;
+  const before = { spec: EMPTY_PROJECT.spec, cutouts: [], fingerHoles: [] };
+  const after = { ...before, spec: { ...before.spec, gridX: 3 }, cutouts: [cutout] };
+  vi.mocked(loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, shapes: [shape], history: { index: 0, stack: [
+    { doc: before, label: "Start" }, { doc: after, label: "Add tool pocket" },
+  ] } });
+  if (kind !== "draft") vi.mocked(loadProjectLibrary).mockResolvedValue({ activeProjectId: "a",
+    projects: [{ id: "a", name: "Tray", updatedAt: "2026-12-18T12:00:00Z" }] });
+  const key = kind === "draft" ? "draft:before" : kind === "named" ? "project:a" : "project:b";
+  sessionStorage.setItem("pocketry:queued-tools", JSON.stringify([{ ...shape, pendingDestination: { key, name: "Tray" } }]));
+  const { container } = renderPage();
+  await flushHydration();
+  if (kind === "redirect") {
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="queued-destination-changed"] button')!.click());
+    React.act(() => [...prompt()!.querySelectorAll("button")].find(b => b.textContent === "Cancel")!.click());
+  }
+  expect(container.querySelector('[data-testid="queued-destination-changed"]')).toBeNull();
+  expect(prompt()).toBeNull();
+  expect(JSON.parse(sessionStorage.getItem("pocketry:queued-tools")!)).toEqual([]);
+  expect(layout().cutouts).toHaveLength(0);
+  clickBinHistory(container, "redo");
+  expect(layout().cutouts).toEqual([cutout]);
+  expect(layout().shapes).toEqual([shape]);
 });
 
 it.each(["trace-resize", "trace-arrange", "trace-keep-size", "cancel"])("handles a locked occupied bin with %s", async choice => {
@@ -75,7 +101,7 @@ it.each(["trace-resize", "trace-arrange", "trace-keep-size", "cancel"])("handles
   expect(layout().cutouts).toEqual([cutout]);
 });
 
-it.each([false, true])("adds independent copies of the current calibrated trace from Bin, mobile=%s", async mobile => {
+async function renderWithTrace(mobile: boolean) {
   let trace!: ReturnType<typeof useTrace>;
   function Probe() { trace = useTrace(); return null; }
   const { container } = render(<PanelProvider><ShapeLibraryProvider>
@@ -99,6 +125,26 @@ it.each([false, true])("adds independent copies of the current calibrated trace 
       holes: [[{ x: 20, y: 20 }, { x: 20, y: 30 }, { x: 30, y: 30 }, { x: 30, y: 20 }]],
     }] });
   });
+  return { openMenu };
+}
+
+it.each([false, true])("checks the hollow interior before queuing the last trace, mobile=%s", async mobile => {
+  const hollow = { ...EMPTY_PROJECT.spec, fill: "none" as const };
+  vi.mocked(loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: hollow });
+  const { openMenu } = await renderWithTrace(mobile);
+  const add = openMenu();
+  React.act(() => add.click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("Pockets need a solid interior");
+  React.act(() => [...dialog.querySelectorAll("button")].find(button => button.textContent === "Cancel")!.click());
+  expect(prompt()).toBeNull();
+  expect(spec()).toEqual(hollow);
+  expect(layout().cutouts).toHaveLength(0);
+  expect(sessionStorage.getItem("pocketry:queued-tools")).toBeNull();
+});
+
+it.each([false, true])("adds independent copies of the current calibrated trace from Bin, mobile=%s", async mobile => {
+  const { openMenu } = await renderWithTrace(mobile);
   const url = window.location.href;
   for (const count of [1, 2]) {
     const add = openMenu();

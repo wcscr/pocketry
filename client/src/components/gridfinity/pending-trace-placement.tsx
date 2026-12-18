@@ -11,7 +11,7 @@ import { useShapeLibrary } from "@/state/shape-library";
 /** The page mounts this only after restoring the intended destination. Leave
  * arrivals in the recoverable queue and out of autosave until a choice is made. */
 export function PendingTracePlacement({ keepBinSize }: { keepBinSize: boolean }) {
-  const { spec, cutouts, fingerHoles, dispatch } = useBin();
+  const { spec, cutouts, fingerHoles, history, dispatch } = useBin();
   const library = useShapeLibrary();
   const { toast } = useToast();
   const plan = useMemo(() => {
@@ -82,7 +82,11 @@ export function PendingTracePlacement({ keepBinSize }: { keepBinSize: boolean })
 
   if (!plan?.manual) return null;
   const { original, arrange, manual, shapes } = plan;
-  const cancel = () => shapes.forEach(shape => library.removeShape(shape.id));
+  // A trace redirected from another project can share geometry with this
+  // project's undo or redo history. Cancel only the incoming copy.
+  const cancel = () => shapes.forEach(shape => library.removeShape(shape.id, {
+    keepGeometry: history.stack.some(entry => entry.doc.cutouts.some(item => item.shapeId === shape.id)),
+  }));
   const size = ({ gridX, gridY }: Pick<AutoPlaceResult, "gridX" | "gridY">) =>
     `${standardCellSpan(gridX, spec.gridPitch)} × ${standardCellSpan(gridY, spec.gridPitch)}`;
   const fits = !original.overflow || !!arrange;

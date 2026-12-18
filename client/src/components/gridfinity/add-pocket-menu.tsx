@@ -47,7 +47,9 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
         <span className={iconOnly ? "sr-only" : undefined}>{label}</span>{includeFingerAccess && !iconOnly && <ChevronDown className="h-4 w-4" aria-hidden />}
       </AddObjectButton>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="start"
+    {/* Release the menu's pointer lock before a newly opened dialog can
+        be cancelled, even when the user responds immediately. */}
+    <DropdownMenuContent align="start" className="data-[state=closed]:!animate-none"
       onKeyDownCapture={event => { keyboardChoice.current = event.key === "Enter" || event.key === " "; }}
       onPointerDownCapture={() => { keyboardChoice.current = false; }}>
       {(["rectangle", "square", "circle"] as const).map((kind: BasicPocketShape) => {
@@ -63,6 +65,7 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
       <DropdownMenuSeparator />
       <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" disabled={!addLastTrace}
         onSelect={() => {
+          if (spec.fill !== "solid") { setNeedsSolid(true); return; }
           onStart?.();
           addLastTrace?.();
           if (isMobile) setPanelOpen(false);

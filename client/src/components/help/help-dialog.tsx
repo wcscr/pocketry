@@ -161,6 +161,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               material or <strong>Hole</strong> to keep material inside a pocket.
               When the outline looks right, choose <strong>Add to Bin</strong>{" "}
               to copy it to Bin. In Bin, <strong>Add → Add last trace</strong> copies the current calibrated outline again.
+              For a hollow bin, choose <strong>Solid for pockets</strong> in Construction first.
               If it doesn’t fit a rectangular Gridfinity bin, choose how to make room or cancel.
               Objects traced together keep their relative positions unless you choose to rearrange them.
               Holes remain separate objects in Bin. Select one to move, resize, edit its contour, or remove it.

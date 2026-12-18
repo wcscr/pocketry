@@ -441,7 +441,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setFolderProject(saved.folderDraft ?? null);
         setDraftName(doc.name ?? null);
         setKeepBinSize(doc.keepBinSize ?? false);
-        if (!browsing) library.mergeShapes(doc.shapes);
+        if (!browsing) library.mergeShapes(doc.shapes, saved.activeProjectId);
         dispatch({
           type: "HYDRATE",
           materials: doc.materials,
