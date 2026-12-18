@@ -146,11 +146,12 @@ describe("App", () => {
       expect(settingsButton?.querySelector('span[aria-label]')).toBeNull();
     }
   });
-  it.each(["desktop", "mobile"])("offers private, email, and GitHub feedback from the %s header", mode => {
+  it.each(["desktop", "mobile", "large text"])("offers private, email, and GitHub feedback from the %s header", mode => {
     const matchMedia = window.matchMedia;
     vi.stubGlobal("matchMedia", (query: string) => ({
       ...matchMedia(query),
-      matches: mode === "mobile" && query.includes("max-width"),
+      // A tablet with large text can fit the desktop workspace but not its full header.
+      matches: mode === "large text" ? query === "(width < 48rem)" : mode === "mobile" && query.includes("max-width"),
     }));
     renderApp();
     expect(document.querySelector('a[href="mailto:pocketryapp@gmail.com"]')).toBeNull();
