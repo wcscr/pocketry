@@ -100,7 +100,8 @@ h1 {
 .actions a:hover { border-color: var(--ink); box-shadow: 0 2px 3px #17212d1f; }
 .note { font-size: 0.9rem; }
 .tutorial {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.6rem;
@@ -108,6 +109,7 @@ h1 {
   font-size: 0.95rem;
   font-weight: 600;
 }
+.tutorial + .tutorial { margin-top: 0; }
 .tutorial span { color: var(--text); font-size: 0.875rem; font-weight: 400; }
 .tutorial:hover { color: var(--ink); }
 .workflows, .questions, .examples .wrap { padding-block: clamp(2.5rem, 5vw, 4.5rem); }

@@ -48,8 +48,11 @@ describe("public Pocketry guides", () => {
     const tutorial = landing.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
     expect(tutorial?.textContent).toContain("Watch the YouTube tutorial");
     expect(tutorial?.textContent).toContain("10:41");
-    for (const anchor of [shortcut, link, tutorial]) {
-      expect(anchor?.getAttribute("href")).toBe(video);
+    const short = landing.querySelector<HTMLAnchorElement>('main a[href="https://www.youtube.com/shorts/VySyX1KOaI4"]');
+    expect(short?.textContent).toContain("Watch the YouTube Short");
+    expect(short?.nextElementSibling).toBe(tutorial);
+    expect(shortcut?.getAttribute("href")).toBe(video);
+    for (const anchor of [shortcut, link, tutorial, short]) {
       expect(anchor?.target).toBe("_blank");
       expect(anchor?.relList.contains("noopener")).toBe(true);
       expect(anchor?.relList.contains("noreferrer")).toBe(true);
