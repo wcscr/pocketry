@@ -140,6 +140,9 @@ describe("BinDesignerPage", () => {
         React.act(() => batch.forEach((i, offset) => library.addShape(shapes[i], {mode:"mm",value:12+i}, undefined,
           {batchId:`photo-${batch[0]}`,center:{x:offset*200,y:0}})));
         await flushHydration();
+        // Keep the sparse photo layout so the later compact action still has work to do.
+        const resize = document.querySelector<HTMLButtonElement>('[data-testid="trace-resize"]');
+        if (resize) React.act(() => resize.click());
         const [currentSpec, , currentLayout] = vi.mocked(useBinGeometry).mock.lastCall!;
         expect(validateLayout(currentSpec, currentLayout!.cutouts, new Map(shapes.map(shape => [shape.id, shape]))).filter(issue => issue.code === "cutout-overlap")).toEqual([]);
       }

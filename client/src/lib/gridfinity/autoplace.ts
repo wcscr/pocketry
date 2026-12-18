@@ -744,6 +744,9 @@ export function autoArrangeLayout(
   fingerHoles: readonly FingerHole[] = [],
   baseSpec?: BinSpec,
   fixedGrid?: BinSizeSpec,
+  // Rectangular previews need the packed positions only. Avoid testing every
+  // boundary cell for removal when the caller will keep the full rectangle.
+  footprintMode: "trim" | "rectangle" = "trim",
 ): AutoArrangeResult | null {
   const items: ArrangeItem[] = [];
   for (const cutout of cutouts) {
@@ -838,7 +841,7 @@ export function autoArrangeLayout(
           ? {
               // Fixed bins retain their footprint. Arbitrary millimetre sizes
               // cannot be converted into a trimmed grid-cell footprint.
-              footprint: fixedGrid ? baseSpec!.footprint : trimFootprintToPlacements(
+              footprint: fixedGrid ? baseSpec!.footprint : footprintMode === "rectangle" ? arrangedSpec.footprint : trimFootprintToPlacements(
                 placed,
                 shapesById,
                 arrangedSpec,

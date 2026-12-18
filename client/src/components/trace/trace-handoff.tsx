@@ -4,25 +4,22 @@ import { useLocation } from "wouter";
 import { exportScale } from "@/lib/export/scale";
 import { traceObjects } from "@/lib/gridfinity/trace-objects";
 import { normalizeTracedShapeWithPlacement } from "@/lib/gridfinity/traced-shape";
-import { useShapeLibrary } from "@/state/shape-library";
+import { useShapeLibrary, type PendingDestination } from "@/state/shape-library";
 import { hasPendingManualCalibration, useTrace } from "@/state/trace-store";
 import { useProjectActivity } from "@/state/project-activity";
 import { useToast } from "@/hooks/use-toast";
 
-/** Place pockets to the destination bin's floor; depth can be edited in Bin. */
-export function useTraceHandoff(onCanvasInteraction?: () => void) {
+/** Both workspaces copy the current calibrated draft, including its editable
+ * curves, separate holes and photo spacing. Each request gets fresh ids. */
+export function useQueueTrace() {
   const trace = useTrace();
-  const destination = useProjectActivity();
   const library = useShapeLibrary();
   const { toast } = useToast();
-  const [, navigate] = useLocation();
-  const adding = useRef(false);
   const scale = exportScale(trace.calibration, trace.imageSize.height);
-  const destinationReady = !destination || (destination.status !== "loading" && destination.status !== "error");
-  const ready = destinationReady && !!scale.mmPerPx && trace.outline.length > 0
+  const ready = !!scale.mmPerPx && trace.outline.length > 0
     && !trace.pendingAutoCalibration && !hasPendingManualCalibration(trace) && !trace.processing;
-  const addToBin = () => {
-    if (!ready || adding.current) return;
+  const queueTrace = (target?: PendingDestination) => {
+    if (!ready) return false;
     const names = new Set(library.shapes.map(shape => shape.name));
     let number = 1;
     const parts = traceObjects(trace.outline, trace.curves);
@@ -40,10 +37,8 @@ export function useTraceHandoff(onCanvasInteraction?: () => void) {
         description: "One or more contours are too small or collapsed to form a valid pocket. Adjust the outline or remove tiny contours and try again.",
         variant: "destructive",
       });
-      return;
+      return false;
     }
-    adding.current = true;
-    const target = destination ? { key: destination.destinationKey ?? `project:${destination.activeProjectId}`, name: destination.name ?? "Untitled project" } : undefined;
     for (const entry of shapes) {
       if (!entry) continue;
       const shape = { ...entry.shape, traceMarginMm: trace.margin ?? 0 };
@@ -51,6 +46,23 @@ export function useTraceHandoff(onCanvasInteraction?: () => void) {
         { batchId: shapes[0]!.shape.id, center: entry.center, ...(entry.role ? { role: entry.role } : {}) });
       else library.addShape(shape, { mode: "to-floor" }, target);
     }
+    return true;
+  };
+  return { ready, queueTrace };
+}
+
+/** Navigate only for a handoff started in Trace. */
+export function useTraceHandoff(onCanvasInteraction?: () => void) {
+  const trace = useQueueTrace();
+  const destination = useProjectActivity();
+  const [, navigate] = useLocation();
+  const adding = useRef(false);
+  const ready = trace.ready && destination?.status !== "loading" && destination?.status !== "error";
+  const addToBin = () => {
+    if (!ready || adding.current) return;
+    const target = destination ? { key: destination.destinationKey ?? `project:${destination.activeProjectId}`, name: destination.name ?? "Untitled project" } : undefined;
+    if (!trace.queueTrace(target)) return;
+    adding.current = true;
     onCanvasInteraction?.();
     navigate("/bin");
   };

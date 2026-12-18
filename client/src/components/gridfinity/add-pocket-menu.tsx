@@ -1,10 +1,10 @@
 import { activeSnapLabelSettings, SNAP_LABEL_MAX_COUNT } from "@shared/gridfinity/snap-label";
 import { useExperimentalFeatures } from "@/state/experimental-features";
-import { useRef, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { SvgPocketDialog } from "./svg-pocket-dialog";
 import { BasicPocketDialog } from "./basic-pocket-dialog";
 import { HollowPocketDialog } from "./hollow-pocket";
-import { ChevronDown, CircleDot, Circle, RectangleHorizontal, Square, Type, Upload } from "lucide-react";
+import { ChevronDown, ScanLine, CircleDot, Circle, RectangleHorizontal, Square, Type, Upload } from "lucide-react";
 import { AddObjectButton } from "./add-object-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BASIC_POCKET_LABELS, type BasicPocketDraft, type BasicPocketShape } from "@/lib/gridfinity/basic-shape";
@@ -14,11 +14,15 @@ import { useHasTouchInput, useIsMobile } from "@/hooks/use-mobile";
 import { useAddSurfaceText } from "./use-add-surface-text";
 import { useAddFingerAccess } from "./use-add-finger-access";
 
+/** The open designer owns the destination for every Add menu. */
+export const AddLastTrace = createContext<(() => void) | null>(null);
+
 /** Pocket picker with optional object actions for the compact toolbar. */
 export function AddPocketMenu({ label = "Add pocket", className, onStart, testId = "button-add-pocket", includeFingerAccess = false, iconOnly = false }: {
   label?: string; className?: string; onStart?: () => void; testId?: string; includeFingerAccess?: boolean; iconOnly?: boolean;
 }): JSX.Element {
   const { spec, dispatch } = useBin();
+  const addLastTrace = useContext(AddLastTrace);
   const addSurfaceText = useAddSurfaceText(onStart);
   const { enabled: experimentalEnabled } = useExperimentalFeatures();
   const snap = spec.fill === "none" ? activeSnapLabelSettings(spec) : undefined;
@@ -57,6 +61,14 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
         }}><Icon className="mr-2 h-4 w-4" />{BASIC_POCKET_LABELS[kind]}{includeFingerAccess ? " pocket" : ""}</DropdownMenuItem>;
       })}
       <DropdownMenuSeparator />
+      <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" disabled={!addLastTrace}
+        onSelect={() => {
+          onStart?.();
+          addLastTrace?.();
+          if (isMobile) setPanelOpen(false);
+        }}>
+        <ScanLine className="mr-2 h-4 w-4" />Add last trace
+      </DropdownMenuItem>
       <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" onSelect={() => { onStart?.(); setSvgOpen(true); }}>
         <Upload className="mr-2 h-4 w-4" />Import SVG pocket
       </DropdownMenuItem>

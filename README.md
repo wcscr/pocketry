@@ -108,7 +108,12 @@ follows the tool, choose **Add to Bin**.
 
 ### 2. Arrange the pockets
 
-In **Bin**, set **Bin size** (the example is **4 × 4 cells**, **6.5u** high).
+In **Bin**, **Add → Add last trace** copies the current calibrated outline into
+the open bin. If a trace doesn’t fit a rectangular Gridfinity bin, review the
+proposed size before adding it. You can rearrange pockets, keep the layout,
+adjust manually, or cancel. A one-time resize leaves **Keep bin size fixed** on.
+
+Set **Bin size** (the example is **4 × 4 cells**, **6.5u** high).
 Arrange pockets in **Layout**, add finger access, and set depths. Choose
 **Construction → Base & mounting → Bottom → Flat bottom** for a standalone bin.
 To add vector artwork, use **Add pocket → Import SVG pocket** with a closed SVG.

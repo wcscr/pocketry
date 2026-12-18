@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.48.0 — 2026-12-18
+
+- Bin’s **Add last trace** copies the current calibrated outline without leaving the designer.
+- When a trace doesn’t fit a rectangular Gridfinity bin, review sizing and arrangement options before adding it. A one-time resize preserves the size lock.
+
 ## 1.47.1 — 2026-12-17
 
 - Updated page titles and descriptions for basic Gridfinity bins and custom tool cutouts. Trace and Bin tabs keep the project name once you give it one.
