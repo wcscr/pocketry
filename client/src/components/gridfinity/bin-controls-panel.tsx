@@ -1872,7 +1872,7 @@ export function BinControlsPanel({
           {!isJig && (spec.arbitrarySizeMm ? <div className="flex items-center justify-between gap-3">
             <SettingLabel label={`Keep ${bodyNoun} size fixed`} hint={`Arbitrary sizes always keep the entered dimensions. Change the millimeter fields or use Fit ${bodyNoun} to contents to resize.`} />
             <Switch checked disabled aria-label={`Keep ${bodyNoun} size fixed`} />
-          </div> : <FeatureSwitch label={`Keep ${bodyNoun} size fixed`} description="Adding tools keeps these dimensions. Tools that do not fit stay visible for adjustment." checked={keepBinSize} onChange={(fixed) => onKeepBinSizeChange?.(fixed)} />)}
+          </div> : <FeatureSwitch label={`Keep ${bodyNoun} size fixed`} description="Adding tools keeps these dimensions. If a trace doesn’t fit a rectangular bin, you can approve a one-time resize." checked={keepBinSize} onChange={(fixed) => onKeepBinSizeChange?.(fixed)} />)}
           {showPreviewBusy && (
             <div
               className="flex items-center gap-1.5 rounded-md border border-blue-500/25 bg-blue-500/10 px-2.5 py-1.5 text-xs font-medium text-blue-800 dark:text-blue-100"

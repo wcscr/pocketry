@@ -18,7 +18,7 @@ import { useExperimentalFeatures } from "@/state/experimental-features";
 import { ToastAction } from "@/components/ui/toast";
 import { usePocketGeometry } from "@/hooks/use-pocket-geometry";
 import { Box, History, Redo2, Undo2 } from "lucide-react";
-import { defaultPocketFloorThicknessMm, pocketName, resolvePocketDepth } from "@shared/gridfinity/cutout";
+import { pocketName, resolvePocketDepth } from "@shared/gridfinity/cutout";
 import { binWallThicknessMm, defaultBinWallThicknessMm } from "@shared/gridfinity/standard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -60,11 +60,10 @@ import {
 import { placementFootprint } from "@shared/gridfinity/cutout";
 import { SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM, type SurfaceFitCheckStyle } from "@shared/gridfinity/fit-check";
 
-import {
-  autoArrangeLayout,
-  autoPlaceFresh,
-  autoPlaceIncremental,
-} from "@/lib/gridfinity/autoplace";
+import { autoArrangeLayout } from "@/lib/gridfinity/autoplace";
+import { AddLastTrace } from "@/components/gridfinity/add-pocket-menu";
+import { PendingTracePlacement } from "@/components/gridfinity/pending-trace-placement";
+import { useQueueTrace } from "@/components/trace/trace-handoff";
 import {
   binDimensionsMm,
   EXPORT_QUALITY,
@@ -442,7 +441,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setFolderProject(saved.folderDraft ?? null);
         setDraftName(doc.name ?? null);
         setKeepBinSize(doc.keepBinSize ?? false);
-        if (!browsing) library.mergeShapes(doc.shapes);
+        if (!browsing) library.mergeShapes(doc.shapes, saved.activeProjectId);
         dispatch({
           type: "HYDRATE",
           materials: doc.materials,
@@ -618,67 +617,15 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     return target && target.key !== restoredDestination;
   });
 
-  // Consume shapes freshly arrived from the trace workspace: auto-place them
-  // (incrementally when the bin already has arranged pockets) and make sure
-  // the bin is solid — pockets need material.
-  useEffect(() => {
-    if (browsing || !bin.hydrated || projectRestoreFailed || projectBusy || pendingDestinationChanged) return;
-    const pendingIds = library.consumePending();
-    if (pendingIds.length === 0) return;
-    const newShapes = library.shapes.filter((shape) => pendingIds.includes(shape.id) && !cutouts.some((cutout) => cutout.shapeId === shape.id));
-    if (newShapes.length === 0) return;
-
-    const shapesById = new Map(library.shapes.map((shape) => [shape.id, shape]));
-    const result =
-      cutouts.length === 0 && !fixedBinSize
-        ? autoPlaceFresh(newShapes, spec.lip, spec.gridPitch, library.pendingPlacements)
-        : autoPlaceIncremental(newShapes, {
-            spec,
-            lip: spec.lip,
-            gridPitch: spec.gridPitch,
-            gridX: spec.gridX,
-            gridY: spec.gridY,
-            existing: cutouts,
-            keepBinSize: fixedBinSize,
-            shapesById,
-            placements: library.pendingPlacements,
-          });
-
-    const gridX = fixedBinSize ? spec.gridX : Math.max(result.gridX, cutouts.length > 0 ? spec.gridX : 0);
-    const gridY = fixedBinSize ? spec.gridY : Math.max(result.gridY, cutouts.length > 0 ? spec.gridY : 0);
-    dispatch({
-      type: "ADD_PLACED",
-      cutouts: result.cutouts.map(cutout => {
-        const chosen = library.pendingDepths[cutout.shapeId];
-        if (library.pendingPlacements[cutout.shapeId]?.role === "hole") return { ...cutout, role: "hole" as const,
-          depth: { mode: "through" as const }, cornerRoundMm: 0, topFilletMm: 0, bottomFilletMm: 0 };
-        // Resolve defaults against the loaded bin, including older queued tools
-        // that have no depth choice yet.
-        return { ...cutout, depth: !chosen || chosen.mode === "unset" || chosen.mode === "to-floor"
-          ? { mode: "remaining" as const, floorThicknessMm: defaultPocketFloorThicknessMm(spec) }
-          : chosen };
-      }),
-      gridX,
-      gridY,
-      // Automatic placement chooses the smallest rectangular Gridfinity bin.
-      // Irregular footprints require the explicit footprint editor.
-      footprint: fixedBinSize ? spec.footprint : { kind: "rectangle" },
-    });
-    if (gridX !== spec.gridX || gridY !== spec.gridY) toast({ title: "Bin resized for new tools", description: "Undo restores the previous layout. Turn on Keep bin size fixed to prevent automatic growth." });
-    if (spec.fill !== "solid") {
-      dispatch({ type: "PATCH_SPEC", patch: { fill: "solid" } });
+  const trace = useQueueTrace();
+  const canPlaceTrace = !browsing && bin.hydrated && !projectRestoreFailed && !projectBusy && !pendingDestinationChanged;
+  const addLastTrace = canPlaceTrace && trace.ready && !library.pendingIds.length && saveStatus !== "error" ? () => {
+    // An unnamed draft's fingerprint changes with edits made since hydration.
+    if (trace.queueTrace({ key: destinationKey, name: currentProjectName ?? "Untitled project" })) {
+      setRestoredDestination(destinationKey);
+      dispatch({ type: "SET_EDITOR_MODE", editorMode: "placement" });
     }
-    if (result.overflow) {
-      toast({
-        title: "Tool does not fit",
-        description:
-          fixedBinSize ? "The bin size is fixed. Move the highlighted tools, reduce their size, or enlarge the bin." : "Even the largest bin cannot hold this layout — check the trace's scale.",
-        variant: "destructive",
-      });
-    }
-    // Pending arrivals and hydration are the triggers; the rest reads fresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browsing, library.pendingIds, library.pendingDestinations, bin.hydrated, projectRestoreFailed, projectBusy, pendingDestinationChanged]);
+  } : null;
 
   // Only the shapes the layout references ride along to the worker.
   const layout = useMemo(() => {
@@ -1621,6 +1568,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
 
   return (
     <GoToInterior.Provider value={() => { setPanelOpen(true); setSettingsSectionRequest({ ...solidInteriorTarget }); }}>
+    <AddLastTrace.Provider value={addLastTrace}>
+    {canPlaceTrace && library.pendingIds.length > 0 && <PendingTracePlacement keepBinSize={keepBinSize} />}
     <BinEditingWorkspace
       onObjectProperties={kind => {
         if (!inspectorPrototype || isMobile) setSettingsSectionRequest({ id: (kind === "pocket" || kind === "hole") ? "bin-settings-pockets" : kind === "finger" ? "bin-settings-finger-holes" : "bin-settings-text" });
@@ -1924,6 +1873,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         </div>
       }
     />
+    </AddLastTrace.Provider>
     </GoToInterior.Provider>
   );
 }

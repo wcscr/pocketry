@@ -26,6 +26,7 @@ import {
 } from "@shared/gridfinity/project";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { folderDraftSchema, type FolderDraft, type FolderDraftMatch } from "./browser-folder";
+import { isSavedTrace } from "./destination";
 
 /**
  * Project persistence over IndexedDB (`idb-keyval`, Apache-2.0).
@@ -438,7 +439,7 @@ export async function saveProjectDocResult(
   expectedProjectId?: string | null,
 ): Promise<ProjectSaveResult> {
   try {
-    await mutateLibrary(async (library, tx) => {
+    const projectId = await mutateLibrary(async (library, tx) => {
       // A delayed write belongs to the project that scheduled it, even if a
       // different project has since become active. Check inside the queue.
       if (expectedProjectId !== undefined && library.activeProjectId !== expectedProjectId) {
@@ -452,16 +453,15 @@ export async function saveProjectDocResult(
       const previousDoc = parseProjectDoc(previous);
       const unchanged = previousDoc && restoredDocumentKey(previousDoc) === restoredDocumentKey(doc);
       if (!library.activeProjectId) {
-        if (unchanged) return;
-        tx.setWorkingCopy(doc, tx.folderDraft, tx.folderSaveRequest);
-        return;
+        if (!unchanged) tx.setWorkingCopy(doc, tx.folderDraft, tx.folderSaveRequest);
+        return null;
       }
       const index = library.projects.findIndex(
         (project) => project.id === library.activeProjectId,
       );
       if (index < 0) throw new ProjectStorageConflictError();
       const savedDoc = parseProjectDoc(library.projects[index].doc);
-      if (unchanged && savedDoc && restoredDocumentKey(savedDoc) === restoredDocumentKey(doc)) return;
+      if (unchanged && savedDoc && restoredDocumentKey(savedDoc) === restoredDocumentKey(doc)) return library.activeProjectId;
       const projects = [...library.projects];
       projects[index] = {
         ...projects[index],
@@ -470,15 +470,18 @@ export async function saveProjectDocResult(
       };
       tx.setWorkingCopy(doc, undefined, tx.folderSaveRequest);
       tx.set(PROJECT_LIBRARY_KEY, { ...library, projects });
+      return library.activeProjectId;
     });
-    // Clear only queued shapes whose placements have reached durable storage.
+    // Pending arrivals are excluded from the project until placement. Keep
+    // recovery intact until the save succeeds, including an Undo before save.
     try {
       const queued: unknown = JSON.parse(sessionStorage.getItem("pocketry:queued-tools") ?? "[]");
-      if (Array.isArray(queued)) {
-        const placedIds = new Set(doc.cutouts.map((cutout) => cutout.shapeId));
+      if (Array.isArray(queued) && queued.length) {
+        const ids = new Set(doc.shapes.map(shape => shape.id));
         const remaining = queued.filter((shape: unknown) =>
           typeof shape !== "object" || shape === null || !("id" in shape) ||
-          typeof shape.id !== "string" || !placedIds.has(shape.id),
+          typeof shape.id !== "string" || !isSavedTrace(ids, projectId, shape.id,
+            "pendingDestination" in shape ? shape.pendingDestination : undefined),
         );
         sessionStorage.setItem("pocketry:queued-tools", JSON.stringify(remaining));
       }

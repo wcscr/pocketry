@@ -10,6 +10,7 @@ import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import airdusterV9 from "@shared/gridfinity/fixtures/airduster-v9.pocketry.json";
 import ryobiReloadFixture from "@shared/gridfinity/fixtures/ryobi-split-reload.pocketry.json";
 import { prepareProjectExport } from "./export";
+import { createBasicPocket } from "@/lib/gridfinity/basic-shape";
 
 const memory = new Map<string, unknown>();
 vi.mock("idb-keyval", () => ({
@@ -69,6 +70,28 @@ afterEach(() => {
 });
 
 describe("current project persistence", () => {
+  it.each([false, true])("retires a trace undone before autosave only once its redo is durable (named=%s)", async named => {
+    const projectId = named ? (await saveProjectToLibrary(DOC, "Tools", null)).activeProjectId : null;
+    const { shape, cutout } = createBasicPocket("rectangle", { x: -55, y: -10 }, { x: 55, y: 10 }, "trace")!;
+    const before = { spec: DOC.spec, cutouts: [], fingerHoles: [] };
+    const after = { ...before, spec: WIDE_DOC.spec, cutouts: [cutout] };
+    const stack = [{ doc: before, label: "Start" }, { doc: after, label: "Add tool pocket" }];
+    const doc = { ...DOC, ...(named && { name: "Tools" }), shapes: [shape] };
+    const queued = { ...shape, pendingDestination: { key: projectId ? `project:${projectId}` : "draft:before", name: "Tools" } };
+    const waiting = { ...shape, id: "waiting", pendingDestination: { key: "project:other", name: "Other" } };
+    const storage = new Map([["pocketry:queued-tools", JSON.stringify([queued, waiting])]]);
+    vi.stubGlobal("sessionStorage", { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
+    try {
+      const save = createDebouncedProjectSaver();
+      save({ ...doc, ...after, history: { index: 1, stack } }, projectId);
+      save({ ...doc, history: { index: 0, stack } }, projectId);
+      expect(JSON.parse(storage.get("pocketry:queued-tools")!)).toEqual([queued, waiting]);
+      expect(await save.flush()).toBe(true);
+      expect(JSON.parse(storage.get("pocketry:queued-tools")!)).toEqual([waiting]);
+      expect(await loadProjectDoc()).toMatchObject({ cutouts: [], shapes: [shape], history: { index: 0, stack } });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("opens a linked design as a draft without changing saved library entries", async () => {
     const saved = await saveProjectToLibrary(DOC, "Saved tray", null);
     const original = await exportProjectLibrary();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.48.0 — 2026-12-18
+
+- Bin’s **Add last trace** copies the current calibrated outline without leaving the designer.
+- When a trace doesn’t fit a rectangular Gridfinity bin, review sizing and arrangement options before adding it. A one-time resize preserves the size lock.
+- Undoing a traced pocket before autosave now keeps it undone after reload and available for Redo.
+
 ## 1.47.2 — 2026-12-17
 
 - Added a [Gridfinity bin generator guide](https://pocketry.xyz/gridfinity-bin-generator/) with bin sizing, dividers, photo cutouts and editable print examples. Choose Bin or Trace to open the editor directly.
