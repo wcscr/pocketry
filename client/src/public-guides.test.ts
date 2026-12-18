@@ -11,7 +11,13 @@ import { buildPublicSampleFiles } from "../../server/sample-catalog";
 const site = "https://pocketry.xyz";
 const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/samples/";
 const clientRoot = resolve(import.meta.dirname, "..");
-const guides = ["/quick-start/", "/samples/"];
+const generator = "/gridfinity-bin-generator/";
+const guideTitles = {
+  [generator]: "Gridfinity Bin Generator – Custom Tool Cutouts, Plain Bins & Dividers | Pocketry",
+  "/quick-start/": "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry",
+  "/samples/": "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry",
+};
+const guides = Object.keys(guideTitles);
 const read = (file: string) => readFileSync(resolve(clientRoot, file), "utf8");
 const built = buildPublicSampleFiles(resolve(clientRoot, ".."));
 const parseHtml = (html: string) => new DOMParser().parseFromString(html, "text/html");
@@ -31,20 +37,36 @@ describe("public Pocketry guides", () => {
     }
   });
 
-  it("links the first-bin video from both the quick start and README", () => {
+  it("links the first-bin video from the generator, quick start and README", () => {
     const video = "https://youtu.be/0zuNKlrABJk";
     const guide = parseHtml(read("public/quick-start/index.html"));
     const shortcut = guide.querySelector<HTMLAnchorElement>('header nav a[href="https://github.com/wcscr/pocketry"] + a');
     expect(shortcut?.textContent).toBe("Tutorial");
     const link = guide.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
     expect(link?.textContent).toContain("TUTORIAL: Your first Gridfinity bin");
-    for (const anchor of [shortcut, link]) {
-      expect(anchor?.getAttribute("href")).toBe(video);
+    const landing = parseHtml(read(`public${generator}index.html`));
+    const tutorial = landing.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
+    expect(tutorial?.textContent).toContain("Watch the YouTube tutorial");
+    expect(tutorial?.textContent).toContain("10:41");
+    const short = landing.querySelector<HTMLAnchorElement>('main a[href="https://www.youtube.com/shorts/VySyX1KOaI4"]');
+    expect(short?.textContent).toContain("Watch the YouTube Short");
+    expect(short?.nextElementSibling).toBe(tutorial);
+    expect(shortcut?.getAttribute("href")).toBe(video);
+    for (const anchor of [shortcut, link, tutorial, short]) {
       expect(anchor?.target).toBe("_blank");
       expect(anchor?.relList.contains("noopener")).toBe(true);
       expect(anchor?.relList.contains("noreferrer")).toBe(true);
     }
     expect(read("../README.md")).toContain(`[TUTORIAL: Your first Gridfinity bin](${video})`);
+  });
+
+  it("links directly to both baseplate generators from the drawer FAQ", () => {
+    const landing = parseHtml(read(`public${generator}index.html`));
+    const question = [...landing.querySelectorAll("summary")].find(el => el.textContent === "Where do I get a baseplate?");
+    const answer = question?.closest("details");
+    expect(answer?.textContent).toContain("doesn’t plan drawer layouts or generate baseplates");
+    expect(answer?.querySelector('a[href="https://gridfinity.perplexinglabs.com/pr/gridfinity-rebuilt/0/1"]')?.textContent).toBe("Perplexing Labs");
+    expect(answer?.querySelector('a[href="https://gridfinitylayouttool.com/baseplate"]')?.textContent).toBe("Gridfinity Layout Tool");
   });
 
   it("matches the editor's current fit, export and backup choices", () => {
@@ -57,13 +79,41 @@ describe("public Pocketry guides", () => {
     expect(sampleIndex().body.textContent).toContain("Download editable backup");
     expect(sampleIndex().body.textContent).toContain("Import library");
   });
-  it.each(guides)("serves indexable guide content and editor links at %s", (route) => {
+  it("connects the generator to both editors, the photo guide and editable print examples", () => {
+    const page = parseHtml(read(`public${generator}index.html`));
+    const quickStart = parseHtml(read("public/quick-start/index.html"));
+    for (const guide of [quickStart, sampleIndex()]) {
+      expect(guide.querySelector(`nav a[href='${generator}']`)).not.toBeNull();
+    }
+    for (const region of [".actions", ".workflows", "footer"]) {
+      const editorLinks = page.querySelectorAll(`${region} a[href$="#editor"]`);
+      expect([...editorLinks].map(link => link.getAttribute("href"))).toEqual(["/#editor", "/bin#editor"]);
+    }
+    for (const route of ["/quick-start/", "/samples/"]) {
+      expect(page.querySelector(`main a[href='${route}']`)).not.toBeNull();
+    }
+    const examples = page.querySelectorAll<HTMLAnchorElement>(".gallery a");
+    expect(examples.length).toBeGreaterThan(0);
+    for (const example of examples) {
+      const route = example.getAttribute("href")!;
+      const sample = parseHtml(built.get(`${route.slice(1)}index.html`)!);
+      expect(sample.querySelector("a.open-sample")).not.toBeNull();
+    }
+    for (const image of page.querySelectorAll<HTMLImageElement>("main img")) {
+      const src = image.getAttribute("src");
+      expect(src?.startsWith(generator)).toBe(true);
+      expect(existsSync(resolve(clientRoot, `public${src}`))).toBe(true);
+      expect(image.alt).toBeTruthy();
+    }
+  });
+
+  it.each(Object.entries(guideTitles))("serves indexable guide content and editor links at %s", (route, title) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
-    expect(guide.title).toBe(route === "/samples/"
-      ? "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry"
-      : "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry");
-    expect(guide.querySelector("main > h1")?.textContent).toBeTruthy();
-    expect(guide.querySelector("main a[href='/bin']")).not.toBeNull();
+    expect(guide.title).toBe(title);
+    expect(guide.querySelectorAll("main h1")).toHaveLength(1);
+    expect(guide.querySelector("main h1")?.textContent).toBeTruthy();
+    const binHref = route === generator ? "/bin#editor" : "/bin";
+    expect(guide.querySelector(`main a[href='${binHref}']`)).not.toBeNull();
     expect([...guide.querySelectorAll("script")].map(script => script.getAttribute("src")))
       .toEqual(route === "/samples/" ? ["/sample-search.js"] : []);
     expect(guide.querySelector("meta[name='description']")?.getAttribute("content"))
@@ -82,7 +132,7 @@ describe("public Pocketry guides", () => {
     expect(read("public/robots.txt")).toContain(`Sitemap: ${site}/sitemap.xml`);
   });
 
-  it("lists every bundled sample and links to its original editable project and print model", () => {
+  it("links every sample and variant to the same editor and downloads on the list and detail pages", () => {
     const index = sampleIndex();
     const rows = [...index.querySelectorAll(".sample-list > li")];
     expect(rows).toHaveLength(sampleLibrary.projects.length);
@@ -98,7 +148,6 @@ describe("public Pocketry guides", () => {
         const detail = parseHtml(built.get(`${route.slice(1)}index.html`)!);
         expect(detail.querySelector("h1")?.textContent).toBe(names.get(id));
         expect(detail.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
-        expect(detail.querySelector(".open-sample")?.getAttribute("href")).toBe(`/bin?sample=${id}`);
         expect(detail.querySelector("script")).toBeNull();
         const detailImages = [...detail.querySelectorAll("figure img")].map(img => img.getAttribute("src")!);
         const [preview] = detailImages;
@@ -116,10 +165,12 @@ describe("public Pocketry guides", () => {
           expect(existsSync(resolve(clientRoot, "../samples", directory, file))).toBe(true);
           return `${rawSamples}${directory}/${file}`;
         });
-        expect([...row!.querySelectorAll(".links a")].map(link => link.getAttribute("href"))).toEqual(expected);
-        expect([...detail.querySelectorAll("main .links a:not(.open-sample)")].map(link => link.getAttribute("href"))).toEqual(
-          expected,
-        );
+        for (const container of [row!, detail.querySelector("main")!]) {
+          const links = [...container.querySelectorAll(".links a")];
+          expect(links.map(link => link.getAttribute("href"))).toEqual([`/bin?sample=${id}`, ...expected]);
+          expect(links[0].textContent).toBe("Open in Pocketry");
+          expect(links[0].getAttribute("aria-label")).toContain(names.get(id));
+        }
       }
     }
   });

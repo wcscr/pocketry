@@ -61,7 +61,12 @@ export function AppWelcome(): JSX.Element {
   const linkedEntry = bin && (params.has("sample") || params.has("source") || new URLSearchParams(window.location.hash.slice(1)).has("source"));
   // Defer the notice on direct links and never interrupt an edit later in the session.
   const [upgrade] = useState(() => noticeOnly && !wasDismissed(LIBRARY_NOTICE_KEY) && (location === "/" || bin) && !linkedEntry);
-  const [dismissed, setDismissed] = useState(() => noticeOnly && !upgrade && (!onPhone || wasDismissed(MOBILE_NOTICE_KEY)));
+  const [dismissed, setDismissed] = useState(() => {
+    // The guide already offered a workspace choice. Skip entry prompts for
+    // this visit only, without recording unseen notices as dismissed.
+    if ((bin || location === "/") && window.location.hash === "#editor") return true;
+    return noticeOnly && !upgrade && (!onPhone || wasDismissed(MOBILE_NOTICE_KEY));
+  });
   const hasOpened = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);

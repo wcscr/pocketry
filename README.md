@@ -13,6 +13,7 @@ You can also make flat-bottom bins or export SVG and DXF outlines for shadow boa
 Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu Studio.
 
 [Try Pocketry](https://pocketry.xyz) ·
+[Gridfinity bin generator guide](https://pocketry.xyz/gridfinity-bin-generator/) ·
 [Quick start](https://pocketry.xyz/quick-start/) ·
 [Search sample designs](https://pocketry.xyz/samples/) ·
 [Print photos and notes](samples/README.md) ·

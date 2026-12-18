@@ -62,10 +62,12 @@ export async function setupVite(app: Express, server: Server) {
 
   serveLegalFiles(app);
   app.use(vite.middlewares);
-  // Match the Quick Start directory URL before the app fallback, as static hosts do.
-  app.get("/quick-start/", (_req, res) => {
-    res.sendFile(path.resolve(__dirname, "..", "client", "public", "quick-start", "index.html"));
-  });
+  // Serve static guide directories before the editor fallback, as production hosts do.
+  for (const guide of ["gridfinity-bin-generator", "quick-start"]) {
+    app.get(`/${guide}/`, (_req, res) => {
+      res.sendFile(path.resolve(__dirname, "..", "client", "public", guide, "index.html"));
+    });
+  }
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
 

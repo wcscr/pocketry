@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.47.2 — 2026-12-17
+
+- Added a [Gridfinity bin generator guide](https://pocketry.xyz/gridfinity-bin-generator/) with bin sizing, dividers, photo cutouts and editable print examples. Choose Bin or Trace to open the editor directly.
+- Open an editable copy of any design directly from the [sample list](https://pocketry.xyz/samples/).
+
 ## 1.47.1 — 2026-12-17
 
 - Updated page titles and descriptions for basic Gridfinity bins and custom tool cutouts. Trace and Bin tabs keep the project name once you give it one.
