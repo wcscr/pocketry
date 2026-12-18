@@ -45,7 +45,10 @@ describe("public Pocketry guides", () => {
     const shortcut = guide.querySelector<HTMLAnchorElement>('header nav a[href="https://github.com/wcscr/pocketry"] + a');
     expect(shortcut?.textContent).toBe("Tutorial");
     const link = guide.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
-    expect(link?.textContent).toContain("TUTORIAL: Your first Gridfinity bin");
+    expect(link?.textContent).toContain("Your first Gridfinity bin");
+    expect(link?.textContent).toContain("10:41");
+    const guideShort = guide.querySelector<HTMLAnchorElement>('main a[href="https://www.youtube.com/shorts/VySyX1KOaI4"]');
+    expect(guideShort?.nextElementSibling).toBe(link);
     const landing = parseHtml(read(`public${generator}index.html`));
     const tutorial = landing.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
     expect(tutorial?.textContent).toContain("Watch the YouTube tutorial");
@@ -54,7 +57,7 @@ describe("public Pocketry guides", () => {
     expect(short?.textContent).toContain("Watch the YouTube Short");
     expect(short?.nextElementSibling).toBe(tutorial);
     expect(shortcut?.getAttribute("href")).toBe(video);
-    for (const anchor of [shortcut, link, tutorial, short]) {
+    for (const anchor of [shortcut, guideShort, link, tutorial, short]) {
       expect(anchor?.target).toBe("_blank");
       expect(anchor?.relList.contains("noopener")).toBe(true);
       expect(anchor?.relList.contains("noreferrer")).toBe(true);
@@ -109,6 +112,37 @@ describe("public Pocketry guides", () => {
     }
   });
 
+  it("connects the illustrated Wolfbox walkthrough to Trace and the catalog project and print files", () => {
+    const guide = parseHtml(read("public/quick-start/index.html"));
+    const route = "/samples/wolfbox-mf70-airduster-kit/";
+    const sample = parseHtml(built.get(`${route.slice(1)}index.html`)!);
+    expect(sample.querySelector('main a[href="/quick-start/"]')).not.toBeNull();
+    expect(guide.querySelector('main a[href="/#editor"]')).not.toBeNull();
+    expect(guide.querySelector(`main a[href="${route}"]`)).not.toBeNull();
+    const links = sample.querySelectorAll("main .links a");
+    expect(links).toHaveLength(3);
+    for (const link of links) {
+      expect(guide.querySelector(`#design a[href="${link.getAttribute("href")}"]`)).not.toBeNull();
+    }
+    const steps = guide.querySelectorAll("main .steps section");
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) {
+      const src = step.querySelector("figure img")?.getAttribute("src");
+      expect(src).toBeTruthy();
+      expect(step.querySelector("figure a")?.getAttribute("href")).toBe(src);
+    }
+    for (const image of guide.querySelectorAll<HTMLImageElement>("main img")) {
+      expect(image.alt).toBeTruthy();
+      expect(existsSync(resolve(clientRoot, "public/quick-start", image.getAttribute("src")!))).toBe(true);
+    }
+    expect(guide.querySelector("#fit img")?.getAttribute("src")).toBe("fit-test.webp");
+    const settings = guide.querySelector("#fit figcaption a")?.getAttribute("href");
+    expect(settings).toBe("fit.webp");
+    expect(existsSync(resolve(clientRoot, "public/quick-start", settings!))).toBe(true);
+    const fit = guide.querySelector("#fit")?.textContent;
+    for (const label of ["Surface fit test", "Tool outlines", "0.6–0.8 mm", "100% scale"]) expect(fit).toContain(label);
+  });
+
   it("connects the hollow-bin guide to both editable projects and their exact catalog downloads", () => {
     const page = parseHtml(read(`public${compartments}index.html`));
     const colors = page.querySelector('img[src="rim.webp"]')?.closest("section");
@@ -137,9 +171,10 @@ describe("public Pocketry guides", () => {
   it.each(Object.entries(guideTitles))("serves indexable guide content and editor links at %s", (route, title) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
     expect(guide.title).toBe(title);
+    expect(guide.querySelector('header .brand[href="/"]')?.textContent).toBe("Pocketry.xyz");
     expect(guide.querySelectorAll("main h1")).toHaveLength(1);
     expect(guide.querySelector("main h1")?.textContent).toBeTruthy();
-    const binHref = route === generator || route === compartments ? "/bin#editor" : "/bin";
+    const binHref = route === "/samples/" ? "/bin" : "/bin#editor";
     expect(guide.querySelector(`main a[href='${binHref}']`)).not.toBeNull();
     expect([...guide.querySelectorAll("script")].map(script => script.getAttribute("src")))
       .toEqual(route === "/samples/" ? ["/sample-search.js"] : []);
@@ -163,6 +198,9 @@ describe("public Pocketry guides", () => {
     const index = sampleIndex();
     const rows = [...index.querySelectorAll(".sample-list > li")];
     expect(rows).toHaveLength(sampleLibrary.projects.length);
+    expect(index.querySelector("#ultim8-accessory-bin .size")?.textContent).toBe("7 × 6 × 6u");
+    expect(index.querySelector("#ryobi-cutter .size")?.textContent).toContain("251.5 × 125.5 mm");
+    expect(index.querySelector("#plain-bin .size")?.textContent).toContain("unprinted");
     const names = new Map(sampleLibrary.projects.map((project) => [project.id, project.name]));
     for (const { directory, project, model, variants = [] } of sampleManifest.samples) {
       for (const design of [{ project, model }, ...variants]) {
@@ -172,7 +210,12 @@ describe("public Pocketry guides", () => {
         const route = sampleRoute(id);
         expect(row?.querySelector("h3 > a")?.getAttribute("href")).toBe(route);
         expect(row?.querySelector("h3")?.textContent).toBe(names.get(id));
+        const details = row?.querySelector("a.design-link");
+        expect(details?.textContent).toBe("Design details");
+        expect(details?.getAttribute("href")).toBe(route);
+        expect(details?.getAttribute("aria-label")).toContain(names.get(id));
         const detail = parseHtml(built.get(`${route.slice(1)}index.html`)!);
+        expect(detail.querySelector('header .brand[href="/"]')?.textContent).toBe("Pocketry.xyz");
         expect(detail.querySelector("h1")?.textContent).toBe(names.get(id));
         expect(detail.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
         expect(detail.querySelector("script")).toBeNull();
@@ -196,6 +239,7 @@ describe("public Pocketry guides", () => {
           const links = [...container.querySelectorAll(".links a")];
           expect(links.map(link => link.getAttribute("href"))).toEqual([`/bin?sample=${id}`, ...expected]);
           expect(links[0].textContent).toBe("Open in Pocketry");
+          expect(links[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
           expect(links[0].getAttribute("aria-label")).toContain(names.get(id));
         }
       }

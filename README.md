@@ -14,7 +14,7 @@ Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu St
 
 [Try Pocketry](https://pocketry.xyz) ·
 [Gridfinity bin generator guide](https://pocketry.xyz/gridfinity-bin-generator/) ·
-[Photo quick start](https://pocketry.xyz/quick-start/) ·
+[Wolfbox photo-to-cutout tutorial](https://pocketry.xyz/quick-start/) ·
 [Compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) ·
 [Search sample designs](https://pocketry.xyz/samples/) ·
 [Print photos and notes](samples/README.md) ·

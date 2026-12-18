@@ -3,73 +3,222 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Learn how to scale a tool photo, trace its outline, add finger access and print a fit check before exporting your Gridfinity bin as STL or 3MF." />
+    <title>How to Make Gridfinity Tool Cutouts From a Photo | Pocketry</title>
+    <meta name="description" content="Trace a tool photo to make custom Gridfinity cutouts. Follow the Wolfbox MF70 example from calibration to a printed fit test, or open the editable four-pocket bin." />
     <link rel="canonical" href="https://pocketry.xyz/quick-start/" />
     <link rel="describedby" href="/llms.txt" />
     <link rel="icon" href="/favicon.ico" />
-    <link rel="stylesheet" href="/guides.css" />
-    <title>How to Make Gridfinity Tool Cutouts From a Photo | Pocketry</title>
+    <link rel="stylesheet" href="/gridfinity-bin-generator/guide.css" />
+    <link rel="stylesheet" href="/quick-start/tutorial.css" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://pocketry.xyz/quick-start/" />
+    <meta property="og:title" content="Turn a tool photo into a Gridfinity bin | Pocketry" />
+    <meta property="og:description" content="Trace the Wolfbox MF70, arrange four pockets and print a quick fit test. Includes the editable project and 3MF." />
+    <meta property="og:image" content="https://pocketry.xyz/quick-start/printed-bin-loaded.webp" />
+    <meta property="og:image:alt" content="Printed Gridfinity bin holding the Wolfbox air duster, nozzles and cable" />
   </head>
   <body>
     <header>
-      <nav aria-label="Pocketry">
-        <a class="brand" href="/">Pocketry</a>
+      <nav class="wrap" aria-label="Pocketry">
+        <a class="brand" href="/"><img src="/pocketry-icon.png" width="40" height="40" alt="" /><span>Pocketry<span class="brand-domain">.xyz</span></span></a>
         <a href="/gridfinity-bin-generator/">Bin generator</a>
-        <a href="/samples/">Sample projects</a>
-        <span class="links">
-          <a href="https://github.com/wcscr/pocketry">GitHub</a>
-          <a href="https://youtu.be/0zuNKlrABJk" target="_blank" rel="noopener noreferrer"
-             title="Your first Gridfinity bin on YouTube (opens in a new tab)">Tutorial</a>
-        </span>
+        <a href="/samples/">Sample designs</a>
+        <a href="https://github.com/wcscr/pocketry">GitHub</a>
+        <a href="https://youtu.be/0zuNKlrABJk" target="_blank" rel="noopener noreferrer"
+           title="Your first Gridfinity bin on YouTube (opens in a new tab)">Tutorial</a>
       </nav>
     </header>
     <main>
-      <h1>Turn a tool photo into a Gridfinity bin</h1>
-      <p>Pocketry traces tool outlines from photos and turns them into pockets for printable bins. Your photo and editable design stay in your browser.</p>
-      <div class="links">
-        <a href="/">Open Trace</a>
-        <a href="/bin">Open Bin</a>
-        <a href="/samples/">Start with a sample project</a>
-        <a href="https://youtu.be/0zuNKlrABJk" target="_blank" rel="noopener noreferrer">TUTORIAL: Your first Gridfinity bin (YouTube,&nbsp;10:41)</a>
+      <div class="hero">
+        <div class="wrap">
+          <div>
+            <p class="eyebrow">Wolfbox MF70 · Photo tutorial</p>
+            <h1>Turn a tool photo into a Gridfinity bin</h1>
+            <p class="intro">Trace the air duster from a photo, add cutouts for the nozzles and cable, then print a quick fit test before printing the full bin.</p>
+            <div class="actions">
+              <a href="/#editor">Trace your tool</a>
+              <a href="/bin?sample=pocketry-sample-wolfbox-mf70-airduster-kit">Open the Wolfbox bin</a>
+            </div>
+            <p class="note">Free in your browser. No CAD or account required.</p>
+            <a class="tutorial" href="https://www.youtube.com/shorts/VySyX1KOaI4" target="_blank" rel="noopener noreferrer"
+               title="Watch on YouTube (opens in a new tab)">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor"/></svg>
+              Watch the YouTube Short <span>0:28</span>
+            </a>
+            <a class="tutorial" href="https://youtu.be/0zuNKlrABJk" target="_blank" rel="noopener noreferrer"
+               title="Watch on YouTube (opens in a new tab)">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor"/></svg>
+              Your first Gridfinity bin <span>10:41</span>
+            </a>
+          </div>
+          <img src="printed-bin-loaded.webp" width="1310" height="1201" fetchpriority="high"
+            alt="The finished black Gridfinity bin with an orange rim, loaded with the Wolfbox MF70, nozzle adapters, angled nozzle and USB cable" />
+        </div>
       </div>
-      <figure>
-        <img src="https://raw.githubusercontent.com/wcscr/pocketry/main/samples/wolfbox-mf70-airduster-kit/photos/printed-bin-loaded.jpg"
-          alt="Printed Gridfinity bin holding a Wolfbox air duster, nozzle adapters, and USB cable" width="1200" height="1029" />
-        <figcaption>Printed Wolfbox MF70 air duster bin. <a href="/samples/wolfbox-mf70-airduster-kit/">Open the design or download the 3MF</a>.</figcaption>
-      </figure>
-      <p>To start from an example, choose <strong>Library → Open a sample</strong>. In an empty editor, a sample link opens a copy automatically in browser storage. For a connected folder, choose <strong>Open a copy</strong>. If a design is open, choose <strong>Save and open</strong> to keep it or <strong>Cancel</strong> to stay.</p>
-      <p>On a desktop, use <strong>Search</strong> or Ctrl/⌘+K to find a tool. On a phone, choose <strong>More options → Find tools and settings</strong>. In <strong>App settings → Editor layout</strong>, choose <strong>Two panels</strong> for separate steps and properties or <strong>One panel</strong> to keep them together.</p>
-      <ol>
-        <li>
-          <h2>Photograph and scale the tool</h2>
-          <p>Take a photo from directly above on a plain, contrasting background. Open the original PNG, JPEG, or WebP in <strong>Trace</strong>. For a detected <a href="https://github.com/wcscr/pocketry/blob/main/docs/calibration/object-reference-strip.md">calibration sheet or measurement aid</a>, choose <strong>Correct perspective &amp; use scale</strong> or <strong>Correct perspective &amp; use aid scale</strong>. If Pocketry finds the paper corners, confirm A4 or US Letter and adjust the handles before applying. You can also choose <strong>Set scale</strong>, mark a known distance, and enter it in millimeters. Check the result against a real measurement.</p>
-        </li>
-        <li>
-          <h2>Trace the outline</h2>
-          <p>Choose <strong>Region → Set region</strong> and draw a box around the entire tool. Use <strong>Tool edges · white sheet</strong> on white paper or <strong>Color contrast</strong> for other backgrounds. Check the tip and any amber estimated edges against the photo. Use <strong>Edit outline</strong> to make corrections. When the outline follows the tool, choose <strong>Add to Bin</strong>.</p>
-        </li>
-        <li>
-          <h2>Arrange the pockets</h2>
-          <p>Set <strong>Bin size</strong> and arrange the pockets in <strong>Layout</strong>. Set each pocket’s depth and add finger access where you need room to lift the tool. For a standalone bin, choose <strong>Construction → Base &amp; mounting → Bottom → Flat bottom</strong>.</p>
-          <p>A traced outline already includes its <strong>Margin</strong>. Use <strong>Extra pocket clearance</strong> to adjust the space per edge after scaling. On a phone, tap the object and choose <strong>Adjust</strong> for common changes or <strong>All settings</strong> for the full editor.</p>
-        </li>
-        <li>
-          <h2>Check the fit and export</h2>
-          <p>Use <strong>Check fit → Surface fit test</strong> to export a thin STL. Print it at 100% scale and try your tools in the openings. Review pocket depth and floor thickness in <strong>3D</strong>.</p>
-          <p>Choose <strong>Export → Save STL</strong> for a model without colors or <strong>Save 3MF</strong> for these options.</p>
-          <ul>
-            <li><strong>One color</strong> uses the body color.</li>
-            <li><strong>Multicolor</strong> keeps colors in one painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open as a project, then select your printer and print settings.</li>
-            <li><strong>Separate parts</strong> keeps named parts for manual filament assignment.</li>
-          </ul>
-          <p>In <strong>Check fit</strong> or <strong>Export</strong>, choose <strong>Open in PrusaSlicer</strong> (desktop) or <strong>Print with EasyPrint</strong> (Prusa account). Both ask before uploading the selected fit-check STL or final 3MF to Prusa. Save buttons download locally. Check the filament assignments and layer preview before printing.</p>
-          <p>Use <strong>Project → Save to Library</strong> to name your project. Choose <strong>Download editable backup</strong> to keep a .pocketry.json file. Keep the original photo separately.</p>
-        </li>
-      </ol>
-      <p>The <a href="https://github.com/wcscr/pocketry#basic-process">photo-to-bin tutorial on GitHub</a> walks through the Wolfbox example with screenshots.</p>
+      <div class="wrap steps">
+        <section class="step" id="scale">
+          <div>
+            <p class="eyebrow">Step 1</p>
+            <h2>Photograph the tool and set the scale</h2>
+            <p>In <a href="/#editor">Trace</a>, choose <strong>Download optional calibration aids</strong>. Print the A4 or US Letter sheet at <strong>100% / Actual size</strong>. Lay the tool as it will sit in the bin. Photograph it straight down with all four markers visible.</p>
+            <p>Select <strong>Choose a photo</strong> and open the original JPEG, PNG or WebP. Check that the four numbered handles line up with the markers, then choose <strong>Correct perspective &amp; use scale</strong>.</p>
+            <p>For a thick tool like the MF70, move the camera farther away and zoom in. A <a href="https://github.com/wcscr/pocketry/blob/main/docs/calibration/object-reference-strip.md">measurement aid</a> on the raised surface can improve accuracy. Choose <strong>Correct perspective &amp; use aid scale</strong> when detected.</p>
+          </div>
+          <figure>
+            <a href="calibrate.webp" aria-label="Enlarge screenshot for step 1">
+              <img src="calibrate.webp" width="1440" height="900" loading="lazy"
+                alt="Four handles aligned with the black markers around the Wolfbox on a US Letter calibration sheet" />
+            </a>
+            <figcaption>The 250 mm diagonal belongs to the sheet. Measure the tool separately. Select any screenshot to enlarge it.</figcaption>
+          </figure>
+        </section>
+        <section class="step" id="trace">
+          <div>
+            <p class="eyebrow">Step 2</p>
+            <h2>Follow the outline</h2>
+            <p>Choose <strong>Region → Set region</strong>. Drag a box around the whole duster, leaving a little paper around the edges. Pocketry traces the outline using <strong>Tool edges · white sheet</strong> by default. For other backgrounds, try <strong>Color contrast</strong>.</p>
+            <p>Choose <strong>Edit outline</strong>. Zoom in around the nozzle and the curve where the handle meets the body. Check any amber estimated edges. Click an edge to add a point, drag to move it or right-click a point to remove it.</p>
+            <p>Choose <strong>Done</strong> and compare the outline dimensions with the actual tool. If both dimensions look off, recheck the scale.</p>
+          </div>
+          <figure>
+            <a href="outline.webp" aria-label="Enlarge screenshot for step 2">
+              <img src="outline.webp" width="1440" height="900" loading="lazy"
+                alt="Editable points following the nozzle, body and handle of the MF70 in Trace" />
+            </a>
+            <figcaption>Look for places where the line follows a shadow or cuts across a corner.</figcaption>
+          </figure>
+        </section>
+        <section class="step" id="pocket">
+          <div>
+            <p class="eyebrow">Step 3</p>
+            <h2>Make the first pocket</h2>
+            <p>Choose <strong>Add to Bin</strong>. If the tool won’t fit, review the suggested size. Here, <strong>Resize &amp; arrange</strong> takes the starting 2 × 2 bin to 3 × 5 cells for the duster alone.</p>
+            <p>In <strong>Layout</strong>, select the pocket. Use <strong>Measure between contours</strong> to check a known width, such as the handle. Adjust <strong>Size &amp; scale</strong> if needed.</p>
+            <p>Any <strong>Margin</strong> from Trace is already in the outline. <strong>Extra pocket clearance</strong> adds space per edge after scaling. Adding 0.2 mm on each side widens a straight slot by 0.4 mm.</p>
+          </div>
+          <figure>
+            <a href="first.webp" aria-label="Enlarge screenshot for step 3">
+              <img src="first.webp" width="1440" height="900" loading="lazy"
+                alt="One newly traced air duster pocket selected in an automatically resized 3 × 5 bin" />
+            </a>
+            <figcaption>This is the new trace. The next steps use the saved four-pocket kit.</figcaption>
+          </figure>
+        </section>
+        <section class="step" id="layout">
+          <div>
+            <p class="eyebrow">Step 4</p>
+            <h2>Arrange the kit and add finger access</h2>
+            <p>Repeat the photo steps for each accessory, adding each trace to the same bin. Or <a href="/bin?sample=pocketry-sample-wolfbox-mf70-airduster-kit">open the saved Wolfbox project</a> to follow along. Save your current work before switching.</p>
+            <p>Under <strong>Bin size</strong>, the kit uses <strong>4 × 4 cells, 6.5u high</strong>. In <strong>Layout</strong>, move the duster to the right and rotate the angled nozzle into the space above the cable.</p>
+            <p>Choose <strong>Add finger access</strong>. Stretch one scoop across the handle, adapters and cable so you can lift all three. Give the angled nozzle its own round opening.</p>
+          </div>
+          <figure>
+            <a href="layout.webp" aria-label="Enlarge screenshot for step 4">
+              <img src="layout.webp" width="1440" height="900" loading="lazy"
+                alt="Four pockets in Layout with a pink oblong scoop across three pockets and a small round scoop at the angled nozzle" />
+            </a>
+            <figcaption>The pink areas show where your fingers can reach under the parts.</figcaption>
+          </figure>
+        </section>
+        <section class="step" id="depth">
+          <div>
+            <p class="eyebrow">Step 5</p>
+            <h2>Set each pocket’s depth</h2>
+            <p>Measure how tall each tool sits on the table. Select its pocket and set <strong>Depth</strong>. Check the remaining floor in <strong>3D</strong> and leave room below the stacking lip if you plan to stack bins.</p>
+            <p>The MF70 uses <strong>Fixed depth</strong> of <strong>38.5 mm</strong>, leaving a 5.8 mm floor. Both nozzle pockets are 34 mm deep. For the cable, <strong>Keep floor thickness</strong> leaves 7 mm of material under the pocket.</p>
+            <p>Check the scoop depths too. For a colored floor, stop the scoop about 0.5 mm above the bottom of the pocket.</p>
+          </div>
+          <figure>
+            <a href="depth.webp" aria-label="Enlarge screenshot for step 5">
+              <img src="depth.webp" width="1440" height="900" loading="lazy"
+                alt="Depth controls showing a 38.5 mm cut and 5.8 mm floor for the selected MF70 body" />
+            </a>
+            <figcaption>These settings belong to the saved kit. Check the dimensions against your tools.</figcaption>
+          </figure>
+        </section>
+        <section class="step" id="fit">
+          <div>
+            <p class="eyebrow">Step 6</p>
+            <h2>Print a quick fit test</h2>
+            <p><strong>We highly recommend printing a fit test before the full bin.</strong> It usually takes just a few minutes and a small amount of filament.</p>
+            <p>Choose <strong>Check fit → Surface fit test</strong>. Pick <strong>Tool outlines</strong> to save filament or <strong>Full surface</strong> to check the spacing across the bin. Set the thickness to <strong>0.6–0.8 mm</strong> and choose <strong>Save surface fit test STL → Download STL</strong>.</p>
+            <p>Print at <strong>100% scale</strong>. Try each tool in its opening. Check depth, finger reach and stacking separately. If one corner catches, edit that part of the contour. If the whole opening feels tight, increase the clearance a little and test again.</p>
+          </div>
+          <figure>
+            <a href="fit-test.webp" aria-label="Enlarge the Wolfbox fit test render">
+              <img src="fit-test.webp" width="1600" height="1000" loading="lazy"
+                alt="Four thin orange bands outlining the air duster, angled nozzle, adapters and cable on a gridded print bed" />
+            </a>
+            <figcaption>Render of the Wolfbox fit test STL. Each tool opening has a 5 mm wide band, just 0.6 mm thick. <a href="fit.webp">View the fit test settings</a>.</figcaption>
+          </figure>
+        </section>
+        <section class="step" id="export">
+          <div>
+            <p class="eyebrow">Step 7</p>
+            <h2>Choose colors and export</h2>
+            <p>For the black and orange finish, open <strong>Materials &amp; Colors</strong>. Set <strong>Bin body</strong> to black, then choose orange for <strong>Pocket floors</strong> and <strong>Stacking rim top</strong>. The editable sample opens in gray and black.</p>
+            <p>Choose <strong>Export → Save 3MF → Multicolor</strong> for a painted model. In Bambu Studio, check the filament matches. In PrusaSlicer, open the file as a project to load the colors, then select your printer and print settings.</p>
+            <p>To assign filaments by name, choose <strong>Separate parts</strong>. For a plain print, choose <strong>Save STL</strong>. Check the layer preview at 100% scale before printing.</p>
+          </div>
+          <figure>
+            <a href="export.webp" aria-label="Enlarge screenshot for step 7">
+              <img src="export.webp" width="1440" height="900" loading="lazy"
+                alt="Save 3MF dialog with One color, Multicolor, Separate parts and an editable project checkbox" />
+            </a>
+            <figcaption>Keep the editable project so you can change a pocket after testing.</figcaption>
+          </figure>
+        </section>
+      </div>
+      <section class="examples" id="design">
+        <div class="wrap step">
+          <div>
+            <p class="eyebrow">The finished print</p>
+            <h2>Wolfbox MF70 air duster kit</h2>
+            <p>With the duster out, you can see how the long scoop crosses the handle. The orange floor makes it easy to spot a missing tool.</p>
+            <p>Four pockets · 167.5 × 167.5 × 49.1 mm</p>
+            <div class="actions">
+              <a href="/bin?sample=pocketry-sample-wolfbox-mf70-airduster-kit">Open in Pocketry<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+              <a href="https://raw.githubusercontent.com/wcscr/pocketry/main/samples/wolfbox-mf70-airduster-kit/wolfbox-mf70-airduster-kit.3mf">Download 3MF</a>
+            </div>
+            <p><a href="https://raw.githubusercontent.com/wcscr/pocketry/main/samples/wolfbox-mf70-airduster-kit/wolfbox-mf70-airduster-kit.pocketry.json">Editable project (.pocketry.json)</a> · <a href="/samples/wolfbox-mf70-airduster-kit/">Sample details</a></p>
+          </div>
+          <img src="printed-bin-pocket.webp" width="1532" height="1026" loading="lazy"
+            alt="Wolfbox beside its printed bin, exposing the orange pocket floor and the scoop across the handle" />
+        </div>
+      </section>
+      <section class="wrap questions">
+        <h2>More ways to follow along</h2>
+        <div>
+          <details>
+            <summary>Can I use plain paper?</summary>
+            <p>Yes. Use a contrasting sheet. If Trace finds the corners, confirm A4 or US Letter, adjust the handles and apply the correction. Or choose <strong>Set scale</strong>, mark two points a known distance apart and enter the distance in millimeters. Double-check a second measurement on the tool.</p>
+          </details>
+          <details>
+            <summary>Where are the controls on a phone?</summary>
+            <p>Tap an object and choose <strong>Adjust</strong> for common changes or <strong>All settings</strong> for the full editor. Use <strong>More options → Find tools and settings</strong> to search. On desktop, press Ctrl/⌘+K. Under <strong>App settings → Editor layout</strong>, choose <strong>One panel</strong> or <strong>Two panels</strong>.</p>
+          </details>
+          <details>
+            <summary>How do I save my work or open a sample?</summary>
+            <p>Choose <strong>Project → Save to Library</strong> to name your design. Use <strong>Download editable backup</strong> to keep a .pocketry.json file. Keep your original photo separately.</p>
+            <p>Choose <strong>Library → Open a sample</strong>. A sample link opens a copy automatically in an empty editor using browser storage. For a connected folder, choose <strong>Open a copy</strong>. For an existing design, choose <strong>Save and open</strong> to keep your changes or <strong>Cancel</strong> to stay.</p>
+          </details>
+          <details>
+            <summary>Can I make a standalone bin or add dividers?</summary>
+            <p>For a standalone bin, choose <strong>Construction → Base &amp; mounting → Bottom → Flat bottom</strong>. For a plain or divided bin, <a href="/bin#editor">open Bin</a> and follow the <a href="/guides/gridfinity-compartment-bins/">compartment bin tutorial</a>.</p>
+          </details>
+          <details>
+            <summary>Can I print in one color or send files directly to Prusa?</summary>
+            <p>In <strong>Save 3MF</strong>, choose <strong>One color</strong> to use the body color. You can also save an STL without color information.</p>
+            <p>Photo processing and file downloads stay on your device. In <strong>Check fit</strong> or <strong>Export</strong>, <strong>Open in PrusaSlicer</strong> (desktop) and <strong>Print with EasyPrint</strong> (Prusa account) ask before uploading the selected fit-test STL or final 3MF to Prusa.</p>
+          </details>
+        </div>
+      </section>
     </main>
     <footer>
-      <nav aria-label="Related pages">
+      <nav class="wrap" aria-label="Related pages">
+        <a href="/#editor">Trace a tool</a>
+        <a href="/samples/">Browse samples</a>
+        <a href="https://github.com/wcscr/pocketry#basic-process">GitHub tutorial</a>
         <a href="/help/ultim8">ULTIM8 fixture guide</a>
         <a href="/feedback">Send feedback</a>
       </nav>

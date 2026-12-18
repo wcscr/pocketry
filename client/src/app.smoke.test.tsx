@@ -206,14 +206,14 @@ describe("App", () => {
   it("renders the shell chrome", () => {
     renderApp();
     expect(container.textContent).not.toContain("ToolTrace");
-    expect(container.textContent).toContain("Pocketry");
+    expect(container.querySelector('header a[href="/"]')?.textContent).toBe("Pocketry.xyz");
     const pocketryWordmark = [...container.querySelectorAll("span")].find(
       (element) => element.textContent === "Pocketry",
     );
     expect(pocketryWordmark?.style.fontFamily).toContain("Rockwell");
     expect(container.textContent).toContain("Trace");
     expect(
-      container.querySelector<HTMLAnchorElement>('a[aria-label="Pocketry home"]')
+      container.querySelector<HTMLAnchorElement>('a[aria-label="Pocketry.xyz home"]')
         ?.getAttribute("href"),
     ).toBe("/");
     expect(

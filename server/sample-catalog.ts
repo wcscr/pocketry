@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
 import { binLengthMm, binWidthMm } from "../shared/gridfinity/bin-size";
-import { binHeightMm } from "../shared/gridfinity/standard";
+import { binHeightMm, standardCellSpan } from "../shared/gridfinity/standard";
 import { parseBinSpec } from "../shared/gridfinity/types";
 
 const site = "https://pocketry.xyz";
@@ -49,6 +49,7 @@ interface CatalogEntry extends SampleDescription {
   photoRevision?: SampleDownloads;
   binType: string;
   footprint: string;
+  size: string;
   dimensions: string;
   detailPhotos: SamplePhoto[];
 }
@@ -88,6 +89,9 @@ function loadEntries(root: string): CatalogEntry[] {
     const spec = parseBinSpec(doc.spec);
     const binType = spec.pegBottom ? "ULTIM8-compatible fixture" : spec.flatBottom ? "Flat-bottom bin" : "Gridfinity bin";
     const footprint = spec.footprint.kind === "custom" ? "custom footprint" : `${spec.footprint.kind} footprint`;
+    const size = spec.footprint.kind === "custom" || spec.arbitrarySizeMm
+      ? `${mm.format(binWidthMm(spec))} × ${mm.format(binLengthMm(spec))} mm · ${spec.heightUnits}u`
+      : `${standardCellSpan(spec.gridX, spec.gridPitch)} × ${standardCellSpan(spec.gridY, spec.gridPitch)} × ${spec.heightUnits}u`;
     const preview = content.preview ?? assets.photos?.[0]?.file;
     const pocketPhotos = (assets.photos ?? []).map(photo => photo.file)
       .filter(file => file !== preview && /^photos\/printed-bin-(pocket|empty)[.-]/.test(file))
@@ -96,7 +100,7 @@ function loadEntries(root: string): CatalogEntry[] {
         caption: file.includes("printed-bin-empty") ? "Empty printed bin" : "Pocket view with the tool removed",
       }));
     return {
-      ...content, id, slug, name, binType, footprint, directory: assets.directory,
+      ...content, id, slug, name, binType, footprint, size, directory: assets.directory,
       preview, detailPhotos: [...pocketPhotos, ...(content.detailPhotos ?? [])],
       project: assetUrl(assets.directory, assets.project.file),
       model: assetUrl(assets.directory, assets.model.file),
@@ -118,19 +122,22 @@ function page(path: string, title: string, description: string, content: string,
   <link rel="canonical" href="${site}${path}" />
   <link rel="describedby" href="/llms.txt" />
   <link rel="icon" href="/favicon.ico" />
+  <link rel="stylesheet" href="/gridfinity-bin-generator/guide.css" />
   <link rel="stylesheet" href="/guides.css" />
   <title>${escape(title)} | Pocketry</title>
   ${scripts}
 </head>
 <body>
-  <header><nav aria-label="Pocketry">
-    <a class="brand" href="/">Pocketry</a>
+  <header><nav class="wrap" aria-label="Pocketry">
+    <a class="brand" href="/"><img src="/pocketry-icon.png" width="40" height="40" alt="" /><span>Pocketry<span class="brand-domain">.xyz</span></span></a>
     <a href="/gridfinity-bin-generator/">Bin generator</a>
-    <a href="/samples/">Sample designs</a>
-    <a href="/quick-start/">Quick start</a>
+    <a href="/samples/"${path === "/samples/" ? ' aria-current="page"' : ""}>Sample designs</a>
+    <a href="/quick-start/">Photo guide</a>
   </nav></header>
   <main>${content}</main>
-  <footer><nav aria-label="Related pages">
+  <footer><nav class="wrap" aria-label="Related pages">
+    <a href="/#editor">Trace a tool</a>
+    <a href="/bin#editor">Design a bin</a>
     <a href="${repository}/tree/main/samples">Print notes and attribution on GitHub</a>
     <a href="/feedback">Send feedback</a>
   </nav></footer>
@@ -139,52 +146,87 @@ function page(path: string, title: string, description: string, content: string,
 `;
 }
 
+const downloadIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>';
+
 function sampleLinks(entry: CatalogEntry): string {
+  const name = escape(entry.name);
   return `<div class="links">
-    <a class="open-sample" href="${escape(editorPath(entry.id))}" aria-label="Open in Pocketry – ${escape(entry.name)}">Open in Pocketry</a>
-    <a href="${escape(entry.project)}">Editable project (.pocketry.json)</a>
-    <a href="${escape(entry.model)}">Print model (.3mf)</a>
+    <a class="open-sample" href="${escape(editorPath(entry.id))}" aria-label="Open in Pocketry – ${name}">Open in Pocketry<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+    <a href="${escape(entry.project)}" aria-label="Editable project (.pocketry.json) – ${name}">${downloadIcon}Editable project</a>
+    <a href="${escape(entry.model)}" aria-label="3MF print model – ${name}">${downloadIcon}3MF model</a>
   </div>`;
 }
 
 function sampleIndex(entries: CatalogEntry[]): string {
-  const rows = entries.map(entry => `<li id="${entry.slug}" data-keywords="${escape([...entry.features, ...(entry.keywords ?? [])].join(" "))}">
-      ${entry.preview ? `<img class="sample-thumbnail" src="${escape(assetUrl(entry.directory, entry.preview))}" alt="" width="72" height="72" loading="lazy" decoding="async" />` : ""}
-      <div>
-        <h3><a href="${samplePath(entry.slug)}">${escape(entry.name)}</a></h3>
-        <p>${escape(entry.binType)}, ${escape(entry.footprint)} · ${escape(entry.tools.join("; "))}</p>
-        ${sampleLinks(entry)}
+  const rows = entries.map(entry => {
+    const keywords = [entry.binType, entry.footprint, ...entry.tools, ...entry.features, ...(entry.keywords ?? [])];
+    const summary = entry.tools.length === 1 && entry.tools[0].toLowerCase() === entry.name.toLowerCase()
+      ? entry.features[0] ?? entry.tools[0] : entry.tools.join(" · ");
+    const href = samplePath(entry.slug);
+    const thumbnail = entry.preview
+      ? `<span class="thumbnail"><img src="${escape(assetUrl(entry.directory, entry.preview))}" alt="" loading="lazy" decoding="async" /></span>`
+      : "";
+    return `<li id="${entry.slug}" data-keywords="${escape(keywords.join(" "))}">
+      <h3><a href="${href}">${thumbnail}${escape(entry.name)}</a></h3>
+      <div class="card-meta">
+        <p class="size">${escape(entry.size)}${entry.compartmentGuide ? " · Render, unprinted" : ""}</p>
+        <a class="design-link" href="${href}" aria-label="Design details for ${escape(entry.name)}">Design details</a>
       </div>
-    </li>`);
+      <p>${escape(summary)}</p>
+      ${sampleLinks(entry)}
+    </li>`;
+  });
   return page("/samples/", "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads",
     "Find a Gridfinity bin by tool, brand or model. See photos of printed bins, edit a project in Pocketry or download a free 3MF for your slicer.", `
-  <h1>Pocketry sample projects</h1>
-  <p>Open a sample to save an editable copy in Pocketry or download a 3MF to print. If a design is open, choose Save and open to keep it.</p>
-  <p>Choose <strong>Download editable backup</strong> to keep a project file. Check the fit with your own tools before printing a full bin.</p>
-  <p><a href="${rawSamples}/pocketry-sample-library.json">Download the entire editable library</a> to import all designs in <a href="/bin">Bin</a> via <strong>Library → Import library</strong>.</p>
-  <p>New to plain bins? <a href="${compartmentGuide}">Make a six-compartment screw organizer</a> from an open bin.</p>
-  <h2>Designs and downloads</h2>
-  <div id="sample-search" class="sample-search" hidden>
-    <label for="sample-query">Search sample designs</label>
-    <input type="search" id="sample-query" placeholder="Tool, brand, model, or feature" />
-    <p id="sample-search-status" role="status"></p>
+  <div class="hero catalog">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Free Gridfinity projects</p>
+        <h1>Sample designs</h1>
+        <p class="intro">Open a design in Pocketry to edit your own copy, or download a 3MF to print.</p>
+        <a class="library-download" href="${rawSamples}/pocketry-sample-library.json">${downloadIcon}Download the entire editable library</a>
+      </div>
+      <div id="sample-search" class="sample-search" hidden>
+        <label for="sample-query">Find a design</label>
+        <div class="search-field">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input type="search" id="sample-query" placeholder="Tool, brand, model or feature" />
+        </div>
+        <p id="sample-search-status" role="status"></p>
+      </div>
+    </div>
   </div>
-  <ul class="sample-list">${rows.join("\n    ")}</ul>`, '<script src="/sample-search.js" defer></script>');
+  <section class="wrap designs">
+    <h2 class="visually-hidden">Designs and downloads</h2>
+    <ul class="sample-list">${rows.join("\n    ")}</ul>
+  </section>
+  <section class="examples">
+    <div class="wrap questions">
+      <h2>Using the samples</h2>
+      <div>
+        <details>
+          <summary>How do I save a copy?</summary>
+          <p>Choose <strong>Open in Pocketry</strong>. If you have a design open, choose <strong>Save and open</strong> to keep it. Use <strong>Download editable backup</strong> for a .pocketry.json file.</p>
+        </details>
+        <details>
+          <summary>Can I import the whole library?</summary>
+          <p><a href="${rawSamples}/pocketry-sample-library.json">Download the editable library</a>, then open <a href="/bin">Bin</a> and choose <strong>Library → Import library</strong>.</p>
+        </details>
+        <details>
+          <summary>How do I adapt a bin for my tools?</summary>
+          <p>Follow the <a href="/quick-start/">Wolfbox photo tutorial</a> to trace your own tool. We highly recommend a <a href="/quick-start/#fit">quick fit test</a> before printing the full bin.</p>
+          <p>For loose parts, <a href="${compartmentGuide}">make a six-compartment screw organizer</a> from a plain bin.</p>
+        </details>
+      </div>
+    </div>
+  </section>`, '<script src="/sample-search.js" defer></script>');
 }
 
-function sampleImages(entry: CatalogEntry): string {
-  const images = [...entry.detailPhotos];
-  if (entry.preview) images.unshift({
-    file: entry.preview,
-    caption: entry.compartmentGuide ? "3D render · not print-tested" : entry.preview.endsWith(".svg") ? "Bin layout" : "Printed bin with tools in place",
-  });
-  if (images.length === 0) return "";
-  return `<div class="sample-photos">
-    ${images.map(({ file, caption }, index) => `<figure class="sample-preview">
-      <img src="${escape(assetUrl(entry.directory, file))}" alt="${escape(`${caption} for ${entry.name}`)}"${index ? ' loading="lazy"' : ""} />
-      <figcaption>${escape(caption)}</figcaption>
-    </figure>`).join("\n    ")}
-  </div>`;
+function sampleImage(entry: CatalogEntry, { file, caption }: SamplePhoto, lazy = false): string {
+  return `<figure class="sample-preview">
+    <img src="${escape(assetUrl(entry.directory, file))}" alt="${escape(`${caption} for ${entry.name}`)}"${lazy ? ' loading="lazy"' : ""} />
+    <figcaption>${escape(caption)}</figcaption>
+  </figure>`;
 }
 
 function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
@@ -195,31 +237,50 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     throw new Error(`Expected an HTTPS product page for ${entry.slug}`);
   }
   const original = entry.photoRevision;
+  const caption = entry.compartmentGuide ? "3D render · not print-tested" : entry.preview?.endsWith(".svg") ? "Bin layout" : "Printed bin with tools in place";
   return page(samplePath(entry.slug), `${entry.name} | ${entry.binType}`, entry.description, `
-  <h1>${escape(entry.name)}</h1>
-  <p>${escape(entry.description)}</p>
-  ${sampleLinks(entry)}
-  <p>Open in Pocketry saves an editable copy. If you have a design open, choose Save and open to keep it.</p>
-  ${original ? `<p>Rev 1 (shown in the photos):
-    <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·
-    <a href="${escape(assetUrl(entry.directory, original.model.file))}">Print model</a></p>` : ""}
-  <dl class="sample-details">
-    <dt>${entry.compartmentGuide ? "Suggested contents" : "Tools"}</dt><dd>${escape(entry.tools.join("; "))}</dd>
-    <dt>Bin type</dt><dd>${escape(entry.binType)}</dd>
-    <dt>Bin dimensions</dt><dd>${escape(entry.dimensions)}</dd>
-  </dl>
-  ${productPage ? `<p><a href="${escape(productPage.url)}">${escape(productPage.name)}</a></p>` : ""}
-  ${product ? `<p><a href="https://link.amazon/${encodeURIComponent(product.shortLinkId)}" rel="sponsored">${escape(product.name)} on Amazon</a> (paid link).
-    As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.</p>` : ""}
-  <h2>Design features</h2>
-  <ul>
-    ${entry.features.map(feature => `<li>${escape(feature)}</li>`).join("\n    ")}
-  </ul>
-  ${sampleImages(entry)}
-  ${entry.compartmentGuide ? `<p><a href="${compartmentGuide}">Follow the compartment bin tutorial</a> to adjust the size, dividers and labels.</p>`
-    : `<p>Check the dimensions and print a fit check if you adapt the design. <a href="${repository}/tree/main/samples/${encodeURIComponent(entry.directory)}">See the original sample notes for fit and print details</a>.</p>`}
-  ${variants.length ? `<h2>Related designs</h2><ul>${variants.map(other =>
-    `<li><a href="${samplePath(other.slug)}">${escape(other.name)}</a></li>`).join("")}</ul>` : ""}`);
+  <div class="hero design">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">${escape(entry.binType)} <span>· ${escape(entry.size)}</span></p>
+        <h1>${escape(entry.name)}</h1>
+        <p>${escape(entry.description)}</p>
+        ${sampleLinks(entry)}
+        <p class="note">Open in Pocketry saves an editable copy. If you have a design open, choose <strong>Save and open</strong> to keep it.</p>
+        ${original ? `<p class="note">Rev 1 (shown in the photos) ·
+          <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·
+          <a href="${escape(assetUrl(entry.directory, original.model.file))}">Print model</a></p>` : ""}
+      </div>
+      ${entry.preview ? sampleImage(entry, { file: entry.preview, caption }) : ""}
+    </div>
+  </div>
+  <div class="wrap specifications">
+    <section>
+      <h2>Design details</h2>
+      <dl class="sample-details">
+        <dt>${entry.compartmentGuide ? "Suggested contents" : "Tools"}</dt><dd>${escape(entry.tools.join("; "))}</dd>
+        <dt>Bin type</dt><dd>${escape(entry.binType)}, ${escape(entry.footprint)}</dd>
+        <dt>Bin dimensions</dt><dd>${escape(entry.dimensions)}</dd>
+      </dl>
+      ${productPage ? `<p><a href="${escape(productPage.url)}">${escape(productPage.name)}</a></p>` : ""}
+      ${product ? `<p class="note"><a href="https://link.amazon/${encodeURIComponent(product.shortLinkId)}" rel="sponsored">${escape(product.name)} on Amazon</a> (paid link).
+        As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.</p>` : ""}
+    </section>
+    <section>
+      <h2>Design features</h2>
+      <ul>
+        ${entry.features.map(feature => `<li>${escape(feature)}</li>`).join("\n        ")}
+      </ul>
+      ${entry.slug === "wolfbox-mf70-airduster-kit" ? `<p><a href="/quick-start/">Follow the illustrated Wolfbox tutorial</a> from tool photo to printed bin.</p>` : ""}
+      ${entry.compartmentGuide ? `<p><a href="${compartmentGuide}">Follow the compartment bin tutorial</a> to adjust the size, dividers and labels.</p>`
+        : `<p>Check the dimensions and print a <a href="/quick-start/#fit">quick fit test</a> before the full bin. <a href="${repository}/tree/main/samples/${encodeURIComponent(entry.directory)}">See the original sample notes for fit and print details</a>.</p>`}
+      ${variants.length ? `<h3>Related designs</h3><ul>${variants.map(other =>
+        `<li><a href="${samplePath(other.slug)}">${escape(other.name)}</a></li>`).join("")}</ul>` : ""}
+    </section>
+  </div>
+  ${entry.detailPhotos.length ? `<div class="examples"><div class="wrap sample-photos">
+    ${entry.detailPhotos.map(photo => sampleImage(entry, photo, true)).join("\n    ")}
+  </div></div>` : ""}`);
 }
 
 /** The catalog, stable detail pages, and sitemap are built from the same entries. */
