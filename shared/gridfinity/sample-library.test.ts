@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import catalog from "../../samples/catalog.json";
 import manifest from "../../samples/source-files.json";
+import { compartmentLayout } from "./compartments";
 import { libraryBackupSchema } from "./library";
 import { parseProjectDoc } from "./project";
 import { validateBinSpec, validateLayout } from "./validate";
@@ -39,6 +40,36 @@ it("bundles exactly the current GitHub sample projects, including variants, once
   expect(ids.sort()).toEqual(Object.keys(catalog).map(slug => `pocketry-sample-${slug}`).sort());
   expect(library.projects.map(item => item.id).sort()).toEqual(ids);
   expect(manifest.library.projectCount).toBe(ids.length);
+});
+
+it.each(["plain-bin", "six-compartment-bin"])("matches the compartment tutorial and verified assets for %s", slug => {
+  const sample = manifest.samples.find(entry => entry.directory === slug)!;
+  const doc = parseProjectDoc(JSON.parse(readSample(`${slug}/${sample.project.file}`)))!;
+  expect(doc.spec).toMatchObject({ gridX: 2, gridY: 3, gridPitch: "full", heightUnits: 4, fill: "none", lip: "standard" });
+  expect(validateBinSpec(doc.spec).issues).toEqual([]);
+  expect(doc.cutouts).toHaveLength(0);
+  expect(doc.materials?.colorStackingRim).toBe(false);
+  expect(sample.photos).toHaveLength(0);
+  expect(sample.previews).toHaveLength(1);
+  for (const asset of [sample.model, ...sample.previews!]) {
+    const bytes = readFileSync(new URL(`../../samples/${slug}/${asset.file}`, import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(asset.sha256);
+  }
+  if (slug === "plain-bin") {
+    expect(doc.spec.compartments).toMatchObject({ rows: 1, columns: 1, scoop: false });
+    expect(doc.spec.labelTab).toBeNull();
+    expect(doc.spec.surfaceTexts).toHaveLength(0);
+  } else {
+    expect(doc.spec.compartments).toMatchObject({ enabled: true, rows: 2, columns: 3, dividerThicknessMm: 1.2, scoop: true });
+    const layout = compartmentLayout(doc.spec);
+    expect(layout.cellWidth).toBeCloseTo(26.4);
+    expect(layout.cellLength).toBeCloseTo(61.2);
+    expect(doc.spec.labelTab).toMatchObject({ scope: "compartments", width: "full", recessMm: 0.5, frontRim: true });
+    expect(doc.spec.surfaceTexts).toHaveLength(6);
+    for (const text of doc.spec.surfaceTexts) {
+      expect(text).toMatchObject({ surface: "label-tab", font: "helvetiker-bold", sizeMm: 5, heightMm: 0.5 });
+    }
+  }
 });
 
 describe("bundled Bessey and Gerber samples", () => {

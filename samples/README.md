@@ -1,7 +1,8 @@
 # Sample projects
 
-This library contains 18 editable projects across 16 example pages, with physical
-print photographs and derived variants. Photos document the pictured prints;
+This library contains 20 editable projects across 18 example pages.
+The [compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) includes
+two rendered designs that have not been print-tested. Photos document the pictured prints;
 individual-tool variants and later edits are not all separately print-qualified.
 Browse the editable Pocketry designs, supplied 3MF exports, and photos below.
 Start with a project to see how its pockets are arranged, or download a 3MF to
@@ -13,9 +14,9 @@ With an empty editor, a direct sample link opens an editable copy automatically
 in browser storage. If you use a connected folder, choose **Open a copy** to save it there.
 If you already have a design open, choose **Save and open** to keep it or **Cancel** to stay.
 For an unsaved draft, **Discard draft and open** skips saving it.
-To browse designs in Pocketry, choose **Library → Open a sample**. You can also add all 18 projects together.
+To browse designs in Pocketry, choose **Library → Open a sample**. You can also add all 20 projects together.
 
-**[Download all 18 projects as one library](pocketry-sample-library.json)** for a portable copy.
+**[Download all 20 projects as one library](pocketry-sample-library.json)** for a portable copy.
 The library includes each current design once, including the separate Bessey
 and Gerber bins. The four older Wiha Rev 1 files remain on their example pages.
 
@@ -25,6 +26,8 @@ add the designs alongside your existing projects, then select a design to open i
 
 | Design | Preview / printed bin | Files | Highlights |
 | --- | :---: | --- | --- |
+| [Plain open bin](plain-bin/) | <img src="plain-bin/preview.webp" width="100" alt="Render of the open bin"> | [JSON](plain-bin/plain-bin.pocketry.json)<br>[3MF](plain-bin/plain-bin.3mf) | 2 × 3 × 4u hollow bin with a stacking lip |
+| [Six-compartment screw bin](six-compartment-bin/) | <img src="six-compartment-bin/preview.webp" width="100" alt="Render of the screw organizer"> | [JSON](six-compartment-bin/six-compartment-bin.pocketry.json)<br>[3MF](six-compartment-bin/six-compartment-bin.3mf) | Same footprint with scoops and six editable screw-size labels |
 | [Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin](ultim8-accessory-bin/)<br>[Deluxe Kit at Wham Bam Systems](https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order) | <a href="ultim8-accessory-bin/"><img src="ultim8-accessory-bin/photos/printed-bin-loaded.jpg" width="132" height="99" alt="ULTIM8™ fixtures and accessories in a black and mint Gridfinity bin"></a> | [JSON](ultim8-accessory-bin/ultim8-accessory-bin.pocketry.json)<br>[3MF](ultim8-accessory-bin/ultim8-accessory-bin.3mf) | 7 × 6 Gridfinity bin with 13 labeled pockets and 10 finger scoops. Needs a large print bed. |
 | [Craftsman 25' tape measure](craftsman-tape-measure/) | <a href="craftsman-tape-measure/"><img src="craftsman-tape-measure/photos/printed-bin-loaded.jpg" width="100" height="100" alt="Finished Craftsman tape measure bin with the tape seated in its pocket"></a> | [JSON](craftsman-tape-measure/craftsman-tape-measure.pocketry.json)<br>[3MF](craftsman-tape-measure/craftsman-tape-measure.3mf) | Body pocket and deeper belt-clip relief; raised label; print photos |
 | [Bessey and Gerber](bessey-gerber/) | <a href="bessey-gerber/photos/printed-bin-loaded.jpg"><img src="bessey-gerber/photos/printed-bin-loaded.jpg" width="89" height="100" alt="Original printed combined Bessey and Gerber bin"></a> | [JSON](bessey-gerber/bessey-gerber.pocketry.json)<br>[3MF](bessey-gerber/bessey-gerber.3mf) | Combined bin and individual bins for each tool on one example page |
@@ -83,7 +86,7 @@ filament or process settings.
 
 ## Print photos
 
-The 16 example pages include photographs of their finished bins; the Bessey/Gerber
+Sixteen example pages include photographs of their finished bins; the Bessey/Gerber
 page documents the combined print and also offers two separate-tool variants.
 The Craftsman page also shows both sides of the tape measure outside the bin. The 40 mm and
 50 mm Wiha samples show the loaded bins; the 60 mm sample also shows a pocket

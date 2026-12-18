@@ -12,8 +12,10 @@ const site = "https://pocketry.xyz";
 const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/samples/";
 const clientRoot = resolve(import.meta.dirname, "..");
 const generator = "/gridfinity-bin-generator/";
+const compartments = "/guides/gridfinity-compartment-bins/";
 const guideTitles = {
   [generator]: "Gridfinity Bin Generator – Custom Tool Cutouts, Plain Bins & Dividers | Pocketry",
+  [compartments]: "How to Make a Gridfinity Bin with Dividers, Scoops and Labels | Pocketry",
   "/quick-start/": "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry",
   "/samples/": "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry",
 };
@@ -107,17 +109,42 @@ describe("public Pocketry guides", () => {
     }
   });
 
+  it("connects the hollow-bin guide to both editable projects and their exact catalog downloads", () => {
+    const page = parseHtml(read(`public${compartments}index.html`));
+    const colors = page.querySelector('img[src="rim.webp"]')?.closest("section");
+    for (const label of ["Stacking rim top", "Color thickness", "Match divider tops to rim color", "Separate parts", "Painted model for Bambu"]) {
+      expect(colors?.textContent).toContain(label);
+    }
+    const landing = parseHtml(read(`public${generator}index.html`));
+    for (const source of [landing, sampleIndex()]) {
+      expect(source.querySelector(`main a[href="${compartments}"]`)).not.toBeNull();
+    }
+    for (const image of page.querySelectorAll<HTMLImageElement>("main img")) {
+      expect(image.alt).toBeTruthy();
+      expect(existsSync(resolve(clientRoot, `public${compartments}`, image.getAttribute("src")!))).toBe(true);
+    }
+    for (const slug of ["plain-bin", "six-compartment-bin"]) {
+      const route = `/samples/${slug}/`;
+      const detail = parseHtml(built.get(`samples/${slug}/index.html`)!);
+      expect(detail.querySelector("figcaption")?.textContent).toContain("not print-tested");
+      expect(detail.querySelector(`a[href="${compartments}"]`)).not.toBeNull();
+      for (const href of [route, `/bin?sample=pocketry-sample-${slug}`, `${rawSamples}${slug}/${slug}.3mf`]) {
+        expect(page.querySelector(`#designs a[href="${href}"]`)).not.toBeNull();
+      }
+    }
+  });
+
   it.each(Object.entries(guideTitles))("serves indexable guide content and editor links at %s", (route, title) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
     expect(guide.title).toBe(title);
     expect(guide.querySelectorAll("main h1")).toHaveLength(1);
     expect(guide.querySelector("main h1")?.textContent).toBeTruthy();
-    const binHref = route === generator ? "/bin#editor" : "/bin";
+    const binHref = route === generator || route === compartments ? "/bin#editor" : "/bin";
     expect(guide.querySelector(`main a[href='${binHref}']`)).not.toBeNull();
     expect([...guide.querySelectorAll("script")].map(script => script.getAttribute("src")))
       .toEqual(route === "/samples/" ? ["/sample-search.js"] : []);
     expect(guide.querySelector("meta[name='description']")?.getAttribute("content"))
-      .toContain(route === "/samples/" ? "free 3MF" : "tool photo");
+      .toContain(route === "/samples/" || route === compartments ? "free 3MF" : "tool photo");
     expect(guide.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
     expect(parseHtml(read("index.html")).querySelector(`main a[href='${route}']`)).not.toBeNull();
     expect(read("public/llms.txt")).toContain(`](${site}${route})`);
@@ -262,6 +289,8 @@ describe("public Pocketry guides", () => {
     expect(search("bessey d-bkwh")).toEqual(["bessey-utility-knife", "bessey-gerber"]);
     expect(search("mold line remover")).toEqual(["mouldline-remover"]);
     expect(search("multi-level pocket")).toEqual(["ryobi-cutter", "stapler"]);
+    expect(search("plain bin")).toEqual(["plain-bin"]);
+    expect(search("screw scoops")).toEqual(["six-compartment-bin"]);
     expect(search("no such tool")).toEqual([]);
     expect(index.querySelector("[role='status']")?.textContent).toContain("No sample designs match");
     expect(search("")).toHaveLength(sampleLibrary.projects.length);

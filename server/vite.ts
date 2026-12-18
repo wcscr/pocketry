@@ -63,7 +63,7 @@ export async function setupVite(app: Express, server: Server) {
   serveLegalFiles(app);
   app.use(vite.middlewares);
   // Serve static guide directories before the editor fallback, as production hosts do.
-  for (const guide of ["gridfinity-bin-generator", "quick-start"]) {
+  for (const guide of ["gridfinity-bin-generator", "guides/gridfinity-compartment-bins", "quick-start"]) {
     app.get(`/${guide}/`, (_req, res) => {
       res.sendFile(path.resolve(__dirname, "..", "client", "public", guide, "index.html"));
     });

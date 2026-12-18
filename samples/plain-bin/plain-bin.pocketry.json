@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 70,
+  "shapes": [],
+  "spec": {
+    "gridX": 2,
+    "gridY": 3,
+    "gridPitch": "full",
+    "arbitrarySizeMm": null,
+    "footprint": {
+      "kind": "rectangle"
+    },
+    "heightUnits": 4,
+    "lip": "standard",
+    "fill": "none",
+    "bottomFilletRadiusMm": 0,
+    "compartments": {
+      "rows": 1,
+      "columns": 1,
+      "dividerThicknessMm": 1.2,
+      "scoop": false
+    },
+    "wallThicknessMm": null,
+    "wallSlant": null,
+    "fillHeightPercent": 100,
+    "adjustFixedPocketDepths": false,
+    "flatBottom": false,
+    "autoFlatBottom": false,
+    "pegBottom": null,
+    "magnetHoles": false,
+    "magnetCrushRibs": false,
+    "screwHoles": false,
+    "labelTab": null,
+    "textColor": null,
+    "surfaceTexts": []
+  },
+  "cutouts": [],
+  "fingerHoles": [],
+  "name": "Plain open bin",
+  "materials": {
+    "binColor": "#75aaba",
+    "pocketFloorColor": "#000000",
+    "stackingRimColor": "#000000",
+    "labelBackgroundColor": null,
+    "labelBackgroundThicknessMm": 0.6,
+    "colorPocketFloors": false,
+    "colorStackingRim": false,
+    "colorDividerTops": false,
+    "colorSubBinLabelFrontEdges": false,
+    "pocketFloorThicknessMm": 0.6,
+    "stackingRimThicknessMm": 1.25,
+    "borderWidthMm": 0.95
+  },
+  "designedWith": {
+    "name": "Pocketry",
+    "version": "1.47.2"
+  }
+}

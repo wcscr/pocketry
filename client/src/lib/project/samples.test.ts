@@ -18,14 +18,15 @@ beforeEach(async () => { memory.clear(); await loadProjectDoc(); });
 it("loads and migrates every bundled sample without writing to the browser library", async () => {
   const before = new Map(memory);
   const samples = await loadSampleLibrary();
-  expect(samples.projects).toHaveLength(18);
+  expect(samples.projects).toHaveLength(20);
   expect(new Set(samples.projects.map(project => project.id)).size).toBe(samples.projects.length);
   for (const project of samples.projects) {
     expect(project.doc.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(sampleDetails.get(project.id)?.description).toBeTruthy();
     expect(project).not.toHaveProperty("details");
     expect(project.doc.name).toBe(project.name);
-    expect(project.doc.cutouts.length).toBeGreaterThan(0);
+    if (project.doc.spec.fill === "none") expect(project.doc.cutouts).toHaveLength(0);
+    else expect(project.doc.cutouts.length).toBeGreaterThan(0);
   }
   expect(memory).toEqual(before);
 });
