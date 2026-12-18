@@ -117,6 +117,12 @@
       { "file": "photos/tape-measure-clip.jpg", "caption": "Belt clip on the back of the tape measure" }
     ]
   },
+  "craftsman-hex-key-sets": {
+    "description": "A Gridfinity bin for three Craftsman folding hex key sets: SAE, metric, and star (Torx).",
+    "tools": ["Craftsman folding hex key sets (SAE, metric, and star)"],
+    "features": ["Three fitted pockets, about 23 mm deep", "Raised SAE, Metric, and * labels", "Black body with orange pocket floors, top border, and lettering"],
+    "keywords": ["allen wrench", "allen key", "hex wrench", "torx", "folding key set", "half-pitch", "two-color", "multicolor"]
+  },
   "ultim8-accessory-bin": {
     "productPage": {"name": "ULTIM8™ JIG Deluxe Kit at Wham Bam Systems", "url": "https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order"},
     "description": "A 7 × 6 Gridfinity bin for the loose parts of the Wham Bam Systems ULTIM8™ JIG Deluxe kit. The one-piece print needs 293.5 × 251.5 mm of usable bed space.",

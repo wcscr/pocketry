@@ -977,6 +977,35 @@
       ]
     },
     {
+      "directory": "craftsman-hex-key-sets",
+      "model": {
+        "file": "craftsman-hex-key-sets.3mf",
+        "sourceFile": "craftsman-hex-key-sets.pocketry.json",
+        "processing": "Exported from the editable project with npm run export:bin (Pocketry 1.48.3): body on slot 1; pocket floors, top border, and lettering on slot 2.",
+        "sha256": "8dfd6a6e657a8d735f8ac8faa9ceb90d1209decbb42d6736dd78c3c9d8168cbc"
+      },
+      "project": {
+        "file": "craftsman-hex-key-sets.pocketry.json",
+        "sourceFile": "Craftsman-Hex-Key-Sets-Metric-SAE-bin-6x5x4.5-half-2026-09-29_19-29-58-031.pocketry.json",
+        "sha256": "6de851c6150b61ea72f12b58c6706e71e993c73f1615d4ed1660d4dd20baa093",
+        "processing": "Migrated to the current project schema; renamed; removed undo history and transform origins; added colors matching the print photos. Rebuilt the printed Bambu Studio lettering (Craftsman-Hex-Key-Sets-bin-6x5x4.5-half-multicolor-2026-09-29_1044_withLabelsFinalPrint.3mf) as Helvetiker surface text at the measured centers, sizes, and 2 mm height. Pocket geometry and depths unchanged."
+      },
+      "photos": [
+        {
+          "file": "photos/printed-bin-loaded.jpg",
+          "sourceFile": "20261218_120614.jpg",
+          "processing": "EXIF orientation applied to pixels; converted from embedded DCI-P3 profile to sRGB; resized to 2400 × 1800 pixels; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
+          "sha256": "00ff7bd12496abd1bf01f5ede8ac30ee0b3038a945f83c585562de9c9ef1de4d"
+        },
+        {
+          "file": "photos/printed-bin-pocket.jpg",
+          "sourceFile": "20261218_120626.jpg",
+          "processing": "EXIF orientation applied to pixels; converted from embedded DCI-P3 profile to sRGB; resized to 2400 × 1800 pixels; quality-85 progressive RGB JPEG without EXIF, XMP, IPTC, ICC, or comments. No generative edits.",
+          "sha256": "c6fd681197077a821d547958433a1583d3f7f90052052d56fa9f463e81010275"
+        }
+      ]
+    },
+    {
       "directory": "ultim8-accessory-bin",
       "model": {
         "file": "ultim8-accessory-bin.3mf",
@@ -1058,8 +1087,8 @@
   ],
   "library": {
     "file": "pocketry-sample-library.json",
-    "projectCount": 20,
-    "description": "All 20 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "52343f825d37f85391bb0218330a3011cc75a39449c1f96d55ca5be8b2b39374"
+    "projectCount": 21,
+    "description": "All 21 sample project JSONs, included verbatim in Pocketry library-backup format.",
+    "sha256": "976056f8ed24595359c9c62c1672ca87ca66c22323e0efaf222bb50ca368c514"
   }
 }

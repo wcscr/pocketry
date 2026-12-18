@@ -12,6 +12,7 @@ export const labeledSamples = [
   },
   { slug: "six-compartment-bin", wording: ["M2", "M2.5", "M3", "M4", "M5", "M6"] },
   { slug: "craftsman-tape-measure", wording: ["Craftsman 25' Tape"] },
+  { slug: "craftsman-hex-key-sets", wording: ["SAE", "Metric", "*"] },
   { slug: "wiha-drivers", wording: ["Wiha Drivers"] },
   { slug: "dewalt-right-angle-tools", wording: ["Dewalt Right Angle Adapters"] },
   { slug: "wire-strippers", wording: ["Wire Stripper"] },

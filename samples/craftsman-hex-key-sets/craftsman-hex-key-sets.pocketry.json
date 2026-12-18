@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 70,
+  "shapes": [
+    {
+      "id": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+      "name": "Craftsman Allen Wrenches",
+      "outlineMm": [
+        {
+          "outer": [
+            {
+              "x": -9.194779887837328,
+              "y": 57.40352513262155
+            },
+            {
+              "x": -14.0174972291979,
+              "y": 30.10744615797998
+            },
+            {
+              "x": -16.16582818858221,
+              "y": -21.88081362187296
+            },
+            {
+              "x": -12.50648871879173,
+              "y": -55.278572015897325
+            },
+            {
+              "x": -11.248097127168776,
+              "y": -59.15397779841186
+            },
+            {
+              "x": -7.365729713713094,
+              "y": -61.583817290680244
+            },
+            {
+              "x": 4.771655614471285,
+              "y": -61.654422687935735
+            },
+            {
+              "x": 8.189365114665918,
+              "y": -58.840279733312215
+            },
+            {
+              "x": 9.081706988131259,
+              "y": -55.77890682135531
+            },
+            {
+              "x": 15.188070003403112,
+              "y": -22.408384784252007
+            },
+            {
+              "x": 16.165828188582225,
+              "y": 30.30299899169256
+            },
+            {
+              "x": 12.84479049506129,
+              "y": 58.333369200224354
+            },
+            {
+              "x": 7.732123975291245,
+              "y": 61.298263487831804
+            },
+            {
+              "x": -4.946545091200562,
+              "y": 61.65442268793575
+            }
+          ],
+          "holes": []
+        }
+      ],
+      "bboxMm": {
+        "minX": -16.16582818858221,
+        "minY": -61.654422687935735,
+        "maxX": 16.165828188582225,
+        "maxY": 61.65442268793575
+      },
+      "pointCount": 14,
+      "sourceMmPerPx": 0.30335249260960967,
+      "traceMarginMm": 0
+    }
+  ],
+  "spec": {
+    "gridX": 6,
+    "gridY": 5,
+    "gridPitch": "half",
+    "arbitrarySizeMm": null,
+    "footprint": {
+      "kind": "rectangle"
+    },
+    "heightUnits": 4.5,
+    "lip": "none",
+    "fill": "solid",
+    "bottomFilletRadiusMm": 0,
+    "compartments": {
+      "rows": 1,
+      "columns": 1,
+      "dividerThicknessMm": 1.2,
+      "scoop": false
+    },
+    "wallThicknessMm": null,
+    "wallSlant": null,
+    "fillHeightPercent": 95,
+    "adjustFixedPocketDepths": true,
+    "flatBottom": false,
+    "autoFlatBottom": false,
+    "pegBottom": null,
+    "magnetHoles": false,
+    "magnetCrushRibs": false,
+    "screwHoles": false,
+    "labelTab": null,
+    "textColor": "#E8783D",
+    "surfaceTexts": [
+      {
+        "id": "sample-craftsman-hex-key-sets-sae",
+        "name": "SAE set",
+        "text": "SAE",
+        "position": {
+          "x": -48.9,
+          "y": 16.9
+        },
+        "font": "helvetiker",
+        "sizeMm": 5,
+        "heightMm": 2,
+        "rotationDeg": 180
+      },
+      {
+        "id": "sample-craftsman-hex-key-sets-metric",
+        "name": "Metric set",
+        "text": "Metric",
+        "position": {
+          "x": -48.5,
+          "y": -16.1
+        },
+        "font": "helvetiker",
+        "sizeMm": 5,
+        "heightMm": 2,
+        "rotationDeg": 180
+      },
+      {
+        "id": "sample-craftsman-hex-key-sets-torx",
+        "name": "Star (Torx) set",
+        "text": "*",
+        "position": {
+          "x": -55.4,
+          "y": -47.4
+        },
+        "font": "helvetiker",
+        "sizeMm": 6.6,
+        "heightMm": 2,
+        "rotationDeg": 180
+      }
+    ]
+  },
+  "cutouts": [
+    {
+      "id": "cutout-dc2e3bab-e533-42cc-8062-447ba14d6a2b-0fk70m",
+      "shapeId": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+      "position": {
+        "x": 0.13276998263141948,
+        "y": 33.87803503710332
+      },
+      "rotationDeg": -88.40613616055393,
+      "mirrored": false,
+      "scaleX": 0.9742773346511308,
+      "scaleY": 0.9650564777998106,
+      "aspectRatioLocked": false,
+      "depth": {
+        "mode": "remaining",
+        "floorThicknessMm": 7
+      },
+      "clearanceMm": 0,
+      "cornerRoundMm": 1,
+      "topFilletMm": 1,
+      "bottomFilletMm": 2.8,
+      "fingerHoles": []
+    },
+    {
+      "id": "e2c7ee92-1187-4dac-9bd3-c13e3ef2280a",
+      "shapeId": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+      "name": "Craftsman Allen Wrenches (copy)",
+      "position": {
+        "x": 0.13276998263141948,
+        "y": 0.11830006853099476
+      },
+      "rotationDeg": -88.40613616055393,
+      "mirrored": false,
+      "scaleX": 0.9742773346511308,
+      "scaleY": 0.9650564777998106,
+      "aspectRatioLocked": false,
+      "depth": {
+        "mode": "remaining",
+        "floorThicknessMm": 7
+      },
+      "clearanceMm": 0,
+      "cornerRoundMm": 1,
+      "topFilletMm": 1,
+      "bottomFilletMm": 2.8,
+      "fingerHoles": []
+    },
+    {
+      "id": "0325e569-2b41-44ae-bfac-0c3b100da55c",
+      "shapeId": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+      "name": "Craftsman Allen Wrenches (copy 2)",
+      "position": {
+        "x": 0.13276998263141948,
+        "y": -33.64143490004133
+      },
+      "rotationDeg": -88.40613616055393,
+      "mirrored": false,
+      "scaleX": 0.9742773346511308,
+      "scaleY": 0.9650564777998106,
+      "aspectRatioLocked": false,
+      "depth": {
+        "mode": "remaining",
+        "floorThicknessMm": 7
+      },
+      "clearanceMm": 0,
+      "cornerRoundMm": 1,
+      "topFilletMm": 1,
+      "bottomFilletMm": 2.8,
+      "fingerHoles": []
+    }
+  ],
+  "fingerHoles": [],
+  "name": "Craftsman Hex Key Sets",
+  "keepBinSize": false,
+  "materials": {
+    "binColor": "#303238",
+    "pocketFloorColor": "#E8783D",
+    "stackingRimColor": "#E8783D",
+    "labelBackgroundColor": null,
+    "labelBackgroundThicknessMm": 0.6,
+    "colorPocketFloors": true,
+    "colorStackingRim": true,
+    "colorDividerTops": false,
+    "colorSubBinLabelFrontEdges": false,
+    "pocketFloorThicknessMm": 0.6,
+    "stackingRimThicknessMm": 1.25,
+    "borderWidthMm": 0.95
+  }
+}
