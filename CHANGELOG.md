@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.48.3 — 2026-12-18
+
+- Browse [sample designs](https://pocketry.xyz/samples/) with larger previews, bin sizes and direct links to edit or download each project.
+- Follow the illustrated [Wolfbox photo tutorial](https://pocketry.xyz/quick-start/) to trace a tool, arrange four pockets, print a quick fit test and export a Gridfinity bin.
+
 ## 1.48.2 — 2026-12-18
 
 - Choose **Save 3MF → Multicolor** for both Bambu Studio and PrusaSlicer. **Separate parts** keeps named parts for manual filament assignment.

@@ -17,7 +17,7 @@ and internal refactors usually need no changelog entry.
 - [Local automation CLI and MCP](local-automation.md)
 - [Gridfinity bin generator](https://pocketry.xyz/gridfinity-bin-generator/) for plain bins, dividers and custom cutouts.
 - [Compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) with two editable 2 × 3 designs.
-- [Photo-to-bin quick start](https://pocketry.xyz/quick-start/) and [sample downloads](https://pocketry.xyz/samples/).
+- [Illustrated Wolfbox photo-to-cutout tutorial](https://pocketry.xyz/quick-start/) and [sample downloads](https://pocketry.xyz/samples/).
 - [Photo-to-bin tutorial](../README.md#basic-process) and
   [tutorial image sources/capture steps](images/README.md).
 - [Self-hosting](self-hosting.md): Node 26 (required since 1.12.0), Docker,

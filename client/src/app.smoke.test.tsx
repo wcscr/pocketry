@@ -146,11 +146,12 @@ describe("App", () => {
       expect(settingsButton?.querySelector('span[aria-label]')).toBeNull();
     }
   });
-  it.each(["desktop", "mobile"])("offers private, email, and GitHub feedback from the %s header", mode => {
+  it.each(["desktop", "mobile", "large text"])("offers private, email, and GitHub feedback from the %s header", mode => {
     const matchMedia = window.matchMedia;
     vi.stubGlobal("matchMedia", (query: string) => ({
       ...matchMedia(query),
-      matches: mode === "mobile" && query.includes("max-width"),
+      // A tablet with large text can fit the desktop workspace but not its full header.
+      matches: mode === "large text" ? query === "(width < 48rem)" : mode === "mobile" && query.includes("max-width"),
     }));
     renderApp();
     expect(document.querySelector('a[href="mailto:pocketryapp@gmail.com"]')).toBeNull();
@@ -206,14 +207,14 @@ describe("App", () => {
   it("renders the shell chrome", () => {
     renderApp();
     expect(container.textContent).not.toContain("ToolTrace");
-    expect(container.textContent).toContain("Pocketry");
+    expect(container.querySelector('header a[href="/"]')?.textContent).toBe("Pocketry.xyz");
     const pocketryWordmark = [...container.querySelectorAll("span")].find(
       (element) => element.textContent === "Pocketry",
     );
     expect(pocketryWordmark?.style.fontFamily).toContain("Rockwell");
     expect(container.textContent).toContain("Trace");
     expect(
-      container.querySelector<HTMLAnchorElement>('a[aria-label="Pocketry home"]')
+      container.querySelector<HTMLAnchorElement>('a[aria-label="Pocketry.xyz home"]')
         ?.getAttribute("href"),
     ).toBe("/");
     expect(

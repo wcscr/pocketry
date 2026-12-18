@@ -45,6 +45,45 @@ read from the rendered region rectangle, is `(351.9500, 365.3251)` with width
 **68 point handles**. The photo uses a still-supported **v2** sheet; current v3 downloads
 keep those markers and dimensions and update photography guidance.
 
+## Illustrated Quick Start
+
+The [Wolfbox tutorial](../../client/public/quick-start/index.html) uses seven
+direct browser captures of Pocketry 1.48.2 (1.48.3 for the 3MF dialog)
+on December 18, 2026 in Edge
+159.0.4402.55 at 1440 × 900, device scale 1. Start with a fresh profile and
+use the default editor layout. All actions used the visible controls.
+
+1. For `calibrate.webp`, use **Choose a photo** with the unmodified v2 sheet
+   original identified by the SHA-256 above. Wait for all four markers and
+   the 250 mm diagonal. Choose **Correct perspective & use scale**, then
+   **Fit to screen** (59%). The corrected image is 1008 × 1346 at 0.250 mm/px.
+2. For `outline.webp`, choose **Set region** and drag from (585, 319) to
+   (857, 743) in viewport pixels. The rendered region starts at (343.7198,
+   350.7459) and spans 463.1038 × 721.8971 working pixels. Allow automatic
+   detection and cleanup to finish. Choose **Edit outline**. This is one
+   unedited contour with **Tool edges · white sheet**, interior holes and
+   editable curves off, default detection settings and no margin.
+3. For `first.webp`, choose **Done → Add to Bin → Resize & arrange · 3 × 5**
+   and **Layout**. This is the new single-pocket trace with zero extra clearance.
+4. For the remaining screenshots start with the saved Wolfbox sample linked
+   above in a fresh profile. Capture **Layout → Bin size** (`layout.webp`),
+   then select the body pocket (`depth.webp`). From the sample's initial 3D
+   view choose **Check fit** (`fit.webp`, tool outlines at 0.6 mm) and
+   **Export → Save 3MF** (`export.webp`). The sample has its own adjusted
+   outlines, pocket depths and colors.
+5. For `fit-test.webp`, export **Tool outlines** from the same sample in
+   Pocketry 1.48.2 with **Save surface fit test STL → Download STL**. The
+   5 mm bands are 0.6 mm thick. The binary STL has 79,896 triangles and
+   SHA-256 `865092d62f214dce6807e1f0b518003d73011b27f081ee63d2e7e3da09e83aa8`.
+   Render the mesh at its original proportions in orange on a 10 mm grid
+   with an orthographic camera 34° above the bed, rotating the model −12°
+   around Z. Downsample from 3200 × 2000 to 1600 × 1000 and encode with
+   `cwebp -metadata none -q 91`. This illustrates the exported openings.
+   The settings link opens the original `fit.webp` editor capture.
+6. The two `printed-bin-*.webp` images come from the matching original JPGs
+   below. Encode at native dimensions with `cwebp -metadata none` at quality
+   85 for photos and 89 for the browser PNGs. No new print was made.
+
 ## Original physical evidence
 
 - `printed-bin-loaded.jpg` and `printed-bin-pocket.jpg` show the original Wolfbox
