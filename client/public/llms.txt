@@ -1,11 +1,11 @@
 # Pocketry
 
-> Pocketry is a free, open-source Gridfinity bin generator. Design simple bins,
-> divided compartments or custom tool cutouts in your browser. Export STL or
-> 3MF without an account. Photo processing and model generation run locally.
+> Pocketry is a free, open-source Gridfinity bin generator. Trace tool photos
+> to make custom cutouts or design plain and divided bins in your browser.
+> Export STL or 3MF without an account. Photo processing and model generation run locally.
 
-- [Open Bin](https://pocketry.xyz/bin) to make a plain or divided bin without a photo. Choose Hollow under Construction, then add compartments, scoops or label tabs as needed.
 - [Open Trace](https://pocketry.xyz/) to turn a tool photo into an editable outline. Use Add to Bin to make a custom cutout, or export SVG or DXF for a shadow board.
+- [Open Bin](https://pocketry.xyz/bin) to make a plain or divided bin without a photo. Choose Hollow under Construction, then add compartments, scoops or label tabs as needed.
 
 Pocketry also makes flat-bottom bins and positioning fixtures. Named projects
 can use browser storage or a connected local folder for local CLI/MCP automation.
@@ -46,6 +46,7 @@ repository's contributor and agent instructions; agents cannot accept the CLA.
 ## Guides
 
 - [AI assistant guide](/ai-guide.txt): Human-reviewed bin design, local automation handoff, photo reports, issues, and contributions.
+- [Gridfinity bin generator](https://pocketry.xyz/gridfinity-bin-generator/) — trace tool photos for custom cutouts, size plain and divided bins, and choose a print format.
 - [Turn a tool photo into a Gridfinity bin](https://pocketry.xyz/quick-start/)
 - [Searchable sample catalog](https://pocketry.xyz/samples/) — individual sample pages list compatible tools, bin dimensions, previews, editable projects, and 3MF downloads.
 - [Bin design skills for AI assistants](https://raw.githubusercontent.com/wcscr/pocketry/main/docs/assistant-skills/README.md): Detailed guide to photos, tracing, depths, clearance, finger access, layout, and compartments, packaged as a Claude skill, ChatGPT GPT, and Gemini Gem.

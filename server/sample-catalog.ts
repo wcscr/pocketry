@@ -122,6 +122,7 @@ function page(path: string, title: string, description: string, content: string,
 <body>
   <header><nav aria-label="Pocketry">
     <a class="brand" href="/">Pocketry</a>
+    <a href="/gridfinity-bin-generator/">Bin generator</a>
     <a href="/samples/">Sample designs</a>
     <a href="/quick-start/">Quick start</a>
   </nav></header>
@@ -135,9 +136,12 @@ function page(path: string, title: string, description: string, content: string,
 `;
 }
 
-function downloads(entry: CatalogEntry): string {
-  return `<a href="${escape(entry.project)}">Editable project (.pocketry.json)</a>
-    <a href="${escape(entry.model)}">Print model (.3mf)</a>`;
+function sampleLinks(entry: CatalogEntry): string {
+  return `<div class="links">
+    <a class="open-sample" href="${escape(editorPath(entry.id))}" aria-label="Open in Pocketry – ${escape(entry.name)}">Open in Pocketry</a>
+    <a href="${escape(entry.project)}">Editable project (.pocketry.json)</a>
+    <a href="${escape(entry.model)}">Print model (.3mf)</a>
+  </div>`;
 }
 
 function sampleIndex(entries: CatalogEntry[]): string {
@@ -146,7 +150,7 @@ function sampleIndex(entries: CatalogEntry[]): string {
       <div>
         <h3><a href="${samplePath(entry.slug)}">${escape(entry.name)}</a></h3>
         <p>${escape(entry.binType)}, ${escape(entry.footprint)} · ${escape(entry.tools.join("; "))}</p>
-        <div class="links">${downloads(entry)}</div>
+        ${sampleLinks(entry)}
       </div>
     </li>`);
   return page("/samples/", "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads",
@@ -190,10 +194,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
   return page(samplePath(entry.slug), `${entry.name} | ${entry.binType}`, entry.description, `
   <h1>${escape(entry.name)}</h1>
   <p>${escape(entry.description)}</p>
-  <div class="links">
-    <a class="open-sample" href="${escape(editorPath(entry.id))}">Open in Pocketry</a>
-    ${downloads(entry)}
-  </div>
+  ${sampleLinks(entry)}
   <p>Open in Pocketry saves an editable copy. If you have a design open, choose Save and open to keep it.</p>
   ${original ? `<p>Rev 1 (shown in the photos):
     <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·
@@ -221,7 +222,7 @@ export function buildPublicSampleFiles(root: string): Map<string, string> {
   const entries = loadEntries(root);
   const files = new Map([["samples/index.html", sampleIndex(entries)]]);
   for (const entry of entries) files.set(`${samplePath(entry.slug).slice(1)}index.html`, samplePage(entry, entries));
-  const routes = ["/", "/quick-start/", "/samples/", ...entries.map(entry => samplePath(entry.slug))];
+  const routes = ["/", "/gridfinity-bin-generator/", "/quick-start/", "/samples/", ...entries.map(entry => samplePath(entry.slug))];
   files.set("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes.map(route => `  <url><loc>${site}${route}</loc></url>`).join("\n")}
