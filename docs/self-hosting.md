@@ -151,11 +151,11 @@ by the browser, not uploaded to the container.
    **Import project** for a project file, or **Library → Import library** for a
    library backup. Confirm the restored design before deleting the original.
 
-The Trace workspace's automatic recovery copy is browser-local too. In Trace's export dialog, select
-**Also download editable project (.pocketry.json)** to keep an editable outline.
-That outline backup does not preserve the complete Trace workspace or original
-photo; retain the photo separately. An unnamed Trace draft is not included in a
-library export.
+Trace keeps its automatic recovery copy in this browser. To save a calibrated
+outline as an editable project, choose **Export Tool Outline → JSON**. This
+downloads a single `.pocketry.json` file that opens in Bin. Keep the original
+photo separately. The file omits the full Trace workspace, and library exports
+exclude unnamed Trace drafts.
 
 ## Docker upgrades
 

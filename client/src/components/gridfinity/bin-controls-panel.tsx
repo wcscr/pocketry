@@ -265,13 +265,13 @@ export interface BinControlsPanelProps {
   building: boolean;
   previewIsDraft?: boolean;
   exporting: boolean;
-  onExport: (format: ThreeMfFormat | "stl", includeProject: boolean) => void;
+  onExport: (format: ThreeMfFormat | "stl") => void;
   buildSlicerModel: (format: "3mf" | "3mf-prusa-transfer") => Promise<Blob>;
   buildFitModel: (request: FitTestRequest) => Promise<Blob>;
   onExportSnapLabels: () => void;
-  onExportFitCheck: (cutoutId: string, depthMm: number, includeProject: boolean) => void;
-  onExportSurfaceFitCheck: (thicknessMm: number, includeProject: boolean, style: SurfaceFitCheckStyle) => void;
-  onExportLayout: (format: "dxf" | "svg", includeProject: boolean) => void;
+  onExportFitCheck: (cutoutId: string, depthMm: number) => void;
+  onExportSurfaceFitCheck: (thicknessMm: number, style: SurfaceFitCheckStyle) => void;
+  onExportLayout: (format: "dxf" | "svg") => void;
   onAutoArrange: () => void;
   onExportProject: () => void;
   onImportProject: (doc: ProjectDoc, source?: "sample", saveDraft?: boolean) => Promise<boolean>;
@@ -595,7 +595,7 @@ export function BinControlsPanel({
     title: string;
     description: string;
     confirmLabel: string;
-    onConfirm: (includeProject: boolean) => void;
+    onConfirm: () => void;
   } | null>(null);
   const hasColorablePocket = cutouts.some(hasColorablePocketSurfaces);
   const hasSelectedFloorColor = colorPocketFloors && (spec.fill === "none" || hasColorablePocket);
@@ -867,7 +867,7 @@ export function BinControlsPanel({
                         ? `Download ${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines, ${surfaceFitCheckThicknessMm} mm thick.`
                         : `Download the complete pocket layout as a ${surfaceFitCheckThicknessMm} mm thin plate.`,
                       confirmLabel: "Download STL",
-                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, effectiveSurfaceFitCheckStyle),
+                      onConfirm: () => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, effectiveSurfaceFitCheckStyle),
                     })
                   }
                   data-testid="button-export-surface-fit-test"
@@ -921,7 +921,7 @@ export function BinControlsPanel({
                       ? `Download the source profile of “${pocketName(selectedCutout, selectedShape)}” at ${fitCheckDepthMm} mm thick. Use a surface fit test to check the slot width.`
                       : `Download the filled outline of “${pocketName(selectedCutout, selectedShape)}” at ${fitCheckDepthMm} mm thick.`,
                     confirmLabel: "Download STL",
-                    onConfirm: (includeProject) => onExportFitCheck(selectedCutout.id, fitCheckDepthMm, includeProject),
+                    onConfirm: () => onExportFitCheck(selectedCutout.id, fitCheckDepthMm),
                   })}
                   data-testid="button-export-fit-check"
                 >
@@ -2833,7 +2833,7 @@ export function BinControlsPanel({
           >
             <div>
               {isJig && <p className="mb-1 text-xs font-medium">{spec.pegBottom?.underside === "flat" ? "STL / 3MF · pegs up" : "STL / 3MF · pegs down"}</p>}
-              <SettingLabel label={isJig ? "Export fixture" : "Export bin design"} hint={`Export the complete ${bodyNoun} at print quality. Use 3MF to preserve optional material colors. Select the editable-project checkbox in the export dialog to also save a project JSON with your objects and settings.`} />
+              <SettingLabel label={isJig ? "Export fixture" : "Export bin design"} hint={`Export the complete ${bodyNoun} at print quality. Use 3MF to preserve optional material colors. Choose Download editable backup separately to keep your tools and settings.`} />
             </div>
             <div className="flex gap-2">
               <Button
@@ -2858,7 +2858,7 @@ export function BinControlsPanel({
                     ? "STL stores geometry only. Use Save 3MF → Multicolor to keep your colors."
                     : `Download the complete ${bodyNoun} at print quality.`),
                   confirmLabel: hasSelectedMulticolor ? "Export STL without colors" : "Download STL",
-                  onConfirm: (includeProject) => onExport("stl", includeProject),
+                  onConfirm: () => onExport("stl"),
                 })}
                 data-testid="button-export-stl"
               >
@@ -2893,7 +2893,7 @@ export function BinControlsPanel({
                     title: "Save layout DXF?",
                     description: "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download DXF",
-                    onConfirm: (includeProject) => onExportLayout("dxf", includeProject),
+                    onConfirm: () => onExportLayout("dxf"),
                   })}
                   style={isJig ? { order: 1 } : undefined}
                   data-testid="button-layout-dxf"
@@ -2910,7 +2910,7 @@ export function BinControlsPanel({
                       ? "Installed top view at 1:1 millimeters: fixture outline, pocket openings, finger access, and retained pegs. Align the blue peg circles with matching holes in your calibrated mat template. The SVG origin is the fixture’s top-left; it does not set a bed position."
                       : "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download SVG",
-                    onConfirm: (includeProject) => onExportLayout("svg", includeProject),
+                    onConfirm: () => onExportLayout("svg"),
                   })}
                   disabled={Boolean(spec.pegBottom) && (exporting || hasNonTextErrors)}
                   data-testid="button-layout-svg"
@@ -2946,7 +2946,7 @@ export function BinControlsPanel({
                 onClick={onExportLibrary}
                 data-testid="button-export-library-backup"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" />{libraryStorage?.mode === "folder" ? "Export folder library" : "Export library"}
+                <Download className="h-3.5 w-3.5 shrink-0" />{libraryStorage?.mode === "folder" ? "Export folder library" : "Export Full Library"}
               </Button>
               <HelpHint label="library export">
                 {libraryStorage?.mode === "folder" ? "Download all named projects in the connected folder as JSON." : "Download all named projects saved in this browser as JSON."} Unnamed drafts are not included. Use Download editable backup to keep a draft.
@@ -3092,22 +3092,22 @@ export function BinControlsPanel({
       {threeMfDialogOpen && <ThreeMfDialog trigger={threeMfTrigger} dimensions={exportDimensions}
         hasText={!!fixedTextCount} floorWarning={hasFloorMaterialWarning} disabled={exporting || hasErrors}
         onClose={() => setThreeMfDialogOpen(false)} onExport={onExport}
-        parts={hasSelectedMulticolor ? [
+        parts={hasSelectedMulticolor ? new Intl.ListFormat("en").format([
           hasSelectedFloorColor ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)` : null,
           hasSelectedRimColor
             ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
             : null,
           hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
           fixedTextCount ? "colored text parts" : null,
-        ].filter(Boolean).join(" and ") : null} />}
+        ].filter(part => part !== null)) : null} />}
 
       {pendingExport && (
         <ExportConfirmationDialog
           {...pendingExport}
           onCancel={() => setPendingExport(null)}
-          onConfirm={(includeProject) => {
+          onConfirm={() => {
             setPendingExport(null);
-            pendingExport.onConfirm(includeProject);
+            pendingExport.onConfirm();
           }}
         />
       )}

@@ -8,6 +8,7 @@ import {
   render,
   renderPage,
   openSettingsSection,
+  readExportHint,
   openConstructionGroup,
   setBinInterior,
   selectPocket,
@@ -394,6 +395,7 @@ describe("BinDesignerPage", () => {
     expect(exportButton.disabled).toBe(false);
     React.act(() => exportButton.click());
     expect(document.querySelector('[data-testid="export-floor-color-warning"]')!.textContent).toContain("Floor color may show on the underside");
+    expect(await readExportHint("floor color")).toContain("shallower pocket");
     for (const variant of ["multicolor", "separate-parts"]) {
       const button = document.querySelector(`[data-testid="button-export-${variant}-3mf"]`)!;
       expect(button.getAttribute("aria-describedby")?.split(" ")).toContain("export-floor-warning");
@@ -628,7 +630,7 @@ describe("BinDesignerPage", () => {
 
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.body.textContent).toContain("Separate top border (4 mm wide, 2.5 mm down) for slicer assignment.");
+      expect(await readExportHint("Separate parts")).toContain("top border (4 mm wide, 2.5 mm down)");
       await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.click());
       expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), {
         pocketFloorMaterialThicknessMm: undefined, stackingRimMaterialThicknessMm: 2.5, borderWidthMm: 4,
@@ -701,7 +703,7 @@ describe("BinDesignerPage", () => {
 
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.body.textContent).toContain("Separate bin floor (1.2 mm thick) for slicer assignment. Each part keeps its name.");
+      expect(await readExportHint("Separate parts")).toContain("bin floor (1.2 mm thick)");
       await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.click());
       expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), {
         pocketFloorMaterialThicknessMm: 1.2, stackingRimMaterialThicknessMm: undefined, borderWidthMm: undefined,
@@ -830,7 +832,7 @@ it.each(["multicolor", "separate-parts"])("saves and exports independent label b
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
     const exportButton = document.querySelector<HTMLButtonElement>(`[data-testid="button-export-${format}-3mf"]`)!;
     expect(exportButton.disabled).toBe(false);
-    if (format === "separate-parts") expect(exportButton.textContent).toContain('label backgrounds');
+    if (format === "separate-parts") expect(await readExportHint("Separate parts")).toContain("label backgrounds");
     await React.act(async () => exportButton.click());
     expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
       labelBackgroundMaterialThicknessMm: 0.6, stackingRimMaterialThicknessMm: undefined, pocketFloorMaterialThicknessMm: undefined,

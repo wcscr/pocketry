@@ -59,7 +59,7 @@ On redraw, the new endpoint direction is aligned with the previous boundary
 before saving. Exactly perpendicular directions use a consistent endpoint order
 because neither orientation has a closer correspondence to the old sections.
 Older documents migrate without splits. Libraries and project backups preserve
-the split, including the optional editable JSON downloaded alongside 3MF/STL.
+the split. Choose **Download editable backup** separately to save the project.
 
 Only two boundary vertices are accepted today. The vertex-array representation
 allows future boundaries with intermediate vertices without changing the one

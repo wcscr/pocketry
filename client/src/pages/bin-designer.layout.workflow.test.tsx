@@ -9,6 +9,7 @@ import {
   render,
   renderPage,
   openSettingsSection,
+  readExportHint,
   openMobileProperties,
   toolButton,
   binHistoryButton,
@@ -472,8 +473,8 @@ describe("BinDesignerPage", () => {
     ) as HTMLButtonElement;
     expect(multicolorExport).not.toBeNull();
     expect(multicolorExport.disabled).toBe(false);
-    expect(document.body.textContent).toContain(
-      "Separate pocket floors (0.6 mm thick) and rim top (1.25 mm down) for slicer assignment.",
+    expect(await readExportHint("Separate parts")).toContain(
+      "pocket floors (0.6 mm thick) and rim top (1.25 mm down)",
     );
     const exportDialog = document.querySelector('[role="dialog"]') as HTMLElement;
     React.act(() => {

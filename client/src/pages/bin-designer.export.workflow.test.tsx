@@ -5,6 +5,7 @@ import {
   flushHydration,
   renderPage,
   openSettingsSection,
+  readExportHint,
   selectPocket,
 } from "./bin-designer.test-support";
 import * as React from "react";
@@ -70,6 +71,7 @@ describe("BinDesignerPage", () => {
       const json = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
       expect(parseProjectDoc(JSON.parse(json))).toMatchObject({ spec: project.spec, shapes: [shape] });
       expect(binGeometryMock.buildOnce).not.toHaveBeenCalled();
+      expect(libraryButton.textContent).toBe("Export Full Library");
       expect(libraryButton.disabled).toBe(false);
       await React.act(async () => libraryButton.click());
       expect(ProjectPersistence.exportProjectLibrary).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ spec: project.spec, shapes: [shape] }));
@@ -213,22 +215,16 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); }
   });
 
-  it.each(["stl", "3mf"])("cancels %s without downloads and resets the JSON checkbox for the next request", async (format) => {
+  it.each(["stl", "3mf"])("cancels %s without building or downloading", async (format) => {
     const { container, unmount } = renderPage();
     await flushHydration();
     openSettingsSection(container, "export");
     const trigger = container.querySelector<HTMLButtonElement>(`[data-testid="button-export-${format}"]`)!;
     React.act(() => trigger.click());
-    const checkbox = () => document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!;
-    expect(checkbox().getAttribute("aria-checked")).toBe("false");
-    React.act(() => checkbox().click());
-    expect(checkbox().getAttribute("aria-checked")).toBe("true");
     React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Cancel")!.click());
-    expect(document.querySelector('[data-testid="checkbox-export-project"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(downloadBlob).not.toHaveBeenCalled();
     expect(binGeometryMock.buildOnce).not.toHaveBeenCalled();
-    React.act(() => trigger.click());
-    expect(checkbox().getAttribute("aria-checked")).toBe("false");
     unmount();
   });
 
@@ -329,9 +325,7 @@ describe("BinDesignerPage", () => {
     ["fit-check", "-Left-wrench-fit-template-0.6mm", "stl"],
     ["layout-svg", "-layout", "svg"],
     ["layout-dxf", "-layout", "dxf"],
-  ].flatMap(([kind, suffix, extension]) => [false, true].map((includeProject) => ({ kind, suffix, extension, includeProject }))))(
-    "exports $kind with project JSON only when requested ($includeProject)",
-    async ({ kind, suffix, extension, includeProject }) => {
+  ])("downloads only the selected %s file", async (kind, suffix, extension) => {
     const shape = rectangularShape("tool", "Wrench");
     const project: ProjectDoc = {
       ...EMPTY_PROJECT,
@@ -379,14 +373,12 @@ describe("BinDesignerPage", () => {
         container.querySelector<HTMLButtonElement>(`[data-testid="${button}"]`)!.click();
       });
       expect(downloadBlob).not.toHaveBeenCalled();
-      const checkbox = document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!;
-      expect(checkbox.getAttribute("aria-checked")).toBe("false");
-      if (includeProject) React.act(() => checkbox.click());
+      expect(document.querySelector('[role="dialog"] [role="checkbox"]')).toBeNull();
       await React.act(async () => {
         const button = kind.endsWith("3mf") ? `button-export-${kind}` : "button-confirm-export";
         document.querySelector<HTMLButtonElement>(`[data-testid="${button}"]`)!.click();
       });
-      expect(downloadBlob).toHaveBeenCalledTimes(includeProject ? 2 : 1);
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
       if (kind.startsWith("surface-")) {
         expect(binGeometryMock.buildSurfaceFitCheck).toHaveBeenCalledWith(0.6, expect.any(Object), kind === "surface-outline" ? "outline" : "full");
       }
@@ -421,28 +413,12 @@ describe("BinDesignerPage", () => {
           expect(entries["Metadata/PrusaSlicer3_project.json"]).toBeUndefined();
         }
       }
-      if (!includeProject) return;
-      const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
-      expect(backupName).toBe(modelName.replace(/\.(stl|3mf|svg|dxf)$/, ".pocketry.json"));
-      const json = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsText(backup);
-      });
-      expect(parseProjectDoc(JSON.parse(json))).toEqual({
-        ...project, name: "Layout 2", keepBinSize: false, materials: DEFAULT_BIN_MATERIALS,
-        transformOrigins: { pockets: project.cutouts.map(cutout => ({ cutout, spec: project.spec })), fingerHoles: project.fingerHoles },
-        history: { index: 0, stack: [{ label: "Project opened", doc: {
-          spec: project.spec, cutouts: project.cutouts, fingerHoles: project.fingerHoles,
-        } }] },
-      });
     } finally {
       unmount();
     }
   });
 
-  it("does not download an export pair when geometry generation fails", async () => {
+  it("does not download a file when geometry generation fails", async () => {
     binGeometryMock.buildOnce.mockRejectedValueOnce(new Error("Mesh failed"));
     const { container, unmount } = renderPage();
     await flushHydration();
@@ -497,15 +473,24 @@ describe("BinDesignerPage", () => {
     expect(choices.map(choice => choice.getAttribute("aria-label"))).toEqual([
       "One color", "Multicolor", "Separate parts",
     ]);
-    expect(choices[0].textContent).toContain("discards");
-    expect(choices[1].textContent).toContain("Check filament matches in Bambu Studio");
-    expect(choices[1].textContent).toContain("In PrusaSlicer, open as a project");
-    expect(choices[1].textContent).toContain("select your printer and print settings");
-    expect(choices[2].textContent).toContain("Bambu Studio may assign one filament to all parts");
+    expect(choices[0].textContent).toContain("Use only the body color");
+    expect(choices[1].textContent).toContain("Keep your colors on one model");
+    expect(choices[2].textContent).toContain("Set part colors in your slicer");
     expect(choices[2].getAttribute("aria-describedby")).toContain("export-separate-parts-description");
     expect(choices.every(choice => !choice.disabled)).toBe(true);
-    expect([...dialog.querySelectorAll("[data-format-overview] li")].map(item => item.textContent))
-      .toEqual(["One color", "Multicolor", "Separate parts"]);
+    expect(dialog.textContent?.match(/Separate parts/g)).toHaveLength(1);
+    expect(dialog.textContent).not.toMatch(/PrusaSlicer|Bambu Studio|pocketry\.json|mm down/);
+    expect(dialog.textContent).not.toContain("Also save editable project");
+    expect(await readExportHint("One color")).toContain("body color");
+    const painted = await readExportHint("Multicolor");
+    expect(painted).toContain("Check filament matches in Bambu Studio");
+    expect(painted).toContain("In PrusaSlicer, open as a project");
+    expect(painted).toContain("select your printer and print settings");
+    const separate = await readExportHint("Separate parts");
+    expect(separate).toContain("even when parts share a color");
+    expect(separate).toContain("Bambu Studio may assign one filament to all parts");
+    expect(binGeometryMock.buildOnce).not.toHaveBeenCalled();
+    expect(downloadBlob).not.toHaveBeenCalled();
 
     React.act(() => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Cancel")!.click();
@@ -563,7 +548,10 @@ describe("BinDesignerPage", () => {
       const dialog = document.querySelector('[role="dialog"]')!;
       const choices = [...dialog.querySelectorAll<HTMLButtonElement>('button[data-testid^="button-export-"]')];
       expect(choices.map(choice => choice.disabled)).toEqual([false, true, true]);
-      expect(choices[1].textContent).toContain("Materials & Colors");
+      expect(dialog.textContent).toContain("Materials & Colors");
+      for (const name of ["Multicolor", "Separate parts"]) {
+        expect(await readExportHint(name)).toContain("Add surface text");
+      }
       expect(dialog.textContent).not.toContain("Bambu Studio");
     } finally {
       unmount();

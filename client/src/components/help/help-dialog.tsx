@@ -167,7 +167,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               Holes remain separate objects in Bin. Select one to move, resize, edit its contour, or remove it.
               New pockets default to <strong>Keep floor thickness</strong>.{" "}
               Adjust the depth in Bin as needed before printable export.
-              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, or STL. Choose <strong>New photo</strong> to trace another tool for this bin. Confirm to clear the current trace. Pockets already added to Bin stay in the project.
+              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, STL or an editable Pocketry project (JSON). Choose <strong>New photo</strong> to trace another tool for this bin. Confirm to clear the current trace. Pockets already added to Bin stay in the project.
             </p>
           </li>
         </ol>
@@ -296,7 +296,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
             <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
               <li><strong>One color</strong> uses the body color.</li>
               <li><strong>Multicolor</strong> keeps colors in one painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open as a project, then select your printer and print settings.</li>
-              <li><strong>Separate parts</strong> keeps named parts for manual filament assignment.</li>
+              <li><strong>Separate parts</strong> lets you assign a filament to each named part in your slicer. You can change just the rim even if it shares a color with the pocket floors.</li>
             </ul>
             <p className="mt-1 text-muted-foreground">
               Save STL and Save 3MF download locally. <strong>Open in PrusaSlicer</strong> on desktop
