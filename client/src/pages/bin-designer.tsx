@@ -78,7 +78,7 @@ import { useProjectActivityActions } from "@/state/project-activity";
 import { projectDestinationKey } from "@/lib/project/destination";
 import {
   binSizeLabel,
-  downloadModelWithProject,
+  exportBaseName,
   exportFilePart,
   prepareProjectExport,
 } from "@/lib/project/export";
@@ -803,16 +803,16 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   }, [cutouts, fingerHoles, library.shapes, spec.lip, spec.gridPitch, dispatch, toast, fixedBinSize, spec]);
 
   const handleExportLayout = useCallback(
-    async (format: "dxf" | "svg", includeProject: boolean) => {
+    async (format: "dxf" | "svg") => {
       try {
         const { spec, cutouts, fingerHoles, shapes } = exportProjectDoc;
         const shapesById = new Map(shapes.map((shape) => [shape.id, shape]));
         const jig = format === "svg" && Boolean(spec.pegBottom);
-        const project = prepareProjectExport(exportProjectDoc, currentProjectName, jig ? "ultim8-jig-layout" : "layout");
+        const baseName = exportBaseName(exportProjectDoc.spec, currentProjectName, jig ? "ultim8-jig-layout" : "layout");
         const model = format === "dxf"
           ? new Blob([await generateLayoutDXF(spec, cutouts, shapesById, fingerHoles)], { type: "application/dxf" })
           : new Blob([await (jig ? generateUltim8JigSVG : generateLayoutSVG)(spec, cutouts, shapesById, fingerHoles)], { type: "image/svg+xml" });
-        downloadModelWithProject(model, format, project, includeProject);
+        downloadBlob(model, `${baseName}.${format}`);
       } catch (error) {
         toast({ title: "Layout export failed", description: error instanceof Error ? error.message : String(error), variant: "destructive" });
       }
@@ -1371,15 +1371,15 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   }, [buildOnce]);
 
   const handleExport = useCallback(
-    async (format: ModelFormat, includeProject: boolean) => {
+    async (format: ModelFormat) => {
       setExporting(true);
       try {
         const model = prepareModelExport(exportProjectDoc, format);
-        const project = prepareProjectExport(exportProjectDoc, currentProjectName, model.variant);
-        downloadModelWithProject(await buildModel(model), model.extension, project, includeProject);
+        const baseName = exportBaseName(exportProjectDoc.spec, currentProjectName, model.variant);
+        downloadBlob(await buildModel(model), `${baseName}.${model.extension}`);
         toast({
           title: "Saved",
-          description: `Exported ${exportProjectDoc.spec.pegBottom ? "fixture" : "bin"} ${model.label} as ${model.displayFormat}${includeProject ? " with an editable project JSON" : ""}.`,
+          description: `Exported ${exportProjectDoc.spec.pegBottom ? "fixture" : "bin"} ${model.label} as ${model.displayFormat}.`,
         });
       } catch (cause) {
         if (!(cause instanceof WorkerCancelledError)) {
@@ -1405,9 +1405,9 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       if (labelErrors.length) throw new Error(labelErrors.map(issue => issue.message).join("\n"));
       const labels = result.snapLabelMeshes ?? [];
       if (!labels.length) throw new Error("Add printable snap-in labels in Surface text first.");
-      const project = prepareProjectExport(exportProjectDoc, currentProjectName, "snap-labels");
+      const baseName = exportBaseName(exportProjectDoc.spec, currentProjectName, "snap-labels");
       const bytes = writeSnapLabelModel(labels, (exportProjectDoc.spec.textColor ?? edgeBandColor) as `#${string}`);
-      downloadModelWithProject(new Blob([bytes], { type: "model/3mf" }), "3mf", project, false);
+      downloadBlob(new Blob([bytes], { type: "model/3mf" }), `${baseName}.3mf`);
       toast({ title: "Saved", description: `Exported ${labels.length} separate snap-in label${labels.length === 1 ? "" : "s"} as 3MF.` });
     } catch (cause) {
       if (!(cause instanceof WorkerCancelledError)) toast({ title: "Export failed",
@@ -1427,7 +1427,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   }, [buildFitCheck, buildSurfaceFitCheck]);
 
   const handleExportFitCheck = useCallback(
-    async (cutoutId: string, depthMm: number, includeProject: boolean) => {
+    async (cutoutId: string, depthMm: number) => {
       const cutout = exportProjectDoc.cutouts.find((candidate) => candidate.id === cutoutId);
       const shape = cutout
         ? library.shapes.find((candidate) => candidate.id === cutout.shapeId)
@@ -1444,8 +1444,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       setExporting(true);
       try {
         const depthLabel = String(depthMm);
-        const project = prepareProjectExport(
-          exportProjectDoc,
+        const baseName = exportBaseName(
+          exportProjectDoc.spec,
           currentProjectName,
           `${exportFilePart(pocketName(cutout, shape)) || "tool"}-fit-template-${depthLabel}mm`,
         );
@@ -1453,10 +1453,10 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           { kind: "template", shape, cutout, thicknessMm: depthMm },
           `${pocketName(cutout, shape)} fit template ${depthLabel} mm`,
         );
-        downloadModelWithProject(stl, "stl", project, includeProject);
+        downloadBlob(stl, `${baseName}.stl`);
         toast({
           title: "Fit template saved",
-          description: `Exported “${pocketName(cutout, shape)}” as a ${depthLabel} mm filled outline${includeProject ? " with an editable project JSON" : ""}.`,
+          description: `Exported “${pocketName(cutout, shape)}” as a ${depthLabel} mm filled outline.`,
         });
       } catch (cause) {
         if (!(cause instanceof WorkerCancelledError)) {
@@ -1474,13 +1474,13 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   );
 
   const handleExportSurfaceFitCheck = useCallback(
-    async (thicknessMm: number, includeProject: boolean, style: SurfaceFitCheckStyle) => {
+    async (thicknessMm: number, style: SurfaceFitCheckStyle) => {
       setExporting(true);
       try {
         const label = binSizeLabel(exportProjectDoc.spec);
         const thicknessLabel = String(thicknessMm);
-        const project = prepareProjectExport(
-          exportProjectDoc,
+        const baseName = exportBaseName(
+          exportProjectDoc.spec,
           currentProjectName,
           style === "outline" ? `tool-outlines-${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM}mm-wide-${thicknessLabel}mm-thick`
             : `surface-fit-test-${thicknessLabel}mm`,
@@ -1489,10 +1489,10 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           { kind: "surface", thicknessMm, style },
           `${label} ${style === "outline" ? "tool outlines" : "surface fit test"} ${thicknessLabel} mm`,
         );
-        downloadModelWithProject(stl, "stl", project, includeProject);
+        downloadBlob(stl, `${baseName}.stl`);
         toast({
           title: "Surface fit test saved",
-          description: `Exported ${style === "outline" ? `${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines` : "the complete pocket-layout surface"} at ${thicknessLabel} mm thick${includeProject ? " with an editable project JSON" : ""}.`,
+          description: `Exported ${style === "outline" ? `${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines` : "the complete pocket-layout surface"} at ${thicknessLabel} mm thick.`,
         });
       } catch (cause) {
         if (!(cause instanceof WorkerCancelledError)) {
@@ -1624,16 +1624,12 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           building={building}
           previewIsDraft={previewIsDraft}
           exporting={exporting}
-          onExport={(format, includeProject) => void handleExport(format, includeProject)}
+          onExport={handleExport}
           buildSlicerModel={format => buildModel(prepareModelExport(exportProjectDoc, format))}
           buildFitModel={buildFitModel}
           onExportSnapLabels={() => void handleExportSnapLabels()}
-          onExportFitCheck={(cutoutId, depthMm, includeProject) =>
-            void handleExportFitCheck(cutoutId, depthMm, includeProject)
-          }
-          onExportSurfaceFitCheck={(thicknessMm, includeProject, style) =>
-            void handleExportSurfaceFitCheck(thicknessMm, includeProject, style)
-          }
+          onExportFitCheck={handleExportFitCheck}
+          onExportSurfaceFitCheck={handleExportSurfaceFitCheck}
           onExportLayout={handleExportLayout}
           onAutoArrange={handleAutoArrange}
           {...projectControls}

@@ -1,9 +1,8 @@
-import { useRef, useState, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { Box, Boxes, Paintbrush } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { HelpHint } from "@/components/ui/help-hint";
-import { ProjectBackupOption } from "./export-confirmation-dialog";
 
 const formats = [
   { name: "One color", key: "3mf", id: "single-color", Icon: Box, summary: "Use only the body color" },
@@ -12,7 +11,6 @@ const formats = [
 ] as const;
 export type ThreeMfFormat = typeof formats[number]["key"];
 
-/** Mount per export so saving an editable copy always requires an explicit choice. */
 export function ThreeMfDialog({ trigger, dimensions, hasText, parts, floorWarning, disabled, onClose, onExport }: {
   trigger: RefObject<HTMLButtonElement>;
   dimensions: string;
@@ -21,10 +19,9 @@ export function ThreeMfDialog({ trigger, dimensions, hasText, parts, floorWarnin
   floorWarning: boolean;
   disabled: boolean;
   onClose: () => void;
-  onExport: (format: ThreeMfFormat, includeProject: boolean) => void;
+  onExport: (format: ThreeMfFormat) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
-  const [includeProject, setIncludeProject] = useState(false);
   const enableColors = "Add surface text or choose a label background, floor, rim or border color in Materials & Colors.";
   const hints: Record<ThreeMfFormat, string> = {
     "3mf": hasText
@@ -46,7 +43,6 @@ export function ThreeMfDialog({ trigger, dimensions, hasText, parts, floorWarnin
       </DialogHeader>
       <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-5">
         <DialogDescription>{dimensions}</DialogDescription>
-        <ProjectBackupOption checked={includeProject} onChange={setIncludeProject} />
         {floorWarning && <div className="flex items-center justify-between rounded-md border border-amber-500/40 bg-amber-500/10 pl-3 text-xs text-amber-900 dark:text-amber-100" data-testid="export-floor-color-warning">
           <p id="export-floor-warning" role="status" className="py-2 font-semibold">Floor color may show on the underside.</p>
           <span className="flex w-11 shrink-0 justify-center">
@@ -63,7 +59,7 @@ export function ThreeMfDialog({ trigger, dimensions, hasText, parts, floorWarnin
                   key !== "3mf" && !parts && "export-enable-colors",
                   key !== "3mf" && floorWarning && "export-floor-warning"].filter(Boolean).join(" ")}
                 disabled={disabled || (key !== "3mf" && !parts)}
-                data-testid={"button-export-" + id + "-3mf"} onClick={() => { onClose(); onExport(key, includeProject); }}>
+                data-testid={"button-export-" + id + "-3mf"} onClick={() => { onClose(); onExport(key); }}>
                 <Icon className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">{name}</span>

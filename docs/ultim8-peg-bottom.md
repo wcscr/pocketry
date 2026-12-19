@@ -142,7 +142,7 @@ to a grid requires exactly matching grid dimensions and height increments.
 With a Wham Bam Systems ULTIM8-compatible bottom selected, Export labels the existing layout SVG action
 **Save alignment SVG**. Ordinary bins retain their shadow-board SVG/DXF controls.
 Existing fixture projects can edit and export with Experimental off.
-The optional editable-project download uses the same design snapshot.
+Use **Download editable backup** separately to keep the fixture settings.
 
 The SVG is an installed top view at 1:1 millimeters, independent of the pegs-up
 STL/3MF print orientation. It has separate groups/colors for the actual rounded

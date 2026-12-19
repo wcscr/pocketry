@@ -3,8 +3,8 @@
 The [README tutorial](../../README.md#basic-process) uses current editor captures
 and explicitly labeled original print and slicer photographs. The editor
 screenshots use Chrome 159 at 1440 × 900. Trace, Layout and the ruler show
-Pocketry 1.42.1 on December 15, 2026. The 3MF dialog shows the local 1.49.0 development
-build with the shorter format descriptions on December 19, 2026.
+Pocketry 1.42.1 on December 15, 2026. The 3MF dialog shows the local 1.49.1 development
+build with separate backup actions on December 19, 2026.
 These are direct browser captures without retouching. They show the
 editor workflow and do not establish physical fit.
 

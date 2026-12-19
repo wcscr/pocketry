@@ -163,7 +163,7 @@ STL saves geometry without colors. For 3MF, choose how to save the colors.
 - **Multicolor** keeps colors in one painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open the file as a project to load the colors, then select your printer and print settings.
 - **Separate parts** lets you change a filament in your slicer by selecting a named part. For example, give the rim a different color without changing the pocket floors.
 
-![The 3MF dialog offers One color, Multicolor, and Separate parts, with an optional editable backup](docs/images/export-3mf.jpg)
+![The 3MF dialog offers One color, Multicolor, and Separate parts](docs/images/export-3mf.jpg)
 
 Exports record the Pocketry version that wrote the file. Look for `designedWith`
 in each editable project JSON, `Application` in the 3MF model, the first 80 bytes
@@ -196,8 +196,10 @@ It does not read project names or send queries anywhere. Escape returns to the e
 
 Choose **Save to Library** to keep named projects in this browser. In a supported desktop
 browser, choose **Library → Settings → Local folder** to save projects on your device.
-Use **Download editable backup** for a `.pocketry.json` copy. Keep the original photo
-separately from the backup.
+In **Export → Editable backups**, choose **Download editable backup** for the current
+design or **Export Full Library** for all named projects in this browser. Each action
+downloads one file. In Trace, choose **Export Tool Outline → JSON** to save a
+calibrated outline as an editable Pocketry project. Keep the original photo separately.
 
 If another tab saves first, choose **Keep both** in Bin. Pocketry saves your
 edits as a separate project in this browser’s library and keeps it open.

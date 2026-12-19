@@ -3,6 +3,7 @@
 ## 1.49.1 — 2026-12-19
 
 - **Save 3MF** now shows when to keep your colors or assign filaments in your slicer. Hover over a question mark, focus it with the keyboard or tap it for details.
+- Exports download one file at a time. Use **Download editable backup** for a bin or choose **JSON** in Trace to save an editable outline.
 
 ## 1.49.0 — 2026-12-18
 

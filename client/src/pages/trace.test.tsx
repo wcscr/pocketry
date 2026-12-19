@@ -128,7 +128,7 @@ function SeedExportOutline({ format, calibrated = true }: { format: "svg" | "dxf
   return null;
 }
 
-async function chooseExportFormat(format: "dxf" | "stl"): Promise<void> {
+async function chooseExportFormat(format: "dxf" | "stl" | "json"): Promise<void> {
   await React.act(async () => document.querySelector<HTMLButtonElement>("#trace-export-format")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await React.act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.startsWith(format.toUpperCase()))!.click());
 }
@@ -808,43 +808,48 @@ describe("Trace detection workflow", () => {
     }
   });
 
-  it.each((["svg", "dxf", "stl"] as const).flatMap((format) => [false, true].map((includeProject) => ({ format, includeProject }))))(
-    "exports Trace $format with JSON only when requested ($includeProject)",
-    async ({ format, includeProject }) => {
+  it.each(["svg", "dxf", "stl"] as const)(
+    "downloads only the selected Trace %s file",
+    async (format) => {
       await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format={format} /><TracePage /></TraceProvider></PanelProvider>));
       React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
       expect(document.querySelector("#trace-export-format")?.textContent).toBe("SVG — vector outline");
       if (format !== "svg") await chooseExportFormat(format);
-      const checkbox = document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!;
-      expect(checkbox.getAttribute("aria-checked")).toBe("false");
+      expect(document.querySelector('[role="dialog"] [role="checkbox"]')).toBeNull();
       expect(downloadBlob).not.toHaveBeenCalled();
       expect(document.body.textContent).toContain("Outline size: 30 × 20 mm (width × height)");
       expect(document.body.textContent).toContain("Scale: Manual ruler");
       if (format === "stl") expect(document.body.textContent).toContain("extrusion");
-      if (includeProject) React.act(() => checkbox.click());
       await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
-      expect(downloadBlob).toHaveBeenCalledTimes(includeProject ? 2 : 1);
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
       const [model, filename] = vi.mocked(downloadBlob).mock.calls.at(-1)!;
       expect(model.size).toBeGreaterThan(0);
       expect(filename).toBe(`${format === "stl" ? "model" : "outline"}_Test-tool.${format}`);
-      if (includeProject) {
-        const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
-        expect(backupName).toBe(filename.replace(/\.[^.]+$/, ".pocketry.json"));
-        const json = await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup); });
-        expect(JSON.parse(json).designedWith).toEqual({ name: "Pocketry", version });
-        const project = parseProjectDoc(JSON.parse(json));
-        expect(project?.shapes[0].bboxMm).toEqual({ minX: -15, maxX: 15, minY: -10, maxY: 10 });
-        expect(project?.shapes[0].sourceMmPerPx).toBe(0.5);
-        expect(project?.cutouts[0].shapeId).toBe(project?.shapes[0].id);
-      }
     },
   );
 
-  it("keeps uncalibrated outlines exportable but requires a scale for a Pocketry project", async () => {
+  it("downloads a calibrated Trace project on its own without generating geometry", async () => {
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format="svg" /><TracePage /></TraceProvider></PanelProvider>));
+    React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
+    await chooseExportFormat("json");
+    const confirm = document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!;
+    expect(confirm.textContent).toBe("Download JSON");
+    await React.act(async () => confirm.click());
+    expect(generateSTL).not.toHaveBeenCalled();
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+    const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
+    expect(backupName).toBe("outline_Test-tool.pocketry.json");
+    const json = await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup); });
+    expect(JSON.parse(json).designedWith).toEqual({ name: "Pocketry", version });
+    const project = parseProjectDoc(JSON.parse(json));
+    expect(project?.shapes[0].bboxMm).toEqual({ minX: -15, maxX: 15, minY: -10, maxY: 10 });
+    expect(project?.shapes[0].sourceMmPerPx).toBe(0.5);
+    expect(project?.cutouts[0].shapeId).toBe(project?.shapes[0].id);
+  });
+
+  it("keeps uncalibrated outlines exportable as pixel SVGs", async () => {
     await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format="svg" calibrated={false} /><TracePage /></TraceProvider></PanelProvider>));
     React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
-    expect(document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!.disabled).toBe(true);
-    expect(document.body.textContent).toContain("Set the scale to include an editable Pocketry project.");
     expect(document.body.textContent).toContain("Unscaled SVG outline: 60 × 40 image pixels. No physical size is defined.");
     expect(document.querySelector('[data-testid="button-confirm-export"]')?.textContent).toBe("Download SVG (pixels)");
     await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
@@ -857,8 +862,8 @@ describe("Trace detection workflow", () => {
     React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
     expect(document.querySelector("#trace-export-format")?.textContent).toBe("SVG — image pixels (unscaled)");
     await React.act(async () => document.querySelector<HTMLButtonElement>("#trace-export-format")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    const physicalOptions = [...document.querySelectorAll('[role="option"]')].filter(option => /^(STL|DXF)/.test(option.textContent ?? ""));
-    expect(physicalOptions).toHaveLength(2);
+    const physicalOptions = [...document.querySelectorAll('[role="option"]')].filter(option => /^(STL|DXF|JSON)/.test(option.textContent ?? ""));
+    expect(physicalOptions).toHaveLength(3);
     expect(physicalOptions.every(option => option.getAttribute("aria-disabled") === "true")).toBe(true);
     await React.act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(generateSTL).not.toHaveBeenCalled();
@@ -1067,11 +1072,10 @@ describe("Trace detection workflow", () => {
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 
-  it("downloads neither file when Trace STL generation fails", async () => {
+  it("does not download a file when Trace STL generation fails", async () => {
     vi.mocked(generateSTL).mockRejectedValueOnce(new Error("Mesh failed"));
     await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format="stl" /><TracePage /></TraceProvider></PanelProvider>));
     React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
-    React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!.click());
     await chooseExportFormat("stl");
     await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
     expect(generateSTL).toHaveBeenCalledTimes(1);

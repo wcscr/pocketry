@@ -24,7 +24,7 @@ import { TracePhotoBoundsControl } from "@/components/trace/trace-photo-bounds-c
 import { TracePhotoReport } from "@/components/trace/trace-photo-report";
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
 import { referenceStripFromRulerLength } from "@/lib/calibrate/reference-strip";
-import { TraceExportOptions } from "@/components/trace/trace-export-options";
+import { TraceExportOptions, type TraceExportFormat } from "@/components/trace/trace-export-options";
 import { TraceControlsPanel } from "@/components/trace/trace-controls-panel";
 import { ExportConfirmationDialog } from "@/components/gridfinity/export-confirmation-dialog";
 import {
@@ -214,7 +214,8 @@ function TraceWorkspace(): JSX.Element {
   };
   const [uploadOpen, setUploadOpen] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  // The choice lasts for one dialog. Keep it out of the saved Trace draft.
+  const [exportFormat, setExportFormat] = useState<TraceExportFormat | null>(null);
   const [perspectiveReplacement, setPerspectiveReplacement] = useState<{
     proposal: PerspectiveProposal; template: TemplateVariant; scale: boolean | Calibration; sourceRevision: number;
   } | null>(null);
@@ -917,38 +918,39 @@ function TraceWorkspace(): JSX.Element {
     }
   };
 
-  const handleExport = async (includeProject: boolean) => {
+  const handleExport = async (format: TraceExportFormat) => {
     if (hasPendingManualCalibration(store) || store.pendingAutoCalibration) {
       openSettings("trace-settings-scale");
       return;
     }
-    const { outline, imageSize, exportFormat, extrusionHeight, fileName, calibration, margin } = store;
+    const { outline, imageSize, extrusionHeight, fileName, calibration, margin } = store;
     if (outline.length === 0) {
       toast({ title: "Nothing to export", description: "Trace an image first.", variant: "destructive" });
       return;
     }
-    if (mmPerPixel(calibration) === null && exportFormat !== "svg") {
-      toast({ title: "Set scale before exporting", description: "STL and DXF need a physical scale. Set scale, or choose SVG to save image pixels.", variant: "destructive" });
+    if (mmPerPixel(calibration) === null && format !== "svg") {
+      toast({ title: "Set scale before exporting", description: "This format needs a physical scale. Set scale, or choose SVG to save image pixels.", variant: "destructive" });
       openSettings("trace-settings-scale");
       return;
     }
     const scale = exportScale(calibration, imageSize.height);
     const base = exportFilePart(fileName) || "outline";
-    const stem = `${exportFormat === "stl" ? "model" : "outline"}_${base}`;
+    const stem = `${format === "stl" ? "model" : "outline"}_${base}`;
 
     try {
+      if (format === "json") {
+        const project = projectFromTrace(outline, scale, fileName || "Traced outline", margin ?? 0, store.curves);
+        const backup = new Blob([JSON.stringify(serializeProjectFile(project), null, 2)], { type: "application/json" });
+        downloadBlob(backup, `${stem}.pocketry.json`);
+        toast({ title: "Saved", description: "Exported an editable Pocketry project." });
+        return;
+      }
       // Resample at the current calibration, which may have changed since editing.
       const sampled = store.curves ? sampleCurves(store.curves, CURVE_TOLERANCE_MM / (scale.mmPerPx ?? 0.1)) : outline;
-      // Capture the optional editable outline before asynchronous STL generation.
-      const backup = includeProject
-        ? new Blob([JSON.stringify(serializeProjectFile(
-            projectFromTrace(outline, scale, fileName || "Traced outline", margin ?? 0, store.curves),
-          ), null, 2)], { type: "application/json" })
-        : null;
       const exportOutline = sampled.some(part => part.holes.length)
         ? await withKernel(kernel => traceMaterialOutline(kernel, sampled)) : sampled;
       let model: Blob;
-      if (exportFormat === "svg") {
+      if (format === "svg") {
         model = new Blob([generateOutlineSVG(exportOutline, {
           curves: outline.some(part => part.holes.length) ? undefined : store.curves,
           width: imageSize.width,
@@ -956,15 +958,14 @@ function TraceWorkspace(): JSX.Element {
           mmPerPx: scale.mmPerPx,
           calibration,
         })], { type: "image/svg+xml" });
-      } else if (exportFormat === "dxf") {
+      } else if (format === "dxf") {
         model = new Blob([generateDXF(exportOutline, scale)], { type: "application/dxf" });
       } else {
         const stl = await generateSTL(exportOutline, { heightMm: extrusionHeight, scale });
         model = new Blob([stl], { type: "application/octet-stream" });
       }
-      if (backup) downloadBlob(backup, `${stem}.pocketry.json`);
-      downloadBlob(model, `${stem}.${exportFormat}`);
-      toast({ title: "Saved", description: `Exported as ${exportFormat.toUpperCase()}${includeProject ? " with an editable outline project" : ""}.` });
+      downloadBlob(model, `${stem}.${format}`);
+      toast({ title: "Saved", description: `Exported as ${format.toUpperCase()}.` });
     } catch (error) {
       toast({
         title: "Export failed",
@@ -979,8 +980,7 @@ function TraceWorkspace(): JSX.Element {
       openSettings("trace-settings-scale");
       return;
     }
-    dispatch({ type: "SET_EXPORT_FORMAT", exportFormat: "svg" });
-    setExportDialogOpen(true);
+    setExportFormat("svg");
   };
   const exportMmPerPx = mmPerPixel(store.calibration);
   const exportBounds = outlineBounds(store.outline);
@@ -989,8 +989,8 @@ function TraceWorkspace(): JSX.Element {
     ? `${formatDimension((exportBounds.maxX - exportBounds.minX) * (exportMmPerPx ?? 1))} × ${formatDimension((exportBounds.maxY - exportBounds.minY) * (exportMmPerPx ?? 1))}` : "0 × 0";
   const scaleSource = store.calibrationSource === "sheet" ? "Paper template" : store.calibrationSource === "strip" ? "Measurement aid" : "Manual ruler";
   const exportDescription = exportMmPerPx === null
-    ? store.exportFormat === "svg" ? `Unscaled SVG outline: ${exportDimensions} image pixels. No physical size is defined.` : "The physical scale is no longer set. Set scale before downloading this format."
-    : `Outline size: ${exportDimensions} mm (width × height)${store.exportFormat === "stl" ? `; extrusion ${formatDimension(store.extrusionHeight)} mm` : ""}. Scale: ${scaleSource}. Verify a known tool dimension before printing.`;
+    ? exportFormat === "svg" ? `Unscaled SVG outline: ${exportDimensions} image pixels. No physical size is defined.` : "The physical scale is no longer set. Set scale before downloading this format."
+    : `Outline size: ${exportDimensions} mm (width × height)${exportFormat === "stl" ? `; extrusion ${formatDimension(store.extrusionHeight)} mm` : ""}. Scale: ${scaleSource}. Verify a known tool dimension before printing.`;
 
   const focusEstimatedEdge = (request: EdgeFocusRequest) => {
     // A closing dialog can outlive its photo or an asynchronous replacement.
@@ -1067,17 +1067,15 @@ function TraceWorkspace(): JSX.Element {
           </AlertDialogContent>
         </AlertDialog>
       )}
-      {exportDialogOpen && (
+      {exportFormat && (
         <ExportConfirmationDialog
           title="Export Tool Outline"
           description={exportDescription}
-          confirmLabel={exportMmPerPx === null && store.exportFormat !== "svg" ? "Set scale" : `Download ${store.exportFormat.toUpperCase()}${exportMmPerPx === null ? " (pixels)" : ""}`}
-          backupDescription="Reopen this calibrated outline as an editable pocket in Bin."
-          backupDisabledReason={mmPerPixel(store.calibration) === null ? "Set the scale to include an editable Pocketry project." : undefined}
-          onCancel={() => setExportDialogOpen(false)}
-          onConfirm={(includeProject) => { setExportDialogOpen(false); void handleExport(includeProject); }}
+          confirmLabel={exportMmPerPx === null && exportFormat !== "svg" ? "Set scale" : `Download ${exportFormat.toUpperCase()}${exportMmPerPx === null ? " (pixels)" : ""}`}
+          onCancel={() => setExportFormat(null)}
+          onConfirm={() => { setExportFormat(null); void handleExport(exportFormat); }}
         >
-          <TraceExportOptions />
+          <TraceExportOptions exportFormat={exportFormat} onChange={setExportFormat} />
         </ExportConfirmationDialog>
       )}
       <AlertDialog open={perspectiveReplacement !== null && perspectiveReplacement.sourceRevision === store.sourceRevision}

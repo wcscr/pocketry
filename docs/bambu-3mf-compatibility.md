@@ -40,7 +40,7 @@ the color count.
 Multicolor concatenates the printable meshes into one object without welding
 or remeshing. Coordinates, winding and distinct vertex identities survive,
 including where components touch. Body, inserts and text lose their separate
-names. Keep the optional editable Pocketry backup to change them later.
+names. Choose **Download editable backup** separately to change them later in Pocketry.
 
 The file keeps the standard 3MF Materials color group and per-face
 `pid`/`p1` assignments used by Bambu. It also includes two Prusa representations.
@@ -108,7 +108,7 @@ shared palette colors, mixed uncolored faces, closed touching components,
 deterministic output, painting version boundaries, and absence of printer/process
 profiles from the Bambu option. Preview tests cover palette deduplication, slot
 counts, both configuration formats, preview bed bounds, and unchanged geometry.
-UI workflows cover the export, optional editable backup, warning, and independent
+UI workflows cover the export, separate editable backup, warning, and independent
 label backgrounds. Real-bin geometry checks cover the paint maps of
 six-label bins at 4U and 5.5U heights.
 

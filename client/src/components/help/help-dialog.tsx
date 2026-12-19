@@ -167,7 +167,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               Holes remain separate objects in Bin. Select one to move, resize, edit its contour, or remove it.
               New pockets default to <strong>Keep floor thickness</strong>.{" "}
               Adjust the depth in Bin as needed before printable export.
-              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, or STL. Choose <strong>New photo</strong> to trace another tool for this bin. Confirm to clear the current trace. Pockets already added to Bin stay in the project.
+              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, STL or an editable Pocketry project (JSON). Choose <strong>New photo</strong> to trace another tool for this bin. Confirm to clear the current trace. Pockets already added to Bin stay in the project.
             </p>
           </li>
         </ol>
