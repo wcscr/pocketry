@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.2 — 2026-12-19
+
+- **Add pocket** and **Arrange & rotate** stack when space is tight. **Back to Canvas** also wraps to fit larger text on small screens.
+
 ## 1.49.1 — 2026-12-19
 
 - **Save 3MF** now shows when to keep your colors or assign filaments in your slicer. Hover over a question mark, focus it with the keyboard or tap it for details.
