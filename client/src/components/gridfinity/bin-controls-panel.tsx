@@ -223,6 +223,9 @@ const maxGridUi = (pitch: GridPitch): number =>
 const formatUnitCount = (value: number): string =>
   Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0$/, "");
 
+// Size each action from its icon and label. When the pair wraps, each fills its own row.
+const pocketActionClass = "h-auto min-h-9 max-w-full grow justify-center gap-1 whitespace-normal px-1 py-1";
+
 export type ConstructionGroupId = "walls" | "compartments" | "floor" | "base" | "labels";
 export type ConstructionDisclosureState = Partial<Record<ConstructionGroupId, boolean>>;
 
@@ -2436,9 +2439,9 @@ export function BinControlsPanel({
           className="scroll-mt-16"
         >
           {pocketList}
-          <div className="grid grid-cols-2 gap-1">
-            <AddPocketMenu className="min-w-0 gap-1 px-1.5" />
-            <Button variant="outline" size="sm" className="min-w-0 gap-1 px-1.5" onClick={onAutoArrange} disabled={cutouts.length === 0 || [...cutouts, ...fingerHoles].some(object => object.placementGroup)} title={[...cutouts, ...fingerHoles].some(object => object.placementGroup) ? "Ungroup objects before auto-arranging" : undefined} data-testid="button-auto-arrange">
+          <div className="flex flex-wrap gap-1">
+            <AddPocketMenu className={pocketActionClass} />
+            <Button variant="outline" size="sm" className={pocketActionClass} onClick={onAutoArrange} disabled={cutouts.length === 0 || [...cutouts, ...fingerHoles].some(object => object.placementGroup)} title={[...cutouts, ...fingerHoles].some(object => object.placementGroup) ? "Ungroup objects before auto-arranging" : undefined} data-testid="button-auto-arrange">
               <LayoutGrid className="h-4 w-4" />Arrange &amp; rotate
             </Button>
           </div>

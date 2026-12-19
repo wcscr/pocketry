@@ -297,7 +297,8 @@ describe("WorkspaceLayout", () => {
         React.act(() => container.querySelector<HTMLButtonElement>(`nav[aria-label="Editor panels"] button[aria-controls="${id}"]`)!.click());
         expect(pane.hidden).toBe(false);
         const back = [...pane.querySelectorAll("button")].find(button => button.textContent === "Back to Canvas")!;
-        expect(back).toBeDefined();
+        expect(back.classList.contains("whitespace-normal")).toBe(true);
+        expect(back.classList.contains("h-auto")).toBe(true);
         React.act(() => back.click());
         expect(pane.hidden).toBe(true);
         expect(pane.querySelector("input")).toBe(field);

@@ -37,9 +37,19 @@ it.each([false, true])("prototype has one object list and preserves identity whe
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
     expect(workflow.querySelectorAll('button[data-testid^="button-select-"]')).toHaveLength(3);
     expect(workflow.querySelector('[aria-label^="Rename "]')).toBeNull();
-    expect(workflow.textContent).toContain('Add pocket');
+    const addPocket = workflow.querySelector<HTMLButtonElement>('[data-testid="button-add-pocket"]')!;
+    const arrange = workflow.querySelector<HTMLButtonElement>('[data-testid="button-auto-arrange"]')!;
+    // Both actions must be able to reflow despite the shared button's nowrap default.
+    expect(addPocket.parentElement).toBe(arrange.parentElement);
+    expect(arrange.parentElement!.classList.contains('flex-wrap')).toBe(true);
+    for (const [action, label] of [[addPocket, 'Add pocket'], [arrange, 'Arrange & rotate']] as const) {
+      expect(action.textContent).toBe(label);
+      expect(action.querySelector('svg')).not.toBeNull();
+      expect(action.classList.contains('whitespace-normal')).toBe(true);
+      expect(action.classList.contains('h-auto')).toBe(true);
+    }
     for (const [row, add] of [
-      [leftButton('pocket', 'workflow-1'), workflow.querySelector('[data-testid="button-add-pocket"]')!],
+      [leftButton('pocket', 'workflow-1'), addPocket],
       [leftButton('finger', 'workflow-f'), workflow.querySelector('[data-testid="button-add-finger-hole"]')!],
     ]) expect(row.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     React.act(() => leftButton('pocket', 'workflow-0').click());
