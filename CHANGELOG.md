@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.0 — 2026-12-18
+
+- Added a [Craftsman hex key sets](samples/craftsman-hex-key-sets/) sample: a two-color bin for three folding key sets with raised SAE, Metric, and * labels, an editable project, a 3MF, and two print photos.
+
 ## 1.48.3 — 2026-12-18
 
 - Browse [sample designs](https://pocketry.xyz/samples/) with larger previews, bin sizes and direct links to edit or download each project.

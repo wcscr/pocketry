@@ -780,8 +780,8 @@ colors, then select your printer and print settings. In the slicer, keep
   `.pocketry.json` backup (**Export compact copy** / **Export compact
   library** omits undo and redo history); **Import project** opens an editable
   backup. Keep the original photo separately.
-- **Library → Open a sample** and https://pocketry.xyz/samples/ offer 20
-  editable sample designs across 18 example pages (including two unprinted
+- **Library → Open a sample** and https://pocketry.xyz/samples/ offer 21
+  editable sample designs across 19 example pages (including two unprinted
   [compartment tutorial examples](https://pocketry.xyz/guides/gridfinity-compartment-bins/)) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
   Direct sample links open an editable copy automatically in an empty editor
