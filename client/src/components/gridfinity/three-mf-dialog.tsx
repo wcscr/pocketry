@@ -2,12 +2,13 @@ import { useRef, useState, type RefObject } from "react";
 import { Box, Boxes, Paintbrush } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { HelpHint } from "@/components/ui/help-hint";
 import { ProjectBackupOption } from "./export-confirmation-dialog";
 
 const formats = [
-  { name: "One color", key: "3mf", id: "single-color", Icon: Box },
-  { name: "Multicolor", key: "3mf-prusa", id: "multicolor", Icon: Paintbrush },
-  { name: "Separate parts", key: "3mf-multicolor", id: "separate-parts", Icon: Boxes },
+  { name: "One color", key: "3mf", id: "single-color", Icon: Box, summary: "Use only the body color" },
+  { name: "Multicolor", key: "3mf-prusa", id: "multicolor", Icon: Paintbrush, summary: "Keep your colors on one model" },
+  { name: "Separate parts", key: "3mf-multicolor", id: "separate-parts", Icon: Boxes, summary: "Set part colors in your slicer" },
 ] as const;
 export type ThreeMfFormat = typeof formats[number]["key"];
 
@@ -24,15 +25,17 @@ export function ThreeMfDialog({ trigger, dimensions, hasText, parts, floorWarnin
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const [includeProject, setIncludeProject] = useState(false);
-  const descriptions: Record<ThreeMfFormat, string> = {
-    "3mf": (hasText ? "Body and separate text parts use the body color." : "One model using the body color.")
-      + (parts ? " This discards the other colors." : ""),
+  const enableColors = "Add surface text or choose a label background, floor, rim or border color in Materials & Colors.";
+  const hints: Record<ThreeMfFormat, string> = {
+    "3mf": hasText
+      ? "Text stays separate and uses the body color. This file omits the other colors."
+      : "Export one model in the body color. This leaves your project colors unchanged.",
     "3mf-prusa": parts
-      ? "One painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open as a project for colors, then select your printer and print settings."
-      : "Add surface text or choose a label background, floor, rim or border color in Materials & Colors.",
+      ? "Pocketry paints the model for you. Check filament matches in Bambu Studio. In PrusaSlicer, open as a project for colors, then select your printer and print settings."
+      : enableColors,
     "3mf-multicolor": parts
-      ? `Separate ${parts} for slicer assignment. Each part keeps its name. Bambu Studio may assign one filament to all parts.`
-      : "Keep named parts to assign filaments manually.",
+      ? `Give ${hasText ? "just the lettering" : "one part"} a different filament without repainting, even when parts share a color. Named parts include ${parts}. Bambu Studio may assign one filament to all parts.`
+      : enableColors,
   };
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="flex min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
@@ -43,32 +46,33 @@ export function ThreeMfDialog({ trigger, dimensions, hasText, parts, floorWarnin
       </DialogHeader>
       <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-5">
         <DialogDescription>{dimensions}</DialogDescription>
-        <ul data-format-overview className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium [@media(min-width:640px)_and_(min-height:750px)]:hidden"
-          aria-label="Format overview">
-          {formats.map(({ key, name, Icon }) => <li key={key} className="flex items-start gap-1">
-            <Icon aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />{name}
-          </li>)}
-        </ul>
         <ProjectBackupOption checked={includeProject} onChange={setIncludeProject} />
-        {floorWarning && <div id="export-floor-warning" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-floor-color-warning">
-          <p className="font-semibold">Floor color may show on the underside.</p>
-          <p>Review the canvas warnings. A shallower pocket or thinner color layer can keep the color inside the bin.</p>
+        {floorWarning && <div className="flex items-center justify-between rounded-md border border-amber-500/40 bg-amber-500/10 pl-3 text-xs text-amber-900 dark:text-amber-100" data-testid="export-floor-color-warning">
+          <p id="export-floor-warning" role="status" className="py-2 font-semibold">Floor color may show on the underside.</p>
+          <span className="flex w-11 shrink-0 justify-center">
+            <HelpHint label="floor color">Check the canvas warnings. Try a shallower pocket or a thinner color layer to keep the color inside the bin.</HelpHint>
+          </span>
         </div>}
+        {!parts && <p id="export-enable-colors" className="text-xs text-muted-foreground">Add text or use Materials &amp; Colors to enable color exports.</p>}
         <ul className="space-y-2">
-          {formats.map(({ key, name, id, Icon }) => {
+          {formats.map(({ key, name, id, Icon, summary }) => {
             const description = "export-" + id + "-description";
-            return <li key={key}>
-              <Button variant="outline" className="h-auto min-h-11 w-full items-start justify-start whitespace-normal px-3 py-2.5 text-left"
+            return <li key={key} className="flex items-center rounded-md border border-input">
+              <Button variant="ghost" className="h-auto min-h-11 min-w-0 flex-1 justify-start gap-3 whitespace-normal px-3 py-2 text-left"
                 aria-label={name} aria-describedby={[description,
+                  key !== "3mf" && !parts && "export-enable-colors",
                   key !== "3mf" && floorWarning && "export-floor-warning"].filter(Boolean).join(" ")}
                 disabled={disabled || (key !== "3mf" && !parts)}
                 data-testid={"button-export-" + id + "-3mf"} onClick={() => { onClose(); onExport(key, includeProject); }}>
-                <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">{name}</span>
-                  <span id={description} className="block text-[13px] font-normal leading-snug">{descriptions[key]}</span>
+                  <span id={description} className="block text-[13px] font-normal leading-snug text-muted-foreground">{summary}</span>
                 </span>
               </Button>
+              <span className="flex w-11 shrink-0 justify-center">
+                <HelpHint label={name}>{hints[key]}</HelpHint>
+              </span>
             </li>;
           })}
         </ul>

@@ -5,6 +5,7 @@ import {
   flushHydration,
   renderPage,
   openSettingsSection,
+  readExportHint,
   selectPocket,
 } from "./bin-designer.test-support";
 import * as React from "react";
@@ -497,15 +498,24 @@ describe("BinDesignerPage", () => {
     expect(choices.map(choice => choice.getAttribute("aria-label"))).toEqual([
       "One color", "Multicolor", "Separate parts",
     ]);
-    expect(choices[0].textContent).toContain("discards");
-    expect(choices[1].textContent).toContain("Check filament matches in Bambu Studio");
-    expect(choices[1].textContent).toContain("In PrusaSlicer, open as a project");
-    expect(choices[1].textContent).toContain("select your printer and print settings");
-    expect(choices[2].textContent).toContain("Bambu Studio may assign one filament to all parts");
+    expect(choices[0].textContent).toContain("Use only the body color");
+    expect(choices[1].textContent).toContain("Keep your colors on one model");
+    expect(choices[2].textContent).toContain("Set part colors in your slicer");
     expect(choices[2].getAttribute("aria-describedby")).toContain("export-separate-parts-description");
     expect(choices.every(choice => !choice.disabled)).toBe(true);
-    expect([...dialog.querySelectorAll("[data-format-overview] li")].map(item => item.textContent))
-      .toEqual(["One color", "Multicolor", "Separate parts"]);
+    expect(dialog.textContent?.match(/Separate parts/g)).toHaveLength(1);
+    expect(dialog.textContent).not.toMatch(/PrusaSlicer|Bambu Studio|pocketry\.json|mm down/);
+    expect(await readExportHint("editable project")).toContain(".pocketry.json");
+    expect(await readExportHint("One color")).toContain("body color");
+    const painted = await readExportHint("Multicolor");
+    expect(painted).toContain("Check filament matches in Bambu Studio");
+    expect(painted).toContain("In PrusaSlicer, open as a project");
+    expect(painted).toContain("select your printer and print settings");
+    const separate = await readExportHint("Separate parts");
+    expect(separate).toContain("even when parts share a color");
+    expect(separate).toContain("Bambu Studio may assign one filament to all parts");
+    expect(binGeometryMock.buildOnce).not.toHaveBeenCalled();
+    expect(downloadBlob).not.toHaveBeenCalled();
 
     React.act(() => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Cancel")!.click();
@@ -563,7 +573,10 @@ describe("BinDesignerPage", () => {
       const dialog = document.querySelector('[role="dialog"]')!;
       const choices = [...dialog.querySelectorAll<HTMLButtonElement>('button[data-testid^="button-export-"]')];
       expect(choices.map(choice => choice.disabled)).toEqual([false, true, true]);
-      expect(choices[1].textContent).toContain("Materials & Colors");
+      expect(dialog.textContent).toContain("Materials & Colors");
+      for (const name of ["Multicolor", "Separate parts"]) {
+        expect(await readExportHint(name)).toContain("Add surface text");
+      }
       expect(dialog.textContent).not.toContain("Bambu Studio");
     } finally {
       unmount();

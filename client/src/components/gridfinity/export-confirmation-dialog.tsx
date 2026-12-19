@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { HelpHint } from "@/components/ui/help-hint";
 import { Label } from "@/components/ui/label";
 
 /** Shared opt-in for downloading the editable design beside an exported file. */
@@ -14,12 +15,15 @@ export function ProjectBackupOption({ checked, onChange, description = "Keep a c
 }): JSX.Element {
   const id = useId();
   return (
-    <div className="flex items-start gap-2 rounded-md border bg-muted/30 p-3">
-      <Checkbox id={id} checked={checked} disabled={Boolean(disabledReason)} onCheckedChange={(value) => onChange(value === true)} className="mt-0.5" data-testid="checkbox-export-project" />
-      <div className="min-w-0 space-y-1">
-        <Label htmlFor={id} className="cursor-pointer text-sm leading-snug">Also download editable project (.pocketry.json)</Label>
-        <p className="text-xs text-muted-foreground">{disabledReason ?? description}</p>
+    <div>
+      <div className="flex items-center gap-2 rounded-md bg-muted/40 pl-3">
+        <Checkbox id={id} checked={checked} disabled={Boolean(disabledReason)} onCheckedChange={(value) => onChange(value === true)} data-testid="checkbox-export-project" />
+        <Label htmlFor={id} className="flex-1 cursor-pointer py-2.5 text-sm leading-snug">Also save editable project</Label>
+        <span className="flex w-11 shrink-0 justify-center">
+          <HelpHint label="editable project">Download a separate .pocketry.json file. {description}</HelpHint>
+        </span>
       </div>
+      {disabledReason && <p className="mt-1 text-xs text-muted-foreground">{disabledReason}</p>}
     </div>
   );
 }

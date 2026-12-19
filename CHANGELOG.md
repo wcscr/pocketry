@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.1 — 2026-12-19
+
+- **Save 3MF** now shows when to keep your colors or assign filaments in your slicer. Hover over a question mark, focus it with the keyboard or tap it for details.
+
 ## 1.49.0 — 2026-12-18
 
 - Added a [Craftsman hex key sets](samples/craftsman-hex-key-sets/) sample: a two-color bin for three folding key sets with raised SAE, Metric, and * labels, an editable project, a 3MF, and two print photos.

@@ -161,7 +161,7 @@ STL saves geometry without colors. For 3MF, choose how to save the colors.
 
 - **One color** uses the body color.
 - **Multicolor** keeps colors in one painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open the file as a project to load the colors, then select your printer and print settings.
-- **Separate parts** keeps named parts for assigning filaments manually.
+- **Separate parts** lets you change a filament in your slicer by selecting a named part. For example, give the rim a different color without changing the pocket floors.
 
 ![The 3MF dialog offers One color, Multicolor, and Separate parts, with an optional editable backup](docs/images/export-3mf.jpg)
 

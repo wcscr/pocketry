@@ -3,8 +3,9 @@
 The [README tutorial](../../README.md#basic-process) uses current editor captures
 and explicitly labeled original print and slicer photographs. The editor
 screenshots use Chrome 159 at 1440 × 900. Trace, Layout and the ruler show
-Pocketry 1.42.1 on December 15, 2026. The 3MF dialog shows the 1.48.1 development build with the local
-Multicolor update on December 18, 2026. They are direct browser captures without retouching. They show the
+Pocketry 1.42.1 on December 15, 2026. The 3MF dialog shows the local 1.49.0 development
+build with the shorter format descriptions on December 19, 2026.
+These are direct browser captures without retouching. They show the
 editor workflow and do not establish physical fit.
 
 ## Current editor captures
@@ -47,10 +48,11 @@ keep those markers and dimensions and update photography guidance.
 
 ## Illustrated Quick Start
 
-The [Wolfbox tutorial](../../client/public/quick-start/index.html) uses seven
-direct browser captures of Pocketry 1.48.2 (1.48.3 for the 3MF dialog)
-on December 18, 2026 in Edge
-159.0.4402.55 at 1440 × 900, device scale 1. Start with a fresh profile and
+The [Wolfbox tutorial](../../client/public/quick-start/index.html) uses six
+direct browser captures of Pocketry 1.48.2 on December 18, 2026 in Edge
+159.0.4402.55. The seventh, `export.webp`, uses the same December 19 capture
+as `export-3mf.jpg` above in Chrome 159.0.8154.112. All use 1440 × 900 at
+device scale 1. Start with a fresh profile and
 use the default editor layout. All actions used the visible controls.
 
 1. For `calibrate.webp`, use **Choose a photo** with the unmodified v2 sheet

@@ -359,6 +359,14 @@ function renderPage(options: { mobile?: boolean; experimental?: boolean; resizeO
   );
 }
 
+async function readExportHint(label: string) {
+  const hint = document.querySelector<HTMLButtonElement>(`[role="dialog"] button[aria-label="About ${label}"]`)!;
+  await React.act(async () => hint.click());
+  const text = document.querySelector('[role="tooltip"]')!.textContent;
+  React.act(() => hint.click());
+  return text;
+}
+
 function openSettingsSection(
   container: HTMLElement,
   section:
@@ -518,6 +526,7 @@ export {
   render,
   renderPage,
   openSettingsSection,
+  readExportHint,
   openConstructionGroup,
   setBinInterior,
   openUltim8Setup,

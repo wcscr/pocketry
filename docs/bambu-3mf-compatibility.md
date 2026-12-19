@@ -13,7 +13,9 @@ The same file (`-multicolor-`) carries the painted model and the Prusa color pre
   **File → Open Project**. Importing only geometry skips this setup.
 
 Choose **One color** for the body color or **Separate parts** (`-separate-parts-`)
-to assign filaments manually. Bambu Studio 2.9.1.70 and 2.9.2.62 can load all
+to assign a filament to each named part in your slicer. For example, you can
+change the rim without repainting the pocket floors, even if both use the
+same color in Pocketry. Bambu Studio 2.9.1.70 and 2.9.2.62 can load all
 named parts with one filament. See [issue #211](https://github.com/wcscr/pocketry/issues/211).
 
 ### PrusaSlicer preview

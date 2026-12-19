@@ -3092,14 +3092,14 @@ export function BinControlsPanel({
       {threeMfDialogOpen && <ThreeMfDialog trigger={threeMfTrigger} dimensions={exportDimensions}
         hasText={!!fixedTextCount} floorWarning={hasFloorMaterialWarning} disabled={exporting || hasErrors}
         onClose={() => setThreeMfDialogOpen(false)} onExport={onExport}
-        parts={hasSelectedMulticolor ? [
+        parts={hasSelectedMulticolor ? new Intl.ListFormat("en").format([
           hasSelectedFloorColor ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)` : null,
           hasSelectedRimColor
             ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
             : null,
           hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
           fixedTextCount ? "colored text parts" : null,
-        ].filter(Boolean).join(" and ") : null} />}
+        ].filter(part => part !== null)) : null} />}
 
       {pendingExport && (
         <ExportConfirmationDialog
