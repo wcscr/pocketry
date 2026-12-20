@@ -9,6 +9,7 @@ or CAD experience.
 Photo processing, project storage and model generation stay on your device.
 You can also make flat-bottom bins or export SVG and DXF outlines for shadow boards.
 
+**[SHORT: From a photo to a custom Gridfinity bin](https://www.youtube.com/shorts/VySyX1KOaI4)** · YouTube · 0:28<br>
 **[TUTORIAL: Your first Gridfinity bin](https://youtu.be/0zuNKlrABJk)** · YouTube · 10:41<br>
 Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu Studio.
 
