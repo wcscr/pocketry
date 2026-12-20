@@ -141,7 +141,6 @@ function TraceStage({ onReprocess, onCorrection, emptyState, cropEdges, estimate
     calibrationSource,
     pendingAutoCalibration,
     draftCalibration,
-    rulerLengthMm,
     pendingPerspective,
     manualPerspectivePoints,
     mode,
@@ -1214,7 +1213,6 @@ function TraceStage({ onReprocess, onCorrection, emptyState, cropEdges, estimate
                   }
                 : draftCalibration
           }
-          rulerLengthMm={rulerLengthMm}
           rulerEditable={rulerEditable}
           onRulerLengthCommit={handleRulerLengthCommit}
           measurement={mode === "measure" ? measurement : null}
@@ -1427,7 +1425,7 @@ function TraceStage({ onReprocess, onCorrection, emptyState, cropEdges, estimate
                 : curveEditor.active ? "Click edge to add · Right-click point to delete · Drag edge to bend · Space pans"
                 : selection && (mode === "edit" || mode === "remove")
                   ? "Click edge to add · Right-click point to delete · Shift-click or box-select points · Space pans"
-                  : mode === "pan"
+                  : mode === "pan" && !replacingRuler
                     ? "Click a contour to select · Empty space clears selection · Shift-drag pans"
                     : "Shift-drag pans · Ctrl-scroll zooms"}
             </span>

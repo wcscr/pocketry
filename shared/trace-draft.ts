@@ -86,6 +86,7 @@ export const traceDraftSchema = z.object({
     pendingCalibrationSource: z.enum(["sheet", "strip"]).nullable(),
     calibrationSource: z.enum(["manual", "sheet", "strip"]).nullable(),
     draftCalibration: z.object(calibrationFields).partial().nullable(),
+    autoScaleMissed: z.boolean().optional(),
     rulerLengthMm: finite.positive(), rulerLengthInput: z.string().max(200),
     pendingPerspective: perspective.nullable(), manualPerspectivePoints: z.array(vec2Schema).max(4),
     manualPerspectivePaper: paper.nullable().default(null),

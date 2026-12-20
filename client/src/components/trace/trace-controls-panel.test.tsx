@@ -493,7 +493,7 @@ describe("TraceControlsPanel guided workflow", () => {
     await click("load-source");
     await click("detect-auto-scale");
     await click("button-set-scale");
-    expect(host.textContent).toContain("Set scale manually:");
+    expect(host.textContent).toContain("Set scale manually");
     expect(host.textContent).not.toContain("Auto Calibration Unsuccessful");
     const retry = host.querySelector<HTMLButtonElement>('[data-testid="button-detect-markers"]')!;
     const advanced = retry.closest("details")!;
@@ -557,16 +557,16 @@ describe("TraceControlsPanel guided workflow", () => {
     await click("button-set-scale");
     expect(
       host.querySelector('[data-testid="button-set-scale"]')?.textContent,
-    ).toBe("Placing ruler");
+    ).toBe("Cancel ruler");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent,
-    ).toContain("Set scale manually:");
+    ).toContain("Set scale manually");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent,
-    ).toContain("Select two points on the image that are a known distance apart");
+    ).toContain("Use a length you can measure, like the width of the tool");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent,
-    ).toContain("Zoom in first for more precise placement");
+    ).toContain("Zoom in for more precise placement");
 
     expect(host.textContent).toContain("Download optional calibration aids");
     expect(host.textContent).not.toContain("Paper sheets and");
@@ -788,8 +788,8 @@ describe("TraceControlsPanel guided workflow", () => {
     expect(trace.pendingAutoCalibration).toBeNull();
     expect(section("scale")?.dataset.state).toBe("open");
     expect(sectionTrigger("crop")?.disabled).toBe(true);
-    expect(host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent).toContain("Set scale manually:");
-    expect(host.querySelector('[data-testid="button-set-scale"]')?.textContent).toBe("Placing ruler");
+    expect(host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent).toContain("Set scale manually");
+    expect(host.querySelector('[data-testid="button-set-scale"]')?.textContent).toBe("Cancel ruler");
     expect(document.activeElement).toBe(host.querySelector('[data-testid="button-set-scale"]'));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 
@@ -837,7 +837,7 @@ describe("TraceControlsPanel guided workflow", () => {
       host.querySelector('[data-testid="reference-length-setting"]')?.className,
     ).toContain("ring-2");
     expect(section("scale")?.textContent).toContain(
-      "Ruler placed. Enter its real length",
+      "You can also press Enter to confirm.",
     );
 
     await changeNumber("ruler-length", "50");
@@ -957,7 +957,7 @@ describe("TraceControlsPanel guided workflow", () => {
     expect(sectionTrigger("crop")?.disabled).toBe(true);
     expect(
       host.querySelector('[data-testid="button-set-scale"]')?.textContent,
-    ).toBe("Placing ruler");
+    ).toBe("Cancel ruler");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]'),
     ).not.toBeNull();

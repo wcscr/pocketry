@@ -20,6 +20,7 @@ import { useProjectLibrary } from "@/state/project-library";
 import { useWorkspaceViewport } from "@/hooks/use-workspace-viewport";
 import { ToastAction } from "@/components/ui/toast";
 import { TraceCanvas, type OutlineToolRequest } from "@/components/trace/trace-canvas";
+import { ManualScalePrompt } from "@/components/trace/manual-scale-prompt";
 import { TracePhotoBoundsControl } from "@/components/trace/trace-photo-bounds-control";
 import { TracePhotoReport } from "@/components/trace/trace-photo-report";
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
@@ -1160,6 +1161,7 @@ function TraceWorkspace(): JSX.Element {
         canvas={
           <div className="flex h-full min-h-0 flex-col">
             {!sideActions && <TracePhotoBoundsControl />}
+            <ManualScalePrompt mobile={isMobile} />
             {photoError && <div role="alert" data-testid="trace-photo-error"
               className={`flex shrink-0 items-start gap-2 bg-destructive/10 px-3 py-2 text-sm ${isMobile ? "order-last border-t" : "border-b"}`}>
               <p className="min-w-0 flex-1">{photoError}</p>

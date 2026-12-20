@@ -124,12 +124,15 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, onSave
         )}
       </div>
     </MobileAdjustmentTray>}
-    {step === "scale" && replacingRuler && <Button variant="outline" className="mb-2 min-h-11 w-full"
-      onClick={() => dispatch({ type: "CANCEL_MANUAL_CALIBRATION" })}>Cancel ruler</Button>}
-    {step === "scale" && manualPending && !pendingAutoCalibration && !processing && <div className="mb-2 space-y-1" data-mobile-expanded="true">
-      <label className="text-xs" htmlFor="mobile-ruler-length">Reference length (mm)</label>
-      <RulerLengthInput id="mobile-ruler-length" showConfirm={false} onConfirmed={continueToRegion} />
-    </div>}
+    {step === "scale" && manualPending && !pendingAutoCalibration && !processing && !reviewingCorners &&
+      <div className="mb-2 flex items-end gap-2" data-mobile-expanded="true">
+        <div className="min-w-0 flex-1 space-y-1">
+          <label className="text-xs" htmlFor="mobile-ruler-length">Distance between points (mm)</label>
+          <RulerLengthInput id="mobile-ruler-length" showConfirm={false} onConfirmed={continueToRegion} />
+        </div>
+        <Button variant="outline" className="min-h-11 px-2"
+          onClick={() => dispatch({ type: "CANCEL_MANUAL_CALIBRATION" })}>Cancel ruler</Button>
+      </div>}
     {step === "scale" && hasPageCorners && <div className="mb-2" data-mobile-expanded="true">
       <PaperCornerReview mobile onApplyPerspective={onApplyPerspective} />
     </div>}
@@ -167,14 +170,12 @@ export function MobileTraceActions({ onChoosePhoto, onAddToBin, onExport, onSave
         }}><SlidersHorizontal className="h-4 w-4" aria-hidden />Adjust</Button>
         {!processing && !pendingAutoCalibration && (!calibration || replacingRuler) && !manualPending
           ? trace.mode === "calibrate"
-            ? <span role="status" className="flex min-w-0 flex-1 items-center justify-end text-xs text-muted-foreground">
-                {trace.draftCalibration === null ? "Tap the first ruler point" : "Tap the second ruler point"}
-              </span>
+            ? <Button variant="outline" className={actionClass} onClick={() => dispatch({ type: "CANCEL_MANUAL_CALIBRATION" })}>Cancel ruler</Button>
             : <Button className={actionClass} onClick={redrawScale}>Set scale</Button>
         : !processing && !pendingAutoCalibration && step === "region" && hasRegion ? <Button className={actionClass} onClick={() => dispatch({ type: "SET_MODE", mode: trace.outline.length ? "edit" : "pan" })}>Keep this region</Button>
         : !processing && !pendingAutoCalibration && step === "outline" && trace.outline.length > 0 ? <Button className={actionClass} onClick={onAddToBin} disabled={!addToBinReady}>Add to bin</Button>
         : !processing && !pendingAutoCalibration && calibration && !replacingRuler && trace.mode !== "region" ? <Button className={actionClass} onClick={continueToRegion}>Draw tool region</Button>
-        : <span className="flex min-w-0 flex-1 items-center justify-end text-xs text-muted-foreground">{processing ? "Analyzing…" : step === "region" ? "Draw tool region" : "Review scale"}</span>}
+        : <span className="flex min-w-0 flex-1 items-center justify-end text-xs text-muted-foreground">{processing ? "Analyzing…" : step === "region" ? "Drag a box around the tool" : "Review scale"}</span>}
       </>}
     </div>
     <TraceRestartDialog open={restartOpen} onOpenChange={setRestartOpen} onConfirm={onStartOver} />

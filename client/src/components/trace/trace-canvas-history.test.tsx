@@ -1900,7 +1900,15 @@ describe("TraceCanvas edit history", () => {
       ).toBe("true");
       expect(
         host.querySelector('[data-testid="ruler-length-label"]')?.textContent,
-      ).toContain("100 mm");
+      ).toContain("Set length");
+      expect(host.querySelector('[data-testid="ruler-length-label"]')?.textContent).not.toContain("100 mm");
+      const release = new Event("touchend", { bubbles: true, cancelable: true });
+      canvas!.dispatchEvent(release);
+      expect(release.defaultPrevented).toBe(true);
+      await React.act(async () => {
+        host.querySelector('[data-testid="ruler-length-label"]')!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      });
+      expect(document.querySelector<HTMLInputElement>('[data-testid="ruler-length-inline-input"]')!.value).toBe("");
     } finally {
       React.act(() => root.unmount());
       restoreSvgCoordinates();
