@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.3 — 2026-12-19
+
+- Watch a 28-second overview before the full Gridfinity bin tutorial in Welcome and Help.
+
 ## 1.49.2 — 2026-12-19
 
 - **Add pocket** and **Arrange & rotate** stack when space is tight. **Back to Canvas** also wraps to fit larger text on small screens.
