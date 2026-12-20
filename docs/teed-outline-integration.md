@@ -126,6 +126,9 @@ were tested separately.
   Recognized reference strips are handled locally; short hidden edges
   are estimated and highlighted amber for review. Before line/curve fitting,
   evidence-supported narrow slits and parallel shadow rails are repaired locally.
+  Deep folds along thin edges require a majority of foreground seeds. The
+  repair keeps the entrance open through the deepest confident background
+  pixel and skips channels with background evidence farther inside.
   Seeded material, paper gaps, thin frames, recognized aids and separate objects
   are protected; repairs must preserve foreground and background connectivity.
 - **Lines and curves:** automatic cleanup reconstructs supported straight
