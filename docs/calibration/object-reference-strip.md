@@ -94,10 +94,13 @@ mark or **Accuracy with thick objects** below the automatic options for the
 detected-reference details and guidance on reference height and manual scaling.
 This single hint applies to the whole group. Focus alone does not open it;
 click, tap, Enter or Space opens it deliberately, and Escape closes it.
-Its **Download measurement aids** link opens the same download dialog. Choose perspective-only correction
-to continue with manual scaling. Guided steps keep the active controls and their
-instructions together in view, including **Placing ruler** after correction.
-If neither reference validates, no automatic scale is proposed.
+Its **Download measurement aids** link opens the same download dialog. Choose
+perspective-only correction to continue with manual scaling.
+
+When Trace can’t detect a scale or you choose manual scaling, follow the prompt
+above the photo. Click or tap the two ends of a known length, enter the distance
+in millimeters, then choose **Confirm scale**. **Cancel ruler** abandons the
+new measurement and keeps any previously confirmed scale.
 
 On the first mobile visit, a dismissible welcome explains that the interface is
 in early development. It recommends opening a GitHub issue for feedback;

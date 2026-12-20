@@ -144,6 +144,18 @@ describe("browser-local Trace recovery", () => {
     expect(traceReducer(restored, { type: "UNDO" }).curves).toEqual(curves);
     expect(traceReducer(traceReducer(restored, { type: "UNDO" }), { type: "REDO" }).curves).toEqual(rotated.curves);
   });
+  it("restores a failed scan with a blank manual distance and clears it for the next photo", async () => {
+    const photo = traceReducer(initialTraceState, { type: "SOURCE_LOADED", imageUrl: image, fileName: "Tool" });
+    const ready = traceReducer(photo, { type: "SOURCE_READY", imageSize: { width: 200, height: 100 } });
+    const pending = traceReducer(ready, { type: "AUTO_CALIBRATION_FAILED", sourceImageUrl: image });
+    await saveTraceDraft(traceDraftSnapshot(pending));
+    const restored = traceReducer(initialTraceState, { type: "TRACE_DRAFT_RESTORED", draft: (await loadTraceDraft())! });
+    expect(restored.autoScaleMissed).toBe(true);
+    expect(restored.rulerLengthInput).toBe("");
+    const next = traceReducer(restored, { type: "SOURCE_LOADED", imageUrl: image, fileName: "New tool" });
+    expect(next.autoScaleMissed).toBeFalsy();
+  });
+
   it.each([false, true])("recovers a replacement ruler without losing accepted scale (complete: %s)", async complete => {
     const before = calibrated();
     let pending = traceReducer(before, { type: "SET_MODE", mode: "calibrate" });

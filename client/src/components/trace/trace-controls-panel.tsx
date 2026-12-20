@@ -477,7 +477,7 @@ export function TraceControlsPanel({
 
   const manualScaleAction = (
     <Button
-      variant={store.mode === "calibrate" ? "default" : hasPageCorners ? "ghost" : "outline"}
+      variant={hasPageCorners ? "ghost" : "outline"}
       size="sm"
       className={cn(
         RESPONSIVE_PANEL_ACTION,
@@ -494,7 +494,7 @@ export function TraceControlsPanel({
       onClick={handleSetScale}
     >
       {store.mode === "calibrate"
-        ? "Placing ruler"
+        ? "Cancel ruler"
         : manualRulerPending
           ? "Redraw ruler"
           : pendingAutoCalibration
@@ -607,27 +607,26 @@ export function TraceControlsPanel({
           {!pendingAutoCalibration && !hasPageCorners && (
             <div className="space-y-3" data-testid="manual-scale-placement">
               {manualScaleAction}
-              {replacingRuler && <div className="space-y-1">
+              {replacingRuler && (calibration || manualRulerPending) && <div className="space-y-1">
                 {calibration && <p className="text-xs text-muted-foreground">Your current scale is kept until you confirm the new ruler.</p>}
-                <Button variant="outline" size="sm" className="w-full" onClick={() => dispatch({ type: "CANCEL_MANUAL_CALIBRATION" })}>
+                {manualRulerPending && <Button variant="outline" size="sm" className="w-full" onClick={() => dispatch({ type: "CANCEL_MANUAL_CALIBRATION" })}>
                   Cancel ruler
-                </Button>
+                </Button>}
               </div>}
 
               {store.mode === "calibrate" ? (
                 <div
-                  role="status"
                   data-testid="manual-scale-guidance"
-                  className="flex gap-2 rounded-md border border-rose-500/60 bg-rose-500/10 p-3 text-rose-900 ring-2 ring-rose-500/20 dark:text-rose-100"
+                  className="flex gap-2 rounded-md border border-border bg-muted/50 p-3"
                 >
                   <Scaling className="mt-0.5 h-4 w-4 shrink-0" />
                   <div className="space-y-1">
                     <p className="text-sm font-semibold">
-                      Set scale manually:
+                      Set scale manually
                     </p>
                     <p className="text-xs leading-relaxed">
-                      Select two points on the image that are a known distance
-                      apart. Zoom in first for more precise placement.
+                      Use a length you can measure, like the width of the tool.
+                      Zoom in for more precise placement.
                     </p>
                   </div>
                 </div>
@@ -635,7 +634,7 @@ export function TraceControlsPanel({
             </div>
           )}
 
-          {!pendingAutoCalibration && !hasPageCorners && (!calibration || calibrationSource === "manual" || replacingRuler) && (
+          {!pendingAutoCalibration && !hasPageCorners && (manualRulerPending || (calibrationSource === "manual" && !replacingRuler)) && (
             <div
               className={cn(
                 "space-y-1.5 rounded-md",
@@ -652,7 +651,7 @@ export function TraceControlsPanel({
                     "font-semibold text-amber-800 dark:text-amber-200",
                 )}
               >
-                Reference length (mm)
+                Distance between points (mm)
               </Label>
               <RulerLengthInput id="ruler-length" disabled={!hasImage} />
               {manualRulerPending ? (
@@ -660,8 +659,7 @@ export function TraceControlsPanel({
                   id="reference-length-guidance"
                   className="text-[11px] font-medium text-amber-800 dark:text-amber-200"
                 >
-                  Ruler placed. Enter its real length, then press Enter or
-                  Confirm scale.
+                  You can also press Enter to confirm.
                 </p>
               ) : null}
             </div>

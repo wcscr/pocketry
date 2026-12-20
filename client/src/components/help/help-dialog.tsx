@@ -107,8 +107,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               If Pocketry finds the paper corners, confirm <strong>A4</strong> or <strong>US Letter</strong>
               and drag the numbered handles as needed before applying the correction. If the
               edges are unclear, choose <strong>Select corners manually</strong> in <strong>Perspective correction</strong>.
-              Or choose <strong>Set scale</strong>,
-              mark two points a known distance apart, enter that distance in
+              If Pocketry can’t detect the scale, the ruler opens automatically. You can also choose <strong>Set scale</strong>.
+              Measure a feature such as the tool’s width. Select each end on the photo, enter the distance in
               millimeters, and choose <strong>Confirm scale</strong>. Check a real tool dimension before printing.
             </p>
           </li>

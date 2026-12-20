@@ -357,6 +357,42 @@ describe("Trace detection workflow", () => {
     toWorking: { x: retry ? 0.25 : 0.375, y: retry ? 0.25 : 0.375 },
   });
 
+  it.each([false, true])("guides manual scale after a failed scan through confirmation (mobile=%s)", async mobile => {
+    vi.stubGlobal("matchMedia", () => ({ matches: mobile, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(window, "innerWidth", { value: mobile ? 390 : 1440, configurable: true, writable: true });
+    getDetectionFrameMock.mockReturnValue(detectionFrame());
+    let current!: ReturnType<typeof useTrace>;
+    function Probe(): null { current = useTrace(); return null; }
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    const tip = () => host.querySelector('[data-testid="manual-scale-prompt"]');
+    const prompt = () => tip()?.textContent;
+    const action = mobile ? "Tap" : "Click";
+    expect(prompt()).toContain("Scale couldn’t be detected automatically");
+    expect(prompt()).toContain(`${action} the first point`);
+    expect(tip()?.classList.contains("manual-scale-waiting")).toBe(true);
+    expect(current.rulerLengthInput).toBe("");
+    const start = { startX: 0, startY: 0 };
+    const points = { ...start, endX: 100, endY: 0 };
+    await React.act(async () => current.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: start }));
+    expect(prompt()).toContain(`${action} the second point`);
+    expect(tip()?.classList.contains("manual-scale-waiting")).toBe(false);
+    await React.act(async () => {
+      current.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: points });
+      current.dispatch({ type: "SET_MODE", mode: "pan" });
+    });
+    expect(prompt()).toContain("Enter the distance in mm and choose Confirm scale");
+    expect(current.calibration).toBeNull();
+    await React.act(async () => current.dispatch({ type: "SET_CALIBRATION", calibration: { ...points, lengthMm: 85 } }));
+    expect(prompt()).toBeUndefined();
+    expect(current.mode).toBe("region");
+    await React.act(async () => current.dispatch({ type: "SET_MODE", mode: "calibrate" }));
+    expect(prompt()).toContain("Set scale manually");
+    expect(current.rulerLengthInput).toBe("");
+    await React.act(async () => current.dispatch({ type: "CANCEL_MANUAL_CALIBRATION" }));
+    expect(current.rulerLengthInput).toBe("85");
+    expect(prompt()).toBeUndefined();
+  });
+
   it("automatically offers detected corners in working coordinates when there are no markers", async () => {
     const frame = { ...detectionFrame(), toWorking: { x: 0.4, y: 0.375 } };
     getDetectionFrameMock.mockReturnValue(frame);
@@ -365,6 +401,7 @@ describe("Trace detection workflow", () => {
     let current!: ReturnType<typeof useTrace>;
     function Probe(): null { current = useTrace(); return null; }
     await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    expect(host.querySelector('[data-testid="manual-scale-prompt"]')).toBeNull();
     expect(autoCalibrate).toHaveBeenCalledWith(frame.imageData);
     expect(detectPaperCorners).toHaveBeenCalledWith(frame.imageData);
     expect(current.manualPerspectivePoints).toEqual(points.map(({ x, y }) => ({ x: x * 0.4, y: y * 0.375 })));

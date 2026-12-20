@@ -21,7 +21,6 @@ const calibration: Calibration = {
 function renderRuler({
   completed = null,
   draft = null,
-  rulerLengthMm = 100,
   rulerEditable = false,
   perspectivePoints = [],
   perspectiveEditable = false,
@@ -35,7 +34,6 @@ function renderRuler({
 }: {
   completed?: Calibration | null;
   draft?: DraftCalibration | null;
-  rulerLengthMm?: number;
   rulerEditable?: boolean;
   perspectivePoints?: readonly Point[];
   perspectiveEditable?: boolean;
@@ -60,7 +58,6 @@ function renderRuler({
       region={null}
       calibration={completed}
       draftCalibration={draft}
-      rulerLengthMm={rulerLengthMm}
       rulerEditable={rulerEditable}
       perspectivePoints={perspectivePoints}
       perspectiveEditable={perspectiveEditable}
@@ -139,8 +136,7 @@ describe("TraceScene ruler overlay", () => {
 
   it("renders a live dashed ruler from the first marker to the pointer", () => {
     const markup = renderRuler({
-      draft: { startX: 10, startY: 20, endX: 80, endY: 70 },
-      rulerLengthMm: 125.5,
+      draft: { startX: 10, startY: 20, endX: 80, endY: 70, lengthMm: 125.5 },
     });
 
     expect(count(markup, 'data-testid="ruler-marker"')).toBe(2);
@@ -169,7 +165,6 @@ describe("TraceScene ruler overlay", () => {
             region={null}
             calibration={calibration}
             draftCalibration={null}
-            rulerLengthMm={100}
             rulerEditable
           />,
         );
@@ -221,7 +216,6 @@ describe("TraceScene ruler overlay", () => {
             region={null}
             calibration={calibration}
             draftCalibration={null}
-            rulerLengthMm={100}
             rulerEditable
             onRulerLengthCommit={onRulerLengthCommit}
           />,
@@ -262,7 +256,6 @@ describe("TraceScene ruler overlay", () => {
             region={null}
             calibration={calibration}
             draftCalibration={null}
-            rulerLengthMm={100}
             rulerEditable
             compactHandles
             onRulerLengthCommit={onRulerLengthCommit}

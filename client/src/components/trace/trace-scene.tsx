@@ -50,8 +50,6 @@ export interface TraceSceneProps {
   cropEdges?: import("./trace-review").CropEdge[];
   calibration: Calibration | null;
   draftCalibration: DraftCalibration | null;
-  /** Known physical length shown after both manual-ruler points are placed. */
-  rulerLengthMm: number;
   /** Enables the on-image reference-length editor after endpoint placement. */
   rulerEditable?: boolean;
   onRulerLengthCommit?: (lengthMm: number) => void;
@@ -147,7 +145,6 @@ export function TraceScene({
   cropEdges = [],
   calibration,
   draftCalibration,
-  rulerLengthMm,
   rulerEditable = false,
   onRulerLengthCommit,
   measurement = null,
@@ -193,6 +190,11 @@ export function TraceScene({
       ref={svgRef}
       className="absolute inset-0 block h-full w-full touch-none select-none"
       style={{ cursor }}
+      // The second ruler point reveals the distance form on pointerdown. Suppress
+      // the follow-up touch click before it can hit a control that moved under it.
+      onTouchEnd={draftCalibration ? event => {
+        if (event.currentTarget.contains(event.target as Node)) event.preventDefault();
+      } : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -329,7 +331,6 @@ export function TraceScene({
         <RulerOverlay
           calibration={calibration}
           draft={draftCalibration}
-          rulerLengthMm={rulerLengthMm}
           editable={rulerEditable}
           compact={touchTargets}
           onLengthCommit={onRulerLengthCommit}
@@ -406,7 +407,6 @@ export const SourceImage = memo(function SourceImage({
 function RulerOverlay({
   calibration,
   draft,
-  rulerLengthMm,
   editable,
   compact = false,
   onLengthCommit,
@@ -414,7 +414,6 @@ function RulerOverlay({
 }: {
   calibration: Calibration | null;
   draft: DraftCalibration | null;
-  rulerLengthMm: number;
   editable: boolean;
   compact?: boolean;
   onLengthCommit?: (lengthMm: number) => void;
@@ -434,7 +433,7 @@ function RulerOverlay({
 
   if (!start) return null;
 
-  const lengthMm = calibration?.lengthMm ?? rulerLengthMm;
+  const lengthMm = calibration?.lengthMm ?? null;
   const markerHalfSize = RULER_MARKER_HALF_SIZE * inv;
 
   return (
@@ -537,7 +536,7 @@ function RulerLengthLabel({
 }: {
   start: Point;
   end: Point;
-  lengthMm: number;
+  lengthMm: number | null;
   editable: boolean;
   compact?: boolean;
   onLengthCommit?: (lengthMm: number) => void;
@@ -594,7 +593,7 @@ function RulerLengthLabel({
   const offset = RULER_LABEL_OFFSET * inv;
   const x = (start.x + end.x) / 2 + normal.x * offset;
   const y = (start.y + end.y) / 2 + normal.y * offset;
-  const label = `${formatRulerLength(lengthMm)} mm`;
+  const label = lengthMm === null ? "Set length" : `${formatRulerLength(lengthMm)} mm`;
   const displayWidthPx = Math.max(46, label.length * 7 + 14);
   const width = displayWidthPx * inv;
   const height = RULER_LABEL_HEIGHT * inv;
@@ -608,7 +607,7 @@ function RulerLengthLabel({
       pointerEvents={editable ? "all" : "none"}
       role={editable ? "button" : undefined}
       tabIndex={editable ? 0 : undefined}
-      aria-label={editable ? `Edit reference length, currently ${label}` : undefined}
+      aria-label={!editable ? undefined : lengthMm === null ? "Set reference length" : `Edit reference length, currently ${label}`}
       style={editable ? { cursor: "text" } : undefined}
       onPointerDown={
         editable
@@ -695,7 +694,7 @@ function RulerLengthLabel({
                 ref={inputRef}
                 type="text"
                 inputMode="decimal"
-                defaultValue={formatRulerLength(lengthMm)}
+                defaultValue={lengthMm === null ? "" : formatRulerLength(lengthMm)}
                 aria-label="Ruler length in millimeters"
                 data-testid="ruler-length-inline-input"
                 className="h-full min-w-0 flex-1 bg-transparent text-center text-xs font-semibold text-foreground caret-amber-500 outline-none selection:bg-amber-200 selection:text-slate-950"

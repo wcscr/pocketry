@@ -29,8 +29,9 @@ export function useRulerConfirmation() {
 export function RulerLengthInput({ id, disabled = false, showConfirm = true, onConfirmed }: {
   id: string; disabled?: boolean; showConfirm?: boolean; onConfirmed?: () => void;
 }): JSX.Element {
-  const { rulerLengthInput, dispatch } = useTrace();
+  const { rulerLengthInput, dispatch, draftCalibration } = useTrace();
   const { valid, canConfirm, canConfirmScale, confirm } = useRulerConfirmation();
+  const showError = !valid && (!draftCalibration || rulerLengthInput !== "");
   const submit = () => {
     if (disabled || !confirm()) return;
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
@@ -39,12 +40,12 @@ export function RulerLengthInput({ id, disabled = false, showConfirm = true, onC
   return <div className="space-y-1"><div className="flex items-end gap-2">
     <Input id={id} className="min-w-0 flex-1" type="text" inputMode="decimal" enterKeyHint="done"
       value={rulerLengthInput} disabled={disabled}
-      aria-invalid={!valid} aria-describedby={!valid ? `${id}-error` : undefined}
+      placeholder="mm" aria-invalid={showError} aria-describedby={showError ? `${id}-error` : undefined}
       onChange={(event) => dispatch({ type: "SET_RULER_LENGTH_INPUT", value: event.target.value })}
       onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } }} />
     {showConfirm && canConfirmScale && <Button className="min-h-11 shrink-0" disabled={disabled || !canConfirm}
       onClick={submit}>Confirm scale</Button>}
   </div>
-    {!valid && <p id={`${id}-error`} className="text-xs text-destructive">Enter a length greater than zero.</p>}
+    {showError && <p id={`${id}-error`} className="text-xs text-destructive">Enter a length greater than zero.</p>}
   </div>;
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.3 — 2026-12-20
+
+- When Trace can’t detect the scale, it guides you through marking two points and confirming their real distance on desktop and mobile. The first tip pulses briefly after eight seconds if you haven’t started. New rulers start with a blank distance.
+
 ## 1.49.2 — 2026-12-19
 
 - **Add pocket** and **Arrange & rotate** stack when space is tight. **Back to Canvas** also wraps to fit larger text on small screens.

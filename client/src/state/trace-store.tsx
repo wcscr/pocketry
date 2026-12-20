@@ -166,6 +166,8 @@ export interface TraceState {
   detectedImageUrl: string | null;
   /** Source for which the quiet, automatic marker pass has already been attempted. */
   autoCalibrationAttemptedImageUrl: string | null;
+  /** Only a failed scan that led to ruler placement warrants a failure notice. */
+  autoScaleMissed?: boolean;
   selection: RingRef | null;
 
   history: { stack: TraceHistoryEntry[]; index: number };
@@ -269,7 +271,7 @@ export const initialTraceState: TraceState = {
   calibrationSource: null,
   draftCalibration: null,
   rulerLengthMm: 100,
-  rulerLengthInput: "100",
+  rulerLengthInput: "",
   pendingPerspective: null,
   manualPerspectivePoints: [],
   manualPerspectivePaper: null,
@@ -637,7 +639,6 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
         exportFormat: state.exportFormat,
         extrusionHeight: state.extrusionHeight,
         rulerLengthMm: state.rulerLengthMm,
-        rulerLengthInput: String(state.rulerLengthMm),
       };
 
     case "SOURCE_READY":
@@ -1071,6 +1072,7 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
           : state.selection,
         // Keep the accepted scale until the replacement is confirmed. Only
         // the new draft is reset when placement starts.
+        rulerLengthInput: startsCalibration ? "" : state.rulerLengthInput,
         manualPerspectivePoints: startsCalibration ? [] : state.manualPerspectivePoints,
         // Choosing a manual tool is an explicit rejection of the automatic
         // candidate, including all of its canvas overlays.
@@ -1093,7 +1095,7 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
 
     case "CANCEL_MANUAL_CALIBRATION":
       return { ...state, mode: "pan", draftCalibration: null,
-        rulerLengthInput: String(state.rulerLengthMm) };
+        rulerLengthInput: state.calibration ? String(state.rulerLengthMm) : "" };
 
     case "SET_PERSPECTIVE_PAPER":
       return { ...state, manualPerspectivePaper: action.paper };
@@ -1156,9 +1158,10 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
         pendingAidRequiresPerspective: false,
         pendingCalibrationSource: null,
         pendingPerspective: null,
+        autoScaleMissed: false,
         calibrationSource: action.calibration === null ? null : "manual",
         rulerLengthMm: action.calibration?.lengthMm ?? state.rulerLengthMm,
-        rulerLengthInput: action.calibration ? String(action.calibration.lengthMm) : state.rulerLengthInput,
+        rulerLengthInput: action.calibration ? String(action.calibration.lengthMm) : "",
         margin: state.margin ?? DEFAULT_MARGIN_MM,
         draftCalibration: null,
       };
@@ -1169,6 +1172,7 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
             ...state,
             // A retry is a proposal, not permission to replace the accepted
             // ruler. Keep its exact endpoints and scale until acceptance.
+            autoScaleMissed: false,
             pendingAutoCalibration: action.calibration,
             pendingPaperCalibration: action.paperCalibration ?? null,
             pendingAidRequiresPerspective: action.requiresPerspectiveCorrection ?? false,
@@ -1228,7 +1232,8 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
         !state.draftCalibration &&
         !state.manualPerspectivePoints.length &&
         state.mode === "pan"
-        ? { ...state, mode: action.paperCorners ? "pan" : "calibrate", manualPerspectivePoints: action.paperCorners ?? [] }
+        ? { ...state, mode: action.paperCorners ? "pan" : "calibrate",
+            autoScaleMissed: !action.paperCorners, manualPerspectivePoints: action.paperCorners ?? [] }
         : state;
 
     case "SET_DRAFT_CALIBRATION":
@@ -1310,7 +1315,6 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
         calibration: action.calibration,
         calibrationSource: action.calibration ? action.calibrationSource ?? "sheet" : null,
         rulerLengthMm: state.rulerLengthMm,
-        rulerLengthInput: state.rulerLengthInput,
         perspectiveOriginalImageUrl:
           state.perspectiveOriginalImageUrl ?? state.imageUrl,
         perspectiveOriginalImageRotation:
@@ -1355,7 +1359,6 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
         smoothing: state.smoothing,
         margin: state.margin,
         rulerLengthMm: state.rulerLengthMm,
-        rulerLengthInput: String(state.rulerLengthMm),
         exportFormat: state.exportFormat,
         extrusionHeight: state.extrusionHeight,
       };

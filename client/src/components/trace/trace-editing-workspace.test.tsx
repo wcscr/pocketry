@@ -180,15 +180,16 @@ describe("trace workflow and properties", () => {
     const right = host.querySelector("#objects-panel")!;
     expect(left.querySelector("#ruler-length")).toBeNull();
     expect(left.textContent).not.toContain("Choose a clear photo of the whole tool.");
-    expect(right.querySelector("#ruler-length")).not.toBeNull();
-    expect(host.querySelectorAll("#ruler-length")).toHaveLength(1);
+    expect(right.querySelector('[data-testid="button-set-scale"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="button-set-scale"]')).toHaveLength(1);
+    expect(right.querySelector("#ruler-length")).toBeNull();
     expect(button("trace-workflow-region").disabled).toBe(true);
     await act(() => button("trace-workflow-photo").click());
     expect(right.textContent).toContain("Tool photo");
     await act(() => host.querySelector<HTMLButtonElement>('[aria-label="About photo step"]')!.click());
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Choose a clear photo of the whole tool.");
     await act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    expect(right.querySelector("#ruler-length")).toBeNull();
+    expect(right.querySelector('[data-testid="button-set-scale"]')).toBeNull();
     expect(canvasMounts).toBe(1);
   });
 
@@ -196,7 +197,7 @@ describe("trace workflow and properties", () => {
     await act(() => trace.dispatch({ type: "SOURCE_LOADED", imageUrl: "photo", fileName: "Manual photo" }));
     await act(() => trace.dispatch({ type: "SOURCE_READY", imageSize: { width: 800, height: 600 } }));
     expect(button("trace-workflow-scale").getAttribute("aria-current")).toBe("step");
-    expect(host.querySelector("#objects-panel #ruler-length")).not.toBeNull();
+    expect(host.querySelector('#objects-panel [data-testid="button-set-scale"]')).not.toBeNull();
   });
 
   it("requires explicit auto-scale acceptance before advancing to region and outline", async () => {
@@ -231,6 +232,10 @@ describe("trace workflow and properties", () => {
     expect(host.querySelector("#objects-panel")!.hasAttribute("hidden")).toBe(false);
     expect(trace.calibration).toBeNull();
     const confirm = [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === "Confirm scale")!;
+    expect(confirm.disabled).toBe(true);
+    expect(host.querySelector<HTMLInputElement>("#ruler-length")!.value).toBe("");
+    await act(() => trace.dispatch({ type: "SET_RULER_LENGTH_INPUT", value: "82" }));
+    expect(confirm.disabled).toBe(false);
     await act(() => confirm.click());
     expect(trace.calibration).not.toBeNull();
     expect(host.querySelector("#objects-panel #trace-settings-crop")).not.toBeNull();

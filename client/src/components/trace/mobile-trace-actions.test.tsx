@@ -8,6 +8,7 @@ import { TraceProvider, useTrace, type TraceStore } from "@/state/trace-store";
 import type { PerspectiveProposal } from "@/lib/calibrate/perspective";
 import { PanelProvider, usePanelState } from "@/components/layout/panel-context";
 import { MobileCanvasOverlayContext } from "@/components/layout/mobile-canvas-overlay";
+import { ManualScalePrompt } from "./manual-scale-prompt";
 import { MobileTraceActions } from "./mobile-trace-actions";
 
 let trace: TraceStore;
@@ -26,7 +27,7 @@ const calibration = { startX: 0, startY: 0, endX: 100, endY: 0, lengthMm: 50 };
 function Harness(): JSX.Element {
   trace = useTrace();
   const { traceRestart } = usePanelState();
-  return <><button onClick={() => traceRestart?.()}>Start over</button><MobileTraceActions onExport={exportOutline} onAddToBin={addToBin} onChoosePhoto={choosePhoto} onOpenSettings={openSettings} onApplyPerspective={applyPerspective}
+  return <><button onClick={() => traceRestart?.()}>Start over</button><ManualScalePrompt mobile /><MobileTraceActions onExport={exportOutline} onAddToBin={addToBin} onChoosePhoto={choosePhoto} onOpenSettings={openSettings} onApplyPerspective={applyPerspective}
     onReprocess={reprocess} onDetectMarkers={detectMarkers} onStartOver={() => { startOver(); trace.dispatch({ type: "SOURCE_CLEARED" }); }} /></>;
 }
 function button(text: string): HTMLButtonElement {
@@ -137,7 +138,8 @@ describe("Mobile trace progression", () => {
     React.act(() => button("Use a ruler instead").click());
     expect(trace.manualPerspectivePoints).toHaveLength(0);
     expect(trace.mode).toBe("calibrate");
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("Tap the first ruler point");
+    expect(host.querySelector('[data-testid="manual-scale-prompt"]')?.textContent).toContain("Tap the first point");
+    expect(host.textContent).not.toContain("couldn’t be detected");
     expect([...host.querySelectorAll("button")].some(btn => btn.textContent === "Set scale")).toBe(false);
   });
 
@@ -408,12 +410,17 @@ describe("Mobile trace progression", () => {
     React.act(() => trace.dispatch({ type: "AUTO_CALIBRATION_FAILED", sourceImageUrl: "photo" }));
     expect(trace.mode).toBe("calibrate");
     expect([...host.querySelectorAll("button")].some(btn => btn.textContent === "Set scale")).toBe(false);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("Tap the first ruler point");
+    const prompt = () => host.querySelector('[data-testid="manual-scale-prompt"]')?.textContent;
+    expect(prompt()).toContain("Scale couldn’t be detected automatically");
+    expect(prompt()).toContain("Tap the first point");
+    expect(button("Cancel ruler")).toBeDefined();
     React.act(() => trace.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: { startX: 10, startY: 20 } }));
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("Tap the second ruler point");
+    expect(prompt()).toContain("Tap the second point");
     React.act(() => trace.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: { startX: 10, startY: 20, endX: 90, endY: 20 } }));
-    expect(host.querySelector("#mobile-ruler-length")).not.toBeNull();
-    expect(button("Confirm scale")).toBeDefined();
+    expect(prompt()).toContain("Enter the distance in mm and choose Confirm scale");
+    expect(host.querySelector<HTMLInputElement>("#mobile-ruler-length")!.value).toBe("");
+    expect(button("Confirm scale").disabled).toBe(true);
+    expect(host.textContent).not.toContain("Enter a length greater than zero");
   });
   it("exposes Save SVG to local folder in mobile outline adjustments when a handler is provided", () => {
     const onSaveSvgToFolder = vi.fn();
