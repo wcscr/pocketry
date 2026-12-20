@@ -279,9 +279,9 @@ describe("first-use welcome", () => {
   });
 
   it.each([
-    ["/bin", "Open Trace", "/"],
+    ["/bin", "Trace a tool", "/"],
     ["/", "Design a Bin", "/bin"],
-    ["/", "Open Trace", "/"],
+    ["/", "Trace a tool", "/"],
     ["/bin", "Design a Bin", "/bin"],
   ])("takes %s users to the workspace for %s without changing their settings", async (from, action, to) => {
     await navigate(from);
@@ -356,9 +356,9 @@ describe("first-use welcome", () => {
     expect(route.navigate).not.toHaveBeenCalled();
   });
 
-  it("persists Open Trace and does not reopen on navigation, resizing or a later page session", async () => {
+  it("remembers dismissal after tracing is selected and stays closed on navigation, resizing or a later page session", async () => {
     await render();
-    await close("Open Trace");
+    await close("Trace a tool");
     expect(storage.setItem).toHaveBeenCalledWith(KEY, "dismissed");
     expect(dialog()).toBeNull();
     await navigate("/bin");
@@ -407,7 +407,7 @@ describe("first-use welcome", () => {
     storage.setItem.mockImplementation(() => { throw new DOMException("Quota exceeded", "QuotaExceededError"); });
     await render();
     expect(dialog()).not.toBeNull();
-    await close("Open Trace");
+    await close("Trace a tool");
     await navigate("/bin");
     await resize(1280);
     await resize(390);

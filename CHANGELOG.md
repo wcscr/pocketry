@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.3 — 2026-12-19
+
+- The welcome screen now says **Trace a tool** where it previously said **Open Trace**.
+
 ## 1.49.2 — 2026-12-19
 
 - **Add pocket** and **Arrange & rotate** stack when space is tight. **Back to Canvas** also wraps to fit larger text on small screens.

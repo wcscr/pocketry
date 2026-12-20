@@ -130,7 +130,7 @@ export function AppWelcome(): JSX.Element {
           </DialogHeader>
           <div className="my-4">
             <StartDesignActions
-              photoLabel={entry === "continue" ? "Continue Trace" : entry ? "Choose a photo" : "Open Trace"}
+              photoLabel={entry === "continue" ? "Continue Trace" : entry ? "Choose a photo" : "Trace a tool"}
               onTracePhoto={() => {
                 // Keep the input click in the user's activation, even on iOS.
                 if (typeof entry === "function") entry();
