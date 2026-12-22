@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.49.5 — 2026-12-22
 
 - Welcome calls the tracing action **Trace a tool**. Welcome and Help show the 28-second overview before the full tutorial.
 
