@@ -205,7 +205,7 @@ App facts (from Pocketry's help and calibration docs):
 
 Pocketry's **Trace** workspace (at the site root):
 
-1. **Choose a photo** opens the picker. **Open Trace** takes you to the
+1. **Choose a photo** opens the picker. **Trace a tool** takes you to the
    photo area, and **Continue Trace** keeps an existing trace intact.
 2. **Set the real size**: accept **Correct perspective & use scale** (sheet),
    **Correct perspective & use aid scale** (aid) or **Accept detected scale**.

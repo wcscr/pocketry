@@ -90,7 +90,7 @@ Place one paper or 3D measurement aid flat on the raised surface near the
 dimension that matters, without covering the tool's edge; keep both aid markers
 visible. This measures scale at the tool's height instead of the paper.
 
-Use **Choose a photo** to open the original. **Open Trace** takes you to the
+Use **Choose a photo** to open the original. **Trace a tool** takes you to the
 photo area when the picker is unavailable. **Continue Trace** keeps a restored
 photo and its edits. After calibration, each outline shows its approximate
 width and length along the photo axes.

@@ -16,6 +16,11 @@ it.each([["/", "Trace"], ["/bin", "Bin"]])("puts the current %s task first and k
   try {
     await React.act(async () => root.render(<Router hook={route.hook}><HelpDialog open onOpenChange={() => {}} /></Router>));
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const short = dialog.querySelector<HTMLAnchorElement>('a[href="https://www.youtube.com/shorts/VySyX1KOaI4"]');
+    const tutorial = dialog.querySelector<HTMLAnchorElement>('a[href="https://youtu.be/0zuNKlrABJk"]');
+    expect(short?.textContent).toContain("YouTube · 0:28");
+    expect(short?.nextElementSibling).toBe(tutorial);
+    expect(tutorial?.textContent).toContain("YouTube · 10:41");
     const index = dialog.querySelector<HTMLElement>('[aria-label="Help index"]')!;
     expect(document.activeElement).toBe(index);
     const links = [...index.querySelectorAll<HTMLAnchorElement>("a")];
@@ -65,7 +70,7 @@ it("keeps GitHub feedback available in Help after the welcome has been dismissed
   try {
     await React.act(async () => { root.render(<HelpDialog open onOpenChange={() => {}} />); });
     const dialog = document.querySelector('[role="dialog"]')!;
-    for (const route of ["/quick-start/", "/samples/", "https://youtu.be/0zuNKlrABJk"]) {
+    for (const route of ["/quick-start/", "/samples/", "https://www.youtube.com/shorts/VySyX1KOaI4", "https://youtu.be/0zuNKlrABJk"]) {
       const guide = dialog.querySelector<HTMLAnchorElement>(`a[href="${route}"]`);
       expect(guide?.target).toBe("_blank");
       expect(guide?.rel).toContain("noopener");

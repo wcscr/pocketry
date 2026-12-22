@@ -247,12 +247,20 @@ describe("first-use welcome", () => {
     expect(dialog()!.querySelectorAll('ol[aria-label="From photo to bin"] li')).toHaveLength(3);
     expect(dialog()?.textContent).not.toContain("Projects save in this browser by default.");
     expect(dialog()!.querySelectorAll('[aria-label="Get started"] button')).toHaveLength(3);
+    const short = dialog()!.querySelector<HTMLAnchorElement>('a[href="https://www.youtube.com/shorts/VySyX1KOaI4"]');
     const tutorial = dialog()!.querySelector<HTMLAnchorElement>('a[href="https://youtu.be/0zuNKlrABJk"]');
-    expect(tutorial?.textContent).toContain("TUTORIAL: Your first Gridfinity bin");
-    expect(tutorial?.textContent).toContain("10:41");
-    expect(tutorial?.closest("details")).toBeNull();
-    expect(tutorial?.target).toBe("_blank");
-    expect(tutorial?.relList.contains("noreferrer")).toBe(true);
+    expect(short?.nextElementSibling).toBe(tutorial);
+    expect(short?.textContent).toContain("SHORT: From a photo to a custom Gridfinity bin");
+    expect(short?.textContent).toContain("YouTube · 0:28");
+    expect(tutorial?.textContent).toContain("FULL TUTORIAL: Your first Gridfinity bin");
+    expect(tutorial?.textContent).toContain("YouTube · 10:41");
+    for (const video of [short, tutorial]) {
+      expect(video?.closest("details")).toBeNull();
+      expect(video?.target).toBe("_blank");
+      expect(video?.relList.contains("noopener")).toBe(true);
+      expect(video?.relList.contains("noreferrer")).toBe(true);
+      expect(video?.textContent).toContain("opens in a new tab");
+    }
     expect(dialog()!.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
     expect(document.activeElement?.textContent?.trim()).toBe("Welcome to Pocketry");
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
@@ -279,9 +287,9 @@ describe("first-use welcome", () => {
   });
 
   it.each([
-    ["/bin", "Open Trace", "/"],
+    ["/bin", "Trace a tool", "/"],
     ["/", "Design a Bin", "/bin"],
-    ["/", "Open Trace", "/"],
+    ["/", "Trace a tool", "/"],
     ["/bin", "Design a Bin", "/bin"],
   ])("takes %s users to the workspace for %s without changing their settings", async (from, action, to) => {
     await navigate(from);
@@ -356,9 +364,9 @@ describe("first-use welcome", () => {
     expect(route.navigate).not.toHaveBeenCalled();
   });
 
-  it("persists Open Trace and does not reopen on navigation, resizing or a later page session", async () => {
+  it("remembers dismissal after tracing is selected and stays closed on navigation, resizing or a later page session", async () => {
     await render();
-    await close("Open Trace");
+    await close("Trace a tool");
     expect(storage.setItem).toHaveBeenCalledWith(KEY, "dismissed");
     expect(dialog()).toBeNull();
     await navigate("/bin");
@@ -407,7 +415,7 @@ describe("first-use welcome", () => {
     storage.setItem.mockImplementation(() => { throw new DOMException("Quota exceeded", "QuotaExceededError"); });
     await render();
     expect(dialog()).not.toBeNull();
-    await close("Open Trace");
+    await close("Trace a tool");
     await navigate("/bin");
     await resize(1280);
     await resize(390);
