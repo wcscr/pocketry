@@ -1,0 +1,61 @@
+name: Tracing or calibration problem
+description: Report a problem loading a photo, setting the scale or detecting an outline.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search existing issues](https://github.com/wcscr/pocketry/issues?q=is%3Aissue) first. Use a descriptive title and report one problem at a time.
+        **This issue is public.** Leave out personal information, private photos and confidential designs.
+
+        **Optional private photo report** — With the photo still open in Trace, choose **Report tracing problem** below it before reloading or switching photos. Include this issue's number or title in the description so we can match the reports.
+
+        Review the full photo before sending. Pocketry emails the photo and tracing details to the maintainer at **pocketryapp@gmail.com**. Originals up to 5 MiB include embedded metadata such as location, if present. Larger photos are sent as resized copies without that metadata.
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What went wrong?
+      options:
+        - Photo would not load
+        - Calibration markers were not detected
+        - Scale or dimensions were incorrect
+        - No outline appeared
+        - Outline was inaccurate
+        - Tracing stalled or timed out
+        - An error message appeared
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Describe the problem
+      description: What did you do, what did you expect and what did you see? Include any error message.
+      placeholder: After I selected the wrench, the outline followed its shadow and missed the tip.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device
+      placeholder: Edge on a Windows 11 laptop
+  - type: dropdown
+    id: other-photos
+    attributes:
+      label: Does this happen with other photos?
+      options:
+        - "Yes"
+        - "No"
+        - I haven't tried
+  - type: dropdown
+    id: photo-report
+    attributes:
+      label: Did you send a private photo report from Trace?
+      options:
+        - "Yes"
+        - "No"
+        - I tried but couldn't send it
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Only attach screenshots you are comfortable sharing publicly.
