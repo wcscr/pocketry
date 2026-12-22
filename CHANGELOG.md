@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Welcome calls the tracing action **Trace a tool**. Welcome and Help show the 28-second overview before the full tutorial.
+
 ## 1.49.4 — 2026-12-20
 
 - **Tool edges** is less likely to double back along a button or seam when tracing a solid tool.
