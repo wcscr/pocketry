@@ -1,0 +1,44 @@
+name: Bug report
+description: Report a problem with editing, saving, exporting or another part of Pocketry.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search existing issues](https://github.com/wcscr/pocketry/issues?q=is%3Aissue) first. Use a descriptive title and report one problem at a time.
+        **This issue is public.** Leave out personal information, private photos and confidential designs.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What were you trying to do?
+      description: What did you expect to happen?
+      placeholder: I wanted to export a bin with two pockets as a 3MF file.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened instead?
+      description: Include the exact error message if you saw one.
+      placeholder: The downloaded file only had one pocket when I opened it in my slicer.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you click or change before the problem appeared?
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and operating system
+      placeholder: Safari on macOS
+  - type: input
+    id: version
+    attributes:
+      label: Pocketry version
+      description: You can find this in About.
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots or sample project
+      description: Only attach files you are comfortable sharing publicly.
