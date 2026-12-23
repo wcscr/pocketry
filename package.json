@@ -1,8 +1,12 @@
 {
-  "name": "rest-express",
-  "version": "1.41.0",
+  "name": "pocketry",
+  "version": "1.50.0",
+  "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
+  "bin": {
+    "pocketry-mcp": "./dist/automation/cli.js"
+  },
   "engines": {
     "node": "^26"
   },
@@ -21,7 +25,9 @@
     "generate:calibration-templates": "tsx scripts/generate-calibration-templates.ts",
     "generate:reference-strip": "tsx scripts/generate-reference-strip.ts",
     "export:bin": "tsx scripts/export-bin.ts",
-    "build:automation": "node scripts/build-automation.mjs"
+    "build:automation": "node scripts/build-automation.mjs",
+    "build:mcp-package": "tsx scripts/build-mcp-package.ts",
+    "test:mcp-package": "tsx scripts/smoke-test-mcp-package.ts"
   },
   "dependencies": {
     "@dusrel/image-webp": "1.0.1",
@@ -65,7 +71,7 @@
     "date-fns": "^3.6.0",
     "embla-carousel-react": "^8.3.0",
     "express": "^4.22.3",
-    "fast-xml-parser": "5.12.0",
+    "fast-xml-parser": "5.12.1",
     "fflate": "^0.8.3",
     "framer-motion": "^11.13.1",
     "idb-keyval": "^6.3.0",

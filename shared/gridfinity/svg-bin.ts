@@ -37,9 +37,9 @@ const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() })
 export const svgFingerAccessOptionsSchema = z.object({
   /**
    * "auto" (default) replicates Pocketry's sample patterns: one crossing
-   * oblong-deep-scoop across a graspable section, falling back to one end
-   * deep-scoop in narrow bins, or omitting access cleanly when no good fit
-   * exists. "sides"/"ends"/"both" place round cutouts along the object's OBB
+   * oblong-deep-scoop across a graspable section. For elongated tools, try
+   * an end deep-scoop, then a wider search for a crossing on a narrow shaft.
+   * Omit access if none fits. "sides"/"ends"/"both" place round cutouts along the object's OBB
    * axes. "none" omits access. "custom" uses exact bin-local centers.
    */
   placement: z.enum(["auto", "sides", "ends", "both", "none", "custom"]).default("auto"),
@@ -595,88 +595,103 @@ function applySampleBasedFingerAccess(args: {
     flareRatio: number;
     warnings: ValidationIssue[];
   }
-  let bestSlot: SlotCandidate | null = null;
 
-  const maxStationIndex = shape.outlineMm.some(part => part.holes.length > 0) ? 14 : 10;
-  for (let i = -maxStationIndex; i <= maxStationIndex; i++) {
-    const t = i * 0.025; // -0.25..+0.25 (widened to -0.35..+0.35 when avoiding interior islands)
-    const x = centerX + t * obb.widthMm;
-    const band = bandCrossExtent(rings, x, slotDia * 0.3);
-    if (!band || band.maxIntervals !== 1) continue;
-    if (band.centerWidth < Math.max(4, medianWidth * 0.45)) continue;
-    const flareRatio = band.bandWidth / Math.max(band.centerWidth, EPSILON);
-    if (band.bandWidth > band.centerWidth * 1.45 + 4) continue;
-
-    const clearedBandWidth = band.bandWidth + 2 * options.clearanceMm;
-    const minLength = Math.max(slotDia + MIN_OBLONG_DEEP_SCOOP_SPAN_MM, clearedBandWidth + 2 * minOverhang);
-    const desiredLength = Math.max(minLength, clearedBandWidth + 2 * targetOverhang);
-    const alignedCenter = { x, y: (band.minY + band.maxY) / 2 };
-    const rotatedCenter = rotate(alignedCenter, deltaRot);
-    const center = { x: rotatedCenter.x + candidate.position.x, y: rotatedCenter.y + candidate.position.y };
-    if (!connectedToPocket(basePlacedOutline, center, slotDia / 2 + options.clearanceMm)) continue;
-
-    const testSlot = (lengthMm: number): { hole: FingerHole; warnings: ValidationIssue[] } | null => {
-      const roundedLen = roundHalfMm(lengthMm);
-      if (roundedLen < slotDia + MIN_OBLONG_DEEP_SCOOP_SPAN_MM - EPSILON) return null;
-      const parsed = fingerHoleSchema.safeParse({
-        id: "svg-finger-1",
-        center,
-        diameterMm: slotDia,
-        lengthMm: roundedLen,
-        rotationDeg: slotRot,
-        kind: "oblong-deep-scoop",
-        depthMm: requestedDepth,
-        topFilletMm,
-        bottomFilletMm: 0,
-      });
-      if (!parsed.success) return null;
-      const hole = parsed.data;
-      if (!fingerHoleFitsInterior(hole, candidate.spec, lipIntrusion)) return null;
-      if (fingerHoleCutsInteriorIsland(basePlacedOutline, hole)) return null;
-      const issues = [...validateBinSpec(candidate.spec).issues, ...validateLayout(candidate.spec, [basePlacement], shapeMap, [hole])];
-      if (issues.some(issue => issue.severity === "error" || PROTECTED_LAYOUT_CODES.has(issue.code))) return null;
-      return { hole, warnings: issues.filter(issue => issue.severity === "warning") };
-    };
-
-    let chosen = testSlot(desiredLength);
-    if (!chosen && desiredLength > minLength + EPSILON) {
-      if (testSlot(minLength)) {
-        let lo = minLength;
-        let hi = desiredLength;
-        for (let step = 0; step < 12; step++) {
-          const mid = (lo + hi) / 2;
-          if (testSlot(mid)) lo = mid;
-          else hi = mid;
-        }
-        chosen = testSlot(Math.floor(lo * 2) / 2);
+  const findBestCrossingSlot = (scan: {
+    maxStationIndex: number;
+    minCenterWidth: number;
+    minEndMarginMm: number;
+  }): SlotCandidate | null => {
+    let bestSlot: SlotCandidate | null = null;
+    for (let i = -scan.maxStationIndex; i <= scan.maxStationIndex; i++) {
+      const t = i * 0.025;
+      const x = centerX + t * obb.widthMm;
+      if (scan.minEndMarginMm > 0 && (x - obbBounds.minX < scan.minEndMarginMm || obbBounds.maxX - x < scan.minEndMarginMm)) {
+        continue;
       }
+      const band = bandCrossExtent(rings, x, slotDia * 0.3);
+      if (!band || band.maxIntervals !== 1) continue;
+      if (band.centerWidth < scan.minCenterWidth) continue;
+      const flareRatio = band.bandWidth / Math.max(band.centerWidth, EPSILON);
+      if (band.bandWidth > band.centerWidth * 1.45 + 4) continue;
+
+      const clearedBandWidth = band.bandWidth + 2 * options.clearanceMm;
+      const minLength = Math.max(slotDia + MIN_OBLONG_DEEP_SCOOP_SPAN_MM, clearedBandWidth + 2 * minOverhang);
+      const desiredLength = Math.max(minLength, clearedBandWidth + 2 * targetOverhang);
+      const alignedCenter = { x, y: (band.minY + band.maxY) / 2 };
+      const rotatedCenter = rotate(alignedCenter, deltaRot);
+      const center = { x: rotatedCenter.x + candidate.position.x, y: rotatedCenter.y + candidate.position.y };
+      if (!connectedToPocket(basePlacedOutline, center, slotDia / 2 + options.clearanceMm)) continue;
+
+      const testSlot = (lengthMm: number): { hole: FingerHole; warnings: ValidationIssue[] } | null => {
+        const roundedLen = roundHalfMm(lengthMm);
+        if (roundedLen < slotDia + MIN_OBLONG_DEEP_SCOOP_SPAN_MM - EPSILON) return null;
+        const parsed = fingerHoleSchema.safeParse({
+          id: "svg-finger-1",
+          center,
+          diameterMm: slotDia,
+          lengthMm: roundedLen,
+          rotationDeg: slotRot,
+          kind: "oblong-deep-scoop",
+          depthMm: requestedDepth,
+          topFilletMm,
+          bottomFilletMm: 0,
+        });
+        if (!parsed.success) return null;
+        const hole = parsed.data;
+        if (!fingerHoleFitsInterior(hole, candidate.spec, lipIntrusion)) return null;
+        if (fingerHoleCutsInteriorIsland(basePlacedOutline, hole)) return null;
+        const issues = [...validateBinSpec(candidate.spec).issues, ...validateLayout(candidate.spec, [basePlacement], shapeMap, [hole])];
+        if (issues.some(issue => issue.severity === "error" || PROTECTED_LAYOUT_CODES.has(issue.code))) return null;
+        return { hole, warnings: issues.filter(issue => issue.severity === "warning") };
+      };
+
+      let chosen = testSlot(desiredLength);
+      if (!chosen && desiredLength > minLength + EPSILON) {
+        if (testSlot(minLength)) {
+          let lo = minLength;
+          let hi = desiredLength;
+          for (let step = 0; step < 12; step++) {
+            const mid = (lo + hi) / 2;
+            if (testSlot(mid)) lo = mid;
+            else hi = mid;
+          }
+          chosen = testSlot(Math.floor(lo * 2) / 2);
+        }
+      }
+      if (!chosen) continue;
+
+      const overhang = ((chosen.hole.lengthMm ?? slotDia) - clearedBandWidth) / 2;
+      if (overhang < minOverhang - 0.25) continue;
+
+      const slotCand: SlotCandidate = {
+        hole: chosen.hole,
+        overhang,
+        absT: Math.abs(t),
+        flareRatio,
+        warnings: chosen.warnings,
+      };
+      const isBetter = !bestSlot
+        || Math.floor(slotCand.overhang) > Math.floor(bestSlot.overhang)
+        || (Math.floor(slotCand.overhang) === Math.floor(bestSlot.overhang) && (
+          slotCand.absT < bestSlot.absT - 1e-6
+          || (Math.abs(slotCand.absT - bestSlot.absT) <= 1e-6 && slotCand.flareRatio < bestSlot.flareRatio)
+        ));
+      if (isBetter) bestSlot = slotCand;
     }
-    if (!chosen) continue;
+    return bestSlot;
+  };
 
-    const overhang = ((chosen.hole.lengthMm ?? slotDia) - clearedBandWidth) / 2;
-    if (overhang < minOverhang - 0.25) continue;
+  const primarySlot = findBestCrossingSlot({
+    maxStationIndex: shape.outlineMm.some(part => part.holes.length > 0) ? 14 : 10,
+    minCenterWidth: Math.max(4, medianWidth * 0.45),
+    minEndMarginMm: 0,
+  });
 
-    const slotCand: SlotCandidate = {
-      hole: chosen.hole,
-      overhang,
-      absT: Math.abs(t),
-      flareRatio,
-      warnings: chosen.warnings,
-    };
-    const isBetter = !bestSlot
-      || Math.floor(slotCand.overhang) > Math.floor(bestSlot.overhang)
-      || (Math.floor(slotCand.overhang) === Math.floor(bestSlot.overhang) && (
-        slotCand.absT < bestSlot.absT - 1e-6
-        || (Math.abs(slotCand.absT - bestSlot.absT) <= 1e-6 && slotCand.flareRatio < bestSlot.flareRatio)
-      ));
-    if (isBetter) bestSlot = slotCand;
-  }
-
-  if (bestSlot) {
+  if (primarySlot) {
     return {
       ...candidate,
-      holes: [bestSlot.hole],
-      warnings: bestSlot.warnings,
+      holes: [primarySlot.hole],
+      warnings: primarySlot.warnings,
     };
   }
 
@@ -779,6 +794,22 @@ function applySampleBasedFingerAccess(args: {
         position: bestEnd.position,
         holes: [bestEnd.hole],
         warnings: bestEnd.warnings,
+      };
+    }
+
+    // Rule 3: Fallback to an outer or narrow-shaft crossing slot (up to ±42.5% along the long
+    // axis) when neither a central crossing slot nor an end scoop fits — e.g. long stepped tools
+    // like a desoldering pump in a narrow 1U bin whose plunger shaft has ample side clearance.
+    const outerSlot = findBestCrossingSlot({
+      maxStationIndex: 17,
+      minCenterWidth: 4,
+      minEndMarginMm: Math.max(4, slotDia * 0.35),
+    });
+    if (outerSlot) {
+      return {
+        ...candidate,
+        holes: [outerSlot.hole],
+        warnings: outerSlot.warnings,
       };
     }
   }

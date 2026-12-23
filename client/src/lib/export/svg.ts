@@ -1,3 +1,4 @@
+import { DESIGNED_WITH } from "@shared/export-metadata";
 import { isValidRing } from "@shared/geometry/rings";
 import { mmPerPixel, rulerPixelLength, type Calibration } from "@shared/geometry/scale";
 import type { Outline, Ring } from "@shared/geometry/types";
@@ -130,6 +131,7 @@ export function generateOutlineSVG(outline: Outline, options: SvgOptions): strin
   lines.push(
     `     viewBox="0 0 ${formatCoordinate(width, 2)} ${formatCoordinate(height, 2)}">`,
   );
+  lines.push(`  <!-- ${DESIGNED_WITH} -->`);
   lines.push(...metadataLines(mmPerPx, calibration));
 
   const pathData = options.curves ? options.curves.flatMap(s => [s.outer, ...s.holes]).map(r => curvePath(r)).join(" ") : outlineToPathData(outline, precision);

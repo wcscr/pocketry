@@ -751,7 +751,7 @@ describe("BinDesignerPage", () => {
     expect(container.textContent).not.toContain("Snaps to");
     expect(container.textContent).not.toContain("Adding tools keeps these dimensions");
     expect(container.textContent).toContain("Outer size");
-    expect(container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Draft — saving locally…");
+    expect(container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Saving…");
     for (const [name, explanation] of [
       ["grid pitch", "Grid pitches preserve the outer size"],
       ["width", "Snaps to 21 mm grid increments"],
@@ -1003,7 +1003,7 @@ describe("BinDesignerPage", () => {
         }
         React.act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'Back to Canvas')!.click());
         React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Adjust')!.click());
-        React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All properties')!.click());
+        React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All settings')!.click());
         expect(document.querySelector('#bin-settings-pockets')).not.toBeNull();
         expect(document.querySelector('#bin-settings-size')).not.toBeNull();
       }
@@ -1202,7 +1202,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
       React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Adjust')!.click());
-      React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All properties')!.click());
+      React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'All settings')!.click());
       openSettingsSection(document.body, "tool-cutouts");
       selectPocket(document.body, "pocket");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-edit-contour"]')!.click());
@@ -1355,7 +1355,7 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); }
   });
 
-  it("exports restored material colors and depths in the 3MF and attached project backup", async () => {
+  it("exports restored material colors and depths in the 3MF and standalone project backup", async () => {
     const materials = { ...DEFAULT_BIN_MATERIALS, binColor: "#123456",
       pocketFloorColor: "#abcdef", stackingRimColor: "#654321",
       pocketFloorThicknessMm: 1.2, stackingRimThicknessMm: 2.5, borderWidthMm: 3 };
@@ -1369,12 +1369,14 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!.click());
       await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.click());
       expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), {
         pocketFloorMaterialThicknessMm: 1.2, stackingRimMaterialThicknessMm: 2.5, borderWidthMm: 3,
       });
-      const [backup, model] = vi.mocked(downloadBlob).mock.calls;
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
+      React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-current-project-backup"]')!.click());
+      expect(downloadBlob).toHaveBeenCalledTimes(2);
+      const [model, backup] = vi.mocked(downloadBlob).mock.calls;
       const json = await new Promise<string>(resolve => {
         const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup[0]);
       });

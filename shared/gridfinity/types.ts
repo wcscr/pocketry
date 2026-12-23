@@ -265,3 +265,9 @@ export type { BinFootprint, BoundaryEdge, GridCell };
 export function parseBinSpec(input: unknown): BinSpec {
   return withFontSourceValidationCache(() => binSpecSchema.parse(input));
 }
+
+export const INITIAL_BIN_SPEC: BinSpec = parseBinSpec({
+  gridX: 2,
+  gridY: 2,
+  heightUnits: 6,
+});

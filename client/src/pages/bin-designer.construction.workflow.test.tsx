@@ -1318,7 +1318,7 @@ describe("BinDesignerPage", () => {
     unmount();
   });});
 
-it.each(["controls", "workflow"] as const)("exports a jig SVG and matching optional backup in %s layout with Experimental off", async layout => {
+it.each(["controls", "workflow"] as const)("exports only a jig SVG in %s layout with Experimental off", async layout => {
   const originalUrl = window.location.href;
   window.history.replaceState(null, "", `/bin?layout=${layout}`);
   const shape = rectangularShape("jig-tool", "Tool");
@@ -1336,26 +1336,22 @@ it.each(["controls", "workflow"] as const)("exports a jig SVG and matching optio
     expect(button.textContent).toBe("Save alignment SVG");
     expect(button.disabled).toBe(false);
     expect(container.querySelector('[data-testid="button-layout-dxf"]')).not.toBeNull();
-    for (const includeProject of [false, true]) {
-      vi.mocked(downloadBlob).mockClear();
-      React.act(() => button.click());
-      expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Save Wham Bam Systems ULTIM8-compatible alignment SVG?");
-      expect(document.querySelector('[role="dialog"]')?.textContent).toContain("does not set a bed position");
-      expect(downloadBlob).not.toHaveBeenCalled();
-      if (includeProject) React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!.click());
-      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
-      expect(generateUltim8JigSVG).toHaveBeenLastCalledWith(doc.spec, [cutout], new Map([[shape.id, shape]]), [finger]);
-      expect(downloadBlob).toHaveBeenCalledTimes(includeProject ? 2 : 1);
-      const [model, name] = vi.mocked(downloadBlob).mock.calls.at(-1)!;
-      expect(model.type).toBe("image/svg+xml");
-      expect(name).toMatch(/-ultim8-jig-layout-.*\.svg$/);
-      if (includeProject) {
-        const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
-        expect(backupName).toBe(name.replace(/\.svg$/, ".pocketry.json"));
-        const json = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup); });
-        expect(parseProjectDoc(JSON.parse(json))).toMatchObject({ spec: doc.spec, cutouts: [cutout], fingerHoles: [finger] });
-      }
-    }
+    React.act(() => button.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Save Wham Bam Systems ULTIM8-compatible alignment SVG?");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("does not set a bed position");
+    expect(downloadBlob).not.toHaveBeenCalled();
+    await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
+    expect(generateUltim8JigSVG).toHaveBeenLastCalledWith(doc.spec, [cutout], new Map([[shape.id, shape]]), [finger]);
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+    const [model, name] = vi.mocked(downloadBlob).mock.calls.at(-1)!;
+    expect(model.type).toBe("image/svg+xml");
+    expect(name).toMatch(/-ultim8-jig-layout-.*\.svg$/);
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-current-project-backup"]')!.click());
+    expect(downloadBlob).toHaveBeenCalledTimes(2);
+    const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[1];
+    expect(backupName).toMatch(/\.pocketry\.json$/);
+    const json = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup); });
+    expect(parseProjectDoc(JSON.parse(json))).toMatchObject({ spec: doc.spec, cutouts: [cutout], fingerHoles: [finger] });
   } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
 });
 
@@ -1372,7 +1368,7 @@ it("offers the jig reference for a peg-only bin and preserves ordinary empty-bin
   }
 });
 
-it("downloads neither jig SVG nor backup when generation fails", async () => {
+it("does not download a jig SVG when generation fails", async () => {
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: parseBinSpec({ ...EMPTY_PROJECT.spec, pegBottom: DEFAULT_PEG_BOTTOM }) });
   vi.mocked(generateUltim8JigSVG).mockRejectedValueOnce(new Error("Jig geometry unavailable"));
   const { container, unmount } = renderPage();
@@ -1380,7 +1376,6 @@ it("downloads neither jig SVG nor backup when generation fails", async () => {
     await flushHydration();
     openSettingsSection(container, "export");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-layout-svg"]')!.click());
-    React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!.click());
     await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
     expect(downloadBlob).not.toHaveBeenCalled();
     expect(projectToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Layout export failed", description: "Jig geometry unavailable" }));

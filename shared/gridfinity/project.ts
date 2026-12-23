@@ -26,9 +26,10 @@ import { hasRigidPocket, migrateProfilePocket } from "./rigid-pocket";
 import { hasPocketTilt } from "./pocket-orientation";
 import { pocketDepthChangePatch } from "./pocket-depth-change";
 import { resolvePocketSplit } from "./pocket-split";
-import { expandProjectFontSources } from "./project-font-sources";
+import { POCKETRY_APPLICATION } from "../export-metadata";
+import { expandProjectFontSources, serializeProjectDoc } from "./project-font-sources";
 import { D_WALL } from "./standard";
-export { serializeProjectDoc } from "./project-font-sources";
+export { serializeProjectDoc };
 
 /**
  * The persisted unit of user data: the shape library plus the bin being
@@ -111,10 +112,11 @@ export { serializeProjectDoc } from "./project-font-sources";
  * Version 67 allows individual snap-in labels to retain automatic rotation.
  * Version 68 remembers the optional notches on full-pitch stacking rims.
  * Version 69 adds refined side-entry magnet settings.
+ * Version 70 supports the designedWith application stamp in portable backups.
  * A preview curve branch also used version 60; its optional curves are retained.
  */
 
-export const PROJECT_SCHEMA_VERSION = 69 as const;
+export const PROJECT_SCHEMA_VERSION = 70 as const;
 
 const projectFields = {
   shapes: z.array(tracedShapeSchema),
@@ -180,6 +182,10 @@ const version25ProjectSchema = version24ProjectSchema.extend({ schemaVersion: z.
 /** History and the visible design must describe one consistent saved snapshot. */
 const validatedProjectDocSchema = version16ProjectSchema.extend({
   schemaVersion: z.literal(PROJECT_SCHEMA_VERSION),
+  designedWith: z.strictObject({
+    name: z.literal(POCKETRY_APPLICATION.name),
+    version: z.string().min(1).max(256),
+  }).optional(),
   /** Absent in older designs; the editor applies DEFAULT_BIN_MATERIALS. */
   materials: binMaterialsSchema.optional(),
   transformOrigins: transformOriginsSchema.optional(),
@@ -206,7 +212,11 @@ const validatedProjectDocSchema = version16ProjectSchema.extend({
 // and destination checks on the expanded in-memory editing representation.
 export const projectDocSchema = z.unknown().transform((input, ctx) => withFontSourceValidationCache(() => {
   const result = validatedProjectDocSchema.safeParse(input);
-  if (result.success) return result.data;
+  if (result.success) {
+    // File provenance is not an edit or part of the project's identity.
+    const { designedWith: _application, ...doc } = result.data;
+    return doc;
+  }
   for (const issue of result.error.issues) ctx.addIssue({ ...issue });
   return z.NEVER;
 }));
@@ -232,6 +242,12 @@ const legacyProjectSchemas = [1, 2, 3, 4, 5, 6].map((schemaVersion) =>
 );
 
 export type ProjectDoc = z.infer<typeof projectDocSchema>;
+
+/** Stamp portable files only. Autosaves, revision hashes and destination keys
+ * must remain independent of the exporting release. */
+export function serializeProjectFile(project: ProjectDoc): Record<string, unknown> {
+  return { ...serializeProjectDoc(project), designedWith: POCKETRY_APPLICATION };
+}
 
 /** An editable copy at the saved undo cursor with the current design intact. */
 export function withoutProjectHistory(doc: ProjectDoc): ProjectDoc {
@@ -435,7 +451,7 @@ function parseProjectInput(input: unknown): ProjectDoc | null {
     input = expandProjectFontSources(input);
   }
   if (input && typeof input === "object" && !Array.isArray(input)
-      && [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68].includes((input as Record<string, unknown>).schemaVersion as number)) {
+      && [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69].includes((input as Record<string, unknown>).schemaVersion as number)) {
     // Strict current schemas still reject unsupported data from version-27 prototypes.
     const legacy = input as Record<string, unknown>;
     const cleaned = legacy.schemaVersion === 37 ? removePreviewPegDensity(legacy) : legacy;

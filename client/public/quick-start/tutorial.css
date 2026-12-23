@@ -1,0 +1,39 @@
+.hero .wrap, .step {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(2rem, 4vw, 4rem);
+  align-items: center;
+}
+.hero .wrap { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
+h1 { font-size: clamp(2.7rem, 4.5vw, 4rem); }
+.intro { max-width: 42ch; font-size: 1.15rem; }
+.step { padding-block: clamp(2.5rem, 4vw, 4rem); }
+.step + .step { border-top: 1px solid var(--line); }
+.step h2, .step p + p, .step h2 + p { margin-top: 1rem; }
+figure { margin: 0; }
+figure > a { display: block; cursor: zoom-in; }
+.step img, .hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.8rem;
+  box-shadow: 0 8px 24px #17212d12, 0 0 0 1px var(--line);
+}
+figure a:hover img { outline: 2px solid var(--orange); }
+figcaption { margin-top: 1rem; color: var(--text); font-size: 0.9rem; }
+#fit h2 + p strong { color: var(--link); }
+@media (max-width: 52rem) {
+  .hero .wrap, .step { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .hero .wrap { padding-bottom: 2rem; }
+  .hero img { max-width: none; margin: 0; }
+}
+@media (max-width: 35rem) {
+  header nav { justify-content: space-between; column-gap: 0.5rem; }
+  h1 { font-size: clamp(2.35rem, 10vw, 3rem); }
+}
+@media (max-width: 24rem) {
+  header nav { display: grid; grid-template-columns: 1fr 1fr; }
+  .brand { grid-column: 1 / -1; }
+  .hero .eyebrow { letter-spacing: 0.04em; font-size: 0.75rem; }
+  .actions { display: grid; }
+}

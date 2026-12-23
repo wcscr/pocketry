@@ -119,14 +119,26 @@ explicit choices, geometry links, and font data. See [import limits](import-limi
 for bounded parsing and unsupported/corrupt record handling.
 
 Draft recovery and browser-library projects live in IndexedDB in the current
-browser profile. With experimental features enabled in a supported browser,
-named projects can instead be saved in a [connected local folder](library-folder.md)
-and accessed through the [local CLI or MCP](local-automation.md).
+browser profile. In a supported browser, named projects can instead be saved
+in a [connected local folder](library-folder.md) and accessed through the
+[local CLI or MCP](local-automation.md).
 Project/library exports are explicit backups, not cloud synchronization. Preserve
 an outgoing named project's changes before switching projects; confirm before
 replacing a nonempty unnamed draft. Failed saves or imports must retain recoverable
 data and must not silently switch the autosave target. A portable project does
 not include the original Trace photo; users must retain it separately.
+
+When another tab changes browser storage, autosave pauses. **Keep both** saves
+the open edits under a fresh library ID and preserves any separate working
+draft from the other tab in the same IndexedDB transaction. The editor keeps
+its undo history. If storage changes again during recovery, the transaction
+fails without replacing either version. Retry or download a backup.
+
+If you leave Bin while a save is pending, the header keeps any unsaved edits
+available, including edits made during recovery. **Keep both** in the header
+adds those edits to the browser library without switching the current project
+or changing its save destination. Keep the tab open until the edits are saved
+or downloaded.
 
 The server serves the editor and static assets. The retired image-upload API and
 storage scaffold are removed. [Self-hosting](self-hosting.md) does not change
@@ -153,15 +165,13 @@ well as in-memory solids. Do not substitute display normals or rounded preview
 coordinates for the printable mesh. [Geometry export integrity](geometry-export-integrity.md)
 records why tiny native-precision features need care at the writer boundary.
 
-The 3MF export dialog warns that Bambu Studio 2.9.1.70 loses colors on separate
-parts. **Bambu 3MF** combines selected material meshes into one model with
-per-face colors and Prusa painting metadata. It includes no printer settings.
-**Prusa color preview 3MF** adds automatic filament slots and RGB colors for
-PrusaSlicer 2.9.7 and 3.0 alpha12/alpha13 when opened as a project. It loads a
-labeled preview printer configuration; select the actual printer and print
-settings before printing. Both options preserve geometry and vertex identities,
-but body, color regions, and text no longer appear as separate named parts.
-Regular **Multi-color 3MF** retains separate parts. See
+**Save 3MF** offers **One color** for the body color, **Multicolor** for
+a single painted model, and **Separate parts** for named parts and manual
+filament assignment. Multicolor preserves geometry and vertex identities.
+Bambu Studio reads the per-face colors and prompts for filament matching.
+Opening the same file as a project in PrusaSlicer loads the filament slots
+and colors with a preview configuration. Select your printer and print
+settings before printing. See
 [Bambu and Prusa compatibility](bambu-3mf-compatibility.md) and
 [issue #211](https://github.com/wcscr/pocketry/issues/211).
 

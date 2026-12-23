@@ -8,6 +8,7 @@ import {
   render,
   renderPage,
   openSettingsSection,
+  readExportHint,
   openConstructionGroup,
   setBinInterior,
   selectPocket,
@@ -394,7 +395,12 @@ describe("BinDesignerPage", () => {
     expect(exportButton.disabled).toBe(false);
     React.act(() => exportButton.click());
     expect(document.querySelector('[data-testid="export-floor-color-warning"]')!.textContent).toContain("Floor color may show on the underside");
-    expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.disabled).toBe(false);
+    expect(await readExportHint("floor color")).toContain("shallower pocket");
+    for (const variant of ["multicolor", "separate-parts"]) {
+      const button = document.querySelector(`[data-testid="button-export-${variant}-3mf"]`)!;
+      expect(button.getAttribute("aria-describedby")?.split(" ")).toContain("export-floor-warning");
+    }
+    expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.disabled).toBe(false);
     unmount();
   });
 
@@ -460,7 +466,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      const exportButton = document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!;
+      const exportButton = document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!;
       expect(exportButton.disabled).toBe(false);
       await React.act(async () => exportButton.click());
       expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
@@ -603,7 +609,7 @@ describe("BinDesignerPage", () => {
       expect(container.querySelector('[data-testid="bin-viewport-stub"]')?.getAttribute("data-stacking-rim-color")).toBe("off");
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.disabled).toBe(true);
+      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.disabled).toBe(true);
       React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Cancel")!.click());
       openSettingsSection(container, "materials");
       React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Color top border"]')!.click());
@@ -624,8 +630,8 @@ describe("BinDesignerPage", () => {
 
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.body.textContent).toContain("Separate top border (4 mm wide, 2.5 mm down) for slicer assignment.");
-      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.click());
+      expect(await readExportHint("Separate parts")).toContain("top border (4 mm wide, 2.5 mm down)");
+      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.click());
       expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), {
         pocketFloorMaterialThicknessMm: undefined, stackingRimMaterialThicknessMm: 2.5, borderWidthMm: 4,
       });
@@ -681,7 +687,7 @@ describe("BinDesignerPage", () => {
       expect(viewport.getAttribute("data-pocket-floor-color")).toBe("off");
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.disabled).toBe(true);
+      expect(document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.disabled).toBe(true);
       React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Cancel")!.click());
       openSettingsSection(container, "materials");
       React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Color bin floor"]')!.click());
@@ -697,8 +703,8 @@ describe("BinDesignerPage", () => {
 
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.body.textContent).toContain("Separate bin floor (1.2 mm thick) for slicer assignment.");
-      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.click());
+      expect(await readExportHint("Separate parts")).toContain("bin floor (1.2 mm thick)");
+      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.click());
       expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), {
         pocketFloorMaterialThicknessMm: 1.2, stackingRimMaterialThicknessMm: undefined, borderWidthMm: undefined,
       });
@@ -732,7 +738,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.click());
+      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.click());
       expect(downloadBlob).toHaveBeenCalledTimes(1);
       expect(projectToast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
     } finally { unmount(); }
@@ -785,14 +791,14 @@ it.each(["standard", "workflow"])("retains independent divider and label-edge co
     }
     openSettingsSection(container, "export");
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-    await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!.click());
+    await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-export-separate-parts-3mf"]')!.click());
     expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
       colorDividerTops: true, colorSubBinLabelFrontEdges: true, stackingRimMaterialThicknessMm: 1.25,
     }));
   } finally { unmount(); window.history.replaceState(null, "", url); }
 });
 
-it.each(["multicolor", "bambu"])("saves and exports independent label backgrounds with rim/floor colors off (%s), then restores body matching", async format => {
+it.each(["multicolor", "separate-parts"])("saves and exports independent label backgrounds with rim/floor colors off (%s), then restores body matching", async format => {
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT,
     spec: parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 4, fill: "none", labelTab: { recessMm: 0.5, frontRim: true }, textColor: "#35393c" }),
     materials: { ...DEFAULT_BIN_MATERIALS, binColor: "#35393c", colorPocketFloors: false, colorStackingRim: false },
@@ -826,7 +832,7 @@ it.each(["multicolor", "bambu"])("saves and exports independent label background
     React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
     const exportButton = document.querySelector<HTMLButtonElement>(`[data-testid="button-export-${format}-3mf"]`)!;
     expect(exportButton.disabled).toBe(false);
-    if (format === "multicolor") expect(exportButton.textContent).toContain('label backgrounds');
+    if (format === "separate-parts") expect(await readExportHint("Separate parts")).toContain("label backgrounds");
     await React.act(async () => exportButton.click());
     expect(binGeometryMock.buildOnce).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
       labelBackgroundMaterialThicknessMm: 0.6, stackingRimMaterialThicknessMm: undefined, pocketFloorMaterialThicknessMm: undefined,
@@ -838,7 +844,7 @@ it.each(["multicolor", "bambu"])("saves and exports independent label background
     const entries = unzipSync(new Uint8Array(buffer));
     const xml = strFromU8(entries["3D/3dmodel.model"]);
     expect(xml).toContain('#EEE8DAFF'); expect(xml).toContain('#35393CFF');
-    if (format === "bambu") {
+    if (format === "multicolor") {
       expect(xml.match(/<mesh>/g)).toHaveLength(1);
       expect(xml).toContain('pid="1" p1="0"');
       expect(xml).toContain('pid="1" p1="1"');

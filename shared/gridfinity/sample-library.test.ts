@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import catalog from "../../samples/catalog.json";
+import manifest from "../../samples/source-files.json";
+import { compartmentLayout } from "./compartments";
 import { libraryBackupSchema } from "./library";
 import { parseProjectDoc } from "./project";
 import { validateBinSpec, validateLayout } from "./validate";
@@ -9,6 +12,65 @@ const readSample = (path: string) => readFileSync(new URL(`../../samples/${path}
 const library = libraryBackupSchema.parse(JSON.parse(readSample("pocketry-sample-library.json")));
 const slugs = ["bessey-utility-knife", "gerber-multitool", "bessey-gerber"];
 const docs = slugs.map(slug => parseProjectDoc(JSON.parse(readSample(`bessey-gerber/${slug}.pocketry.json`)))!);
+
+// Check the raw downloads before migrations can hide a stale or modified copy.
+it("bundles exactly the current GitHub sample projects, including variants, once each", () => {
+  const projectLinks = (path: string) =>
+    [...readSample(path).matchAll(/\]\(([^)]+\.pocketry\.json)\)/g)].map(match => match[1]).sort();
+  const primary = manifest.samples.map(sample => `${sample.directory}/${sample.project.file}`);
+  expect(projectLinks("README.md")).toEqual(primary.sort());
+
+  const ids: string[] = [];
+  for (const sample of manifest.samples) {
+    // Archived revisions stay available on the example page as separate downloads.
+    const current = [sample, ...sample.variants ?? []];
+    const archived = Object.values(sample.revisions ?? {});
+    expect(projectLinks(`${sample.directory}/README.md`))
+      .toEqual([...current, ...archived].map(design => design.project.file).sort());
+    for (const { project } of current) {
+      const id = `pocketry-sample-${project.file.replace(/\.pocketry\.json$/, "")}`;
+      const path = `${sample.directory}/${project.file}`;
+      const file = readSample(path);
+      expect(createHash("sha256").update(file).digest("hex"), path).toBe(project.sha256);
+      expect(library.projects.find(item => item.id === id)?.doc, path).toStrictEqual(JSON.parse(file));
+      ids.push(id);
+    }
+  }
+
+  expect(ids.sort()).toEqual(Object.keys(catalog).map(slug => `pocketry-sample-${slug}`).sort());
+  expect(library.projects.map(item => item.id).sort()).toEqual(ids);
+  expect(manifest.library.projectCount).toBe(ids.length);
+});
+
+it.each(["plain-bin", "six-compartment-bin"])("matches the compartment tutorial and verified assets for %s", slug => {
+  const sample = manifest.samples.find(entry => entry.directory === slug)!;
+  const doc = parseProjectDoc(JSON.parse(readSample(`${slug}/${sample.project.file}`)))!;
+  expect(doc.spec).toMatchObject({ gridX: 2, gridY: 3, gridPitch: "full", heightUnits: 4, fill: "none", lip: "standard" });
+  expect(validateBinSpec(doc.spec).issues).toEqual([]);
+  expect(doc.cutouts).toHaveLength(0);
+  expect(doc.materials?.colorStackingRim).toBe(false);
+  expect(sample.photos).toHaveLength(0);
+  expect(sample.previews).toHaveLength(1);
+  for (const asset of [sample.model, ...sample.previews!]) {
+    const bytes = readFileSync(new URL(`../../samples/${slug}/${asset.file}`, import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(asset.sha256);
+  }
+  if (slug === "plain-bin") {
+    expect(doc.spec.compartments).toMatchObject({ rows: 1, columns: 1, scoop: false });
+    expect(doc.spec.labelTab).toBeNull();
+    expect(doc.spec.surfaceTexts).toHaveLength(0);
+  } else {
+    expect(doc.spec.compartments).toMatchObject({ enabled: true, rows: 2, columns: 3, dividerThicknessMm: 1.2, scoop: true });
+    const layout = compartmentLayout(doc.spec);
+    expect(layout.cellWidth).toBeCloseTo(26.4);
+    expect(layout.cellLength).toBeCloseTo(61.2);
+    expect(doc.spec.labelTab).toMatchObject({ scope: "compartments", width: "full", recessMm: 0.5, frontRim: true });
+    expect(doc.spec.surfaceTexts).toHaveLength(6);
+    for (const text of doc.spec.surfaceTexts) {
+      expect(text).toMatchObject({ surface: "label-tab", font: "helvetiker-bold", sizeMm: 5, heightMm: 0.5 });
+    }
+  }
+});
 
 describe("bundled Bessey and Gerber samples", () => {
   it("has unique library entries and the same editable documents as the downloads", () => {
@@ -52,10 +114,9 @@ describe("bundled Bessey and Gerber samples", () => {
   it("records hashes for every supplied model, project, preview, and photo", () => {
     type Asset = { file: string; sha256: string };
     type Design = { model: Asset; project: Asset; previews?: Asset[] };
-    const manifest: { samples: (Design & { directory: string; variants?: Design[]; photos: Asset[] })[] } = JSON.parse(readSample("source-files.json"));
     const sample = manifest.samples.find(candidate => candidate.directory === "bessey-gerber")!;
     expect(sample).toBeDefined();
-    const designs = [sample, ...sample.variants ?? []];
+    const designs: Design[] = [sample, ...sample.variants ?? []];
     expect(designs.map(design => design.project.file).sort()).toEqual(slugs.map(slug => `${slug}.pocketry.json`).sort());
     const assets = [...designs.flatMap(design => [design.model, design.project, ...design.previews ?? []]), ...sample.photos];
     for (const file of assets) {

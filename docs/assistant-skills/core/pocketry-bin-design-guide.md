@@ -3,8 +3,8 @@
 Shared core reference for helping people make Gridfinity tool shadow boxes and
 compartment bins in Pocketry (https://pocketry.xyz). Written against Pocketry
 1.38.0 (repository wcscr/pocketry, December 11, 2026) and checked against the
-sample library (17 editable projects across 15 example pages, including derived
-variants). Photos document only the pictured revision. Control names
+original 18 sample projects. The library now also includes two unprinted
+compartment tutorial designs. Photos document only the pictured revision. Control names
 below are the app's own labels, in **bold**. If the person's screen shows
 something different, trust their screen and adjust.
 
@@ -54,7 +54,7 @@ Two kinds of statement appear here:
 - **Report tracing problem** emails the original photo (with embedded metadata
   such as location; photos over 5 MiB go as a resized copy without it), the
   outline and tracing settings, app and browser details, their description and
-  an optional reply address to the maintainer at feedback@pocketry.xyz.
+  an optional reply address to the maintainer (pocketryapp@gmail.com).
   Explain what is sent and get the person's explicit yes before they press
   **Send photo report**. Never send or post anything for them without that yes.
 - Keep it collaborative: propose settings with a one-line reason, then let the
@@ -205,8 +205,8 @@ App facts (from Pocketry's help and calibration docs):
 
 Pocketry's **Trace** workspace (at the site root):
 
-1. **Choose a photo** (or **Trace a Photo** on the empty start screen, which
-   opens the photo picker directly).
+1. **Choose a photo** opens the picker. **Trace a tool** takes you to the
+   photo area, and **Continue Trace** keeps an existing trace intact.
 2. **Set the real size**: accept **Correct perspective & use scale** (sheet),
    **Correct perspective & use aid scale** (aid) or **Accept detected scale**.
    For detected paper corners, confirm **A4** / **US Letter** and drag any
@@ -365,7 +365,7 @@ cells for an L-shape or other custom outline; **Reset to rectangle** undoes it.
 
 *Rec.:*
 
-- All 17 sample projects (across 15 example pages, including derived variants)
+- The 18 original sample projects and both tutorial bins
   use the stacking lip and Gridfinity feet. Keep the lip on if bins will stack
   or sit among other Gridfinity bins; choose **Flush rim** for a clean drawer
   insert, especially when pockets come close to the walls.
@@ -496,9 +496,13 @@ pocket next to it must be moved by hand), **Duplicate** (right-click menu),
 insertion path** chooses **No extra insertion path**, **Vertical drop-in**, or
 **Follow pocket angle** (edited later under **Insertion path**, separate from
 **Extra pocket clearance**). **Add pocket**
-also draws basic **Rectangle**, **Square** and **Circle** pockets (drag on the
-canvas on desktop; a dialog asks Width, Length and Depth on touch devices) or
-**Import SVG pocket** from a closed vector outline.
+also draws basic **Rectangle**, **Square** and **Circle** pockets. Drag on the
+canvas or choose **Enter dimensions**. Touch and keyboard selection open the
+dialog directly. **Place in center** uses the entered size. **Draw on canvas**
+uses the dragged size. Both keep the selected **Cut depth** or **Leave floor**
+rule. Use **Import SVG pocket** for a closed vector outline. The Trace margin
+is already in the source shape before scaling. Extra clearance applies per
+edge after scaling. Positive kept-hole offsets preserve more material.
 
 ## 8. Finger access
 
@@ -723,9 +727,10 @@ and correct that span. For a uniformly tight or loose fit, verify scale and
 adjust the per-side allowance. Reprint the fit check after each adjustment.
 
 **Export** (app facts): review warnings, then **Export → Save 3MF** or **Save
-STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
-**Bambu 3MF** (painted colors in one model), **Prusa color preview 3MF**
-(select your real printer and settings after opening). In the slicer, keep
+STL**. Choose **One color** for the body color, **Multicolor** for a painted
+model or **Separate parts** for manual filament assignment. Check filament
+matches in Bambu Studio. In PrusaSlicer, open Multicolor as a project for the
+colors, then select your printer and print settings. In the slicer, keep
 **100% scale** and check the layer preview.
 
 **Print (Rec., general practice, not app settings):**
@@ -775,15 +780,18 @@ STL**. 3MF options: **Single-color**, **Multi-color 3MF** (separate parts),
   `.pocketry.json` backup (**Export compact copy** / **Export compact
   library** omits undo and redo history); **Import project** opens an editable
   backup. Keep the original photo separately.
-- **Library → Sample Library** and https://pocketry.xyz/samples/ offer 17
-  editable sample designs across 15 example pages (including print photos and
-  derived variants) to start from. Opening a similar sample and swapping in the
+- **Library → Open a sample** and https://pocketry.xyz/samples/ offer 21
+  editable sample designs across 19 example pages (including two unprinted
+  [compartment tutorial examples](https://pocketry.xyz/guides/gridfinity-compartment-bins/)) to start from. Opening a similar sample and swapping in the
   person's own tools is often the fastest route to a good-looking bin.
+  Direct sample links open an editable copy automatically in an empty editor
+  using browser storage. For a connected folder, choose **Open a copy** first.
+  With a project open, choose **Save and open** or **Cancel**. Only discard
+  an unsaved draft when the person explicitly asks you to.
 - **Open in Pocketry** links share an editable design from a public HTTPS JSON
   file (or Google Drive where enabled).
-- **Connected local folder & local automation (CLI / MCP):** enable **App
-  settings → Enable experimental features**, then connect **Library → Settings
-  → Local folder** in a supported desktop browser. Trace can write calibrated
+- **Connected local folder & local automation (CLI / MCP):** connect **Library →
+  Settings → Local folder** in a supported desktop browser. Trace can write calibrated
   outlines directly there with **Save SVG to local folder** (and **Copy
   filename**). When an assistant commits a newer revision, Pocketry checks on
   tab focus and shows a non-intrusive banner without disturbing the open draft

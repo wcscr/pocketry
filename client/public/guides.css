@@ -1,146 +1,180 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.6;
+/* The sample library and individual designs share the guide header and palette. */
+nav [aria-current="page"] { color: var(--link); }
+.hero .wrap {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(1.75rem, 5vw, 5rem);
 }
-
-body {
-  max-width: 55rem;
-  margin: 0 auto;
-  padding: 0 clamp(1rem, 5vw, 3rem) 3rem;
-}
-
-header, footer {
-  padding: 1rem 0;
-  border-block-end: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-}
-
-footer {
-  margin-top: 2.5rem;
-  border-block-start: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-block-end: 0;
-}
-
-nav, .links {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 1.25rem;
-  row-gap: 0.5rem;
-  align-items: baseline;
-}
-
-.brand {
-  color: inherit;
-  font: 700 1.25rem Rockwell, "American Typewriter", Georgia, serif;
-}
-
-a {
-  text-underline-offset: 0.2em;
-}
-
-h1, h2, h3 {
-  line-height: 1.2;
-  text-wrap: balance;
-}
-
-h1 {
-  margin: 2.25rem 0 0.75rem;
-  font-size: clamp(2rem, 6vw, 3rem);
-}
-
-h2 {
-  margin-block-start: 2rem;
-}
-
-figure {
-  margin: 1.75rem 0;
-}
-
-figure img {
-  display: block;
-  width: min(100%, 36rem);
-  height: auto;
-  border-radius: 0.5rem;
-}
-
-figcaption {
-  margin-top: 0.5rem;
-  font-size: 0.9rem;
-}
-
-.sample-list {
-  margin: 0;
-  padding-inline-start: 0;
-  list-style: none;
-}
-
-.sample-list li {
-  padding: 0.75rem 0;
-  border-block-start: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-}
-
-.sample-list li:not([hidden]) {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.85rem;
-}
-
-.sample-thumbnail {
-  --thumbnail-size: clamp(3rem, 12vw, 4.5rem);
-  flex: none;
-  width: var(--thumbnail-size);
-  height: var(--thumbnail-size);
-  object-fit: contain;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-  border-radius: 0.35rem;
-}
-
-.sample-list h3 {
-  margin: 0 0 0.4rem;
-  font-size: 1.05rem;
-}
-
-.sample-list p {
-  margin: 0 0 0.4rem;
-}
-
-.sample-search label, .sample-details dt {
-  display: block;
+h1 { font-size: clamp(2.6rem, 4.5vw, 4rem); margin-block: 0.8rem 1rem; }
+.intro { max-width: 44ch; font-size: 1.15rem; }
+.library-download, .links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  font-size: 0.95rem;
   font-weight: 600;
 }
-
-.sample-search input {
-  box-sizing: border-box;
-  width: min(100%, 29rem);
-  margin-top: 0.25rem;
-  padding: 0.6rem;
-  border: 1px solid GrayText;
-  border-radius: 0.3rem;
+.library-download { margin-top: 0.65rem; }
+.catalog .wrap { padding-block: clamp(1.75rem, 3vw, 3rem); }
+.sample-search label { font-size: 1.1rem; font-weight: 650; }
+.search-field { position: relative; margin: 0.55rem 0; }
+.search-field svg {
+  position: absolute;
+  inset: 50% auto auto 1rem;
+  transform: translateY(-50%);
+  color: var(--text);
+  pointer-events: none;
+}
+.search-field input {
   font: inherit;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  color: inherit;
+  background: white;
+  padding: 0.9rem 0.75rem 0.9rem 3rem;
+  border: 1px solid #9ba8b7;
+  border-radius: 0.6rem;
+  box-shadow: 0 3px 6px #17212d0a;
 }
-
-.sample-details dd {
-  margin: 0 0 0.75rem;
+.search-field input:focus { outline: 3px solid #2469ba; outline-offset: 2px; }
+#sample-search-status { font-size: 0.92rem; }
+.designs, .specifications { padding-block: clamp(2rem, 4vw, 3.5rem); }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-
-.sample-photos {
+.sample-list {
+  list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
-  margin-block: 1.75rem;
-}
-
-.sample-preview {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1.75rem 1.5rem;
+  padding: 0;
   margin: 0;
 }
-
-.sample-preview img {
-  width: auto;
-  max-width: 100%;
-  max-height: min(65vh, 34rem);
+.sample-list > li {
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 1.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  box-shadow: 0 3px 10px #17212d08;
+}
+.sample-list > li:not([hidden]) { display: flex; flex-direction: column; }
+.sample-list > li:target { outline: 2px solid var(--orange); outline-offset: 4px; }
+.sample-list h3 { margin: 0; line-height: 1.22; font-size: 1.25rem; letter-spacing: -0.025em; }
+.sample-list h3 a { display: block; color: inherit; text-decoration: none; }
+.sample-list h3 a:hover { color: var(--link); text-decoration: underline; }
+.thumbnail {
+  display: block;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0.8rem 0.8rem 0 0;
+  margin: 0 -1.25rem 1.15rem;
+  padding: 0.85rem;
+  height: clamp(12rem, 17vw, 15rem);
+}
+.thumbnail img {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
+.sample-list p { font-size: 0.94rem; line-height: 1.5; margin-bottom: 1rem; }
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  margin-block: 0.3rem;
+}
+.design-link { padding-block: 0.4rem; font-size: 0.9rem; font-weight: 600; }
+.sample-list .size {
+  margin: 0;
+  color: var(--link);
+  font: 600 0.9rem/1.4 ui-monospace, monospace;
+}
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.1rem; }
+.links a { text-decoration: none; }
+.links a:hover { text-decoration: underline; }
+.links .open-sample {
+  gap: 0.65rem;
+  padding-inline: 1rem;
+  color: var(--ink);
+  background: var(--orange);
+  border: 1px solid #ee7523;
+  border-radius: 0.55rem;
+  font-weight: 650;
+}
+.links .open-sample:hover {
+  border-color: var(--ink);
+  box-shadow: 0 2px 3px #17212d1f;
+  text-decoration: none;
+}
+.sample-list .links { justify-content: space-between; margin-top: auto; }
+.sample-list .open-sample { flex-basis: 100%; }
 
-.open-sample {
-  font-weight: 700;
+.design .eyebrow { flex-wrap: wrap; gap: 0.4rem; }
+.design .eyebrow span { text-transform: none; letter-spacing: normal; }
+.design h1 { font-size: clamp(2rem, 3.6vw, 3.5rem); }
+.design .links { margin-block: 1.5rem 1rem; }
+.design .note + .note, .specifications p + p { margin-top: 0.75rem; }
+.sample-preview { margin: 0; }
+.sample-preview img {
+  display: block;
+  margin: auto;
+  object-fit: contain;
+  width: auto;
+  height: auto;
+  max-height: 28rem;
+  max-width: 100%;
+  border-radius: 0.65rem;
+}
+figcaption { margin-top: 0.75rem; color: var(--text); font-size: 0.9rem; text-align: center; }
+.specifications, .sample-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(2rem, 5vw, 5rem);
+}
+.sample-photos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.sample-details, .specifications ul { margin-block: 1.25rem; }
+.sample-details dt { font-weight: 650; }
+.sample-details dd { margin: 0 0 0.75rem; }
+.specifications ul { padding-left: 1.25rem; }
+.sample-details dd, .specifications ul { color: var(--text); }
+@media (max-width: 52rem) {
+  .hero .wrap, .specifications { grid-template-columns: minmax(0, 1fr); }
+  .hero .wrap { padding-block: 2rem; gap: 1.25rem; }
+  .designs { max-width: none; }
+  .sample-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+}
+@media (max-width: 67rem) {
+  .design .links { justify-content: space-between; max-width: 24rem; }
+  .design .open-sample { flex-basis: 100%; }
+}
+@media (max-width: 40rem) {
+  .designs { max-width: 27rem; }
+  .sample-list { grid-template-columns: minmax(0, 1fr); }
+  .catalog .wrap { padding-block: 1.5rem; gap: 1rem; }
+  .catalog h1 { margin: 0.6rem 0; }
+  .intro { font-size: 1.05rem; }
+  .library-download { margin-top: 0.2rem; }
+  .thumbnail { height: 11rem; }
+  header nav { column-gap: 0.75rem; justify-content: space-between; }
+}
+@media (max-width: 24rem) {
+  header nav { font-size: 0.8rem; column-gap: 0.35rem; }
+  .links { column-gap: 0.4rem; }
+  .links a:not(.open-sample) { font-size: 0.875rem; }
+  .search-field input { padding-left: 2.4rem; }
+  .search-field svg { left: 0.65rem; }
 }

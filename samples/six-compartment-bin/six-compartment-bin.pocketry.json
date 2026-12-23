@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 70,
+  "shapes": [],
+  "spec": {
+    "gridX": 2,
+    "gridY": 3,
+    "gridPitch": "full",
+    "arbitrarySizeMm": null,
+    "footprint": {
+      "kind": "rectangle"
+    },
+    "heightUnits": 4,
+    "lip": "standard",
+    "fill": "none",
+    "bottomFilletRadiusMm": 0,
+    "compartments": {
+      "enabled": true,
+      "rows": 2,
+      "columns": 3,
+      "dividerThicknessMm": 1.2,
+      "scoop": true
+    },
+    "wallThicknessMm": null,
+    "wallSlant": null,
+    "fillHeightPercent": 100,
+    "adjustFixedPocketDepths": false,
+    "flatBottom": false,
+    "autoFlatBottom": false,
+    "pegBottom": null,
+    "magnetHoles": false,
+    "magnetCrushRibs": false,
+    "screwHoles": false,
+    "labelTab": {
+      "wall": "north",
+      "autoWall": true,
+      "scope": "compartments",
+      "recessMm": 0.5,
+      "frontRim": true,
+      "edge": null,
+      "width": "full"
+    },
+    "textColor": "#252d38",
+    "surfaceTexts": [
+      {
+        "id": "size-M2",
+        "text": "M2",
+        "position": {
+          "x": -26.773980278970757,
+          "y": -8.05
+        },
+        "surface": "label-tab",
+        "font": "helvetiker-bold",
+        "sizeMm": 5,
+        "heightMm": 0.5,
+        "rotationDeg": 0
+      },
+      {
+        "id": "size-M2-5",
+        "text": "M2.5",
+        "position": {
+          "x": -6.217248937900877e-15,
+          "y": -8.049999999999997
+        },
+        "surface": "label-tab",
+        "font": "helvetiker-bold",
+        "sizeMm": 5,
+        "heightMm": 0.5,
+        "rotationDeg": 0
+      },
+      {
+        "id": "size-M3",
+        "text": "M3",
+        "position": {
+          "x": 26.77360286498061,
+          "y": -8.05
+        },
+        "surface": "label-tab",
+        "font": "helvetiker-bold",
+        "sizeMm": 5,
+        "heightMm": 0.5,
+        "rotationDeg": 0
+      },
+      {
+        "id": "size-M4",
+        "text": "M4",
+        "position": {
+          "x": -26.772517506735685,
+          "y": 53.52499999999999
+        },
+        "surface": "label-tab",
+        "font": "helvetiker-bold",
+        "sizeMm": 5,
+        "heightMm": 0.5,
+        "rotationDeg": 0
+      },
+      {
+        "id": "size-M5",
+        "text": "M5",
+        "position": {
+          "x": -1.7763568394002505e-15,
+          "y": 53.524097840703696
+        },
+        "surface": "label-tab",
+        "font": "helvetiker-bold",
+        "sizeMm": 5,
+        "heightMm": 0.5,
+        "rotationDeg": 0
+      },
+      {
+        "id": "size-M6",
+        "text": "M6",
+        "position": {
+          "x": 26.774999999999995,
+          "y": 53.523093824712646
+        },
+        "surface": "label-tab",
+        "font": "helvetiker-bold",
+        "sizeMm": 5,
+        "heightMm": 0.5,
+        "rotationDeg": 0
+      }
+    ]
+  },
+  "cutouts": [],
+  "fingerHoles": [],
+  "name": "Six-compartment screw bin",
+  "materials": {
+    "binColor": "#ff842d",
+    "pocketFloorColor": "#000000",
+    "stackingRimColor": "#000000",
+    "labelBackgroundColor": null,
+    "labelBackgroundThicknessMm": 0.6,
+    "colorPocketFloors": false,
+    "colorStackingRim": false,
+    "colorDividerTops": false,
+    "colorSubBinLabelFrontEdges": false,
+    "pocketFloorThicknessMm": 0.6,
+    "stackingRimThicknessMm": 1.25,
+    "borderWidthMm": 0.95
+  },
+  "designedWith": {
+    "name": "Pocketry",
+    "version": "1.47.2"
+  }
+}

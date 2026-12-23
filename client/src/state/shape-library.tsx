@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { z } from "zod";
+import { isSavedTrace } from "@/lib/project/destination";
 import { tracePlacementSchema, type TracePlacement, type TracePlacements } from "@shared/gridfinity/trace-placement";
 import { depthSpecSchema, tracedShapeObjectSchema, restoreTracedShapeCurves, type TracedShape } from "@shared/gridfinity/cutout";
 
@@ -49,7 +50,7 @@ interface ShapeLibraryState {
 type ShapeLibraryAction =
   | { type: "ADD_SHAPE"; shape: TracedShape; depth?: PendingPocketDepth; destination?: PendingDestination; placement?: TracePlacement }
   | { type: "STORE_SHAPE"; shape: TracedShape }
-  | { type: "REMOVE_SHAPE"; id: string }
+  | { type: "REMOVE_SHAPE"; id: string; keepGeometry: boolean }
   | { type: "CONSUME_PENDING" }
   | { type: "REPLACE_SHAPES"; shapes: TracedShape[]; preservePending?: boolean }
   | { type: "RETARGET_PENDING"; destination: PendingDestination }
@@ -74,7 +75,7 @@ function reducer(state: ShapeLibraryState, action: ShapeLibraryAction): ShapeLib
       };
     case "REMOVE_SHAPE":
       return {
-        shapes: state.shapes.filter((s) => s.id !== action.id),
+        shapes: action.keepGeometry ? state.shapes : state.shapes.filter((s) => s.id !== action.id),
         pendingIds: state.pendingIds.filter((id) => id !== action.id),
         pendingDepths: Object.fromEntries(Object.entries(state.pendingDepths).filter(([id]) => id !== action.id)),
         pendingDestinations: Object.fromEntries(Object.entries(state.pendingDestinations).filter(([id]) => id !== action.id)),
@@ -93,9 +94,7 @@ function reducer(state: ShapeLibraryState, action: ShapeLibraryAction): ShapeLib
       ] };
       return { shapes: action.shapes, pendingIds: [], pendingDepths: {}, pendingDestinations: {}, pendingPlacements: {} };
     case "MERGE_SHAPES": {
-      // Hydration path: restored shapes join the collection *behind* any
-      // shapes already present (a pending arrival from the trace workspace
-      // wins on id conflict), and pending marks survive untouched.
+      // Keep unrelated arrivals from the trace workspace pending.
       const existingIds = new Set(state.shapes.map((shape) => shape.id));
       const restored = action.shapes.filter((shape) => !existingIds.has(shape.id));
       return { ...state, shapes: [...restored, ...state.shapes] };
@@ -112,13 +111,13 @@ export interface ShapeLibrary {
   addShape(shape: TracedShape, depth?: PendingPocketDepth, destination?: PendingDestination, placement?: TracePlacement): void;
   /** Stores an editor revision without marking it for bin auto-placement. */
   storeShape(shape: TracedShape): void;
-  removeShape(id: string): void;
+  removeShape(id: string, options?: { keepGeometry: boolean }): void;
   /** Returns the pending ids and clears the flag, atomically enough for UI. */
   consumePending(): string[];
   replaceShapes(shapes: TracedShape[], preservePending?: boolean): void;
   retargetPending(destination: PendingDestination): void;
-  /** Hydration merge: restored shapes join without disturbing pending marks. */
-  mergeShapes(shapes: TracedShape[]): void;
+  /** Hydration also reconciles session entries left behind by a prior save. */
+  mergeShapes(shapes: TracedShape[], projectId: string | null): void;
 }
 
 const ShapeLibraryContext = createContext<ShapeLibrary | null>(null);
@@ -155,7 +154,7 @@ export function ShapeLibraryProvider({ children }: { children: ReactNode }): JSX
   const storeShape = useCallback((shape: TracedShape) => {
     dispatch({ type: "STORE_SHAPE", shape });
   }, []);
-  const removeShape = useCallback((id: string) => {
+  const removeShape = useCallback((id: string, { keepGeometry = false } = {}) => {
     // Removing the last queued shape must not revive it on the next reload.
     try {
       const queued = queuedToolSchema.array().safeParse(
@@ -167,7 +166,7 @@ export function ShapeLibraryProvider({ children }: { children: ReactNode }): JSX
         ));
       }
     } catch { /* The in-memory removal still succeeds. */ }
-    dispatch({ type: "REMOVE_SHAPE", id });
+    dispatch({ type: "REMOVE_SHAPE", id, keepGeometry });
   }, []);
   const consumePending = useCallback((): string[] => {
     const pending = stateRef.current.pendingIds;
@@ -180,9 +179,18 @@ export function ShapeLibraryProvider({ children }: { children: ReactNode }): JSX
     dispatch({ type: "REPLACE_SHAPES", shapes, preservePending });
   }, []);
   const retargetPending = useCallback((destination: PendingDestination) => dispatch({ type: "RETARGET_PENDING", destination }), []);
-  const mergeShapes = useCallback((shapes: TracedShape[]) => {
+  const mergeShapes = useCallback((shapes: TracedShape[], projectId: string | null) => {
+    // A reload can interrupt cleanup after IndexedDB commits. Replace stale
+    // queued copies with the stored geometry before planning any placements.
+    const { pendingIds, pendingDestinations } = stateRef.current;
+    if (pendingIds.length) {
+      const ids = new Set(shapes.map(shape => shape.id));
+      for (const id of pendingIds) {
+        if (isSavedTrace(ids, projectId, id, pendingDestinations[id])) removeShape(id);
+      }
+    }
     dispatch({ type: "MERGE_SHAPES", shapes });
-  }, []);
+  }, [removeShape]);
 
   const value = useMemo<ShapeLibrary>(
     () => ({

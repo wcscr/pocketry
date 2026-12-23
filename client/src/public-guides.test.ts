@@ -5,12 +5,21 @@ import { describe, expect, it } from "vitest";
 import sampleLibrary from "../../samples/pocketry-sample-library.json";
 import sampleCatalog from "../../samples/catalog.json";
 import sampleManifest from "../../samples/source-files.json";
+import { EDITOR_METADATA } from "@shared/editor-metadata";
 import { buildPublicSampleFiles } from "../../server/sample-catalog";
 
 const site = "https://pocketry.xyz";
 const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/samples/";
 const clientRoot = resolve(import.meta.dirname, "..");
-const guides = ["/quick-start/", "/samples/"];
+const generator = "/gridfinity-bin-generator/";
+const compartments = "/guides/gridfinity-compartment-bins/";
+const guideTitles = {
+  [generator]: "Gridfinity Bin Generator – Custom Tool Cutouts, Plain Bins & Dividers | Pocketry",
+  [compartments]: "How to Make a Gridfinity Bin with Dividers, Scoops and Labels | Pocketry",
+  "/quick-start/": "How to Make Gridfinity Tool Cutouts From a Photo | Pocketry",
+  "/samples/": "Gridfinity Bin Designs – Editable Projects & Free 3MF Downloads | Pocketry",
+};
+const guides = Object.keys(guideTitles);
 const read = (file: string) => readFileSync(resolve(clientRoot, file), "utf8");
 const built = buildPublicSampleFiles(resolve(clientRoot, ".."));
 const parseHtml = (html: string) => new DOMParser().parseFromString(html, "text/html");
@@ -18,14 +27,159 @@ const sampleRoute = (id: string) => `/samples/${id.replace(/^pocketry-sample-/, 
 const sampleIndex = () => parseHtml(built.get("samples/index.html")!);
 
 describe("public Pocketry guides", () => {
-  it.each(guides)("serves indexable guide content and editor links at %s", (route) => {
+  it("matches the initial home metadata to the unnamed Trace tab and links both workflows", () => {
+    const home = parseHtml(read("index.html"));
+    expect(home.title).toBe(EDITOR_METADATA.trace.title);
+    expect(home.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(EDITOR_METADATA.trace.description);
+    expect(home.querySelector('main a[href="/bin"]')).not.toBeNull();
+    for (const file of ["public/llms.txt", "../README.md"]) {
+      const copy = read(file);
+      expect(copy).toContain("[Open Bin](https://pocketry.xyz/bin)");
+      expect(copy).toMatch(/\[open Trace\]\(https:\/\/pocketry\.xyz\/\)/i);
+    }
+  });
+
+  it("links the first-bin video from the generator, quick start and README", () => {
+    const video = "https://youtu.be/0zuNKlrABJk";
+    const guide = parseHtml(read("public/quick-start/index.html"));
+    const shortcut = guide.querySelector<HTMLAnchorElement>('header nav a[href="https://github.com/wcscr/pocketry"] + a');
+    expect(shortcut?.textContent).toBe("Tutorial");
+    const link = guide.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
+    expect(link?.textContent).toContain("Your first Gridfinity bin");
+    expect(link?.textContent).toContain("10:41");
+    const guideShort = guide.querySelector<HTMLAnchorElement>('main a[href="https://www.youtube.com/shorts/VySyX1KOaI4"]');
+    expect(guideShort?.nextElementSibling).toBe(link);
+    const landing = parseHtml(read(`public${generator}index.html`));
+    const tutorial = landing.querySelector<HTMLAnchorElement>(`main a[href="${video}"]`);
+    expect(tutorial?.textContent).toContain("Watch the YouTube tutorial");
+    expect(tutorial?.textContent).toContain("10:41");
+    const short = landing.querySelector<HTMLAnchorElement>('main a[href="https://www.youtube.com/shorts/VySyX1KOaI4"]');
+    expect(short?.textContent).toContain("Watch the YouTube Short");
+    expect(short?.nextElementSibling).toBe(tutorial);
+    expect(shortcut?.getAttribute("href")).toBe(video);
+    for (const anchor of [shortcut, guideShort, link, tutorial, short]) {
+      expect(anchor?.target).toBe("_blank");
+      expect(anchor?.relList.contains("noopener")).toBe(true);
+      expect(anchor?.relList.contains("noreferrer")).toBe(true);
+    }
+    expect(read("../README.md")).toContain(`[TUTORIAL: Your first Gridfinity bin](${video})`);
+  });
+
+  it("links directly to both baseplate generators from the drawer FAQ", () => {
+    const landing = parseHtml(read(`public${generator}index.html`));
+    const question = [...landing.querySelectorAll("summary")].find(el => el.textContent === "Where do I get a baseplate?");
+    const answer = question?.closest("details");
+    expect(answer?.textContent).toContain("doesn’t plan drawer layouts or generate baseplates");
+    expect(answer?.querySelector('a[href="https://gridfinity.perplexinglabs.com/pr/gridfinity-rebuilt/0/1"]')?.textContent).toBe("Perplexing Labs");
+    expect(answer?.querySelector('a[href="https://gridfinitylayouttool.com/baseplate"]')?.textContent).toBe("Gridfinity Layout Tool");
+  });
+
+  it("matches the editor's current fit, export and backup choices", () => {
+    const guide = parseHtml(read("public/quick-start/index.html")).body.textContent;
+    for (const label of ["Extra pocket clearance", "Save 3MF", "One color", "Multicolor", "Separate parts",
+      "Bambu Studio", "PrusaSlicer", "Download editable backup", "Save to Library", "All settings"]) expect(guide).toContain(label);
+    expect(guide).toContain("Library → Open a sample");
+    expect(sampleIndex().body.textContent).toContain("Save and open");
+    expect(sampleIndex().body.textContent).not.toContain("Save to Library");
+    expect(sampleIndex().body.textContent).toContain("Download editable backup");
+    expect(sampleIndex().body.textContent).toContain("Import library");
+  });
+  it("connects the generator to both editors, the photo guide and editable print examples", () => {
+    const page = parseHtml(read(`public${generator}index.html`));
+    const quickStart = parseHtml(read("public/quick-start/index.html"));
+    for (const guide of [quickStart, sampleIndex()]) {
+      expect(guide.querySelector(`nav a[href='${generator}']`)).not.toBeNull();
+    }
+    for (const region of [".actions", ".workflows", "footer"]) {
+      const editorLinks = page.querySelectorAll(`${region} a[href$="#editor"]`);
+      expect([...editorLinks].map(link => link.getAttribute("href"))).toEqual(["/#editor", "/bin#editor"]);
+    }
+    for (const route of ["/quick-start/", "/samples/"]) {
+      expect(page.querySelector(`main a[href='${route}']`)).not.toBeNull();
+    }
+    const examples = page.querySelectorAll<HTMLAnchorElement>(".gallery a");
+    expect(examples.length).toBeGreaterThan(0);
+    for (const example of examples) {
+      const route = example.getAttribute("href")!;
+      const sample = parseHtml(built.get(`${route.slice(1)}index.html`)!);
+      expect(sample.querySelector("a.open-sample")).not.toBeNull();
+    }
+    for (const image of page.querySelectorAll<HTMLImageElement>("main img")) {
+      const src = image.getAttribute("src");
+      expect(src?.startsWith(generator)).toBe(true);
+      expect(existsSync(resolve(clientRoot, `public${src}`))).toBe(true);
+      expect(image.alt).toBeTruthy();
+    }
+  });
+
+  it("connects the illustrated Wolfbox walkthrough to Trace and the catalog project and print files", () => {
+    const guide = parseHtml(read("public/quick-start/index.html"));
+    const route = "/samples/wolfbox-mf70-airduster-kit/";
+    const sample = parseHtml(built.get(`${route.slice(1)}index.html`)!);
+    expect(sample.querySelector('main a[href="/quick-start/"]')).not.toBeNull();
+    expect(guide.querySelector('main a[href="/#editor"]')).not.toBeNull();
+    expect(guide.querySelector(`main a[href="${route}"]`)).not.toBeNull();
+    const links = sample.querySelectorAll("main .links a");
+    expect(links).toHaveLength(3);
+    for (const link of links) {
+      expect(guide.querySelector(`#design a[href="${link.getAttribute("href")}"]`)).not.toBeNull();
+    }
+    const steps = guide.querySelectorAll("main .steps section");
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) {
+      const src = step.querySelector("figure img")?.getAttribute("src");
+      expect(src).toBeTruthy();
+      expect(step.querySelector("figure a")?.getAttribute("href")).toBe(src);
+    }
+    for (const image of guide.querySelectorAll<HTMLImageElement>("main img")) {
+      expect(image.alt).toBeTruthy();
+      expect(existsSync(resolve(clientRoot, "public/quick-start", image.getAttribute("src")!))).toBe(true);
+    }
+    expect(guide.querySelector("#fit img")?.getAttribute("src")).toBe("fit-test.webp");
+    const settings = guide.querySelector("#fit figcaption a")?.getAttribute("href");
+    expect(settings).toBe("fit.webp");
+    expect(existsSync(resolve(clientRoot, "public/quick-start", settings!))).toBe(true);
+    const fit = guide.querySelector("#fit")?.textContent;
+    for (const label of ["Surface fit test", "Tool outlines", "0.6–0.8 mm", "100% scale"]) expect(fit).toContain(label);
+  });
+
+  it("connects the hollow-bin guide to both editable projects and their exact catalog downloads", () => {
+    const page = parseHtml(read(`public${compartments}index.html`));
+    const colors = page.querySelector('img[src="rim.webp"]')?.closest("section");
+    for (const label of ["Stacking rim top", "Color thickness", "Match divider tops to rim color", "Multicolor", "Separate parts"]) {
+      expect(colors?.textContent).toContain(label);
+    }
+    const landing = parseHtml(read(`public${generator}index.html`));
+    for (const source of [landing, sampleIndex()]) {
+      expect(source.querySelector(`main a[href="${compartments}"]`)).not.toBeNull();
+    }
+    for (const image of page.querySelectorAll<HTMLImageElement>("main img")) {
+      expect(image.alt).toBeTruthy();
+      expect(existsSync(resolve(clientRoot, `public${compartments}`, image.getAttribute("src")!))).toBe(true);
+    }
+    for (const slug of ["plain-bin", "six-compartment-bin"]) {
+      const route = `/samples/${slug}/`;
+      const detail = parseHtml(built.get(`samples/${slug}/index.html`)!);
+      expect(detail.querySelector("figcaption")?.textContent).toContain("not print-tested");
+      expect(detail.querySelector(`a[href="${compartments}"]`)).not.toBeNull();
+      for (const href of [route, `/bin?sample=pocketry-sample-${slug}`, `${rawSamples}${slug}/${slug}.3mf`]) {
+        expect(page.querySelector(`#designs a[href="${href}"]`)).not.toBeNull();
+      }
+    }
+  });
+
+  it.each(Object.entries(guideTitles))("serves indexable guide content and editor links at %s", (route, title) => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
-    expect(guide.title).toContain("Pocketry");
-    expect(guide.querySelector("main > h1")?.textContent).toBeTruthy();
-    expect(guide.querySelector("main a[href='/bin']")).not.toBeNull();
+    expect(guide.title).toBe(title);
+    expect(guide.querySelector('header .brand[href="/"]')?.textContent).toBe("Pocketry.xyz");
+    expect(guide.querySelectorAll("main h1")).toHaveLength(1);
+    expect(guide.querySelector("main h1")?.textContent).toBeTruthy();
+    const binHref = route === "/samples/" ? "/bin" : "/bin#editor";
+    expect(guide.querySelector(`main a[href='${binHref}']`)).not.toBeNull();
     expect([...guide.querySelectorAll("script")].map(script => script.getAttribute("src")))
       .toEqual(route === "/samples/" ? ["/sample-search.js"] : []);
-    expect(guide.querySelector("meta[name='description']")?.getAttribute("content")).toBeTruthy();
+    expect(guide.querySelector("meta[name='description']")?.getAttribute("content"))
+      .toContain(route === "/samples/" || route === compartments ? "free 3MF" : "tool photo");
     expect(guide.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
     expect(parseHtml(read("index.html")).querySelector(`main a[href='${route}']`)).not.toBeNull();
     expect(read("public/llms.txt")).toContain(`](${site}${route})`);
@@ -40,10 +194,13 @@ describe("public Pocketry guides", () => {
     expect(read("public/robots.txt")).toContain(`Sitemap: ${site}/sitemap.xml`);
   });
 
-  it("lists every bundled sample and links to its original editable project and print model", () => {
+  it("links every sample and variant to the same editor and downloads on the list and detail pages", () => {
     const index = sampleIndex();
     const rows = [...index.querySelectorAll(".sample-list > li")];
     expect(rows).toHaveLength(sampleLibrary.projects.length);
+    expect(index.querySelector("#ultim8-accessory-bin .size")?.textContent).toBe("7 × 6 × 6u");
+    expect(index.querySelector("#ryobi-cutter .size")?.textContent).toContain("251.5 × 125.5 mm");
+    expect(index.querySelector("#plain-bin .size")?.textContent).toContain("unprinted");
     const names = new Map(sampleLibrary.projects.map((project) => [project.id, project.name]));
     for (const { directory, project, model, variants = [] } of sampleManifest.samples) {
       for (const design of [{ project, model }, ...variants]) {
@@ -53,10 +210,14 @@ describe("public Pocketry guides", () => {
         const route = sampleRoute(id);
         expect(row?.querySelector("h3 > a")?.getAttribute("href")).toBe(route);
         expect(row?.querySelector("h3")?.textContent).toBe(names.get(id));
+        const details = row?.querySelector("a.design-link");
+        expect(details?.textContent).toBe("Design details");
+        expect(details?.getAttribute("href")).toBe(route);
+        expect(details?.getAttribute("aria-label")).toContain(names.get(id));
         const detail = parseHtml(built.get(`${route.slice(1)}index.html`)!);
+        expect(detail.querySelector('header .brand[href="/"]')?.textContent).toBe("Pocketry.xyz");
         expect(detail.querySelector("h1")?.textContent).toBe(names.get(id));
         expect(detail.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
-        expect(detail.querySelector(".open-sample")?.getAttribute("href")).toBe(`/bin?sample=${id}`);
         expect(detail.querySelector("script")).toBeNull();
         const detailImages = [...detail.querySelectorAll("figure img")].map(img => img.getAttribute("src")!);
         const [preview] = detailImages;
@@ -74,11 +235,26 @@ describe("public Pocketry guides", () => {
           expect(existsSync(resolve(clientRoot, "../samples", directory, file))).toBe(true);
           return `${rawSamples}${directory}/${file}`;
         });
-        expect([...row!.querySelectorAll(".links a")].map(link => link.getAttribute("href"))).toEqual(expected);
-        expect([...detail.querySelectorAll("main .links a:not(.open-sample)")].map(link => link.getAttribute("href"))).toEqual(
-          expected,
-        );
+        for (const container of [row!, detail.querySelector("main")!]) {
+          const links = [...container.querySelectorAll(".links a")];
+          expect(links.map(link => link.getAttribute("href"))).toEqual([`/bin?sample=${id}`, ...expected]);
+          expect(links[0].textContent).toBe("Open in Pocketry");
+          expect(links[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+          expect(links[0].getAttribute("aria-label")).toContain(names.get(id));
+        }
       }
+    }
+  });
+
+  it("links the ULTIM8™ organizer to the same manufacturer page on GitHub and in the catalog", () => {
+    const url = "https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order";
+    const slug = "ultim8-accessory-bin";
+    const page = parseHtml(built.get(`samples/${slug}/index.html`)!);
+    expect(page.querySelector("h1")?.textContent).toContain("ULTIM8™ JIG");
+    const link = page.querySelector(`a[href="${url}"]`);
+    expect(link?.textContent).toContain("ULTIM8™ JIG Deluxe Kit");
+    for (const path of ["README.md", `${slug}/README.md`]) {
+      expect(read(`../samples/${path}`)).toContain(`](${url})`);
     }
   });
 
@@ -150,12 +326,15 @@ describe("public Pocketry guides", () => {
       input.dispatchEvent(new Event("input"));
       return visible();
     }
+    expect(search("ULTIM8 JIG")).toEqual(["ultim8-accessory-bin"]);
     expect(search("wiha PH1 60mm")).toEqual(["wiha-60mm-drivers"]);
     expect(search("Wiha 26199")).toEqual(["wiha-40mm-drivers", "wiha-50mm-drivers", "wiha-60mm-drivers"]);
     expect(search("Wiha 26192")).toEqual(["wiha-drivers"]);
     expect(search("bessey d-bkwh")).toEqual(["bessey-utility-knife", "bessey-gerber"]);
     expect(search("mold line remover")).toEqual(["mouldline-remover"]);
     expect(search("multi-level pocket")).toEqual(["ryobi-cutter", "stapler"]);
+    expect(search("plain bin")).toEqual(["plain-bin"]);
+    expect(search("screw scoops")).toEqual(["six-compartment-bin"]);
     expect(search("no such tool")).toEqual([]);
     expect(index.querySelector("[role='status']")?.textContent).toContain("No sample designs match");
     expect(search("")).toHaveLength(sampleLibrary.projects.length);

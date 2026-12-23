@@ -1,4 +1,6 @@
 import { webcrypto } from "node:crypto";
+import { LIBRARY_STORAGE_KEY, migrateLibraryStorage } from "@/hooks/use-folder-library";
+import { EXPERIMENTAL_FEATURES_KEY } from "@/state/experimental-features";
 import { BrowserLibraryFolder, type FolderIntent } from "@/lib/project/browser-folder";
 import { ConnectedLibrary, type FolderProject } from "@shared/project-library/library";
 import { digest, encode, LibraryError, revisionFile } from "@shared/project-library/format";
@@ -44,6 +46,7 @@ import { projectDestinationKey } from "@/lib/project/destination";
 import { useBinGeometry } from "@/lib/gridfinity/use-bin-geometry";
 import ryobiReloadFixture from "@shared/gridfinity/fixtures/ryobi-split-reload.pocketry.json";
 import * as ProjectPersistence from "@/lib/project/persist";
+import { ProjectStorageConflictError } from "@/lib/project/storage";
 import { loadSampleLibrary } from "@/lib/project/samples";
 import { AppWelcome } from "@/components/layout/app-welcome";
 
@@ -60,7 +63,7 @@ function renderSampleLink(id: string) {
   return route;
 }
 
-function renderPageWithHeader() {
+function renderPageWithHeader({ experimental = true } = {}) {
   function Navigation() {
     const { panelOpen, setPanelOpen } = usePanelState();
     return <><AppHeader panelOpen={panelOpen} onPanelOpenChange={setPanelOpen} onHelpClick={() => {}} /><BinDesignerPage /></>;
@@ -68,36 +71,94 @@ function renderPageWithHeader() {
   const { hook } = memoryLocation({ path: "/bin" });
   return render(<Router hook={hook}>
     <TooltipProvider><PanelProvider><ShapeLibraryProvider><Navigation /></ShapeLibraryProvider></PanelProvider></TooltipProvider>
-  </Router>);
+  </Router>, { experimental });
+}
+
+function LibraryRoute() {
+  const [path] = useLocation();
+  const { libraryRequested } = usePanelState();
+  return path === "/bin" || libraryRequested ? <BinDesignerPage browsing={path !== "/bin"} /> : null;
 }
 
 describe("BinDesignerPage", () => {
 
-  it("opens only the linked sample and uses the backup prompt before replacing a draft", async () => {
-    const draft = { ...EMPTY_PROJECT, spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 3 }) };
-    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(draft);
+  it("opens only the linked sample once in an empty editor and removes just the sample parameter", async () => {
     vi.mocked(loadSampleLibrary).mockResolvedValue({
       ...sampleLibrary,
-      projects: [...sampleLibrary.projects, { ...sampleLibrary.projects[0], id: "other", name: "Other sample" }],
+      projects: [{ ...sampleLibrary.projects[0], id: "other", name: "Other sample" }, ...sampleLibrary.projects],
     });
+    const route = renderSampleLink("sample&layout=workflow");
+    await flushHydration();
+    expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledExactlyOnceWith(sampleDoc);
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toEqual(sampleDoc.spec);
+    expect(route.history).toEqual(["/bin?layout=workflow"]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("does not start a sample import when closing a different source on the same link", async () => {
+    vi.mocked(loadSampleLibrary).mockResolvedValue(sampleLibrary);
+    const route = renderSampleLink("sample&source=bad&project=other&layout=workflow");
+    await flushHydration();
+    const dialog = document.querySelector('[data-testid="open-link-dialog"]')!;
+    expect(dialog.textContent).toContain("Could not open this link");
+    const reason = dialog.querySelector('[role="alert"]')!.textContent!;
+    expect(dialog.textContent!.split(reason)).toHaveLength(2);
+    await React.act(async () => dialog.querySelector<HTMLButtonElement>("button")!.click());
+    await flushHydration();
+    expect(route.history).toEqual(["/bin?layout=workflow"]);
+    expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it.each(["Cancel", "Save and open", "Discard draft and open"])("offers one decision on a direct sample link with an unnamed draft: %s", async choice => {
+    const draft = { ...EMPTY_PROJECT, spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 3 }) };
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(draft);
+    vi.mocked(loadSampleLibrary).mockResolvedValue(sampleLibrary);
     const route = renderSampleLink("sample");
     await flushHydration();
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain("Open a sample design");
-    expect(dialog?.textContent).toContain("Sample tray");
-    expect(dialog?.textContent).not.toContain("Other sample");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sample tray");
     expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === choice)!;
+    await React.act(async () => button.click());
+    if (choice === "Cancel") {
+      expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
+      expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toEqual(draft.spec);
+    } else if (choice === "Save and open") {
+      expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledExactlyOnceWith(sampleDoc, expect.objectContaining({ spec: draft.spec }));
+    } else {
+      expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledExactlyOnceWith(sampleDoc);
+    }
+    expect(route.history).toEqual(["/bin"]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 
-    const choose = async () => React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open sample Sample tray"]')!.click());
-    await choose();
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Save or export before continuing?");
-    await React.act(async () => sampleButton("Cancel").click());
-    expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toEqual(draft.spec);
+  it("keeps a named project open on save failure and supports one-click retry", async () => {
+    const current = { id: "current", name: "My tray", updatedAt: "2026-10-08T12:00:00Z" };
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, name: current.name });
+    vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: current.id, projects: [current] });
+    vi.mocked(ProjectPersistence.saveProjectDoc).mockResolvedValue(false);
+    vi.mocked(loadSampleLibrary).mockResolvedValue(sampleLibrary);
+    const route = renderSampleLink("sample");
+    await flushHydration();
+    expect(document.body.textContent).not.toContain("Discard draft and open");
+    await React.act(async () => sampleButton("Save and open").click());
+    expect(ProjectPersistence.saveProjectDoc).toHaveBeenCalledWith(expect.objectContaining({ name: current.name }), current.id);
     expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
-    await choose();
-    await React.act(async () => sampleButton("Open sample").click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Your current work is still open");
+    vi.mocked(ProjectPersistence.saveProjectDoc).mockResolvedValue(true);
+    await React.act(async () => sampleButton("Save and open").click());
     expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledExactlyOnceWith(sampleDoc);
     expect(route.history).toEqual(["/bin"]);
+  });
+
+  it("does not retry a failed automatic sample import until requested", async () => {
+    vi.mocked(loadSampleLibrary).mockResolvedValue(sampleLibrary);
+    vi.mocked(ProjectPersistence.importProjectToLibrary).mockRejectedValueOnce(new Error("Library is full"));
+    renderSampleLink("sample");
+    await flushHydration();
+    expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledTimes(1);
+    await React.act(async () => sampleButton("Try again").click());
+    expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -119,14 +180,14 @@ describe("BinDesignerPage", () => {
     await flushHydration();
     await browseSamples(container);
     expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
-    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open sample Sample tray"]')!.click());
+    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open a copy of Sample tray"]')!.click());
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Save or export before continuing?");
     expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
     await React.act(async () => sampleButton("Cancel").click());
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sample Library");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Open a sample");
     expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toEqual(draft.spec);
-    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open sample Sample tray"]')!.click());
-    await React.act(async () => sampleButton("Export current project").click());
+    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open a copy of Sample tray"]')!.click());
+    await React.act(async () => sampleButton("Download editable backup").click());
     expect(downloadBlob).toHaveBeenCalledOnce();
     expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
     const input = document.querySelector<HTMLInputElement>('#sample-backup-project-name')!;
@@ -135,7 +196,7 @@ describe("BinDesignerPage", () => {
     expect(ProjectPersistence.saveProjectToLibrary).toHaveBeenCalledWith(expect.objectContaining({ spec: draft.spec }), "My draft", null);
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Project saved");
     expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
-    await React.act(async () => sampleButton("Open sample").click());
+    await React.act(async () => sampleButton("Open a copy").click());
     expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledExactlyOnceWith(sampleDoc);
     expect(ProjectPersistence.saveProjectDoc).toHaveBeenCalledWith(expect.objectContaining({ name: "My draft" }), "project-1");
     expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toEqual(sampleDoc.spec);
@@ -150,11 +211,11 @@ describe("BinDesignerPage", () => {
     vi.mocked(ProjectPersistence.saveProjectDoc).mockResolvedValue(false);
     const { container } = renderPage();
     await flushHydration(); await browseSamples(container);
-    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open sample Sample tray"]')!.click());
-    await React.act(async () => sampleButton("Open sample").click());
+    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open a copy of Sample tray"]')!.click());
+    await React.act(async () => sampleButton("Open a copy").click());
     expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Save or export before continuing?");
-    expect(sampleButton("Open sample").disabled).toBe(false);
+    expect(sampleButton("Open a copy").disabled).toBe(false);
     expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toEqual(doc.spec);
   });
 
@@ -173,7 +234,7 @@ describe("BinDesignerPage", () => {
     try {
       const { container } = renderPage();
       await flushHydration(); await browseSamples(container);
-      await React.act(async () => sampleButton("Add all 1 projects to Library").click());
+      await React.act(async () => sampleButton("Add all 1 project").click());
       expect(ProjectPersistence.importProjectLibrary).not.toHaveBeenCalled();
       await React.act(async () => sampleButton("Export existing library").click());
       expect(ProjectPersistence.exportProjectLibrary).toHaveBeenCalledWith(expect.objectContaining({ name: current.name, keepBinSize: true }));
@@ -197,8 +258,8 @@ describe("BinDesignerPage", () => {
     function RequestSamples() { const { setSampleLibraryRequested } = usePanelState(); React.useEffect(() => setSampleLibraryRequested(true), [setSampleLibraryRequested]); return null; }
     render(<PanelProvider><ShapeLibraryProvider><RequestSamples /><BinDesignerPage /></ShapeLibraryProvider></PanelProvider>);
     await flushHydration();
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sample Library");
-    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open sample Sample tray"]')!.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Open a sample");
+    await React.act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open a copy of Sample tray"]')!.click());
     expect(ProjectPersistence.importProjectToLibrary).toHaveBeenCalledExactlyOnceWith(sampleDoc);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
@@ -289,13 +350,76 @@ describe("BinDesignerPage", () => {
     expect(exported.history!.stack[0].doc.cutouts).toHaveLength(1);
   });
 
-  it("retains failed edits separately when Manage projects reopens Bin", async () => {
+  it.each(["commit", "reject", "late conflict"])("recovers the latest unsaved visit after leaving Bin during a save (%s)", async outcome => {
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(EMPTY_PROJECT);
+    const route = memoryLocation({ path: "/bin" });
+    const { container, unmount } = render(<Router hook={route.hook}><PanelProvider><ProjectActivityProvider><ShapeLibraryProvider>
+      <ProjectStatusBar /><Route path="/bin"><BinDesignerPage /></Route>
+    </ShapeLibraryProvider></ProjectActivityProvider></PanelProvider></Router>);
+    const button = (name: string) => [...container.querySelectorAll("button")].find(b => b.textContent === name);
+    const canUnload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const width = (size: number) => {
+      const input = container.querySelector<HTMLInputElement>('[aria-label="Width in standard cells"]')!;
+      React.act(() => {
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(size));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      React.act(() => input.blur());
+    };
+    try {
+      await flushHydration();
+      width(3);
+      const conflict = () => projectSaveMock.onSaved!(false, new ProjectStorageConflictError());
+      if (outcome === "late conflict") {
+        React.act(() => route.navigate("/"));
+        React.act(conflict);
+      } else {
+        React.act(conflict);
+        let finish!: () => void;
+        vi.mocked(ProjectPersistence.keepBothProjects).mockImplementationOnce(doc => new Promise((resolve, reject) => {
+          const project = { id: "copy", name: "Recovered", updatedAt: "2026-12-16T00:00:00Z" };
+          finish = () => outcome === "reject" ? reject(new DOMException("Full", "QuotaExceededError"))
+            : resolve({ doc, project, library: { activeProjectId: project.id, projects: [project] } });
+        }));
+        React.act(() => button("Keep both")!.click());
+        width(5);
+        React.act(() => route.navigate("/"));
+        expect(canUnload()).toBe(false);
+        expect(button("Keep both")).toBeUndefined();
+        await React.act(async () => finish());
+      }
+      const latest = outcome === "late conflict" ? 3 : 5;
+      expect(canUnload()).toBe(false);
+      React.act(() => button("Download unsaved work")!.click());
+      const [blob] = vi.mocked(downloadBlob).mock.lastCall!;
+      const json = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
+      expect(JSON.parse(json).spec.gridX).toBe(latest);
+      vi.mocked(ProjectPersistence.saveRetainedProject).mockRejectedValueOnce(new ProjectStorageConflictError()).mockResolvedValueOnce("Recovered edits");
+      await React.act(async () => button("Keep both")!.click());
+      expect(canUnload()).toBe(false);
+      expect(button("Download unsaved work")).toBeTruthy();
+      if (outcome !== "reject") {
+        vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 4 }) });
+        React.act(() => route.navigate("/bin"));
+        await flushHydration();
+      }
+      await React.act(async () => button("Keep both")!.click());
+      expect(ProjectPersistence.saveRetainedProject).toHaveBeenLastCalledWith(expect.objectContaining({ spec: expect.objectContaining({ gridX: latest }) }));
+      if (outcome !== "reject") expect(vi.mocked(useBinGeometry).mock.lastCall![0].gridX).toBe(4);
+      expect(button("Download unsaved work")).toBeUndefined();
+      expect(button("Keep both")).toBeUndefined();
+      expect(canUnload()).toBe(true);
+    } finally { unmount(); }
+  });
+
+  it("retains failed edits separately when the Library closes on Trace", async () => {
     const stored = { ...EMPTY_PROJECT, name: "Socket tray" };
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(stored);
     vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: "socket", projects: [{ id: "socket", name: "Socket tray", updatedAt: "2026-10-08T12:00:00Z" }] });
     const route = memoryLocation({ path: "/bin" });
     const { container, unmount } = render(<Router hook={route.hook}><PanelProvider><ProjectActivityProvider><ShapeLibraryProvider>
-      <ProjectStatusBar /><Route path="/bin"><BinDesignerPage /></Route>
+      <ProjectStatusBar /><LibraryRoute />
     </ShapeLibraryProvider></ProjectActivityProvider></PanelProvider></Router>);
     const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === text)!;
     const backupWidth = async () => {
@@ -315,7 +439,7 @@ describe("BinDesignerPage", () => {
       React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Manage project: Socket tray"]')!.click());
       await flushHydration();
       React.act(() => button("Close").click());
-      React.act(() => projectSaveMock.onSaved?.(true));
+      expect(container.querySelector('[data-testid="project-status"]')).toBeNull();
       expect(await backupWidth()).toBe(5);
     } finally { unmount(); }
   });
@@ -494,6 +618,83 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); window.history.replaceState(null, "", originalUrl); }
   });
 
+  it.each([false, true])("keeps edits available on recovery failure and switches from the recovered copy (mobile=%s)", async mobile => {
+    const cutter = parseProjectDoc(ryobiReloadFixture)!;
+    const original = { id: "original", name: "Tray", updatedAt: "2026-12-16T00:00:00Z" };
+    const project = { ...original, id: "copy", name: "Tray (recovered)" };
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(cutter);
+    vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: original.id, projects: [original] });
+    vi.mocked(ProjectPersistence.keepBothProjects)
+      .mockRejectedValueOnce(new DOMException("Full", "QuotaExceededError"))
+      .mockResolvedValueOnce({ project, doc: { ...cutter, name: project.name }, library: { activeProjectId: project.id, projects: [original, project] } });
+    const { container, unmount } = renderPage({ mobile });
+    try {
+      await flushHydration();
+      React.act(() => projectSaveMock.onSaved?.(false, new ProjectStorageConflictError()));
+      const banner = () => container.querySelector('[data-testid="bin-save-error"]');
+      const click = async (label: string) => React.act(async () => {
+        [...banner()!.querySelectorAll("button")].find(button => button.textContent === label)!.click();
+      });
+      await click("Keep both");
+      expect(banner()?.textContent).toContain("storage is full");
+      await click("Download backup");
+      expect(downloadBlob).toHaveBeenCalledOnce();
+      await click("Keep both");
+      expect(ProjectPersistence.keepBothProjects).toHaveBeenLastCalledWith(expect.objectContaining({
+        name: original.name, cutouts: cutter.cutouts, shapes: cutter.shapes,
+      }));
+      expect(banner()).toBeNull();
+      expect(vi.mocked(useBinGeometry).mock.lastCall![2]!.cutouts).toEqual(cutter.cutouts);
+      openSettingsSection(container, "project");
+      React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
+      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-new-project"]')!.click());
+      expect(ProjectPersistence.saveProjectDoc).toHaveBeenCalledWith(expect.objectContaining({ name: project.name, cutouts: cutter.cutouts }), project.id);
+      expect(ProjectPersistence.startNewProject).toHaveBeenCalledOnce();
+    } finally { unmount(); }
+  });
+
+  it.each([true, false])("offers recovery on a conflicting switch before autosave, with cancel and retry in place (named=%s)", async named => {
+    const original = { id: "original", name: "Tray", updatedAt: "2026-12-16T00:00:00Z" };
+    const project = { ...original, id: "copy", name: "Tray (recovered)" };
+    const other = { ...original, id: "other", name: "Other" };
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, name: named ? original.name : undefined,
+      spec: parseBinSpec({ ...EMPTY_PROJECT.spec, gridX: 5 }) });
+    vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: named ? original.id : null, projects: [original, other] });
+    const failure = { success: false, error: new ProjectStorageConflictError() } as const;
+    if (named) vi.mocked(ProjectPersistence.saveProjectDocResult).mockResolvedValueOnce(failure);
+    else vi.mocked(ProjectPersistence.openProjectFromLibrary).mockRejectedValueOnce(failure.error);
+    vi.mocked(ProjectPersistence.keepBothProjects).mockResolvedValueOnce({ project, doc: { ...EMPTY_PROJECT, name: project.name },
+      library: { activeProjectId: project.id, projects: [original, other, project] } });
+    vi.mocked(ProjectPersistence.openProjectFromLibrary).mockResolvedValueOnce({ project: other, doc: { ...EMPTY_PROJECT, name: other.name },
+      library: { activeProjectId: other.id, projects: [original, other, project] } });
+    const { container, unmount } = renderPage();
+    try {
+      await flushHydration();
+      openSettingsSection(container, "project");
+      await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
+      const selectOther = async () => React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-open-project-other"]')!.click());
+      if (!named) await selectOther();
+      const openOther = named ? selectOther : async () => React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-discard-draft-open"]')!.click());
+      const respond = async (label: string) => React.act(async () => {
+        [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(button => button.textContent === label)!.click();
+      });
+      await openOther();
+      await respond("Cancel");
+      expect(ProjectPersistence.keepBothProjects).not.toHaveBeenCalled();
+      expect(ProjectPersistence.openProjectFromLibrary).toHaveBeenCalledTimes(named ? 0 : 1);
+      expect(container.querySelector('[data-testid="bin-save-error"]')).toBeTruthy();
+      await openOther();
+      expect(ProjectPersistence.saveProjectDocResult).toHaveBeenCalledTimes(named ? 1 : 0);
+      await respond("Keep both");
+      expect(container.querySelector('[data-testid="bin-save-error"]')).toBeNull();
+      if (!named) expect(document.querySelector('[data-testid="button-discard-draft-open"]')?.textContent).toBe("Open project");
+      await openOther();
+      expect(ProjectPersistence.saveProjectDoc).toHaveBeenCalledWith(expect.objectContaining({ name: project.name }), project.id);
+      expect(ProjectPersistence.openProjectFromLibrary).toHaveBeenLastCalledWith(other.id);
+      expect(ProjectPersistence.openProjectFromLibrary).toHaveBeenCalledTimes(named ? 1 : 2);
+    } finally { unmount(); }
+  });
+
   it.each([false, true])("shows save failure and downloads a backup outside the controls (mobile=%s)", async mobile => {
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(EMPTY_PROJECT);
     const { container, unmount } = renderPage({ mobile });
@@ -539,7 +740,7 @@ describe("BinDesignerPage", () => {
     expect(container.querySelectorAll('[data-testid="project-status-title"]')).toHaveLength(1);
     expect(status.querySelector('[aria-label="Manage project: Socket tray"]')).toBeNull();
     React.act(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Collapse test controls")!.click());
-    const rename = status.querySelector<HTMLButtonElement>('[aria-label="Edit project name"]')!;
+    const rename = status.querySelector<HTMLButtonElement>('[aria-label="Save to Library"]')!;
     expect(rename.closest('[hidden], [inert], .hidden')).toBeNull();
     React.act(() => { rename.focus(); rename.click(); });
     expect(document.querySelector<HTMLInputElement>('[data-testid="input-project-name"]')!.value).toBe("Socket tray");
@@ -557,7 +758,7 @@ describe("BinDesignerPage", () => {
     expect(status.querySelector('[data-testid="project-status"]')).toBeNull();
     expect(status.querySelector('[aria-label="Manage project: Socket tray"]')).not.toBeNull();
     React.act(() => completion?.(false, new Error("Could not save the last edit")));
-    expect(status.textContent).toContain("Project storage needs attention");
+    expect(status.textContent).toContain("Could not save. Download unsaved work.");
     expect(document.body.textContent).toContain("Could not save the last edit");
     React.act(() => [...document.querySelectorAll("button")].find(button => button.textContent === "Download unsaved work")!.click());
     expect(downloadBlob).toHaveBeenCalledOnce();
@@ -707,8 +908,97 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); }
   });
 
-  it("shows Browser storage until experimental features are enabled and remembers the connected folder", async () => {
+  it("keeps the browser library and its backup after upgrading with a dormant folder", async () => {
     localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(EXPERIMENTAL_FEATURES_KEY, "false");
+    migrateLibraryStorage();
+    const project = { id: "tray", name: "Browser tray", updatedAt: "2026-12-14T12:00:00Z" };
+    vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: null, projects: [project] });
+    vi.mocked(ProjectPersistence.exportProjectLibrary).mockResolvedValue({
+      format: "pocketry-library", schemaVersion: 1, projects: [{ ...project, doc: { ...EMPTY_PROJECT, name: project.name } }],
+    });
+    const supported = vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+    const saved = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(null);
+    const { container, unmount } = renderPage({ experimental: false });
+    try {
+      await flushHydration();
+      openSettingsSection(container, "project");
+      await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
+      expect(document.querySelector('[data-testid="managed-project-list"]')?.textContent).toContain(project.name);
+      const settings = openLibrarySettings();
+      await React.act(async () => settings.querySelector<HTMLButtonElement>('[data-testid="button-export-library"]')!.click());
+      expect(ProjectPersistence.exportProjectLibrary).toHaveBeenCalledOnce();
+      expect(downloadBlob).toHaveBeenCalledOnce();
+      await React.act(async () => experimentalSettings.setEnabled(true));
+      migrateLibraryStorage();
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("browser");
+      expect(saved).not.toHaveBeenCalled();
+
+      await React.act(async () => settings.querySelector<HTMLButtonElement>('[data-testid="library-storage-folder"]')!.click());
+      expect(saved).toHaveBeenCalled();
+      await React.act(async () => experimentalSettings.setEnabled(false));
+      migrateLibraryStorage();
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("folder");
+    } finally {
+      unmount();
+      supported.mockRestore();
+      saved.mockRestore();
+    }
+  });
+
+  it.each([false, true])("keeps browser backups available without a directory picker (remembered folder: %s)", async remembered => {
+    if (remembered) localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
+    const supported = vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(false);
+    const saved = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(null);
+    const { container, unmount } = renderPage({ experimental: false });
+    try {
+      await flushHydration();
+      openSettingsSection(container, "project");
+      await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
+      expect(document.querySelector('[data-testid="library-active-storage"]')?.textContent).toBe("Storage: Browser storage");
+      const settings = openLibrarySettings();
+      const folder = settings.querySelector<HTMLButtonElement>('[data-testid="library-storage-folder"]')!;
+      expect(folder.disabled).toBe(true);
+      expect(document.getElementById(folder.getAttribute("aria-describedby")!)?.textContent).toContain("desktop Chrome or Edge");
+      await React.act(async () => folder.click());
+      expect(settings.querySelector('[data-testid="library-storage-browser"]')?.getAttribute("aria-current")).toBe("true");
+      expect(settings.querySelector<HTMLButtonElement>('[data-testid="button-export-library"]')!.disabled).toBe(false);
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe(remembered ? "folder" : null);
+      expect(saved).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      supported.mockRestore();
+      saved.mockRestore();
+    }
+  });
+
+  it("restores the old active folder when saving the upgraded preference fails", async () => {
+    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(EXPERIMENTAL_FEATURES_KEY, "true");
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    try { migrateLibraryStorage(); } finally { write.mockRestore(); }
+    expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBeNull();
+    const supported = vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+    const saved = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(null);
+    const { unmount } = renderPage({ experimental: true });
+    try {
+      await flushHydration();
+      expect(saved).toHaveBeenCalled();
+    } finally {
+      unmount();
+      supported.mockRestore();
+      saved.mockRestore();
+    }
+  });
+
+  it.each([false, true])("remembers an active folder independently of experimental features (upgrading: %s)", async upgrading => {
+    if (upgrading) {
+      localStorage.setItem("pocketry:library-storage", "folder");
+      localStorage.setItem(EXPERIMENTAL_FEATURES_KEY, "true");
+      migrateLibraryStorage();
+    } else {
+      localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
+    }
     const folder = new BrowserLibraryFolder({ name: "pocketry-library" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], "Workshop projects");
     const remembered = vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
     const mocks = [
@@ -725,21 +1015,18 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "project");
       await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
-      expect(storage()).toBe("Storage: Browser storage");
-      expect(document.querySelector('[data-testid="managed-project-list"]')).not.toBeNull();
-      expect(openLibrarySettings().querySelector('[data-testid="library-storage-folder"]')).toBeNull();
-      expect(remembered).not.toHaveBeenCalled();
-      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-close-library-settings"]')!.click());
-
-      await React.act(async () => experimentalSettings.setEnabled(true));
       expect(storage()).toBe("Storage: Local folder · Workshop projects");
       expect(document.querySelector('[aria-label="Projects in local folder"]')?.textContent).toContain("Workshop tray");
-      expect(remembered).toHaveBeenCalledOnce();
+      expect(remembered).toHaveBeenCalled();
+      expect(openLibrarySettings().querySelector('[data-testid="library-storage-folder"]')).not.toBeNull();
+      await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-close-library-settings"]')!.click());
 
+      // Toggling experimental features off still keeps Local folder storage active.
+      await React.act(async () => experimentalSettings.setEnabled(true));
       await React.act(async () => experimentalSettings.setEnabled(false));
-      expect(storage()).toBe("Storage: Browser storage");
-      expect(document.querySelector('[aria-label="Projects in local folder"]')).toBeNull();
-      expect(localStorage.getItem("pocketry:library-storage")).toBe("folder");
+      expect(storage()).toBe("Storage: Local folder · Workshop projects");
+      expect(document.querySelector('[aria-label="Projects in local folder"]')?.textContent).toContain("Workshop tray");
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("folder");
     } finally {
       unmount();
       for (const mock of [remembered, ...mocks]) mock.mockRestore();
@@ -750,7 +1037,7 @@ describe("BinDesignerPage", () => {
     const activation = { isActive: outcome !== "no activation" };
     const existingActivation = Object.getOwnPropertyDescriptor(navigator, "userActivation");
     Object.defineProperty(navigator, "userActivation", { configurable: true, value: activation });
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const folder = new BrowserLibraryFolder({ name: "pocketry-library" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], "Workshop projects");
     let finishLookup!: (folder: BrowserLibraryFolder) => void;
     const lookup = new Promise<BrowserLibraryFolder>(resolve => { finishLookup = resolve; });
@@ -773,7 +1060,7 @@ describe("BinDesignerPage", () => {
       expect(renew).not.toHaveBeenCalled();
       if (outcome !== "granted") openSettingsSection(container, "project");
       const openLibrary = outcome === "granted"
-        ? [...container.querySelectorAll<HTMLAnchorElement>('nav a')].find(anchor => anchor.textContent === "Library")!
+        ? [...container.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=dialog]")].find(anchor => anchor.textContent === "Library")!
         : container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!;
       await React.act(async () => openLibrary.click());
       await React.act(async () => finishLookup(folder));
@@ -791,7 +1078,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of [renew, ...mocks]) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
       if (existingActivation) Object.defineProperty(navigator, "userActivation", existingActivation);
       else Reflect.deleteProperty(navigator, "userActivation");
     }
@@ -836,14 +1123,14 @@ describe("BinDesignerPage", () => {
       };
     });
 
-    const { container, unmount } = renderPageWithHeader();
+    const { container, unmount } = renderPageWithHeader({ experimental: false });
     const click = async (element: HTMLElement) => React.act(async () => element.click());
     const byId = <T extends HTMLElement,>(name: string) => document.querySelector<T>(`[data-testid="${name}"]`)!;
     const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
       .find(candidate => candidate.textContent?.trim() === text)!;
     try {
       await flushHydration();
-      await click([...container.querySelectorAll<HTMLAnchorElement>('nav a')].find(anchor => anchor.textContent === "Library")!);
+      await click([...container.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=dialog]")].find(anchor => anchor.textContent === "Library")!);
       expect(byId("library-active-storage").textContent).toBe("Storage: Browser storage");
       expect(byId("library-storage-browser")).toBeNull();
       expect(byId("button-export-library")).toBeNull();
@@ -930,7 +1217,7 @@ describe("BinDesignerPage", () => {
       await click(button("Done"));
       expect(byId("library-active-storage").textContent).toBe("Storage: Browser storage");
       expect(document.querySelector('[aria-label="Projects in local folder"]')).toBeNull();
-      expect(localStorage.getItem("pocketry:library-storage")).toBe("browser");
+      expect(localStorage.getItem(LIBRARY_STORAGE_KEY)).toBe("browser");
     } finally {
       unmount();
       for (const mock of [commit, read, list, browse, pick, ...mocks]) mock.mockRestore();
@@ -939,7 +1226,7 @@ describe("BinDesignerPage", () => {
 
   it("shows plain stale-base recovery choices when a newer folder revision was saved externally", async () => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const projectId = "proj-stale";
     const originalRev = "a".repeat(64);
     const externalRev = "e".repeat(64);
@@ -980,11 +1267,11 @@ describe("BinDesignerPage", () => {
     try {
       await flushHydration();
       await React.act(async () => experimentalSettings.setEnabled(true));
-      await click([...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(anchor => anchor.textContent === "Library")!);
+      await click([...container.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=dialog]")].find(anchor => anchor.textContent === "Library")!);
       await vi.waitFor(() => expect(browse).toHaveBeenCalled());
       await click(document.querySelector<HTMLButtonElement>('[aria-label="Open Shared tray"]')!);
       await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
-
+      openSettingsSection(container, "project");
       await click(byId("button-save-library"));
       await click(byId("button-confirm-save-library"));
 
@@ -1023,7 +1310,7 @@ describe("BinDesignerPage", () => {
     { action: "Rename", confirmation: "Save name", entry: "project panel" },
   ] as const)("$action error on a different project does not change the current save from $entry", async ({ action, confirmation, entry }) => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
     const projects: FolderProject[] = [
       { projectId: "current-tray", conflicted: false, heads: [
@@ -1061,7 +1348,7 @@ describe("BinDesignerPage", () => {
     const { container, unmount } = renderPageWithHeader();
     const click = async (target: HTMLElement) => React.act(async () => target.click());
     const byId = <T extends HTMLElement,>(name: string) => document.querySelector<T>(`[data-testid="${name}"]`)!;
-    const libraryLink = [...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(anchor => anchor.textContent === "Library")!;
+    const libraryLink = [...container.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=dialog]")].find(anchor => anchor.textContent === "Library")!;
     try {
       await flushHydration();
       await React.act(async () => experimentalSettings.setEnabled(true));
@@ -1106,7 +1393,7 @@ describe("BinDesignerPage", () => {
     { change: "remove conflict", message: "Competing revisions", disconnect: false },
   ] as const)("detects an external $change on focus and preserves the working draft when the folder changes", async ({ change, message, disconnect }) => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const projectId = "proj-focus";
     const originalRev = "a".repeat(64);
     const newerRev = "b".repeat(64);
@@ -1143,7 +1430,7 @@ describe("BinDesignerPage", () => {
     try {
       await flushHydration();
       await React.act(async () => experimentalSettings.setEnabled(true));
-      await click([...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(anchor => anchor.textContent === "Library")!);
+      await click([...container.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=dialog]")].find(anchor => anchor.textContent === "Library")!);
       await vi.waitFor(() => expect(browse).toHaveBeenCalled());
       await click(document.querySelector<HTMLButtonElement>('[aria-label="Open Focus tray"]')!);
       await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
@@ -1193,7 +1480,7 @@ describe("BinDesignerPage", () => {
 
   it.each(["browser", "folder"] as const)("downloads a compact project and library from %s storage", async mode => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", mode);
+    localStorage.setItem(LIBRARY_STORAGE_KEY, mode);
     const id = "tray";
     const name = "Socket tray";
     const updatedAt = "2026-11-23T00:00:00Z";
@@ -1265,13 +1552,13 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of mocks) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 
   it.each([false, true])("recovers older projects directly from Library (existing current journal: %s)", async mixed => {
     vi.stubGlobal("crypto", webcrypto);
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     const id = "00000000-0000-4000-8000-000000000001";
     const name = `${id}.pocketry-library.json`;
     const tray = { id: "old-tray", name: "Recovered tray", doc: EMPTY_PROJECT, updatedAt: "2026-11-22T00:00:00.000Z" };
@@ -1336,7 +1623,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of [activate, ...mocks]) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 
@@ -1359,7 +1646,7 @@ describe("BinDesignerPage", () => {
       status: "published", requestId: input.requestId, projects: [], requestCollision: false, pendingRevisions: [],
       publications: [{ revision, fingerprint: "c".repeat(64), projectIds: [target.projectId] }],
     }));
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(edited);
     vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: null, projects: [], folderDraft: target });
 
@@ -1380,7 +1667,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of [commit, ...mocks]) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 
@@ -1416,7 +1703,7 @@ describe("BinDesignerPage", () => {
         pending = [];
       }),
     ];
-    localStorage.setItem("pocketry:library-storage", "folder");
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(draft);
     vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({ activeProjectId: null, projects: [], folderDraft: firstSave ? undefined : base });
 
@@ -1425,7 +1712,7 @@ describe("BinDesignerPage", () => {
       .find(candidate => candidate.textContent?.trim() === label)!;
     try {
       await flushHydration();
-      await React.act(async () => [...container.querySelectorAll<HTMLAnchorElement>("nav a")].find(link => link.textContent === "Library")!.click());
+      await React.act(async () => [...container.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=dialog]")].find(link => link.textContent === "Library")!.click());
       await React.act(async () => button("Check and resume").click());
       expect(commit).not.toHaveBeenCalled();
       expect(button("Check and resume")).toBeUndefined();
@@ -1436,7 +1723,7 @@ describe("BinDesignerPage", () => {
     } finally {
       unmount();
       for (const mock of mocks) mock.mockRestore();
-      localStorage.removeItem("pocketry:library-storage");
+      localStorage.removeItem(LIBRARY_STORAGE_KEY);
     }
   });
 
@@ -1478,7 +1765,7 @@ describe("BinDesignerPage", () => {
       return <>
         <AppHeader panelOpen={panelOpen} onPanelOpenChange={setPanelOpen} onHelpClick={() => {}} />
         <output data-testid="test-route">{path}</output>
-        <Route path="/bin"><BinDesignerPage /></Route>
+        <LibraryRoute />
       </>;
     }
     let finishRestore!: (doc: ProjectDoc | null) => void;
@@ -1488,25 +1775,24 @@ describe("BinDesignerPage", () => {
     </Router>, { mobile });
     try {
       const openLibrary = async () => {
-        await React.act(async () => [...container.querySelectorAll<HTMLAnchorElement>('a')]
+        await React.act(async () => [...container.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=dialog]")]
           .find(link => link.textContent === "Library" && !link.closest(".hidden"))!.click());
       };
       await openLibrary();
-      expect(container.querySelector('[data-testid="test-route"]')!.textContent).toBe("/bin");
+      expect(container.querySelector('[data-testid="test-route"]')!.textContent).toBe("/");
       expect(document.querySelector('[data-testid="managed-project-list"]')).toBeNull();
       await React.act(async () => finishRestore(EMPTY_PROJECT));
       expect(document.querySelector('[data-testid="library-manager-header"]')!.textContent).toContain("Project Library");
       expect(ProjectPersistence.loadProjectDoc).toHaveBeenCalledOnce();
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="library-manager-header"] [aria-label="Close"]')!.click());
       expect(document.querySelector('[data-testid="managed-project-list"]')).toBeNull();
-      if (mobile) {
-        React.act(() => [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === "Back to Canvas")!.click());
-      } else {
-        React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Hide controls"]')!.click());
-      }
+      expect(container.querySelector('[data-testid="test-route"]')!.textContent).toBe("/");
+      expect(ProjectPersistence.saveProjectDoc).not.toHaveBeenCalled();
+      expect(ProjectPersistence.openProjectFromLibrary).not.toHaveBeenCalled();
+      await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
       await openLibrary();
       expect(document.querySelector('[data-testid="managed-project-list"]')).not.toBeNull();
-      expect(ProjectPersistence.loadProjectDoc).toHaveBeenCalledOnce();
+      expect(ProjectPersistence.loadProjectDoc).toHaveBeenCalledTimes(2);
     } finally { unmount(); }
   });
 
@@ -1742,8 +2028,8 @@ describe("BinDesignerPage", () => {
     expect(container.querySelector('section[aria-label="Portable backup"]')).toBeNull();
     expect(status.textContent).not.toContain("draft resumes automatically");
     expect(save.textContent).toBe("");
-    expect(save.getAttribute("aria-label")).toBe("Save to library");
-    expect(save.title).toBe("Save to library");
+    expect(save.getAttribute("aria-label")).toBe("Save to Library");
+    expect(save.title).toBe("Save to Library");
     expect(container.querySelector('[data-testid="button-open-library"]')).toBeNull();
     expect(container.querySelector('[data-testid="button-export-library"]')).toBeNull();
     expect(container.querySelector('[data-testid="button-import-library"]')).toBeNull();
@@ -1752,7 +2038,7 @@ describe("BinDesignerPage", () => {
     expect(fresh.disabled).toBe(false);
     expect(manage.disabled).toBe(false);
     expect(manage.textContent).toBe("LibraryBrowser storage");
-    expect(manage.previousElementSibling?.textContent).toBe('Save this draft to Library');
+    expect(manage.previousElementSibling?.textContent).toBe('Save to Library');
     expect(save.closest('section')?.getAttribute("aria-label")).toBe("Browser library");
     for (const action of transfers) {
       expect(action.disabled).toBe(false);
@@ -1803,19 +2089,20 @@ describe("BinDesignerPage", () => {
     );
     expect(ProjectPersistence.exportProjectLibrary).not.toHaveBeenCalled();
     expect(downloadBlob).not.toHaveBeenCalled();
+    if (titleId !== "current-project-title") openSettingsSection(container, "project");
     expect(
       container.querySelector('[data-testid="project-autosave-status"]')?.textContent,
     ).toContain("Socket wrench tray");
     expect(
       container.querySelector('[data-testid="button-save-library"]')?.getAttribute("aria-label"),
-    ).toBe("Rename project");
+    ).toBe("Rename");
     expect(container.querySelector('[data-testid="current-project-name-row"] [data-testid="button-save-library"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="current-project-name-row"] p[title]')?.textContent).toBe("Socket wrench tray");
     expect(container.querySelector('[data-testid="button-save-library"]')?.textContent).toBe("");
     React.act(() => projectSaveMock.onSaved?.(true));
     expect(container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Saved to Library in this browser");
     React.act(() => projectSaveMock.onSaved?.(false));
-    expect(container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Could not save. Export this project to keep your work.");
+    expect(container.querySelector('[data-testid="project-status"] [role="status"]')!.textContent).toBe("Could not save. Download unsaved work.");
     unmount();
   });
 
@@ -1836,7 +2123,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (layout === 'standard' && mobile) {
         React.act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'Adjust')!.click());
-        React.act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'All properties')!.click());
+        React.act(() => [...document.querySelectorAll('button')].find(button => button.textContent === 'All settings')!.click());
       }
       const before = vi.mocked(useBinGeometry).mock.lastCall;
       const openName = () => {
@@ -1855,6 +2142,7 @@ describe("BinDesignerPage", () => {
       editName(input);
       React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Cancel")!.click());
       expect(ProjectPersistence.saveProjectToLibrary).not.toHaveBeenCalled();
+      if (trigger === "pencil") openSettingsSection(container, "project");
       expect(document.querySelector('[data-testid="current-project-title"]')?.textContent).toBe("Stapler");
       input = openName();
       expect(input.value).toBe("Stapler");
@@ -2710,7 +2998,7 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       if (mobile) {
         React.act(() => [...container.querySelectorAll('button')].find(b => b.textContent === 'Adjust')!.click());
-        React.act(() => [...container.querySelectorAll('button')].find(b => b.textContent === 'All properties')!.click());
+        React.act(() => [...container.querySelectorAll('button')].find(b => b.textContent === 'All settings')!.click());
       }
       openSettingsSection(document.body, "project");
       React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
@@ -2728,7 +3016,7 @@ describe("BinDesignerPage", () => {
       const dialog = document.querySelector('[data-testid="button-confirm-import-library"]')!.closest('[role="dialog"]')!;
       expect(dialog.textContent).toContain('unnamed draft');
       expect(dialog.textContent).toContain('Would you like to export a backup before importing?');
-      React.act(() => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Export current project')!.click());
+      React.act(() => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Download editable backup')!.click());
       expect(downloadBlob).toHaveBeenCalledOnce();
       expect(ProjectPersistence.importProjectLibrary).not.toHaveBeenCalled();
       expect(document.querySelector('[data-testid="button-confirm-import-library"]')).not.toBeNull();
@@ -2770,7 +3058,7 @@ describe("BinDesignerPage", () => {
     for (const action of ["save-library", "manage-library", "new-project", "export-project", "import-project", "export-library", "import-library"]) {
       expect(button(action).disabled).toBe(true);
     }
-    expect(container.querySelector('[data-testid="project-status"]')?.textContent).toContain("Working");
+    expect(container.querySelector('[data-testid="project-status"]')?.textContent).toContain("Saving…");
     await React.act(async () => { rejectExport(new Error("Library unavailable")); });
     expect(button("export-library").disabled).toBe(false);
     expect(button("import-library").disabled).toBe(false);
@@ -2916,7 +3204,7 @@ describe("project history restoration", () => {
       clickBinHistory(container, "undo");
       if (mobile) {
         React.act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Adjust")!.click());
-        React.act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "All properties")!.click());
+        React.act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "All settings")!.click());
       }
       openSettingsSection(document.body, "project");
       const open = async (id: string) => {

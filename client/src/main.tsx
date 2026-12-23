@@ -4,8 +4,10 @@ import App from "./App";
 import "./index.css";
 import { preloadManifold } from "./lib/manifold/runtime";
 import { preloadOpenCV } from "./lib/opencv";
+import { migrateLibraryStorage } from "./hooks/use-folder-library";
 
-// Render app immediately
+// Snapshot the pre-upgrade choice before any route can change App settings.
+migrateLibraryStorage();
 createRoot(document.getElementById("root")!).render(<App />);
 
 // Start preloading OpenCV in background (non-blocking)

@@ -39,3 +39,14 @@ it("toggles guidance by tapping without expanding the enclosing settings", async
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
   expect(host.querySelector('details')!.open).toBe(false);
 });
+
+it("prevents a tap from opening on focus and closing again on click", async () => {
+  const button = host.querySelector("button")!;
+  await React.act(async () => {
+    // Simulate the browser's default focus action on an uncanceled mousedown.
+    if (button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))) button.focus();
+  });
+  await React.act(async () => button.click());
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("0 keeps the edge sharp");
+  expect(host.querySelector("details")!.open).toBe(false);
+});

@@ -8,6 +8,23 @@ straight to a PR.
 enhancement requests and problem reports. Use the [documentation index](docs/README.md)
 for current behavior and architecture.
 
+## Reporting a problem or requesting a feature
+
+Search [existing issues](https://github.com/wcscr/pocketry/issues?q=is%3Aissue)
+first. If you find a match, add any new details there. Otherwise,
+[choose an issue form](https://github.com/wcscr/pocketry/issues/new/choose)
+and use a descriptive title. Cover one problem or suggestion per issue.
+
+- **Bug report** — Describe your goal and what happened instead. Steps to
+  reproduce, error messages and your browser and Pocketry versions help.
+- **Tracing or calibration problem** — Describe what went wrong with the photo,
+  scale or outline. You can also [send a private photo report](docs/tracing-photo-reports.md)
+  from Trace. Include the issue number or title in the report to help us match it.
+- **Feature request** — Describe the task and how you would like Pocketry to help.
+
+GitHub issues and attachments are public. Keep personal information, private
+photos and confidential designs out of them.
+
 Maintainers screen every issue, contribution, and PR with Daybreak Blue for
 security risks, including malicious or hidden instructions. This check is owned
 by maintainers; contributors need not run Daybreak Blue. Keep submitted text,

@@ -1,11 +1,26 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { EDITOR_METADATA } from "@shared/editor-metadata";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { projectActivityLabel, useProjectActivity, useProjectActivityActions } from "@/state/project-activity";
 import { usePanelState } from "./panel-context";
-import { useAppRoute } from "./app-routes";
+import { useAppRoute, type AppRoute } from "./app-routes";
+
+/** Only actual project names belong in Trace and Bin tab titles. */
+function pageTitle(route: AppRoute, name: string | null): string {
+  switch (route) {
+    case "trace": return name ? name + " · Trace · Pocketry" : EDITOR_METADATA.trace.title;
+    case "bin": return name ? name + " · Bin · Pocketry" : EDITOR_METADATA.bin.title;
+    case "fixture": return (name ?? "Untitled project") + " · Fixture · Pocketry";
+    case "feedback": return "Send feedback · Pocketry";
+    case "help": return "ULTIM8 fixture guide · Pocketry";
+    case "about": return "About · Pocketry";
+    case "not-found": return "Page not found · Pocketry";
+  }
+}
 
 /** Project identity remains visible with collapsed controls and on small screens. */
 export function ProjectStatusBar() {
@@ -13,39 +28,58 @@ export function ProjectStatusBar() {
   const actions = useProjectActivityActions();
   const [, navigate] = useLocation();
   const route = useAppRoute();
-  const { setLibraryRequested, setNewProjectRequested, setProjectStatusHost, hasWorkspaceProjectStatus } = usePanelState();
+  const { requestLibrary, setNewProjectRequested, setProjectStatusHost, hasWorkspaceProjectStatus } = usePanelState();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [keeping, setKeeping] = useState(false);
+  const { toast } = useToast();
+  async function keepBoth(id: number) {
+    setKeeping(true);
+    try {
+      const name = await actions?.saveRecovery(id);
+      if (name) toast({ title: "Both versions kept", description: `Saved “${name}” in this browser’s library. The open project is unchanged.` });
+    } catch {
+      toast({ title: "Could not save a separate project", description: "Retry Keep both or download unsaved work before closing this tab.", variant: "destructive" });
+    } finally {
+      setKeeping(false);
+    }
+  }
   const recoveries = activity?.recoveryBackups ?? [];
   useEffect(() => { if (recoveries.length < 2) setRecoveryOpen(false); }, [recoveries.length]);
   const isTraceRoute = route === "trace";
   const isWorkspace = isTraceRoute || route === "bin" || route === "fixture";
   const name = activity?.name ?? "Untitled project";
+  const title = pageTitle(route, activity?.name ?? null);
+  const description = route === "bin" ? EDITOR_METADATA.bin.description : EDITOR_METADATA.trace.description;
   useEffect(() => {
-    const previous = document.title;
-    document.title = route === "feedback" ? "Send feedback · Pocketry"
-      : route === "help" ? "ULTIM8 fixture guide · Pocketry"
-      : route === "bin" ? `${name} · Bin · Pocketry`
-      : route === "fixture" ? `${name} · Fixture · Pocketry`
-      : isTraceRoute ? `${name} · Trace · Pocketry`
-      : route === "about" ? "About · Pocketry"
-      : "Page not found · Pocketry";
-    return () => { document.title = previous; };
-  }, [name, route, isTraceRoute]);
+    const previousTitle = document.title;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const previousDescription = meta?.content;
+    document.title = title;
+    if (meta) meta.content = description;
+    return () => {
+      document.title = previousTitle;
+      if (meta && previousDescription !== undefined) meta.content = previousDescription;
+    };
+  }, [title, description]);
   if (!activity) return null;
-  const openLibrary = () => { setLibraryRequested(true); navigate("/bin"); };
   const hasUnsavedWork = recoveries.length > 0 || (activity.status === "error" && activity.hasDocument);
   return <div className="shrink-0 border-b px-2 md:px-3" data-testid="global-project-status">
     <div className="flex min-h-12 flex-wrap items-center gap-2">
     <div ref={setProjectStatusHost} className={hasWorkspaceProjectStatus ? "min-w-0 flex-[1_1_10rem]" : "hidden"} />
     {!hasWorkspaceProjectStatus && <button type="button" className="min-h-11 min-w-0 flex-[1_1_10rem] rounded px-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label={`Manage project: ${name}`} aria-haspopup="dialog" onClick={openLibrary}>
+      aria-label={`Manage project: ${name}`} aria-haspopup="dialog" onClick={event => requestLibrary(event.currentTarget)}>
       <span className="block truncate text-xs font-medium" title={name}>Project: {name}</span>
       <span role="status" className={`block text-xs ${activity.status === "error" ? "text-destructive" : "text-muted-foreground"}`}>{projectActivityLabel(activity)}</span>
     </button>}
-    {isWorkspace && <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-1.5"
+    {isWorkspace && <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-1.5 max-sm:w-11 max-sm:p-0"
       onClick={() => { setNewProjectRequested(true); navigate("/bin"); }}>
-      <FilePlus2 className="h-4 w-4" aria-hidden="true" />{isTraceRoute ? "New bin project" : "New project"}
+      <FilePlus2 className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">{isTraceRoute ? "New bin project" : "New project"}</span>
     </Button>}
+    {recoveries.filter(copy => copy.canKeep && (!copy.current || (route !== "bin" && route !== "fixture"))).map(copy =>
+      <Button key={copy.id} size="sm" className="h-auto min-h-11 max-w-48 whitespace-normal break-all" disabled={keeping}
+        title={`Save unsaved edits to ${copy.name} as a separate browser project`} onClick={() => void keepBoth(copy.id)}>
+        {recoveries.length > 1 ? `Keep both · ${copy.name}` : "Keep both"}
+      </Button>)}
     {hasUnsavedWork && (recoveries.length < 2 ? <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-40 shrink-0 whitespace-normal text-destructive"
       title={`Download unsaved work: ${recoveries[0]?.name ?? name}`}
       onClick={() => recoveries.length ? actions?.downloadRecovery(recoveries[0].id) : actions?.downloadBackup()}>Download unsaved work</Button> :

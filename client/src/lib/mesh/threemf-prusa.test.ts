@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
@@ -19,7 +20,7 @@ describe("Prusa 3MF painting", () => {
     expect(writeThreeMf(objects, OPTIONS)).toEqual(bytes);
     expect(Object.keys(entries).sort()).toEqual(["3D/3dmodel.model", FACETS_PATH, "[Content_Types].xml", "_rels/.rels"]);
     expect(strFromU8(entries["[Content_Types].xml"])).toContain('Extension="json" ContentType="application/json"');
-    expect(model).toContain('<metadata name="Application">Pocketry</metadata>');
+    expect(model).toContain(`<metadata name="Application">Pocketry ${version}</metadata>`);
     expect(model).toContain('xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06"');
     expect(model).toContain('<metadata name="slic3rpe:MmPaintingVersion">1</metadata>');
     expect(model.match(/<m:color /g)).toHaveLength(2);
@@ -66,7 +67,7 @@ describe("Prusa 3MF painting", () => {
 
   it("rejects unsupported painting requests without limiting regular exports", () => {
     expect(() => writeThreeMf([colored("#ffffff")], { prusaPaint: true })).toThrow("requires combined objects");
-    expect(() => writeThreeMf(palette(256), OPTIONS)).toThrow("at most 255 distinct colors");
+    expect(() => writeThreeMf(palette(256), OPTIONS)).toThrow(/at most 255 distinct colors.*Separate parts/);
     expect(() => writeThreeMf(palette(256), { assemble: true })).not.toThrow();
     expect(() => writeThreeMf(Array.from({ length: 256 }, () => colored("#abcdef")), OPTIONS)).not.toThrow();
   });
@@ -76,6 +77,19 @@ describe("Prusa color-preview project", () => {
   const preview = { ...OPTIONS, prusaColorPreview: true };
   const legacyPath = "Metadata/Slic3r_PE.config";
   const projectPath = "Metadata/PrusaSlicer3_project.json";
+
+  it("shares a deduplicated palette with EasyPrint without sending a printer preset", () => {
+    const objects = [colored("#bc45ef"), colored("#0099aa"), colored("#BC45EF")];
+    const transfer = unzipSync(writeThreeMf(objects, { combineObjects: true, prusaPaint: "with-palette" }));
+    const project = unzipSync(writeThreeMf(objects, preview));
+    const expected = "; filament_colour = #BC45EF;#0099AA\n; extruder_colour = #BC45EF;#0099AA\n";
+    expect(strFromU8(transfer[legacyPath])).toBe(expected);
+    expect(strFromU8(project[legacyPath])).toContain(expected);
+    expect(transfer[projectPath]).toBeUndefined();
+    expect(strFromU8(transfer["[Content_Types].xml"])).toContain('Extension="config" ContentType="text/plain"');
+    expect(transfer["3D/3dmodel.model"]).toEqual(project["3D/3dmodel.model"]);
+    expect(transfer[FACETS_PATH]).toEqual(project[FACETS_PATH]);
+  });
 
   it("sets matching slots and RGB colors in both versions without changing geometry or painting", () => {
     const objects = [colored("#bfbfbf"), { name: "Default", mesh }, colored("#000000"), colored("#BFBFBF")];

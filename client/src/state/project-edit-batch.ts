@@ -46,7 +46,7 @@ import {
   getCommittedBinDoc,
   INITIAL_BIN_STATE,
   type BinState,
-} from "./bin-store";
+} from "./bin-reducer";
 
 export interface ProjectEditBatchOptions {
   /** Resolve an `add_svg_pocket` edit into a calibrated `TracedShape`. */

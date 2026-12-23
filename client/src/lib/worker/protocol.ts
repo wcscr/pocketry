@@ -36,6 +36,7 @@ export type ClientMessage =
 export type WorkerMessage =
   | { id: number; kind: "result"; payload: unknown }
   | { id: number; kind: "error"; error: SerializedError }
+  | { id: number; kind: "stage"; value: string }
   | { id: number; kind: "progress"; value: number };
 
 /**

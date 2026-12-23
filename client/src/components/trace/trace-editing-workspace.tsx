@@ -7,7 +7,8 @@ import { TRACE_WORKFLOW_SECTIONS } from "./trace-workflow";
 
 /** The workflow layout shares the bin editor shell and the existing trace state.
  * Phones retain their compact step actions and controls drawer. */
-export function TraceEditingWorkspace({ enabled, ...props }: WorkspaceLayoutProps & { enabled: boolean }): JSX.Element {
+export function TraceEditingWorkspace({ enabled, empty, ...props }: WorkspaceLayoutProps & { enabled: boolean; empty: boolean }): JSX.Element {
+  if (empty) return <div className="h-full min-h-0 flex-1">{props.canvas}</div>;
   return enabled ? <TraceWorkflowWorkspace {...props} /> : <WorkspaceLayout {...props} />;
 }
 

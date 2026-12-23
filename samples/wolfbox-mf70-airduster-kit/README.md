@@ -10,6 +10,7 @@ USB cable, with shared finger access for lifting the tools and accessories.
 - **Print model:** [wolfbox-mf70-airduster-kit.3mf](wolfbox-mf70-airduster-kit.3mf).
 - **Editable project:** [wolfbox-mf70-airduster-kit.pocketry.json](wolfbox-mf70-airduster-kit.pocketry.json).
 
+[Follow the illustrated Wolfbox photo tutorial](https://pocketry.xyz/quick-start/) ·
 [How to open, edit, and print](../README.md#using-a-sample).
 
 ## Printed bin

@@ -1,8 +1,154 @@
 # Changelog
 
-## 1.41.0 — 2026-12-14
+## 1.50.0 — 2026-12-23
 
-- Trace now shares Bin’s **Size & scale** controls. Match an outline to measured dimensions, preview the change over the photo and undo it in one step.
+- Match a traced outline to measured dimensions with **Size & scale**. Adjust one contour or all contours without changing photo calibration.
+
+## 1.49.6 — 2026-12-23
+
+- Retired the experimental **Correct** brushes in Trace. Use **Edit outline** to adjust points. Older drafts keep their outlines and undo history.
+
+## 1.49.5 — 2026-12-22
+
+- Welcome calls the tracing action **Trace a tool**. Welcome and Help show the 28-second overview before the full tutorial.
+
+## 1.49.4 — 2026-12-20
+
+- **Tool edges** is less likely to double back along a button or seam when tracing a solid tool.
+
+## 1.49.3 — 2026-12-20
+
+- When Trace can’t detect the scale, it guides you through marking two points and confirming their real distance on desktop and mobile. The first tip pulses briefly after eight seconds if you haven’t started. New rulers start with a blank distance.
+
+## 1.49.2 — 2026-12-19
+
+- **Add pocket** and **Arrange & rotate** stack when space is tight. **Back to Canvas** also wraps to fit larger text on small screens.
+
+## 1.49.1 — 2026-12-19
+
+- **Save 3MF** now shows when to keep your colors or assign filaments in your slicer. Hover over a question mark, focus it with the keyboard or tap it for details.
+- Exports download one file at a time. Use **Download editable backup** for a bin or choose **JSON** in Trace to save an editable outline.
+
+## 1.49.0 — 2026-12-18
+
+- Added a [Craftsman hex key sets](samples/craftsman-hex-key-sets/) sample: a two-color bin for three folding key sets with raised SAE, Metric, and * labels, an editable project, a 3MF, and two print photos.
+
+## 1.48.3 — 2026-12-18
+
+- Browse [sample designs](https://pocketry.xyz/samples/) with larger previews, bin sizes and direct links to edit or download each project.
+- Follow the illustrated [Wolfbox photo tutorial](https://pocketry.xyz/quick-start/) to trace a tool, arrange four pockets, print a quick fit test and export a Gridfinity bin.
+
+## 1.48.2 — 2026-12-18
+
+- Choose **Save 3MF → Multicolor** for both Bambu Studio and PrusaSlicer. **Separate parts** keeps named parts for manual filament assignment.
+
+## 1.48.1 — 2026-12-18
+
+- Follow the [compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) to make a plain Gridfinity bin or a labeled screw organizer. Both designs are available in the sample library with editable projects and 3MF downloads.
+
+## 1.48.0 — 2026-12-18
+
+- Bin’s **Add last trace** copies the current calibrated outline without leaving the designer.
+- When a trace doesn’t fit a rectangular Gridfinity bin, review sizing and arrangement options before adding it. A one-time resize preserves the size lock.
+- Undoing a traced pocket before autosave now keeps it undone after reload and available for Redo.
+
+## 1.47.2 — 2026-12-17
+
+- Added a [Gridfinity bin generator guide](https://pocketry.xyz/gridfinity-bin-generator/) with bin sizing, dividers, photo cutouts and editable print examples. Choose Bin or Trace to open the editor directly.
+- Open an editable copy of any design directly from the [sample list](https://pocketry.xyz/samples/).
+
+## 1.47.1 — 2026-12-17
+
+- Updated page titles and descriptions for basic Gridfinity bins and custom tool cutouts. Trace and Bin tabs keep the project name once you give it one.
+
+## 1.47.0 — 2026-12-17
+
+- A larger, high-contrast indicator shows tracing progress in the center of the photo canvas.
+- When tracing is slow, keep waiting, try Color contrast with the same selection and scale, or cancel. Pocketry now distinguishes model download timeouts from processing timeouts.
+- Optional photo reports include recent detection times and model loading results to help diagnose tracing problems.
+
+## 1.46.2 — 2026-12-17
+
+- Added the Bing Webmaster Tools verification file for pocketry.xyz.
+
+## 1.46.1 — 2026-12-16
+
+- Update `fast-xml-parser` (`5.12.1`), `semver` (`6.3.2` / `7.8.6`), and `cross-spawn` (`7.1.2`) to resolve upstream security advisories (`npm audit` reports 0 vulnerabilities).
+- Bundle `manifold-3d`'s ESM glue and `manifold.wasm` directly in `@pocketry/mcp` (`dist/mcp-package/public/manifold/`), removing 39 unused transitive packages (including `sharp` and `semver`) so `@pocketry/mcp` installs only 3 zero-transitive WASM codec packages with 0 advisories.
+
+## 1.46.0 — 2026-12-16
+
+- Add standalone MCP package builder (`npm run build:mcp-package`) producing a self-contained, cross-platform npm package (`dist/mcp-package/`, bundling pure-JS dependencies + OpenCV/TEED/licenses while keeping only the 4 WASM packages external) and an isolated tarball smoke test (`npm run test:mcp-package`).
+- Add `--help` and `--version` flags to `pocketry-mcp`.
+
+## 1.45.1 — 2026-12-16
+
+- Decouple the local CLI/MCP bundle (`dist/automation/cli.js`) from React and browser-state imports by moving `INITIAL_BIN_SPEC` to `shared/gridfinity/types.ts`.
+- Update root `package.json` metadata (`pocketry`, `private: true`, executable `pocketry-mcp` bin entry).
+
+## 1.45.0 — 2026-12-16
+
+- Project backups, 3MF, STL, SVG, and DXF files now record which Pocketry version exported them.
+- Pocketry opens older projects automatically. Update to 1.45.0 or later to open new saves and backups that use project schema 70.
+
+## 1.44.1 — 2026-12-16
+
+- If another tab saves first, choose **Keep both** to keep editing a separate copy without reloading or losing either version.
+
+## 1.44.0 — 2026-12-16
+
+- Connect a folder from **Library → Settings → Local folder** and save SVGs from Trace without enabling experimental features. Your active library stays selected when you upgrade.
+- A one-time notice offers to copy named projects to a folder. Switching opens the verified copy of your current project. The originals stay in Browser storage.
+
+## 1.43.0 — 2026-12-16
+
+- Open a bin, fixture, or fit check in PrusaSlicer on desktop or EasyPrint in a new tab. Both ask before uploading the model to Prusa. Save 3MF and Save STL still work locally.
+
+## 1.42.3 — 2026-12-16
+
+- Added the domain verification file for Pocketry’s Printables Apps listing.
+
+## 1.42.2 — 2026-12-16
+
+- The local outline editor finds the original photo for automatically calibrated SVGs and warns when it uses a blank background.
+- The single-SVG bin planner can place a finger scoop across a narrow shaft when a central slot and an end scoop do not fit.
+- Local exports include a readable project name and keep format labels such as `fit-check` even for long names.
+
+## 1.42.1 — 2026-12-15
+
+- Explained the four 3MF choices, illustrated both fit tests and added diagrams for the editor layouts.
+- Added a task index to Help and updated the quick start and mobile instructions.
+
+## 1.42.0 — 2026-12-15
+
+- Made photo selection available directly from Welcome and simplified the empty Trace screen.
+- Added precise dimensions during drawing, easier access to object settings on phones and clearer depth, margin and clearance summaries.
+
+## 1.41.0 — 2026-12-15
+
+- Added local search for settings and tools. Use Search or Ctrl+K (⌘K on Mac).
+- Kept the current workspace open while browsing Library, clarified save destinations and restored keyboard focus after dialogs.
+- Added sample search and direct library import. Sample links open an editable copy automatically in an empty editor using browser storage. Folder saves require confirmation. With work open, save and switch in one click or explicitly discard an unsaved draft.
+
+## 1.40.4 — 2026-12-15
+
+- Added recovery for labels moved by an interior change and a shortcut to Interior when a hollow bin cannot accept pockets.
+- Added Fit to the 3D view and kept automatic framing through layout changes until you pan or zoom.
+
+## 1.40.3 — 2026-12-15
+
+- Kept the photo still while selecting a Trace region and added a warning when the outline may be clipped.
+- Added a focused review for estimated edges and moved hints away from canvas controls on small screens.
+
+## 1.40.2 — 2026-12-15
+
+- Watch the first Gridfinity bin tutorial from the welcome screen, Help, or the photo-to-bin quick start.
+- Direct feedback emails now go to [pocketryapp@gmail.com](mailto:pocketryapp@gmail.com).
+
+## 1.40.1 — 2026-12-15
+
+- Restored a one-time notice on phones recommending a desktop or laptop while the mobile editor is in development.
+- Added a [Wham Bam Systems ULTIM8™ JIG accessory bin](samples/ultim8-accessory-bin/) with an editable project, a two-color 3MF, and four print photos.
 
 ## 1.40.0 — 2026-12-14
 

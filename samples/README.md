@@ -1,7 +1,8 @@
 # Sample projects
 
-This library contains 17 editable projects across 15 example pages, with physical
-print photographs and derived variants. Photos document the pictured prints;
+This library contains 21 editable projects across 19 example pages.
+The [compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) includes
+two rendered designs that have not been print-tested. Photos document the pictured prints;
 individual-tool variants and later edits are not all separately print-qualified.
 Browse the editable Pocketry designs, supplied 3MF exports, and photos below.
 Start with a project to see how its pockets are arranged, or download a 3MF to
@@ -9,16 +10,27 @@ open in your slicer.
 
 [Open Pocketry](https://pocketry.xyz) · [Sample downloads](https://pocketry.xyz/samples/) · [Back to the project](../README.md)
 
-In Pocketry, choose **Open sample projects** on Welcome or **Open sample projects or library** in Trace. In **Library**, choose **Sample Library** to open one editable sample or add all 17 projects alongside your existing library. Save or export existing work when prompted.
+With an empty editor, a direct sample link opens an editable copy automatically
+in browser storage. If you use a connected folder, choose **Open a copy** to save it there.
+If you already have a design open, choose **Save and open** to keep it or **Cancel** to stay.
+For an unsaved draft, **Discard draft and open** skips saving it.
+To browse designs in Pocketry, choose **Library → Open a sample**. You can also add all 21 projects together.
 
-**[Download all 17 projects as one library](pocketry-sample-library.json)** for a portable copy.
+**[Download all 21 projects as one library](pocketry-sample-library.json)** for a portable copy.
+The library includes each current design once, including the separate Bessey
+and Gerber bins. The four older Wiha Rev 1 files remain on their example pages.
+
 Open the file on GitHub and choose **Download raw file**, then in Pocketry use
 **Library → Import library**. Keep **Merge with current library** selected to
 add the designs alongside your existing projects, then select a design to open it.
 
 | Design | Preview / printed bin | Files | Highlights |
 | --- | :---: | --- | --- |
+| [Plain open bin](plain-bin/) | <img src="plain-bin/preview.webp" width="100" alt="Render of the open bin"> | [JSON](plain-bin/plain-bin.pocketry.json)<br>[3MF](plain-bin/plain-bin.3mf) | 2 × 3 × 4u hollow bin with a stacking lip |
+| [Six-compartment screw bin](six-compartment-bin/) | <img src="six-compartment-bin/preview.webp" width="100" alt="Render of the screw organizer"> | [JSON](six-compartment-bin/six-compartment-bin.pocketry.json)<br>[3MF](six-compartment-bin/six-compartment-bin.3mf) | Same footprint with scoops and six editable screw-size labels |
+| [Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin](ultim8-accessory-bin/)<br>[Deluxe Kit at Wham Bam Systems](https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order) | <a href="ultim8-accessory-bin/"><img src="ultim8-accessory-bin/photos/printed-bin-loaded.jpg" width="132" height="99" alt="ULTIM8™ fixtures and accessories in a black and mint Gridfinity bin"></a> | [JSON](ultim8-accessory-bin/ultim8-accessory-bin.pocketry.json)<br>[3MF](ultim8-accessory-bin/ultim8-accessory-bin.3mf) | 7 × 6 Gridfinity bin with 13 labeled pockets and 10 finger scoops. Needs a large print bed. |
 | [Craftsman 25' tape measure](craftsman-tape-measure/) | <a href="craftsman-tape-measure/"><img src="craftsman-tape-measure/photos/printed-bin-loaded.jpg" width="100" height="100" alt="Finished Craftsman tape measure bin with the tape seated in its pocket"></a> | [JSON](craftsman-tape-measure/craftsman-tape-measure.pocketry.json)<br>[3MF](craftsman-tape-measure/craftsman-tape-measure.3mf) | Body pocket and deeper belt-clip relief; raised label; print photos |
+| [Craftsman hex key sets](craftsman-hex-key-sets/) | <a href="craftsman-hex-key-sets/"><img src="craftsman-hex-key-sets/photos/printed-bin-loaded.jpg" width="133" height="100" alt="Three Craftsman folding hex key sets seated in a black and orange Gridfinity bin"></a> | [JSON](craftsman-hex-key-sets/craftsman-hex-key-sets.pocketry.json)<br>[3MF](craftsman-hex-key-sets/craftsman-hex-key-sets.3mf) | Three fitted pockets for SAE, metric, and star key sets; raised labels; no stacking lip |
 | [Bessey and Gerber](bessey-gerber/) | <a href="bessey-gerber/photos/printed-bin-loaded.jpg"><img src="bessey-gerber/photos/printed-bin-loaded.jpg" width="89" height="100" alt="Original printed combined Bessey and Gerber bin"></a> | [JSON](bessey-gerber/bessey-gerber.pocketry.json)<br>[3MF](bessey-gerber/bessey-gerber.3mf) | Combined bin and individual bins for each tool on one example page |
 | [Mini socket set](mini-socket-set/) | <a href="mini-socket-set/photos/printed-bin-loaded-portrait.jpg"><img src="mini-socket-set/photos/printed-bin-loaded-portrait.jpg" width="76" height="100" alt="Finished mini socket set bin with its reused pre-cut shadowbox"></a> | [JSON](mini-socket-set/mini-socket-set.pocketry.json)<br>[3MF](mini-socket-set/mini-socket-set.3mf) | Reuses the pre-cut shadowbox that came with the toolset |
 | [Wiha 40 mm drivers](wiha-40mm-drivers/) | <a href="wiha-40mm-drivers/photos/printed-bin-loaded.jpg"><img src="wiha-40mm-drivers/photos/printed-bin-loaded.jpg" width="59" height="100" alt="Finished Wiha 40 mm driver bin"></a> | [JSON](wiha-40mm-drivers/wiha-40mm-drivers.pocketry.json)<br>[3MF](wiha-40mm-drivers/wiha-40mm-drivers.3mf) | Four linked pockets in the same direction; half-pitch footprint |
@@ -46,14 +58,17 @@ verified. Each Wiha page also links the original Rev 1 files shown in its photos
 Check each project page for its dimensions, fit and stacking notes, and any
 recommended changes before printing.
 
-When adding a sample, register its files in [source-files.json](source-files.json)
+When adding a sample, copy the exact editable project into
+[pocketry-sample-library.json](pocketry-sample-library.json) once for each current
+design, including variants. Keep archived revisions separate. Register its files in [source-files.json](source-files.json)
 and its tool names, description, and design features in [catalog.json](catalog.json),
 keyed by the project filename without `.pocketry.json`. The site build uses these
 records and the bundled library to generate the catalog, detail pages, and sitemap.
 The first recorded print photo supplies the preview and catalog thumbnail unless
 the catalog names another published asset. Photos whose names start with
 `printed-bin-pocket` or `printed-bin-empty` also appear on the detail page, along
-with any additional photos named in `detailPhotos`. For a confirmed match, set `amazonProduct` to the product
+with any additional photos named in `detailPhotos`. For a direct manufacturer link, set `productPage` to the
+link name and HTTPS URL. For a confirmed Amazon match, set `amazonProduct` to the product
 name and its Amazon short-link ID and include the same paid link and disclosure
 in the sample README. Use a layout preview for a
 variant without its own print photo.
@@ -72,7 +87,7 @@ filament or process settings.
 
 ## Print photos
 
-The 15 example pages include photographs of their finished bins; the Bessey/Gerber
+Seventeen example pages include photographs of their finished bins; the Bessey/Gerber
 page documents the combined print and also offers two separate-tool variants.
 The Craftsman page also shows both sides of the tape measure outside the bin. The 40 mm and
 50 mm Wiha samples show the loaded bins; the 60 mm sample also shows a pocket

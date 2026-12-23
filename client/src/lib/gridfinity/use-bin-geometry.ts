@@ -143,6 +143,7 @@ export function useBinGeometry(
   } = {},
   /** Live gesture values for preview only; exports still use the committed arguments above. */
   livePreview?: {
+    suspended?: boolean;
     spec: BinSpec;
     layout: BinGeometryLayout;
     includeInstalledSnapLabels?: boolean;
@@ -269,6 +270,7 @@ export function useBinGeometry(
   }, [requestKey, gesture]);
 
   useEffect(() => {
+    if (livePreview?.suspended) return;
     let stale = false;
     let interactiveSettled = false;
     let idleReady = false;
@@ -510,7 +512,7 @@ export function useBinGeometry(
     };
     // requestKey encodes spec + quality + layout by value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey, retryVersion, ensureClient, ensureInteractiveClient]);
+  }, [requestKey, retryVersion, ensureClient, ensureInteractiveClient, livePreview?.suspended]);
 
   // Tear the worker down with the workspace.
   useEffect(

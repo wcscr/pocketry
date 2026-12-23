@@ -20,11 +20,13 @@ import {
   PROJECT_SCHEMA_VERSION,
   projectDocSchema,
   serializeProjectDoc,
+  serializeProjectFile,
   withoutProjectHistory,
   type ProjectDoc,
 } from "@shared/gridfinity/project";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { folderDraftSchema, type FolderDraft, type FolderDraftMatch } from "./browser-folder";
+import { isSavedTrace } from "./destination";
 
 /**
  * Project persistence over IndexedDB (`idb-keyval`, Apache-2.0).
@@ -181,7 +183,7 @@ function toSnapshot(library: StoredProjectLibrary): ProjectLibrarySnapshot {
 
 function mutateLibrary<T>(
   mutation: (library: StoredProjectLibrary, tx: ProjectMutation) => Promise<T>,
-  readOnly = false,
+  mode: "write" | "read" | "keep-both" | "append-recovery" = "write",
   condition?: { matches: (tx: ProjectMutation) => boolean; otherwise: T },
 ): Promise<T> {
   const result = libraryMutationQueue.then(async () => {
@@ -191,12 +193,17 @@ function mutateLibrary<T>(
     // A completion for a superseded draft is a no-op. It also must not adopt
     // the other tab's snapshot as this tab's autosave baseline.
     if (condition && !condition.matches(tx)) return condition.otherwise;
-    if (!readOnly && expectedStorage && !sameProjectStorage(expectedStorage, snapshot)) {
+    // Only explicit recovery can build a write from a newer snapshot. It still
+    // has to win the same atomic comparison against that exact snapshot.
+    const stale = mode !== "read" && expectedStorage && !sameProjectStorage(expectedStorage, snapshot);
+    if (mode === "write" && stale) {
       throw new ProjectStorageConflictError();
     }
     const result = await mutation(library, tx);
     if (tx.entries.size) await commitProjectStorage(snapshot, [...tx.entries]);
-    if (!readOnly) expectedStorage = tx.nextSnapshot();
+    // Appending a past visit must not authorize an unrelated stale editor
+    // to overwrite the current working copy on its next autosave.
+    if (mode !== "read" && !(mode === "append-recovery" && stale)) expectedStorage = tx.nextSnapshot();
     return result;
   });
   libraryMutationQueue = result.then(
@@ -250,7 +257,7 @@ function restoredDocumentKey(doc: ProjectDoc): string {
  * it stranded as a draft or overwriting either version. Recovery failures reject
  * so the UI can keep the document open and pause autosave until it is saved.
  */
-export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null): Promise<ProjectLibrarySnapshot> {
+export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null, { recover = true } = {}): Promise<ProjectLibrarySnapshot> {
   return mutateLibrary(async (library, tx) => {
     if (restoredDoc !== undefined) {
       const current = parseProjectDoc(tx.current);
@@ -263,7 +270,7 @@ export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null): Promi
         throw new ProjectStorageConflictError();
       }
     }
-    if (!library.activeProjectId && restoredDoc?.name) {
+    if (recover && !library.activeProjectId && restoredDoc?.name) {
       const doc = parseProjectDoc(restoredDoc);
       if (!doc?.name) return toSnapshot(library);
       const sourceName = doc.name;
@@ -299,7 +306,7 @@ export async function loadProjectLibrary(restoredDoc?: ProjectDoc | null): Promi
     const result = toSnapshot(library);
     if (restoredDoc && !library.activeProjectId && tx.folderDraft) result.folderDraft = tx.folderDraft;
     return result;
-  }, restoredDoc === undefined);
+  }, restoredDoc === undefined ? "read" : "write");
 }
 
 /** Include pending edits to the active named project without waiting for autosave.
@@ -312,12 +319,10 @@ export async function exportProjectLibrary(currentDoc?: ProjectDoc, { omitHistor
     projects: library.projects.map(project => {
       const draft = currentDoc && project.id === library.activeProjectId ? { ...currentDoc, name: project.name } : undefined;
       const updated = draft ? { ...project, updatedAt: new Date().toISOString() } : project;
-      if (!omitHistory) {
-        return { ...updated, doc: draft ? serializeProjectDoc(draft) : compactDocument(project.doc) as Record<string, unknown> };
-      }
       const doc = draft ?? parseProjectDoc(project.doc);
+      if (!omitHistory) return { ...updated, doc: doc ? serializeProjectFile(doc) : project.doc };
       if (!doc) throw new Error(`Could not compact “${project.name}”. Export a full library backup to include it.`);
-      const compact = serializeProjectDoc(withoutProjectHistory(doc));
+      const compact = serializeProjectFile(withoutProjectHistory(doc));
       if (new TextEncoder().encode(JSON.stringify(compact)).byteLength > PROJECT_FILE_MAX_BYTES || !withinImportLimits(compact)) {
         throw new Error(`“${project.name}” exceeds the project import limits even after removing history. Simplify the design before exporting.`);
       }
@@ -347,17 +352,24 @@ function availableProjectName(name: string, projects: readonly StoredProject[], 
 }
 
 /** Save a project file as a new library entry and open it in one transaction. */
-export async function importProjectToLibrary(input: ProjectDoc): Promise<OpenedLibraryProject> {
+export async function importProjectToLibrary(input: ProjectDoc, outgoingDraft?: ProjectDoc): Promise<OpenedLibraryProject> {
   const doc = parseProjectDoc(input);
   if (!doc) throw new Error("Not a supported Pocketry project file.");
   const sourceName = cleanProjectName(doc.name ?? "Imported project");
   return mutateLibrary(async (library, tx) => {
-    const name = availableProjectName(sourceName, library.projects, "imported");
+    // One commit saves the outgoing draft and activates the incoming sample.
+    // A conflict or a full disk must leave the working copy untouched.
+    const projects = [...library.projects];
+    if (outgoingDraft) {
+      const draftName = cleanProjectName(outgoingDraft.name || "Untitled project");
+      appendDraft(library, projects, outgoingDraft, availableProjectName(draftName, projects, "recovered"));
+    }
+    const name = availableProjectName(sourceName, projects, "imported");
     let id = makeProjectId();
-    while (library.projects.some((project) => project.id === id)) id = makeProjectId();
+    while (projects.some((project) => project.id === id)) id = makeProjectId();
     const project = { id, name, updatedAt: new Date().toISOString() };
     const namedDoc = { ...doc, name };
-    const next = { ...library, activeProjectId: id, projects: [...library.projects, { ...project, doc: namedDoc }] };
+    const next = { ...library, activeProjectId: id, projects: [...projects, { ...project, doc: namedDoc }] };
     // A failed import must preserve both the outgoing working copy and its
     // autosave target; writing these keys separately can leave them mismatched.
     tx.setMany([[CURRENT_PROJECT_KEY, namedDoc], [PROJECT_LIBRARY_KEY, next]]);
@@ -427,7 +439,7 @@ export async function saveProjectDocResult(
   expectedProjectId?: string | null,
 ): Promise<ProjectSaveResult> {
   try {
-    await mutateLibrary(async (library, tx) => {
+    const projectId = await mutateLibrary(async (library, tx) => {
       // A delayed write belongs to the project that scheduled it, even if a
       // different project has since become active. Check inside the queue.
       if (expectedProjectId !== undefined && library.activeProjectId !== expectedProjectId) {
@@ -441,16 +453,15 @@ export async function saveProjectDocResult(
       const previousDoc = parseProjectDoc(previous);
       const unchanged = previousDoc && restoredDocumentKey(previousDoc) === restoredDocumentKey(doc);
       if (!library.activeProjectId) {
-        if (unchanged) return;
-        tx.setWorkingCopy(doc, tx.folderDraft, tx.folderSaveRequest);
-        return;
+        if (!unchanged) tx.setWorkingCopy(doc, tx.folderDraft, tx.folderSaveRequest);
+        return null;
       }
       const index = library.projects.findIndex(
         (project) => project.id === library.activeProjectId,
       );
       if (index < 0) throw new ProjectStorageConflictError();
       const savedDoc = parseProjectDoc(library.projects[index].doc);
-      if (unchanged && savedDoc && restoredDocumentKey(savedDoc) === restoredDocumentKey(doc)) return;
+      if (unchanged && savedDoc && restoredDocumentKey(savedDoc) === restoredDocumentKey(doc)) return library.activeProjectId;
       const projects = [...library.projects];
       projects[index] = {
         ...projects[index],
@@ -459,15 +470,18 @@ export async function saveProjectDocResult(
       };
       tx.setWorkingCopy(doc, undefined, tx.folderSaveRequest);
       tx.set(PROJECT_LIBRARY_KEY, { ...library, projects });
+      return library.activeProjectId;
     });
-    // Clear only queued shapes whose placements have reached durable storage.
+    // Pending arrivals are excluded from the project until placement. Keep
+    // recovery intact until the save succeeds, including an Undo before save.
     try {
       const queued: unknown = JSON.parse(sessionStorage.getItem("pocketry:queued-tools") ?? "[]");
-      if (Array.isArray(queued)) {
-        const placedIds = new Set(doc.cutouts.map((cutout) => cutout.shapeId));
+      if (Array.isArray(queued) && queued.length) {
+        const ids = new Set(doc.shapes.map(shape => shape.id));
         const remaining = queued.filter((shape: unknown) =>
           typeof shape !== "object" || shape === null || !("id" in shape) ||
-          typeof shape.id !== "string" || !placedIds.has(shape.id),
+          typeof shape.id !== "string" || !isSavedTrace(ids, projectId, shape.id,
+            "pendingDestination" in shape ? shape.pendingDestination : undefined),
         );
         sessionStorage.setItem("pocketry:queued-tools", JSON.stringify(remaining));
       }
@@ -572,7 +586,7 @@ export async function readSavedProject(projectId: string): Promise<{ doc: Projec
     const doc = parseProjectDoc(stored.doc);
     if (!doc) throw new Error("That project could not be read in this Pocketry version.");
     return { doc, name: stored.name };
-  }, true);
+  }, "read");
 }
 
 export async function openProjectFromLibrary(
@@ -608,23 +622,67 @@ export async function deleteProjectFromLibrary(
   });
 }
 
+function appendDraft(library: StoredProjectLibrary, projects: StoredProject[], doc: ProjectDoc, name: string) {
+  if (library.activeProjectId) throw new Error("The current project changed. Keep it open and try again.");
+  appendProject(projects, doc, name);
+}
+
+function appendProject(projects: StoredProject[], doc: ProjectDoc, name: string) {
+  if (projects.some(project => project.name.localeCompare(name, undefined, { sensitivity: "accent" }) === 0)) {
+    throw new ProjectNameConflictError(name);
+  }
+  const draft = parseProjectDoc(doc);
+  if (!draft) throw new Error("The draft could not be saved. Keep it open and download a backup.");
+  let id = makeProjectId();
+  while (projects.some(project => project.id === id)) id = makeProjectId();
+  const project = { id, name, updatedAt: new Date().toISOString(), doc: { ...draft, name } };
+  projects.push(project);
+  return project;
+}
+
+/** A retained visit has no live editor. Only append its named copy, leaving
+ * the working document, folder metadata and active autosave target alone. */
+export async function saveRetainedProject(doc: ProjectDoc): Promise<string> {
+  return mutateLibrary(async (library, tx) => {
+    const projects = [...library.projects];
+    const name = availableProjectName(cleanProjectName(doc.name ?? "Untitled project"), projects, "recovered");
+    appendProject(projects, doc, name);
+    tx.set(PROJECT_LIBRARY_KEY, { ...library, projects });
+    return name;
+  }, "append-recovery");
+}
+
+/** Resolve a stale editor without ever targeting an existing entry. The other
+ * tab may have left only a working draft, or its working copy may differ from
+ * the named version. Preserve that document too before moving the autosave ID. */
+export async function keepBothProjects(local: ProjectDoc): Promise<OpenedLibraryProject> {
+  return mutateLibrary(async (library, tx) => {
+    const projects = [...library.projects];
+    if (tx.current != null) {
+      const current = parseProjectDoc(tx.current);
+      if (!current) throw new Error("The other working copy could not be read. Download a backup of your edits.");
+      const active = projects.find(project => project.id === library.activeProjectId);
+      const saved = active && parseProjectDoc(active.doc);
+      if (!saved || restoredDocumentKey(saved) !== restoredDocumentKey(current)) {
+        const name = tx.folderDraft?.name ?? current.name ?? "Untitled project";
+        appendProject(projects, current, availableProjectName(cleanProjectName(name), projects, "recovered"));
+      }
+    }
+    const source = cleanProjectName(local.name ?? "Untitled project");
+    const name = availableProjectName(source, projects, "recovered");
+    const { doc, ...project } = appendProject(projects, local, name);
+    const next = { ...library, projects, activeProjectId: project.id };
+    tx.setMany([[CURRENT_PROJECT_KEY, doc], [PROJECT_LIBRARY_KEY, next]]);
+    return { doc, project, library: toSnapshot(next) };
+  }, "keep-both");
+}
+
 /** Replaces the working copy. Optionally save an unnamed draft to the library
  * in the same transaction: failure must leave the draft open and intact. */
 export async function startNewProject(doc: ProjectDoc, saveDraft?: { doc: ProjectDoc; name: string }): Promise<ProjectLibrarySnapshot> {
   return mutateLibrary(async (library, tx) => {
     const projects = [...library.projects];
-    if (saveDraft) {
-      if (library.activeProjectId) throw new Error("The current project changed. Keep it open and try again.");
-      const name = cleanProjectName(saveDraft.name);
-      if (projects.some(project => project.name.localeCompare(name, undefined, { sensitivity: "accent" }) === 0)) {
-        throw new ProjectNameConflictError(name);
-      }
-      const draft = parseProjectDoc(saveDraft.doc);
-      if (!draft) throw new Error("The draft could not be saved. Keep it open and download a backup.");
-      let id = makeProjectId();
-      while (projects.some(project => project.id === id)) id = makeProjectId();
-      projects.push({ id, name, updatedAt: new Date().toISOString(), doc: { ...draft, name } });
-    }
+    if (saveDraft) appendDraft(library, projects, saveDraft.doc, cleanProjectName(saveDraft.name));
     const next = { ...library, activeProjectId: null, projects };
     tx.setMany([[CURRENT_PROJECT_KEY, doc], [PROJECT_LIBRARY_KEY, next]]);
     return toSnapshot(next);
@@ -650,6 +708,25 @@ export async function prepareFolderSave(doc: ProjectDoc, requestId: string): Pro
   });
 }
 
+/** Rebind only an unchanged, named browser project. The original remains a
+ * separate library entry. Never replace a new draft or a pending folder save. */
+export function adoptBrowserCopy(sourceId: string, target: FolderDraft, copied: ProjectDoc): Promise<ProjectLibrarySnapshot> {
+  return mutateLibrary(async (library, tx) => {
+    const current = parseProjectDoc(tx.current);
+    const original = library.projects.find(project => project.id === sourceId);
+    const source = original && parseProjectDoc(original.doc);
+    if (!current || !original || !source || library.activeProjectId !== sourceId || tx.folderDraft || tx.folderSaveRequest ||
+        restoredDocumentKey({ ...current, name: original.name }) !== restoredDocumentKey({ ...copied, name: original.name }) ||
+        restoredDocumentKey({ ...source, name: original.name }) !== restoredDocumentKey({ ...copied, name: original.name })) {
+      throw new ProjectStorageConflictError();
+    }
+    const next = { ...library, activeProjectId: null };
+    tx.setWorkingCopy(current, target);
+    tx.set(PROJECT_LIBRARY_KEY, next);
+    return toSnapshot(next);
+  });
+}
+
 /** Open a folder revision as the working copy. */
 export async function saveFolderDraft(doc: ProjectDoc, target: FolderDraft): Promise<ProjectLibrarySnapshot> {
   return mutateLibrary(async (library, tx) => {
@@ -670,7 +747,7 @@ export async function advanceFolderDraft(target: FolderDraft, match: FolderDraft
     tx.setWorkingCopy(doc, target);
     if (library.activeProjectId) tx.set(PROJECT_LIBRARY_KEY, next);
     return toSnapshot(next);
-  }, false, {
+  }, "write", {
     otherwise: undefined,
     matches: tx => {
       if ("requestId" in match) return tx.folderSaveRequest === match.requestId;

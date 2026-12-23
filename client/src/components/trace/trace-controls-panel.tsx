@@ -62,7 +62,7 @@ import { cn } from "@/lib/utils";
 import { HelpHint } from "@/components/ui/help-hint";
 import { useToast } from "@/hooks/use-toast";
 import { useShapeLibrary } from "@/state/shape-library";
-import { hasPendingManualCalibration, useTrace } from "@/state/trace-store";
+import { hasPendingManualCalibration, useTrace, type TraceState } from "@/state/trace-store";
 
 import { CalibrationDownloads } from "./calibration-downloads";
 import { AutoCalibrationOptions } from "./auto-calibration-options";
@@ -88,7 +88,6 @@ export interface TraceControlsPanelProps {
   active?: boolean;
   settingsSectionRequest?: { id: string };
   onCanvasInteraction?: () => void;
-  onCorrectOutline?: () => void;
   onSmoothOutline?: () => void;
   onReplaceImage: () => void;
   onStartOver: () => void;
@@ -108,6 +107,19 @@ export interface TraceControlsPanelProps {
     template: TemplateVariant,
     usePaperScale?: boolean | Calibration,
   ) => void;
+}
+
+/** The result follows the current history entry through Undo and Redo.
+ * Older recovery drafts can have an outline without detection provenance. */
+export function outlineSummary(store: TraceState, calibrated: boolean, hasRegion: boolean): string {
+  if (!calibrated) return "Set scale";
+  if (store.processingTask === "detecting-outline") return "Detecting…";
+  if (!store.outline.length) return hasRegion ? "No outline" : "Select region";
+  const entry = store.history.stack[store.history.index];
+  if (entry?.label === "Import outline" || entry?.label === "Replace outline with import") return "Imported";
+  if (entry?.hasManualEdits) return "Edited";
+  if (entry?.hasManualEdits === false && store.rawOutline.length && store.detectedImageUrl === store.imageUrl && store.imageUrl) return "Detected";
+  return "Outline ready";
 }
 
 const TRACE_SETTINGS_SECTION_DETAILS = TRACE_WORKFLOW_SECTIONS;
@@ -131,7 +143,6 @@ export function TraceControlsPanel({
   connectedFolderName,
   onReprocess,
   onSmoothOutline,
-  onCorrectOutline,
   onDetectMarkers,
   onDetectPaperCorners,
   onApplyPerspective,
@@ -160,13 +171,15 @@ export function TraceControlsPanel({
     perspectiveCorrection,
     perspectiveOriginalImageUrl,
     region,
-    sensitivity,
     margin,
     processing,
   } = store;
   const { toast } = useToast();
   useEffect(() => {
     if (!active || !settingsSectionRequest) return;
+    // Output actions live directly in the workflow list. Leave the current
+    // properties in place when search focuses that group.
+    if (showSection && settingsSectionRequest.id === "trace-settings-output") return;
     if (showSection) showSection(settingsSectionRequest.id);
     else revealPanelSection(settingsSectionRequest.id, TRACE_SETTINGS_SECTION_DETAILS);
   }, [active, settingsSectionRequest, showSection]);
@@ -462,7 +475,7 @@ export function TraceControlsPanel({
 
   const manualScaleAction = (
     <Button
-      variant={store.mode === "calibrate" ? "default" : hasPageCorners ? "ghost" : "outline"}
+      variant={hasPageCorners ? "ghost" : "outline"}
       size="sm"
       className={cn(
         RESPONSIVE_PANEL_ACTION,
@@ -479,7 +492,7 @@ export function TraceControlsPanel({
       onClick={handleSetScale}
     >
       {store.mode === "calibrate"
-        ? "Placing ruler"
+        ? "Cancel ruler"
         : manualRulerPending
           ? "Redraw ruler"
           : pendingAutoCalibration
@@ -592,27 +605,26 @@ export function TraceControlsPanel({
           {!pendingAutoCalibration && !hasPageCorners && (
             <div className="space-y-3" data-testid="manual-scale-placement">
               {manualScaleAction}
-              {replacingRuler && <div className="space-y-1">
+              {replacingRuler && (calibration || manualRulerPending) && <div className="space-y-1">
                 {calibration && <p className="text-xs text-muted-foreground">Your current scale is kept until you confirm the new ruler.</p>}
-                <Button variant="outline" size="sm" className="w-full" onClick={() => dispatch({ type: "CANCEL_MANUAL_CALIBRATION" })}>
+                {manualRulerPending && <Button variant="outline" size="sm" className="w-full" onClick={() => dispatch({ type: "CANCEL_MANUAL_CALIBRATION" })}>
                   Cancel ruler
-                </Button>
+                </Button>}
               </div>}
 
               {store.mode === "calibrate" ? (
                 <div
-                  role="status"
                   data-testid="manual-scale-guidance"
-                  className="flex gap-2 rounded-md border border-rose-500/60 bg-rose-500/10 p-3 text-rose-900 ring-2 ring-rose-500/20 dark:text-rose-100"
+                  className="flex gap-2 rounded-md border border-border bg-muted/50 p-3"
                 >
                   <Scaling className="mt-0.5 h-4 w-4 shrink-0" />
                   <div className="space-y-1">
                     <p className="text-sm font-semibold">
-                      Set scale manually:
+                      Set scale manually
                     </p>
                     <p className="text-xs leading-relaxed">
-                      Select two points on the image that are a known distance
-                      apart. Zoom in first for more precise placement.
+                      Use a length you can measure, like the width of the tool.
+                      Zoom in for more precise placement.
                     </p>
                   </div>
                 </div>
@@ -620,7 +632,7 @@ export function TraceControlsPanel({
             </div>
           )}
 
-          {!pendingAutoCalibration && !hasPageCorners && (!calibration || calibrationSource === "manual" || replacingRuler) && (
+          {!pendingAutoCalibration && !hasPageCorners && (manualRulerPending || (calibrationSource === "manual" && !replacingRuler)) && (
             <div
               className={cn(
                 "space-y-1.5 rounded-md",
@@ -637,7 +649,7 @@ export function TraceControlsPanel({
                     "font-semibold text-amber-800 dark:text-amber-200",
                 )}
               >
-                Reference length (mm)
+                Distance between points (mm)
               </Label>
               <RulerLengthInput id="ruler-length" disabled={!hasImage} />
               {manualRulerPending ? (
@@ -645,8 +657,7 @@ export function TraceControlsPanel({
                   id="reference-length-guidance"
                   className="text-[11px] font-medium text-amber-800 dark:text-amber-200"
                 >
-                  Ruler placed. Enter its real length, then press Enter or
-                  Confirm scale.
+                  You can also press Enter to confirm.
                 </p>
               ) : null}
             </div>
@@ -837,17 +848,7 @@ export function TraceControlsPanel({
           title="Outline"
           icon={Settings2}
           tone="blue"
-          summary={
-            !scale.mmPerPx || reviewingScale
-              ? "Set scale first"
-              : !hasDetectionRegion
-                ? "Set region first"
-                : sensitivity === 128
-                  ? "Auto"
-                  : sensitivity < 128
-                    ? `+${128 - sensitivity}`
-                    : `${128 - sensitivity}`
-          }
+          summary={outlineSummary(store, !!scale.mmPerPx && !reviewingScale, hasDetectionRegion)}
           defaultOpen={
             guidedSection === "detection" ||
             (guidedSection === null &&
@@ -859,7 +860,7 @@ export function TraceControlsPanel({
           className="scroll-mt-16"
           disabled={!scale.mmPerPx || !hasDetectionRegion || reviewingScale}
         >
-          <TraceDetectionControls onCorrectOutline={onCorrectOutline && (() => { onCorrectOutline(); onCanvasInteraction(); })} onReprocess={onReprocess} outlineActions={<>
+          <TraceDetectionControls onReprocess={onReprocess} outlineActions={<>
           {hasOutline && <TraceSymmetryTool />}
           <div className="flex items-center gap-1">
           <Button variant="outline" size="sm" className="min-w-0 flex-1"

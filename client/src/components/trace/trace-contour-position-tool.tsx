@@ -66,7 +66,7 @@ function ContourTool({ resize }: { resize: boolean }): JSX.Element {
     </div>
     {resizeHint && <p className="text-xs text-muted-foreground">{resizeHint}</p>}
     <Dialog open={session !== null} onOpenChange={open => { if (!open) setSession(null); }}>
-      {session && <DialogContent className="max-w-4xl gap-3 p-4 sm:p-6" onEscapeKeyDown={event => {
+      {session && <DialogContent className="trace-contour-dialog max-w-4xl gap-3 p-4 sm:p-6" onEscapeKeyDown={event => {
         if (cancelDrag.current) { event.preventDefault(); cancelDrag.current(); }
       }}>
         <ContourEditor resize={resize} title={title} resizeHint={resizeHint} session={session} onClose={() => setSession(null)} cancelDrag={cancelDrag} />

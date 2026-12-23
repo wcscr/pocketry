@@ -176,6 +176,10 @@ vi.mock("@/lib/project/persist", () => ({
   readProjectOverview: vi.fn(async () => ({ doc: null, activeProjectId: null })),
   loadProjectLibrary: vi.fn(async () => ({ activeProjectId: null, projects: [] })),
   saveProjectDoc: vi.fn(async () => true),
+  saveProjectDocResult: vi.fn(async (doc: ProjectDoc, id: string | null) =>
+    await ProjectPersistence.saveProjectDoc(doc, id) ? { success: true } : { success: false, error: new Error("Save failed") }),
+  keepBothProjects: vi.fn(),
+  saveRetainedProject: vi.fn(),
   prepareFolderSave: vi.fn(async () => {}),
   advanceFolderDraft: vi.fn(async () => ({ activeProjectId: null, projects: [] })),
   saveFolderDraft: vi.fn(async () => ({ activeProjectId: null, projects: [] })),
@@ -311,6 +315,9 @@ beforeEach(() => {
   binGeometryMock.hasStackingRim = true;
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(null);
   vi.mocked(ProjectPersistence.saveProjectDoc).mockResolvedValue(true);
+  vi.mocked(ProjectPersistence.keepBothProjects).mockReset();
+  vi.mocked(ProjectPersistence.saveRetainedProject).mockReset();
+  vi.mocked(ProjectPersistence.saveProjectDocResult).mockReset();
   vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({
     activeProjectId: null,
     projects: [],
@@ -350,6 +357,14 @@ function renderPage(options: { mobile?: boolean; experimental?: boolean; resizeO
     </PanelProvider>,
     options,
   );
+}
+
+async function readExportHint(label: string) {
+  const hint = document.querySelector<HTMLButtonElement>(`[role="dialog"] button[aria-label="About ${label}"]`)!;
+  await React.act(async () => hint.click());
+  const text = document.querySelector('[role="tooltip"]')!.textContent;
+  React.act(() => hint.click());
+  return text;
 }
 
 function openSettingsSection(
@@ -416,7 +431,7 @@ function jigDialogButton(label: string): HTMLButtonElement {
 function openMobileProperties() {
   const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === text)!;
   if (!document.querySelector('.mobile-adjustment-tray')) React.act(() => button('Adjust').click());
-  React.act(() => button('All properties').click());
+  React.act(() => button('All settings').click());
 }
 
 function toolButton(container: HTMLElement, label: string) {
@@ -473,7 +488,7 @@ const browseSamples = async (container: HTMLElement) => {
   openSettingsSection(container, "project");
   await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-manage-library"]')!.click());
   openLibrarySettings();
-  await React.act(async () => sampleButton("Sample Library").click());
+  await React.act(async () => sampleButton("Open a sample").click());
 };
 
 const pocketFieldCases = [
@@ -511,6 +526,7 @@ export {
   render,
   renderPage,
   openSettingsSection,
+  readExportHint,
   openConstructionGroup,
   setBinInterior,
   openUltim8Setup,

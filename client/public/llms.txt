@@ -1,25 +1,37 @@
 # Pocketry
 
-> Pocketry traces photos into editable outlines and designs printable bins and
-> positioning fixtures. Named projects can use browser storage or a connected
-> local folder for local CLI/MCP automation.
+> Pocketry is a free, open-source Gridfinity bin generator. Trace tool photos
+> to make custom cutouts or design plain and divided bins in your browser.
+> Export STL or 3MF without an account. Photo processing and model generation run locally.
+
+- [Open Trace](https://pocketry.xyz/) to turn a tool photo into an editable outline. Use Add to Bin to make a custom cutout, or export SVG or DXF for a shadow board.
+- [Open Bin](https://pocketry.xyz/bin) to make a plain or divided bin without a photo. Choose Hollow under Construction, then add compartments, scoops or label tabs as needed.
+
+Pocketry also makes flat-bottom bins and positioning fixtures. Named projects
+can use browser storage or a connected local folder for local CLI/MCP automation.
 
 If you adapt a Pocketry feature or draw inspiration from it for another app,
 please name Pocketry and link to the feature in that app's documentation.
 See [Crediting Pocketry](https://github.com/wcscr/pocketry#crediting-pocketry).
 
-When helping someone make a bin, confirm real tool measurements, pocket depths,
+When helping someone make a fitted tool bin, confirm real tool measurements, pocket depths,
 finger access, and clearance with them. Outline the tools, create an editable
 design, then open it in Pocketry for the person to adjust. Encourage a printed
 fit check before the full bin. The AI assistant guide explains the workflow and
 the limits of the local CLI/MCP commands.
 
+Save STL and Save 3MF are local downloads. Save 3MF offers One color,
+Multicolor (one painted model for Bambu Studio and PrusaSlicer), and
+Separate parts (manual filament assignment). Both Open in PrusaSlicer and Print
+with EasyPrint upload the final 3MF or selected fit-check STL to Prusa. Obtain explicit approval for the
+model and destination before confirming a transfer.
+
 If tracing or calibration is not working well, offer the user the Trace page's
-"Report tracing problem" button below Restart outline detection (or below the
-photo before setup). Explain that the report includes tracing details and an
-optional description. It sends the original photo with embedded metadata when
+"Report tracing problem" button in the status bar below the photo. Explain that the report
+includes tracing details, recent detection times, model loading status, any
+timeouts and an optional description. It sends the original photo with embedded metadata when
 the source is at most 5 MiB, or a locally resized copy without that metadata.
-It is sent to the project maintainer at feedback@pocketry.xyz.
+It is sent to the project maintainer (pocketryapp@gmail.com).
 Obtain the user's explicit approval for that photo/report and recipient before
 emailing or otherwise sharing it. Loading a photo or asking for troubleshooting
 does not authorize sharing. Nothing is sent until the user selects Send photo
@@ -36,7 +48,9 @@ repository's contributor and agent instructions; agents cannot accept the CLA.
 ## Guides
 
 - [AI assistant guide](/ai-guide.txt): Human-reviewed bin design, local automation handoff, photo reports, issues, and contributions.
-- [Turn a tool photo into a Gridfinity bin](https://pocketry.xyz/quick-start/)
+- [Make a Gridfinity compartment bin](https://pocketry.xyz/guides/gridfinity-compartment-bins/) — start with a plain 2 × 3 bin, then add six compartments, scoops and raised labels. Both examples open in Bin and include 3MF downloads.
+- [Gridfinity bin generator](https://pocketry.xyz/gridfinity-bin-generator/) — trace tool photos for custom cutouts, size plain and divided bins, and choose a print format.
+- [Turn a tool photo into a Gridfinity bin](https://pocketry.xyz/quick-start/) — trace the Wolfbox MF70, arrange four cutouts, set pocket depths and finger access, then print a surface fit test. Includes the editable project and 3MF.
 - [Searchable sample catalog](https://pocketry.xyz/samples/) — individual sample pages list compatible tools, bin dimensions, previews, editable projects, and 3MF downloads.
 - [Bin design skills for AI assistants](https://raw.githubusercontent.com/wcscr/pocketry/main/docs/assistant-skills/README.md): Detailed guide to photos, tracing, depths, clearance, finger access, layout, and compartments, packaged as a Claude skill, ChatGPT GPT, and Gemini Gem.
 - [Connected project folders](https://raw.githubusercontent.com/wcscr/pocketry/main/docs/library-folder.md): Local storage and opening a saved design in Pocketry.

@@ -10001,6 +10001,1632 @@
           "borderWidthMm": 0.95
         }
       }
+    },
+    {
+      "id": "pocketry-sample-craftsman-hex-key-sets",
+      "name": "Craftsman Hex Key Sets",
+      "updatedAt": "2026-12-18T20:00:00.000Z",
+      "doc": {
+        "schemaVersion": 70,
+        "shapes": [
+          {
+            "id": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+            "name": "Craftsman Allen Wrenches",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -9.194779887837328,
+                    "y": 57.40352513262155
+                  },
+                  {
+                    "x": -14.0174972291979,
+                    "y": 30.10744615797998
+                  },
+                  {
+                    "x": -16.16582818858221,
+                    "y": -21.88081362187296
+                  },
+                  {
+                    "x": -12.50648871879173,
+                    "y": -55.278572015897325
+                  },
+                  {
+                    "x": -11.248097127168776,
+                    "y": -59.15397779841186
+                  },
+                  {
+                    "x": -7.365729713713094,
+                    "y": -61.583817290680244
+                  },
+                  {
+                    "x": 4.771655614471285,
+                    "y": -61.654422687935735
+                  },
+                  {
+                    "x": 8.189365114665918,
+                    "y": -58.840279733312215
+                  },
+                  {
+                    "x": 9.081706988131259,
+                    "y": -55.77890682135531
+                  },
+                  {
+                    "x": 15.188070003403112,
+                    "y": -22.408384784252007
+                  },
+                  {
+                    "x": 16.165828188582225,
+                    "y": 30.30299899169256
+                  },
+                  {
+                    "x": 12.84479049506129,
+                    "y": 58.333369200224354
+                  },
+                  {
+                    "x": 7.732123975291245,
+                    "y": 61.298263487831804
+                  },
+                  {
+                    "x": -4.946545091200562,
+                    "y": 61.65442268793575
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -16.16582818858221,
+              "minY": -61.654422687935735,
+              "maxX": 16.165828188582225,
+              "maxY": 61.65442268793575
+            },
+            "pointCount": 14,
+            "sourceMmPerPx": 0.30335249260960967,
+            "traceMarginMm": 0
+          }
+        ],
+        "spec": {
+          "gridX": 6,
+          "gridY": 5,
+          "gridPitch": "half",
+          "arbitrarySizeMm": null,
+          "footprint": {
+            "kind": "rectangle"
+          },
+          "heightUnits": 4.5,
+          "lip": "none",
+          "fill": "solid",
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "rows": 1,
+            "columns": 1,
+            "dividerThicknessMm": 1.2,
+            "scoop": false
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
+          "fillHeightPercent": 95,
+          "adjustFixedPocketDepths": true,
+          "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
+          "magnetHoles": false,
+          "magnetCrushRibs": false,
+          "screwHoles": false,
+          "labelTab": null,
+          "textColor": "#E8783D",
+          "surfaceTexts": [
+            {
+              "id": "sample-craftsman-hex-key-sets-sae",
+              "name": "SAE set",
+              "text": "SAE",
+              "position": {
+                "x": -48.9,
+                "y": 16.9
+              },
+              "font": "helvetiker",
+              "sizeMm": 5,
+              "heightMm": 2,
+              "rotationDeg": 180
+            },
+            {
+              "id": "sample-craftsman-hex-key-sets-metric",
+              "name": "Metric set",
+              "text": "Metric",
+              "position": {
+                "x": -48.5,
+                "y": -16.1
+              },
+              "font": "helvetiker",
+              "sizeMm": 5,
+              "heightMm": 2,
+              "rotationDeg": 180
+            },
+            {
+              "id": "sample-craftsman-hex-key-sets-torx",
+              "name": "Star (Torx) set",
+              "text": "*",
+              "position": {
+                "x": -55.4,
+                "y": -47.4
+              },
+              "font": "helvetiker",
+              "sizeMm": 6.6,
+              "heightMm": 2,
+              "rotationDeg": 180
+            }
+          ]
+        },
+        "cutouts": [
+          {
+            "id": "cutout-dc2e3bab-e533-42cc-8062-447ba14d6a2b-0fk70m",
+            "shapeId": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+            "position": {
+              "x": 0.13276998263141948,
+              "y": 33.87803503710332
+            },
+            "rotationDeg": -88.40613616055393,
+            "mirrored": false,
+            "scaleX": 0.9742773346511308,
+            "scaleY": 0.9650564777998106,
+            "aspectRatioLocked": false,
+            "depth": {
+              "mode": "remaining",
+              "floorThicknessMm": 7
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 1,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2.8,
+            "fingerHoles": []
+          },
+          {
+            "id": "e2c7ee92-1187-4dac-9bd3-c13e3ef2280a",
+            "shapeId": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+            "name": "Craftsman Allen Wrenches (copy)",
+            "position": {
+              "x": 0.13276998263141948,
+              "y": 0.11830006853099476
+            },
+            "rotationDeg": -88.40613616055393,
+            "mirrored": false,
+            "scaleX": 0.9742773346511308,
+            "scaleY": 0.9650564777998106,
+            "aspectRatioLocked": false,
+            "depth": {
+              "mode": "remaining",
+              "floorThicknessMm": 7
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 1,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2.8,
+            "fingerHoles": []
+          },
+          {
+            "id": "0325e569-2b41-44ae-bfac-0c3b100da55c",
+            "shapeId": "dc2e3bab-e533-42cc-8062-447ba14d6a2b",
+            "name": "Craftsman Allen Wrenches (copy 2)",
+            "position": {
+              "x": 0.13276998263141948,
+              "y": -33.64143490004133
+            },
+            "rotationDeg": -88.40613616055393,
+            "mirrored": false,
+            "scaleX": 0.9742773346511308,
+            "scaleY": 0.9650564777998106,
+            "aspectRatioLocked": false,
+            "depth": {
+              "mode": "remaining",
+              "floorThicknessMm": 7
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 1,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2.8,
+            "fingerHoles": []
+          }
+        ],
+        "fingerHoles": [],
+        "name": "Craftsman Hex Key Sets",
+        "keepBinSize": false,
+        "materials": {
+          "binColor": "#303238",
+          "pocketFloorColor": "#E8783D",
+          "stackingRimColor": "#E8783D",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": true,
+          "colorStackingRim": true,
+          "colorDividerTops": false,
+          "colorSubBinLabelFrontEdges": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
+        }
+      }
+    },
+    {
+      "id": "pocketry-sample-ultim8-accessory-bin",
+      "name": "Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin",
+      "updatedAt": "2026-12-14T15:03:22.377Z",
+      "doc": {
+        "schemaVersion": 69,
+        "shapes": [
+          {
+            "id": "outline-l-50",
+            "name": "L fixtures · 5.0",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -42,
+                    "y": -42
+                  },
+                  {
+                    "x": 42,
+                    "y": -42
+                  },
+                  {
+                    "x": 42,
+                    "y": 42
+                  },
+                  {
+                    "x": -42,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -42,
+              "minY": -42,
+              "maxX": 42,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-5-5-50",
+            "name": "5/5 fixtures · 5.0",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-6-4-50",
+            "name": "6/4 fixtures · 5.0",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-7-3-50",
+            "name": "7/3 fixtures · 5.0",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-cam-50",
+            "name": "Cam locks · 5.0",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-l-24",
+            "name": "L fixtures · 2.4",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -42,
+                    "y": -42
+                  },
+                  {
+                    "x": 42,
+                    "y": -42
+                  },
+                  {
+                    "x": 42,
+                    "y": 42
+                  },
+                  {
+                    "x": -42,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -42,
+              "minY": -42,
+              "maxX": 42,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-5-5-24",
+            "name": "5/5 fixtures · 2.4",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-6-4-24",
+            "name": "6/4 fixtures · 2.4",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-7-3-24",
+            "name": "7/3 fixtures · 2.4",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-cam-24",
+            "name": "Cam locks · 2.4",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": -42
+                  },
+                  {
+                    "x": 22.5,
+                    "y": 42
+                  },
+                  {
+                    "x": -22.5,
+                    "y": 42
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -22.5,
+              "minY": -42,
+              "maxX": 22.5,
+              "maxY": 42
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-clips",
+            "name": "Spring clips",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -56,
+                    "y": -19
+                  },
+                  {
+                    "x": 56,
+                    "y": -19
+                  },
+                  {
+                    "x": 56,
+                    "y": 19
+                  },
+                  {
+                    "x": -56,
+                    "y": 19
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -56,
+              "minY": -19,
+              "maxX": 56,
+              "maxY": 19
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-plates",
+            "name": "Backing plates",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -40,
+                    "y": -19
+                  },
+                  {
+                    "x": 40,
+                    "y": -19
+                  },
+                  {
+                    "x": 40,
+                    "y": 19
+                  },
+                  {
+                    "x": -40,
+                    "y": 19
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -40,
+              "minY": -19,
+              "maxX": 40,
+              "maxY": 19
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          },
+          {
+            "id": "outline-magnets",
+            "name": "Magnets",
+            "outlineMm": [
+              {
+                "outer": [
+                  {
+                    "x": -40,
+                    "y": -19
+                  },
+                  {
+                    "x": 40,
+                    "y": -19
+                  },
+                  {
+                    "x": 40,
+                    "y": 19
+                  },
+                  {
+                    "x": -40,
+                    "y": 19
+                  }
+                ],
+                "holes": []
+              }
+            ],
+            "bboxMm": {
+              "minX": -40,
+              "minY": -19,
+              "maxX": 40,
+              "maxY": 19
+            },
+            "pointCount": 4,
+            "sourceMmPerPx": null,
+            "source": "basic-shape"
+          }
+        ],
+        "spec": {
+          "gridX": 14,
+          "gridY": 12,
+          "gridPitch": "half",
+          "arbitrarySizeMm": null,
+          "footprint": {
+            "kind": "rectangle"
+          },
+          "heightUnits": 6,
+          "lip": "standard",
+          "fill": "solid",
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "rows": 1,
+            "columns": 1,
+            "dividerThicknessMm": 1.2,
+            "scoop": false
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
+          "fillHeightPercent": 100,
+          "adjustFixedPocketDepths": true,
+          "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
+          "magnetHoles": false,
+          "magnetCrushRibs": false,
+          "screwHoles": false,
+          "labelTab": null,
+          "textColor": "#a6d9c0",
+          "surfaceTexts": [
+            {
+              "id": "label-l-50",
+              "name": "L fixtures · 5.0",
+              "text": "L 5.0",
+              "position": {
+                "x": -98,
+                "y": 114
+              },
+              "font": "sans-bold",
+              "sizeMm": 4.5,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-5-5-50",
+              "name": "5/5 fixtures · 5.0",
+              "text": "5/5 5.0",
+              "position": {
+                "x": -29.5,
+                "y": 114
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-6-4-50",
+              "name": "6/4 fixtures · 5.0",
+              "text": "6/4 5.0",
+              "position": {
+                "x": 19.5,
+                "y": 114
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-7-3-50",
+              "name": "7/3 fixtures · 5.0",
+              "text": "7/3 5.0",
+              "position": {
+                "x": 68.5,
+                "y": 114
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-cam-50",
+              "name": "Cam locks · 5.0",
+              "text": "CAM 5.0",
+              "position": {
+                "x": 117.5,
+                "y": 114
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-l-24",
+              "name": "L fixtures · 2.4",
+              "text": "L 2.4",
+              "position": {
+                "x": -98,
+                "y": 19
+              },
+              "font": "sans-bold",
+              "sizeMm": 4.5,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-5-5-24",
+              "name": "5/5 fixtures · 2.4",
+              "text": "5/5 2.4",
+              "position": {
+                "x": -29.5,
+                "y": 19
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-6-4-24",
+              "name": "6/4 fixtures · 2.4",
+              "text": "6/4 2.4",
+              "position": {
+                "x": 19.5,
+                "y": 19
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-7-3-24",
+              "name": "7/3 fixtures · 2.4",
+              "text": "7/3 2.4",
+              "position": {
+                "x": 68.5,
+                "y": 19
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-cam-24",
+              "name": "Cam locks · 2.4",
+              "text": "CAM 2.4",
+              "position": {
+                "x": 117.5,
+                "y": 19
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-clips",
+              "name": "Spring clips",
+              "text": "CLIPS",
+              "position": {
+                "x": -84,
+                "y": -76
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-plates",
+              "name": "Backing plates",
+              "text": "PLATES",
+              "position": {
+                "x": 16,
+                "y": -76
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            },
+            {
+              "id": "label-magnets",
+              "name": "Magnets",
+              "text": "MAGNETS",
+              "position": {
+                "x": 100,
+                "y": -76
+              },
+              "font": "sans-bold",
+              "sizeMm": 4,
+              "heightMm": 0.4,
+              "rotationDeg": 0
+            }
+          ]
+        },
+        "cutouts": [
+          {
+            "id": "l-50",
+            "shapeId": "outline-l-50",
+            "name": "L fixtures · 5.0",
+            "position": {
+              "x": -98,
+              "y": 67
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 33.5
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "5-5-50",
+            "shapeId": "outline-5-5-50",
+            "name": "5/5 fixtures · 5.0",
+            "position": {
+              "x": -29.5,
+              "y": 67
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 28
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "6-4-50",
+            "shapeId": "outline-6-4-50",
+            "name": "6/4 fixtures · 5.0",
+            "position": {
+              "x": 19.5,
+              "y": 67
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 28
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "7-3-50",
+            "shapeId": "outline-7-3-50",
+            "name": "7/3 fixtures · 5.0",
+            "position": {
+              "x": 68.5,
+              "y": 67
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 28
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "cam-50",
+            "shapeId": "outline-cam-50",
+            "name": "Cam locks · 5.0",
+            "position": {
+              "x": 117.5,
+              "y": 67
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 28
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "l-24",
+            "shapeId": "outline-l-24",
+            "name": "L fixtures · 2.4",
+            "position": {
+              "x": -98,
+              "y": -28
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 25
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "5-5-24",
+            "shapeId": "outline-5-5-24",
+            "name": "5/5 fixtures · 2.4",
+            "position": {
+              "x": -29.5,
+              "y": -28
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 22
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "6-4-24",
+            "shapeId": "outline-6-4-24",
+            "name": "6/4 fixtures · 2.4",
+            "position": {
+              "x": 19.5,
+              "y": -28
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 22
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "7-3-24",
+            "shapeId": "outline-7-3-24",
+            "name": "7/3 fixtures · 2.4",
+            "position": {
+              "x": 68.5,
+              "y": -28
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 22
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "cam-24",
+            "shapeId": "outline-cam-24",
+            "name": "Cam locks · 2.4",
+            "position": {
+              "x": 117.5,
+              "y": -28
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 22
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "clips",
+            "shapeId": "outline-clips",
+            "name": "Spring clips",
+            "position": {
+              "x": -84,
+              "y": -100
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 22
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "plates",
+            "shapeId": "outline-plates",
+            "name": "Backing plates",
+            "position": {
+              "x": 16,
+              "y": -100
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 22
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          },
+          {
+            "id": "magnets",
+            "shapeId": "outline-magnets",
+            "name": "Magnets",
+            "position": {
+              "x": 100,
+              "y": -100
+            },
+            "rotationDeg": 0,
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 22
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 3,
+            "topFilletMm": 1,
+            "bottomFilletMm": 2,
+            "fingerHoles": []
+          }
+        ],
+        "fingerHoles": [
+          {
+            "id": "finger-scoop-5.0-1",
+            "name": "finger scoop 5.0 1",
+            "center": {
+              "x": -54,
+              "y": 67
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-5.0-2",
+            "name": "finger scoop 5.0 2",
+            "center": {
+              "x": -5,
+              "y": 67
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-5.0-3",
+            "name": "finger scoop 5.0 3",
+            "center": {
+              "x": 44,
+              "y": 67
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-5.0-4",
+            "name": "finger scoop 5.0 4",
+            "center": {
+              "x": 93,
+              "y": 67
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-2.4-1",
+            "name": "finger scoop 2.4 1",
+            "center": {
+              "x": -54,
+              "y": -28
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-2.4-2",
+            "name": "finger scoop 2.4 2",
+            "center": {
+              "x": -5,
+              "y": -28
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-2.4-3",
+            "name": "finger scoop 2.4 3",
+            "center": {
+              "x": 44,
+              "y": -28
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-2.4-4",
+            "name": "finger scoop 2.4 4",
+            "center": {
+              "x": 93,
+              "y": -28
+            },
+            "diameterMm": 35.77708763999664,
+            "depthMm": 10,
+            "topFilletMm": 5,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-accessories-1",
+            "name": "finger scoop accessories 1",
+            "center": {
+              "x": -26,
+              "y": -100
+            },
+            "diameterMm": 24,
+            "depthMm": 10,
+            "topFilletMm": 3,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          },
+          {
+            "id": "finger-scoop-accessories-2",
+            "name": "finger scoop accessories 2",
+            "center": {
+              "x": 58,
+              "y": -100
+            },
+            "diameterMm": 24,
+            "depthMm": 10,
+            "topFilletMm": 3,
+            "bottomFilletMm": 0,
+            "cornerRoundMm": 0,
+            "lengthMm": 6,
+            "rotationDeg": 0,
+            "slotEnds": "flat",
+            "kind": "flat-ended-scoop"
+          }
+        ],
+        "name": "Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin",
+        "keepBinSize": true,
+        "materials": {
+          "binColor": "#000000",
+          "pocketFloorColor": "#a6d9c0",
+          "stackingRimColor": "#a6d9c0",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": true,
+          "colorStackingRim": true,
+          "colorDividerTops": false,
+          "colorSubBinLabelFrontEdges": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
+        }
+      }
+    },
+    {
+      "id": "pocketry-sample-plain-bin",
+      "name": "Plain open bin",
+      "updatedAt": "2026-12-18T13:53:39.455Z",
+      "doc": {
+        "schemaVersion": 70,
+        "shapes": [],
+        "spec": {
+          "gridX": 2,
+          "gridY": 3,
+          "gridPitch": "full",
+          "arbitrarySizeMm": null,
+          "footprint": {
+            "kind": "rectangle"
+          },
+          "heightUnits": 4,
+          "lip": "standard",
+          "fill": "none",
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "rows": 1,
+            "columns": 1,
+            "dividerThicknessMm": 1.2,
+            "scoop": false
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
+          "fillHeightPercent": 100,
+          "adjustFixedPocketDepths": false,
+          "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
+          "magnetHoles": false,
+          "magnetCrushRibs": false,
+          "screwHoles": false,
+          "labelTab": null,
+          "textColor": null,
+          "surfaceTexts": []
+        },
+        "cutouts": [],
+        "fingerHoles": [],
+        "name": "Plain open bin",
+        "materials": {
+          "binColor": "#75aaba",
+          "pocketFloorColor": "#000000",
+          "stackingRimColor": "#000000",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": false,
+          "colorStackingRim": false,
+          "colorDividerTops": false,
+          "colorSubBinLabelFrontEdges": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
+        },
+        "designedWith": {
+          "name": "Pocketry",
+          "version": "1.47.2"
+        }
+      }
+    },
+    {
+      "id": "pocketry-sample-six-compartment-bin",
+      "name": "Six-compartment screw bin",
+      "updatedAt": "2026-12-18T13:53:39.457Z",
+      "doc": {
+        "schemaVersion": 70,
+        "shapes": [],
+        "spec": {
+          "gridX": 2,
+          "gridY": 3,
+          "gridPitch": "full",
+          "arbitrarySizeMm": null,
+          "footprint": {
+            "kind": "rectangle"
+          },
+          "heightUnits": 4,
+          "lip": "standard",
+          "fill": "none",
+          "bottomFilletRadiusMm": 0,
+          "compartments": {
+            "enabled": true,
+            "rows": 2,
+            "columns": 3,
+            "dividerThicknessMm": 1.2,
+            "scoop": true
+          },
+          "wallThicknessMm": null,
+          "wallSlant": null,
+          "fillHeightPercent": 100,
+          "adjustFixedPocketDepths": false,
+          "flatBottom": false,
+          "autoFlatBottom": false,
+          "pegBottom": null,
+          "magnetHoles": false,
+          "magnetCrushRibs": false,
+          "screwHoles": false,
+          "labelTab": {
+            "wall": "north",
+            "autoWall": true,
+            "scope": "compartments",
+            "recessMm": 0.5,
+            "frontRim": true,
+            "edge": null,
+            "width": "full"
+          },
+          "textColor": "#252d38",
+          "surfaceTexts": [
+            {
+              "id": "size-M2",
+              "text": "M2",
+              "position": {
+                "x": -26.773980278970757,
+                "y": -8.05
+              },
+              "surface": "label-tab",
+              "font": "helvetiker-bold",
+              "sizeMm": 5,
+              "heightMm": 0.5,
+              "rotationDeg": 0
+            },
+            {
+              "id": "size-M2-5",
+              "text": "M2.5",
+              "position": {
+                "x": -6.217248937900877e-15,
+                "y": -8.049999999999997
+              },
+              "surface": "label-tab",
+              "font": "helvetiker-bold",
+              "sizeMm": 5,
+              "heightMm": 0.5,
+              "rotationDeg": 0
+            },
+            {
+              "id": "size-M3",
+              "text": "M3",
+              "position": {
+                "x": 26.77360286498061,
+                "y": -8.05
+              },
+              "surface": "label-tab",
+              "font": "helvetiker-bold",
+              "sizeMm": 5,
+              "heightMm": 0.5,
+              "rotationDeg": 0
+            },
+            {
+              "id": "size-M4",
+              "text": "M4",
+              "position": {
+                "x": -26.772517506735685,
+                "y": 53.52499999999999
+              },
+              "surface": "label-tab",
+              "font": "helvetiker-bold",
+              "sizeMm": 5,
+              "heightMm": 0.5,
+              "rotationDeg": 0
+            },
+            {
+              "id": "size-M5",
+              "text": "M5",
+              "position": {
+                "x": -1.7763568394002505e-15,
+                "y": 53.524097840703696
+              },
+              "surface": "label-tab",
+              "font": "helvetiker-bold",
+              "sizeMm": 5,
+              "heightMm": 0.5,
+              "rotationDeg": 0
+            },
+            {
+              "id": "size-M6",
+              "text": "M6",
+              "position": {
+                "x": 26.774999999999995,
+                "y": 53.523093824712646
+              },
+              "surface": "label-tab",
+              "font": "helvetiker-bold",
+              "sizeMm": 5,
+              "heightMm": 0.5,
+              "rotationDeg": 0
+            }
+          ]
+        },
+        "cutouts": [],
+        "fingerHoles": [],
+        "name": "Six-compartment screw bin",
+        "materials": {
+          "binColor": "#ff842d",
+          "pocketFloorColor": "#000000",
+          "stackingRimColor": "#000000",
+          "labelBackgroundColor": null,
+          "labelBackgroundThicknessMm": 0.6,
+          "colorPocketFloors": false,
+          "colorStackingRim": false,
+          "colorDividerTops": false,
+          "colorSubBinLabelFrontEdges": false,
+          "pocketFloorThicknessMm": 0.6,
+          "stackingRimThicknessMm": 1.25,
+          "borderWidthMm": 0.95
+        },
+        "designedWith": {
+          "name": "Pocketry",
+          "version": "1.47.2"
+        }
+      }
     }
   ]
 }

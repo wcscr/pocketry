@@ -1,12 +1,12 @@
 # Reporting a tracing problem
 
 With a photo loaded on the **Trace** page, choose **Report tracing problem**
-below **Restart outline detection** in the Outline controls. Before scale or region
-setup, the same button appears below the photo. No account or successful outline
+in the status bar below the photo. When space is limited, look for the speech
+bubble with an exclamation mark. No account or successful outline
 is required.
 
 The dialog warns that the photo will be sent via email to the project maintainer
-at **feedback@pocketry.xyz**. Review the original-photo preview for personal or
+(**pocketryapp@gmail.com**). Review the original-photo preview for personal or
 sensitive content. Add an optional description and reply email, then choose **Send photo report**.
 This submits the report privately through a Cloudflare Pages form to the fixed
 maintainer inbox. Nothing is sent until the visitor selects Send. The form
@@ -33,7 +33,19 @@ The email has two attachments:
   working image transforms, calibration, region, detection settings/corrections,
   and current and raw outlines. Coordinates describe the working image.
 
-The report captures the trace when the dialog opens. It contains no other
+The dialog captures the trace when it opens. On Send, `trace.detectionAttempts`
+includes up to three recent attempts for this photo revision. Switching to
+Color contrast keeps the previous attempt available. Each records the requested
+and effective method, input dimensions, elapsed milliseconds, last stage,
+outcome, and any extension, retry, fallback or error code. A verified model
+passed the size and SHA-256 checks. The browser may have served it from cache.
+Reused means the worker already had the network or its edge map. A model
+timeout during the request or body read is distinct from a processing timeout
+after verification. The optional coarse pass has its own model status.
+
+These diagnostics stay in page memory until you change photos, change the photo
+coordinates or leave Trace. They are only shared if you send a report.
+The report contains no other
 projects, browser storage, console logs, or page URL. Preparing it changes neither
 the trace nor its undo history. Choosing another photo resets the dialog.
 The form sends the report through Cloudflare only after the user submits it.

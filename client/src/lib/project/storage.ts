@@ -8,7 +8,7 @@ export interface ProjectStorageSnapshot { current: unknown; library: unknown }
 
 export class ProjectStorageConflictError extends Error {
   constructor() {
-    super("Projects changed in another tab. Download a backup of your edits, then reload this tab before continuing. The other tab's saved work has been kept.");
+    super("Projects changed in another tab. Choose Keep both to save your edits as a separate project in this browser.");
     this.name = "ProjectStorageConflictError";
   }
 }

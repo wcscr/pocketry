@@ -5,6 +5,13 @@ server, or [host without Docker](#without-docker) using Node or an existing stat
 web host. All options keep designs in each browser; there is no account system,
 upload API, database, shared library, or server-side project storage.
 
+**Save STL** and **Save 3MF** are local downloads. The optional **Open in PrusaSlicer**
+and **Print with EasyPrint** actions both ask before sending the printable 3MF or fit-check STL
+directly from the browser to [Prusa](https://slicer.printables.com/developers/import).
+No proxy, API key or Pocketry server configuration is needed. If you restrict
+outbound requests with a Content Security Policy, allow `https://slicer.printables.com`
+in `connect-src` for transfers. Local downloads still work when transfers are blocked.
+
 ## With Docker
 
 The container serves the built app with Nginx. Node and Vite are build tools only.
@@ -67,7 +74,7 @@ shell to choose another port. It is a local development service, not a LAN host.
 
 Alternatively, copy the **contents of `dist/public`** to an existing static web
 host. Node is then needed only for building. Serve the app at a hostname's root,
-serve `/quick-start/` and `/samples/` from their static `index.html` files,
+serve `/gridfinity-bin-generator/`, `/guides/gridfinity-compartment-bins/`, `/quick-start/` and `/samples/` from their static `index.html` files,
 route app URLs such as `/bin`, `/ultim8`, and `/help/ultim8` to `index.html`, return 404 for `/api` and missing
 assets, and serve JavaScript/CSS/WebAssembly with their correct MIME types
 (`application/wasm` for `.wasm`). Keep `LICENSE.txt` and `NOTICE.txt` with the app.
@@ -105,7 +112,7 @@ not the development server or an unchanged Node production server.
 ## Where designs are saved
 
 Drafts, Trace recovery data, and Browser storage projects live **in the browser**,
-primarily in IndexedDB. In a supported browser, experimental Local folder storage
+primarily in IndexedDB. In a supported browser, Local folder storage
 can keep named projects in a [connected folder](library-folder.md) on the user's
 device. The hosting server stores none of them. There is no shared online library
 or automatic synchronization between users, browsers, or devices.
@@ -133,9 +140,9 @@ browser settings). This works even when Docker runs on another computer. No host
 folder mount or server write permission is needed; the selected project is read
 by the browser, not uploaded to the container.
 
-1. In Bin, use **Project → Export project** for an editable `.pocketry.json`
+1. In Bin, use **Project → Download editable backup** for a `.pocketry.json`
    backup of the current design. Do this separately for an unnamed draft.
-2. Open **Library → Export library** to download all named projects. An unnamed
+2. Open **Library → Settings → Export library** to download all named projects. An unnamed
    draft is not included; save it to Library first or export it separately.
 3. Keep the downloaded files somewhere backed up, such as your normal document
    backup location. STL, 3MF, SVG, and DXF exports are useful outputs but do not
@@ -144,11 +151,11 @@ by the browser, not uploaded to the container.
    **Import project** for a project file, or **Library → Import library** for a
    library backup. Confirm the restored design before deleting the original.
 
-The Trace workspace's automatic recovery copy is browser-local too. In Trace's export dialog, select
-**Also download editable project (.pocketry.json)** to keep an editable outline.
-That outline backup does not preserve the complete Trace workspace or original
-photo; retain the photo separately. An unnamed Trace draft is not included in a
-library export.
+Trace keeps its automatic recovery copy in this browser. To save a calibrated
+outline as an editable project, choose **Export Tool Outline → JSON**. This
+downloads a single `.pocketry.json` file that opens in Bin. Keep the original
+photo separately. The file omits the full Trace workspace, and library exports
+exclude unnamed Trace drafts.
 
 ## Docker upgrades
 
@@ -196,7 +203,7 @@ are copied from the build stage. `/api` requests return 404; direct links to
 hashed assets can be cached across page loads.
 
 For issues or recommendations about a self-hosted installation, email the
-maintainer at [feedback@pocketry.xyz](mailto:feedback@pocketry.xyz). Include your
+maintainer at [pocketryapp@gmail.com](mailto:pocketryapp@gmail.com). Include your
 Pocketry version, browser, and what you were trying to do. Review any attachments
 for private information before sending.
 

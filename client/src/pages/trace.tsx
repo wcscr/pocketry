@@ -1,28 +1,30 @@
+import { highlightTool } from "@/components/layout/tool-search";
+import { resolveTool } from "@/components/layout/tool-index";
+import { createDetectionLog } from "@/lib/detect/diagnostics";
 import type { DetectionSettings } from "@/components/trace/trace-detection-controls";
-import type { DetectionHint } from "@shared/geometry/detection-hints";
 import { affineHomography, composeHomography, inverseHomography, workingToPhoto } from "@shared/geometry/projective";
 import { ContourMenuProvider } from "@/components/trace/contour-context-menu";
 import { useLocation } from "wouter";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { mmPerPixel, type Calibration } from "@shared/geometry/scale";
 import type { Rect, Ring } from "@shared/geometry/types";
 
 import { usePanelState } from "@/components/layout/panel-context";
-import { StartDesignActions } from "@/components/layout/start-design-actions";
 import { TraceEditingWorkspace } from "@/components/trace/trace-editing-workspace";
 import { useExperimentalFeatures } from "@/state/experimental-features";
 import { TraceHandoffOptions, useTraceHandoff } from "@/components/trace/trace-handoff";
 import { MobileTraceActions } from "@/components/trace/mobile-trace-actions";
-import { useFolderLibrary, useLibraryStorage } from "@/hooks/use-folder-library";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useProjectLibrary } from "@/state/project-library";
+import { useWorkspaceViewport } from "@/hooks/use-workspace-viewport";
 import { ToastAction } from "@/components/ui/toast";
-import { TraceCanvas, type OutlineToolRequest } from "@/components/trace/trace-canvas";
+import { TraceCanvas, type SmoothOutlineRequest } from "@/components/trace/trace-canvas";
+import { ManualScalePrompt } from "@/components/trace/manual-scale-prompt";
 import { TracePhotoBoundsControl } from "@/components/trace/trace-photo-bounds-control";
 import { TracePhotoReport } from "@/components/trace/trace-photo-report";
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
 import { referenceStripFromRulerLength } from "@/lib/calibrate/reference-strip";
-import { TraceExportOptions } from "@/components/trace/trace-export-options";
+import { TraceExportOptions, type TraceExportFormat } from "@/components/trace/trace-export-options";
 import { TraceControlsPanel } from "@/components/trace/trace-controls-panel";
 import { ExportConfirmationDialog } from "@/components/gridfinity/export-confirmation-dialog";
 import {
@@ -39,6 +41,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogHeader,
+  DialogTrigger,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -46,7 +49,8 @@ import { outlineBounds } from "@/lib/geometry/outline";
 import { FileUpload } from "@/components/ui/file-upload";
 import { tracePhotoError } from "@/lib/trace-photo";
 import { Button } from "@/components/ui/button";
-import { HelpHint } from "@/components/ui/help-hint";
+import { MobileCanvasOverlayContext } from "@/components/layout/mobile-canvas-overlay";
+import { TraceReview, selectionContacts, type EdgeFocusRequest } from "@/components/trace/trace-review";
 import { useToast } from "@/hooks/use-toast";
 import { autoCalibrate, type AutoCalibrationResult } from "@/lib/calibrate/auto-calibrate";
 import { detectPaperCorners } from "@/lib/calibrate/paper-corners";
@@ -65,6 +69,7 @@ import {
 } from "@/lib/calibrate/template";
 import { downloadBlob } from "@/lib/download";
 import { exportFilePart } from "@/lib/project/export";
+import { serializeProjectFile } from "@shared/gridfinity/project";
 import { projectFromTrace } from "@/lib/project/trace-export";
 import { generateDXF } from "@/lib/export/dxf";
 import { exportScale } from "@/lib/export/scale";
@@ -118,12 +123,12 @@ function TraceWorkspace(): JSX.Element {
   }, [store.draftSaveStatus]);
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const { panelOpen, setPanelOpen, setSampleLibraryRequested } = usePanelState();
-  const isMobile = useIsMobile();
+  const { panelOpen, setPanelOpen, setSampleLibraryRequested, registerTraceEntry, focusPhotoRequested, setFocusPhotoRequested } = usePanelState();
+  const { phone: isMobile, width, height } = useWorkspaceViewport();
+  const sideActions = isMobile && width >= 560 && width > height && height < 600;
   const { enabled: advancedEditing, inspectorEnabled, straightRunTolerance } = useExperimentalFeatures();
-  const [preferredLibraryStorage] = useLibraryStorage();
-  const usingLocalFolder = advancedEditing && preferredLibraryStorage === "folder";
-  const folderLibrary = useFolderLibrary(usingLocalFolder);
+  const { storage: [libraryStorage], folderLibrary } = useProjectLibrary();
+  const usingLocalFolder = libraryStorage === "folder";
   const workflowLayout = inspectorEnabled && !isMobile;
   const editingOutline = store.outline.length > 0 && (store.mode === "edit" || store.mode === "remove");
   useEffect(() => {
@@ -132,12 +137,30 @@ function TraceWorkspace(): JSX.Element {
   }, [isMobile, editingOutline, setPanelOpen]);
   const handoff = useTraceHandoff(() => setPanelOpen(!isMobile));
   const [settingsSectionRequest, setSettingsSectionRequest] = useState<{ id: string }>();
-  const [outlineToolRequest, setOutlineToolRequest] = useState<OutlineToolRequest>();
-  const requestOutlineTool = (tool: OutlineToolRequest["tool"]) => {
+  const { searchTarget, setSearchTarget, setSearchContext } = usePanelState();
+  const photo = !!store.imageUrl;
+  const outline = store.outline.length > 0;
+  const scaled = !!store.calibration && !store.pendingAutoCalibration && !hasPendingManualCalibration(store);
+  const region = !!store.region && store.region.width > 5 && store.region.height > 5;
+  useEffect(() => { setSearchContext({ photo, scaled, region, outline }); }, [photo, scaled, region, outline, setSearchContext]);
+  useEffect(() => {
+    if (searchTarget?.area !== "Trace" || store.draftSaveStatus === "loading") return;
+    const target = resolveTool(searchTarget, { photo, scaled, region, outline });
+    if (target.hint && target !== searchTarget && target.label !== "Photo") toast({ title: target.hint });
+    const id = target.section ? `trace-settings-${target.section}` : undefined;
+    if (id) {
+      setSettingsSectionRequest({ id });
+      setPanelOpen(true);
+    } else setPanelOpen(false);
+    setSearchTarget(undefined);
+    highlightTool(target.focus ?? id!, id);
+  }, [searchTarget, photo, scaled, region, outline, store.draftSaveStatus, setSearchTarget, setPanelOpen, toast]);
+  const [smoothOutlineRequest, setSmoothOutlineRequest] = useState<SmoothOutlineRequest>();
+  const requestSmoothOutline = () => {
     if (!advancedEditing) return;
     store.detectedOutlineReview.close();
     dispatch({ type: "SET_MODE", mode: "pan" });
-    setOutlineToolRequest({ tool, sourceRevision: store.sourceRevision });
+    setSmoothOutlineRequest({ sourceRevision: store.sourceRevision });
   };
   const openSettings = (id: string) => {
     setSettingsSectionRequest({ id });
@@ -155,31 +178,54 @@ function TraceWorkspace(): JSX.Element {
   }, [store.calibration, store.outline.length, store.region, dispatch, isMobile, setPanelOpen]);
 
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const photoTarget = useRef<HTMLDivElement>(null);
+  const restoring = store.draftSaveStatus === "loading";
+  useEffect(() => {
+    registerTraceEntry(store.imageUrl ? "continue" : restoring || !photoInputRef.current ? null : () => photoInputRef.current?.click());
+    return () => registerTraceEntry(null);
+  }, [store.imageUrl, restoring, registerTraceEntry]);
+  useEffect(() => {
+    if (!focusPhotoRequested || restoring) return;
+    if (!store.imageUrl) photoTarget.current?.querySelector<HTMLElement>('[role="button"]')?.focus();
+    setFocusPhotoRequested(false);
+  }, [focusPhotoRequested, restoring, store.imageUrl, setFocusPhotoRequested]);
+  const detectionLog = useMemo(() => createDetectionLog(), [store.sourceRevision]);
+  const [detectionChoice, setDetectionChoice] = useState<{
+    sourceRevision: number;
+    reason: "slow" | "download" | "processing";
+    proceed: () => void;
+    tryColor?: () => void;
+  } | null>(null);
   const detectionRequest = useRef(0);
   const detectionAbort = useRef<AbortController | null>(null);
-  const brushDetection = useRef<AbortController | null>(null);
-  useEffect(() => { if (!advancedEditing) brushDetection.current?.abort(); }, [advancedEditing]);
-  useEffect(() => () => detectionAbort.current?.abort(), [store.sourceRevision]);
+  useEffect(() => {
+    setDetectionChoice(null);
+    return () => detectionAbort.current?.abort();
+  }, [store.sourceRevision]);
+  const cancelDetection = () => {
+    setDetectionChoice(null);
+    detectionRequest.current += 1;
+    detectionAbort.current?.abort();
+    detectionAbort.current = null;
+    dispatch({ type: "SET_PROCESSING", processing: false });
+  };
   const [uploadOpen, setUploadOpen] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  // The choice lasts for one dialog. Keep it out of the saved Trace draft.
+  const [exportFormat, setExportFormat] = useState<TraceExportFormat | null>(null);
   const [perspectiveReplacement, setPerspectiveReplacement] = useState<{
     proposal: PerspectiveProposal; template: TemplateVariant; scale: boolean | Calibration; sourceRevision: number;
   } | null>(null);
   const [photoReplacement, setPhotoReplacement] = useState<{
     imageUrl: string; fileName: string; imageSize: { width: number; height: number }; sourceRevision: number; selectionRevision: number;
   } | null>(null);
-  const calibrationNotice = useRef<{ dismiss: () => void } | null>(null);
+  const [scaleNotice, setScaleNotice] = useState<{ title: string; description: string }>();
   useEffect(() => {
-    if (!store.pendingAutoCalibration) {
-      calibrationNotice.current?.dismiss();
-      calibrationNotice.current = null;
-    }
+    if (!store.pendingAutoCalibration) setScaleNotice(undefined);
   }, [store.pendingAutoCalibration]);
   useEffect(() => () => {
     fileSelectionRevisionRef.current += 1;
     recoveryWaiters.current.splice(0).forEach(resolve => resolve());
-    calibrationNotice.current?.dismiss();
   }, []);
   const startOver = () => {
     fileSelectionRevisionRef.current += 1;
@@ -221,7 +267,9 @@ function TraceWorkspace(): JSX.Element {
     }
   }, [source, dispatch, toast]);
 
-  const [estimatedEdgeFocusRequest, setEstimatedEdgeFocusRequest] = useState(0);
+  const [hintSlot, setHintSlot] = useState<HTMLDivElement | null>(null);
+  const [estimatedEdgeFocusRequest, setEstimatedEdgeFocusRequest] = useState<EdgeFocusRequest>();
+  const cropEdges = useMemo(() => selectionContacts(store), [store.history, store.region]);
 
   const notice = useCallback(
     (title: string, description: string) => {
@@ -230,7 +278,8 @@ function TraceWorkspace(): JSX.Element {
     [toast],
   );
 
-  const runDetection = useCallback(async (settings?: DetectionSettings & { hints?: DetectionHint[] }, requestedRegion?: Rect) => {
+  const runDetection = useCallback(async function run(settings?: DetectionSettings,
+    requestedRegion?: Rect, switched = false): Promise<void> {
     if (source.status !== "ready") return;
 
     // Tool detection is deliberately gated on an explicit region. Image load
@@ -243,13 +292,16 @@ function TraceWorkspace(): JSX.Element {
         : null;
     if (!region) return;
 
-    const hints = advancedEditing && !requestedRegion && !settings?.restart ? settings?.hints ?? store.detectionHints : [];
+    setDetectionChoice(null);
     const request = ++detectionRequest.current;
     detectionAbort.current?.abort();
     const controller = new AbortController();
     detectionAbort.current = controller;
-    brushDetection.current = settings?.hints !== undefined || hints.length > 0 ? controller : null;
     const sourceRevision = store.sourceRevision;
+    const current = () => !controller.signal.aborted && request === detectionRequest.current &&
+      latestStore.current.sourceRevision === sourceRevision;
+    let attempt: ReturnType<typeof detectionLog.start> | undefined;
+    let tryColor: (() => void) | undefined;
     const requestedBoundary = settings?.boundary ?? store.boundaryMethod;
     const includeInteriorHoles = settings?.includeInteriorHoles ?? store.includeInteriorHoles;
     const detectionSettings = { boundaryMethod: requestedBoundary, includeInteriorHoles,
@@ -260,7 +312,7 @@ function TraceWorkspace(): JSX.Element {
     try {
       const candidateFrame = requestedBoundary !== "color" ? await getToolDetectionFrame(region, controller.signal) : null;
       const initialPixels = candidateFrame?.imageData ?? getImageData(region);
-      if (!initialPixels || request !== detectionRequest.current || latestStore.current.sourceRevision !== sourceRevision || controller.signal.aborted) return;
+      if (!initialPixels || !current()) return;
       // Re-read the current photo, including any rotation/perspective warp.
       // This also works after draft recovery or choosing a manual/paper scale;
       // the carrier footprint is independent of the accepted scale ruler.
@@ -288,7 +340,7 @@ function TraceWorkspace(): JSX.Element {
       } catch {
         // Optional reference recognition must not disable ordinary tracing.
       }
-      if (controller.signal.aborted || request !== detectionRequest.current || latestStore.current.sourceRevision !== sourceRevision) return;
+      if (!current()) return;
       const boundary = requestedBoundary === "auto"
         ? !includeInteriorHoles && hasWhitePaperBackground(initialPixels, recognizedSheet) ? "teed" : "color"
         : requestedBoundary;
@@ -299,7 +351,28 @@ function TraceWorkspace(): JSX.Element {
       // a template correction with nothing rotated or straightened since. v2 and v3 sheets share
       // their markers, so the photo itself says whose text areas apply.
       const sheetInk = rectifiedSheetInkRegions(store.perspectiveCorrection, store.imageRotation === 0 && !store.imageAlignment, wholeSheet);
+      attempt = detectionLog.start(requestedBoundary, boundary, imageData, settings?.highDetail);
+      const activeAttempt = attempt;
+      controller.signal.addEventListener("abort", () => activeAttempt.finish("cancelled"), { once: true });
+      if (boundary === "teed") {
+        tryColor = () => {
+          if (!current()) return;
+          activeAttempt.finish("switched");
+          // Re-enter with the same region and marks, sampling the working photo
+          // just like the manual Color contrast control. The new run aborts this one.
+          void run({ ...settings, sensitivity: detectionSettings.sensitivity, includeInteriorHoles,
+            boundary: "color", highDetail: false }, requestedRegion, true);
+        };
+      }
       const result = await processImage(imageData, {
+        onSlow: extend => {
+          if (!current()) return;
+          setDetectionChoice(extend ? { sourceRevision, reason: "slow", tryColor, proceed: () => {
+            if (!current() || !extend()) return;
+            activeAttempt.extend();
+            setDetectionChoice(null);
+          } } : null);
+        },
         autoCleanup: true,
         straightRunToleranceMm: straightRunTolerance,
         smoothBoundary: true,
@@ -312,17 +385,20 @@ function TraceWorkspace(): JSX.Element {
         margin: store.margin,
         calibration: store.calibration,
         detect: {
-          boundary, hints, highDetail: settings?.highDetail,
+          boundary, highDetail: settings?.highDetail, onStage: attempt.record,
           signal: controller.signal,
           occlusions,
           sensitivity: detectionSettings.sensitivity,
           tolerancePx: detectionSettings.tolerancePx,
           smoothing: detectionSettings.smoothing,
         },
-        onNotice: notice,
+        // The persistent edge review replaces a toast that would cover it.
+        onNotice: (title, description, kind) => {
+          if (current() && kind !== "estimated-edge") notice(title, description);
+        },
       });
 
-      if (controller.signal.aborted || request !== detectionRequest.current || latestStore.current.sourceRevision !== sourceRevision) return;
+      if (!current()) return;
       if (settings?.highDetail && !result.outline.length) throw new Error("High detail found no outline in this region.");
       dispatch({
         type: "DETECTED",
@@ -334,27 +410,40 @@ function TraceWorkspace(): JSX.Element {
         autoSimplification: result.autoSimplification,
         refinementBase: result.refinementBase,
         estimatedEdgeRegions: result.estimatedEdgeRegions,
-        detectionHints: hints,
         settings: detectionSettings,
         label: settings?.highDetail ? "High-detail outline" : settings?.restart ? requestedBoundary !== store.boundaryMethod ? "Change detection method" : "Restart outline detection"
-          : settings?.hints ? hints.length ? "Correct outline" : "Clear corrections" : undefined,
+          : undefined,
         svg: result.svg,
         region,
       });
+      attempt.finish("completed");
+      if (switched && result.outline.length) notice("Review the Color contrast outline", "Check for gaps, missing parts and shadows before using the outline.");
       if (settings?.highDetail) notice("High-detail outline ready", "Use Undo to compare with your previous outline.");
       // The legacy fire-and-forget POST /api/images is gone (design doc:
       // "opt-in or removed"): nothing ever read the copies back, and silently
       // uploading every trace is the wrong default for local tooling.
     } catch (error) {
-      if (request !== detectionRequest.current || controller.signal.aborted || latestStore.current.sourceRevision !== sourceRevision) return;
+      if (!current()) return;
+      if (attempt && error instanceof Error && (error.name === "ModelTimeoutError" || error.name === "TimeoutError")) {
+        const download = error.name === "ModelTimeoutError";
+        attempt.record(download ? "model-timeout" : "processing-timeout");
+        attempt.finish("timed-out");
+        setDetectionChoice({ sourceRevision, reason: download ? "download" : "processing", tryColor,
+          proceed: () => { if (current()) void run(settings, requestedRegion, switched); } });
+        return;
+      }
+      attempt?.record("failed");
+      attempt?.finish("failed");
       toast({
         title: settings?.highDetail ? "Kept the previous outline" : "Tracing failed",
         description: error instanceof Error ? error.message : String(error),
         variant: "destructive",
       });
     } finally {
-      if (brushDetection.current === controller) brushDetection.current = null;
-      if (request === detectionRequest.current) dispatch({ type: "SET_PROCESSING", processing: false });
+      if (request === detectionRequest.current) {
+        if (controller.signal.aborted) setDetectionChoice(null);
+        dispatch({ type: "SET_PROCESSING", processing: false });
+      }
     }
     // `store.region` is read through a ref-free closure on purpose: the caller
     // decides when a region change should trigger a retrace.
@@ -372,14 +461,13 @@ function TraceWorkspace(): JSX.Element {
     store.sensitivity,
     store.includeInteriorHoles,
     store.boundaryMethod,
-    advancedEditing,
     straightRunTolerance,
-    store.detectionHints,
     store.editableCurves,
     store.perspectiveCorrection,
     store.imageRotation,
     store.imageAlignment,
     getToolDetectionFrame,
+    detectionLog,
     store.tolerancePx,
     store.smoothing,
     store.fileName,
@@ -498,18 +586,16 @@ function TraceWorkspace(): JSX.Element {
               ? "The measurement aid could not be calibrated, so Pocketry used the paper markers. " : "";
             // The Scale card already presents successful detection. Only surface
             // exceptional accuracy/fallback details, and clear them after choosing.
-            calibrationNotice.current?.dismiss();
+            setScaleNotice(undefined);
             if (solution.maxDeviation > SKEW_WARN_FRACTION) {
-              calibrationNotice.current = toast({
+              setScaleNotice({
                 title: "Scale detected — review carefully",
                 description: strip
                   ? `${summary}. Marker edge measurements differ by ${(solution.maxDeviation * 100).toFixed(1)}%. Small markers or camera tilt can cause this. Review the scale; for clearer markers, fill more of the photo with the tool and shoot straight down.`
                   : `${fallback}${summary}. Marker distances disagree by ${(solution.maxDeviation * 100).toFixed(1)}%. ${perspective ? "Perspective correction is available in Scale." : "Shoot straight down for accurate millimeters."}`,
-                className: "border-amber-500/50 bg-amber-50 text-amber-950 dark:bg-amber-950 dark:text-amber-100",
-                duration: 5000,
               });
             } else if (fallback) {
-              calibrationNotice.current = toast({ title: "Paper reference available", description: fallback });
+              setScaleNotice({ title: "Paper reference available", description: fallback });
             }
             break;
           }
@@ -823,36 +909,39 @@ function TraceWorkspace(): JSX.Element {
     }
   };
 
-  const handleExport = async (includeProject: boolean) => {
+  const handleExport = async (format: TraceExportFormat) => {
     if (hasPendingManualCalibration(store) || store.pendingAutoCalibration) {
       openSettings("trace-settings-scale");
       return;
     }
-    const { outline, imageSize, exportFormat, extrusionHeight, fileName, calibration, margin } = store;
+    const { outline, imageSize, extrusionHeight, fileName, calibration, margin } = store;
     if (outline.length === 0) {
       toast({ title: "Nothing to export", description: "Trace an image first.", variant: "destructive" });
       return;
     }
-    if (mmPerPixel(calibration) === null && exportFormat !== "svg") {
-      toast({ title: "Set scale before exporting", description: "STL and DXF need a physical scale. Set scale, or choose SVG to save image pixels.", variant: "destructive" });
+    if (mmPerPixel(calibration) === null && format !== "svg") {
+      toast({ title: "Set scale before exporting", description: "This format needs a physical scale. Set scale, or choose SVG to save image pixels.", variant: "destructive" });
       openSettings("trace-settings-scale");
       return;
     }
     const scale = exportScale(calibration, imageSize.height);
     const base = exportFilePart(fileName) || "outline";
-    const stem = `${exportFormat === "stl" ? "model" : "outline"}_${base}`;
+    const stem = `${format === "stl" ? "model" : "outline"}_${base}`;
 
     try {
+      if (format === "json") {
+        const project = projectFromTrace(outline, scale, fileName || "Traced outline", margin ?? 0, store.curves);
+        const backup = new Blob([JSON.stringify(serializeProjectFile(project), null, 2)], { type: "application/json" });
+        downloadBlob(backup, `${stem}.pocketry.json`);
+        toast({ title: "Saved", description: "Exported an editable Pocketry project." });
+        return;
+      }
       // Resample at the current calibration, which may have changed since editing.
       const sampled = store.curves ? sampleCurves(store.curves, CURVE_TOLERANCE_MM / (scale.mmPerPx ?? 0.1)) : outline;
-      // Capture the optional editable outline before asynchronous STL generation.
-      const backup = includeProject
-        ? new Blob([JSON.stringify(projectFromTrace(outline, scale, fileName || "Traced outline", margin ?? 0, store.curves), null, 2)], { type: "application/json" })
-        : null;
       const exportOutline = sampled.some(part => part.holes.length)
         ? await withKernel(kernel => traceMaterialOutline(kernel, sampled)) : sampled;
       let model: Blob;
-      if (exportFormat === "svg") {
+      if (format === "svg") {
         model = new Blob([generateOutlineSVG(exportOutline, {
           curves: outline.some(part => part.holes.length) ? undefined : store.curves,
           width: imageSize.width,
@@ -860,15 +949,14 @@ function TraceWorkspace(): JSX.Element {
           mmPerPx: scale.mmPerPx,
           calibration,
         })], { type: "image/svg+xml" });
-      } else if (exportFormat === "dxf") {
+      } else if (format === "dxf") {
         model = new Blob([generateDXF(exportOutline, scale)], { type: "application/dxf" });
       } else {
         const stl = await generateSTL(exportOutline, { heightMm: extrusionHeight, scale });
         model = new Blob([stl], { type: "application/octet-stream" });
       }
-      if (backup) downloadBlob(backup, `${stem}.pocketry.json`);
-      downloadBlob(model, `${stem}.${exportFormat}`);
-      toast({ title: "Saved", description: `Exported as ${exportFormat.toUpperCase()}${includeProject ? " with an editable outline project" : ""}.` });
+      downloadBlob(model, `${stem}.${format}`);
+      toast({ title: "Saved", description: `Exported as ${format.toUpperCase()}.` });
     } catch (error) {
       toast({
         title: "Export failed",
@@ -883,8 +971,7 @@ function TraceWorkspace(): JSX.Element {
       openSettings("trace-settings-scale");
       return;
     }
-    dispatch({ type: "SET_EXPORT_FORMAT", exportFormat: "svg" });
-    setExportDialogOpen(true);
+    setExportFormat("svg");
   };
   const exportMmPerPx = mmPerPixel(store.calibration);
   const exportBounds = outlineBounds(store.outline);
@@ -893,27 +980,93 @@ function TraceWorkspace(): JSX.Element {
     ? `${formatDimension((exportBounds.maxX - exportBounds.minX) * (exportMmPerPx ?? 1))} × ${formatDimension((exportBounds.maxY - exportBounds.minY) * (exportMmPerPx ?? 1))}` : "0 × 0";
   const scaleSource = store.calibrationSource === "sheet" ? "Paper template" : store.calibrationSource === "strip" ? "Measurement aid" : "Manual ruler";
   const exportDescription = exportMmPerPx === null
-    ? store.exportFormat === "svg" ? `Unscaled SVG outline: ${exportDimensions} image pixels. No physical size is defined.` : "The physical scale is no longer set. Set scale before downloading this format."
-    : `Outline size: ${exportDimensions} mm (width × height)${store.exportFormat === "stl" ? `; extrusion ${formatDimension(store.extrusionHeight)} mm` : ""}. Scale: ${scaleSource}. Verify a known tool dimension before printing.`;
+    ? exportFormat === "svg" ? `Unscaled SVG outline: ${exportDimensions} image pixels. No physical size is defined.` : "The physical scale is no longer set. Set scale before downloading this format."
+    : `Outline size: ${exportDimensions} mm (width × height)${exportFormat === "stl" ? `; extrusion ${formatDimension(store.extrusionHeight)} mm` : ""}. Scale: ${scaleSource}. Verify a known tool dimension before printing.`;
+
+  const focusEstimatedEdge = (request: EdgeFocusRequest) => {
+    // A closing dialog can outlive its photo or an asynchronous replacement.
+    const current = latestStore.current;
+    if (request.sourceRevision !== current.sourceRevision || request.outline !== current.outline || current.processing) return;
+    dispatch({ type: "SET_SHOW_FULL_PHOTO", show: true });
+    dispatch({ type: "SET_MODE", mode: request.mode });
+    setEstimatedEdgeFocusRequest(request);
+  };
+
+  const traceStatus = store.imageUrl && <div className="flex min-h-11 shrink-0 items-center justify-end border-t" data-testid="trace-status">
+    {store.processing && (
+      <div role="status" aria-live="polite" data-testid="trace-processing-status"
+        className="flex min-w-0 flex-1 items-center justify-between gap-2 bg-muted/60 px-2 text-xs">
+        <span>{processingTaskLabel(store.processingTask)}</span>
+        {store.processingTask === "detecting-outline" && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-11 px-2.5 text-xs"
+            data-testid="button-cancel-trace-processing"
+            onClick={cancelDetection}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
+    )}
+    {!store.processing && store.pendingAutoCalibration && scaleNotice && <Dialog>
+      <DialogTrigger asChild>
+        <Button className="min-h-11 min-w-0 flex-1 whitespace-normal bg-amber-500/10 px-2 text-xs leading-tight hover:bg-amber-500/20" variant="ghost">
+          {scaleNotice.title}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{scaleNotice.title}</DialogTitle>
+          <DialogDescription>{scaleNotice.description}</DialogDescription>
+        </DialogHeader>
+      </DialogContent>
+    </Dialog>}
+    {!store.processing && !store.pendingAutoCalibration && <TraceReview key={`review-${store.sourceRevision}`} sides={cropEdges} onFocus={focusEstimatedEdge} />}
+    <div ref={setHintSlot} className="shrink-0 empty:hidden" data-testid="workflow-hint-slot" />
+    <TracePhotoReport key={store.sourceRevision} getAttempts={detectionLog.snapshot} compact={sideActions || store.processing || !!scaleNotice || cropEdges.length > 0 || store.estimatedEdgeRegions.length > 0} />
+  </div>;
 
   const dropzone = (
     <FileUpload onFileSelected={handleFileSelected} onFileRejected={handleFileRejected}
-      className="flex min-h-64 w-full flex-1 flex-col items-center justify-center" />
+      className="flex min-h-52 w-full flex-1 flex-col items-center justify-center p-4" />
   );
 
   return (
     <ContourMenuProvider onProperties={() => openSettings("trace-settings-detect")} onEdit={showCanvas}>
-      {exportDialogOpen && (
+      {detectionChoice?.sourceRevision === store.sourceRevision && (
+        <AlertDialog open onOpenChange={open => { if (!open) cancelDetection(); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{detectionChoice.reason === "slow" ? "Still tracing the outline" :
+                detectionChoice.reason === "download" ? "Tool edges download timed out" : "Tracing timed out"}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {detectionChoice.reason === "slow" ? "You can wait up to 90 more seconds for processing." :
+                  detectionChoice.reason === "download" ? "Check your connection before trying again." :
+                  "The detector reached its time limit. You can try again."}
+                {detectionChoice.tryColor && detectionChoice.reason === "slow" && " The model download has a separate time limit."}
+                {detectionChoice.tryColor && " Tool edges usually gives a more accurate outline on light paper. Color contrast keeps your scale and selection but may miss parts of the tool."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel className="min-h-11">Cancel</AlertDialogCancel>
+              {detectionChoice.tryColor && <Button className="min-h-11" variant="outline" onClick={detectionChoice.tryColor}>Try Color contrast</Button>}
+              <Button className="min-h-11" onClick={detectionChoice.proceed}>
+                {detectionChoice.reason === "slow" ? "Keep waiting" : "Try again"}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+      {exportFormat && (
         <ExportConfirmationDialog
           title="Export Tool Outline"
           description={exportDescription}
-          confirmLabel={exportMmPerPx === null && store.exportFormat !== "svg" ? "Set scale" : `Download ${store.exportFormat.toUpperCase()}${exportMmPerPx === null ? " (pixels)" : ""}`}
-          backupDescription="Reopen this calibrated outline as an editable pocket in Bin."
-          backupDisabledReason={mmPerPixel(store.calibration) === null ? "Set the scale to include an editable Pocketry project." : undefined}
-          onCancel={() => setExportDialogOpen(false)}
-          onConfirm={(includeProject) => { setExportDialogOpen(false); void handleExport(includeProject); }}
+          confirmLabel={exportMmPerPx === null && exportFormat !== "svg" ? "Set scale" : `Download ${exportFormat.toUpperCase()}${exportMmPerPx === null ? " (pixels)" : ""}`}
+          onCancel={() => setExportFormat(null)}
+          onConfirm={() => { setExportFormat(null); void handleExport(exportFormat); }}
         >
-          <TraceExportOptions />
+          <TraceExportOptions exportFormat={exportFormat} onChange={setExportFormat} />
         </ExportConfirmationDialog>
       )}
       <AlertDialog open={perspectiveReplacement !== null && perspectiveReplacement.sourceRevision === store.sourceRevision}
@@ -947,34 +1100,37 @@ function TraceWorkspace(): JSX.Element {
 
       <TraceEditingWorkspace
         enabled={workflowLayout}
+        empty={!store.imageUrl}
         autoSaveId="tooltrace:trace"
+        controlsRequest={settingsSectionRequest?.id === "trace-settings-output" ? settingsSectionRequest : undefined}
         panelOpen={panelOpen}
         onPanelOpenChange={setPanelOpen}
         panelTitle="Trace controls"
         mobileActionsLayout="landscape-side"
-        mobileActions={<MobileTraceActions
-          onAddToBin={handoff.addToBin}
-          onExport={requestExport}
-          onSaveSvgToFolder={usingLocalFolder && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
-          saveSvgToFolderBusy={folderLibrary.busy}
-          addToBinReady={handoff.ready}
-          addToBinHint={<TraceHandoffOptions handoff={handoff} />}
-          onChoosePhoto={() => photoInputRef.current?.click()}
-          onStartOver={startOver}
-          onReprocess={(settings) => void runDetection(settings)}
-          onCorrectOutline={() => requestOutlineTool("correct")}
-          onOpenSettings={openSettings}
-          onDetectMarkers={() => void detectMarkers(true)}
-          onApplyPerspective={(proposal, template, scale) => void applyPerspective(proposal, template, scale)}
-        />}
+        mobileActions={<MobileCanvasOverlayContext.Provider value={hintSlot}>
+          {sideActions && <>{traceStatus}<TracePhotoBoundsControl /></>}
+          <MobileTraceActions
+            onAddToBin={handoff.addToBin}
+            onExport={requestExport}
+            onSaveSvgToFolder={usingLocalFolder && folderLibrary.folder && !folderLibrary.legacyFolder ? () => void handleSaveSvgToFolder() : undefined}
+            saveSvgToFolderBusy={folderLibrary.busy}
+            addToBinReady={handoff.ready}
+            addToBinHint={<TraceHandoffOptions handoff={handoff} />}
+            onChoosePhoto={() => photoInputRef.current?.click()}
+            onStartOver={startOver}
+            onReprocess={(settings) => void runDetection(settings)}
+            onOpenSettings={openSettings}
+            onDetectMarkers={() => void detectMarkers(true)}
+            onApplyPerspective={(proposal, template, scale) => void applyPerspective(proposal, template, scale)}
+          />
+        </MobileCanvasOverlayContext.Provider>}
         panel={
           <TraceControlsPanel
             handoff={handoff}
             active={workflowLayout || panelOpen}
             settingsSectionRequest={settingsSectionRequest}
             onCanvasInteraction={showCanvas}
-            onSmoothOutline={() => requestOutlineTool("smooth")}
-            onCorrectOutline={() => requestOutlineTool("correct")}
+            onSmoothOutline={requestSmoothOutline}
             onReplaceImage={() => photoInputRef.current?.click()}
             onStartOver={startOver}
             onRotateImage={handleRotateImage}
@@ -992,30 +1148,8 @@ function TraceWorkspace(): JSX.Element {
         }
         canvas={
           <div className="flex h-full min-h-0 flex-col">
-            <TracePhotoBoundsControl />
-            {store.processing && (
-              <div role="status" aria-live="polite" data-testid="trace-processing-status"
-                className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/60 px-3 py-1.5 text-xs">
-                <span>{processingTaskLabel(store.processingTask)}</span>
-                {store.processingTask === "detecting-outline" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 px-2.5 text-xs"
-                    data-testid="button-cancel-trace-processing"
-                    onClick={() => {
-                      detectionRequest.current += 1;
-                      detectionAbort.current?.abort();
-                      detectionAbort.current = null;
-                      brushDetection.current = null;
-                      dispatch({ type: "SET_PROCESSING", processing: false });
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            )}
+            {!sideActions && <TracePhotoBoundsControl />}
+            <ManualScalePrompt mobile={isMobile} />
             {photoError && <div role="alert" data-testid="trace-photo-error"
               className={`flex shrink-0 items-start gap-2 bg-destructive/10 px-3 py-2 text-sm ${isMobile ? "order-last border-t" : "border-b"}`}>
               <p className="min-w-0 flex-1">{photoError}</p>
@@ -1024,65 +1158,34 @@ function TraceWorkspace(): JSX.Element {
             {store.imageUrl && store.draftSaveStatus === "error" && <p role="status" data-testid="trace-save-error" className="shrink-0 border-b bg-destructive/10 px-3 py-2 text-sm text-destructive">
               Couldn’t save the trace draft. Keep this page open; your latest edits may not survive a refresh.
             </p>}
-            {store.estimatedEdgeRegions.length > 0 && <div role="status" data-testid="estimated-edge-notice"
-              className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-amber-500/10 px-3 py-2 text-xs">
-              <p className="min-w-0 flex-1">An edge hidden by the measurement aid is estimated. Review the contour in the amber area before using it.</p>
-              <Button variant="outline" size="sm" className="min-h-9" onClick={() => {
-                if (store.perspectiveCorrection?.paperBounds) dispatch({ type: "SET_SHOW_FULL_PHOTO", show: true });
-                setEstimatedEdgeFocusRequest(value => value + 1);
-              }}>Show estimated area</Button>
-              <Button variant="outline" size="sm" className="min-h-9" onClick={() => {
-                if (store.perspectiveCorrection?.paperBounds) dispatch({ type: "SET_SHOW_FULL_PHOTO", show: true });
-                dispatch({ type: "SET_MODE", mode: "edit" });
-                setEstimatedEdgeFocusRequest(value => value + 1);
-              }}>Edit this edge</Button>
-              <HelpHint label="repairing the estimated edge">Move points on the estimated edge to match the visible tool. The amber area remains an estimate after editing.</HelpHint>
-            </div>}
             <div className="relative min-h-0 flex-1">
                 <TraceCanvas
-                  outlineToolRequest={outlineToolRequest}
-                  onOutlineToolHandled={() => setOutlineToolRequest(undefined)}
-                  onCorrection={advancedEditing ? hints => void runDetection({ sensitivity: store.sensitivity, includeInteriorHoles: store.includeInteriorHoles, hints }) : undefined}
+                  smoothOutlineRequest={smoothOutlineRequest}
+                  onSmoothOutlineHandled={() => setSmoothOutlineRequest(undefined)}
+                  cropEdges={cropEdges}
                   estimatedEdgeFocusRequest={estimatedEdgeFocusRequest}
+                  onEstimatedEdgeFocusHandled={() => setEstimatedEdgeFocusRequest(undefined)}
                   onReprocess={(region) => void runDetection(undefined, region)}
                   emptyState={
-                    <div className="flex h-full min-h-[24rem] w-full flex-col gap-3 text-center">
-                      <div className="w-full max-w-2xl self-center">
-                        <StartDesignActions traceActive
-                          onTracePhoto={() => {
-                            showCanvas();
-                            photoInputRef.current?.click();
-                          }}
-                          onDesignBin={() => navigate("/bin")}
-                          onOpenSamples={() => {
-                            setSampleLibraryRequested(true);
-                            navigate("/bin");
-                          }} />
-                      </div>
-                      <details className="text-sm text-muted-foreground">
-                        <summary className="mx-auto w-fit cursor-pointer rounded px-2 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Photo &amp; scale tips</summary>
-                        <div className="space-y-3 pb-2 pt-1">
-                          <p>Put your tool on a plain, contrasting background and photograph it from above.</p>
-                          <div className="space-y-1">
-                            <p>Set the scale using:</p>
-                            <ul className="flex list-inside list-disc flex-wrap justify-center gap-x-4 gap-y-1">
-                              <li>A measurement</li>
-                              <li>The corners of a sheet of paper</li>
-                              <li>A calibration sheet or aid (optional)</li>
-                            </ul>
-                          </div>
-                          <CalibrationDownloads />
-                        </div>
-                      </details>
+                    <div ref={photoTarget} className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-3 text-center text-sm">
                       {(store.draftSaveStatus === "loading" || store.draftSaveStatus === "error") && <p role="status" className={`text-sm ${store.draftSaveStatus === "error" ? "text-destructive" : "text-muted-foreground"}`}>
                         {store.draftSaveStatus === "loading" ? "Restoring trace draft…" : "Couldn’t restore the saved trace. Choose a photo to start again."}
                       </p>}
                       {dropzone}
+                      <p className="text-muted-foreground">Photograph your tool from above on a plain, contrasting background. Include a known measurement or a calibration sheet to set the scale.</p>
+                      <CalibrationDownloads />
+                      <div className="flex flex-wrap justify-center gap-x-2 border-t">
+                        <Button variant="link" className="min-h-11 px-2" onClick={() => navigate("/bin")}>Design a Bin</Button>
+                        <Button variant="link" className="min-h-11 px-2" onClick={() => {
+                          setSampleLibraryRequested(true);
+                          navigate("/bin");
+                        }}>Open Sample Projects</Button>
+                      </div>
                     </div>
                   }
                 />
             </div>
-            <TracePhotoReport key={store.sourceRevision} />
+            {!sideActions && traceStatus}
           </div>
         }
       />

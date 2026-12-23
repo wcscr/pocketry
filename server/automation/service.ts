@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { INITIAL_BIN_SPEC } from "../../client/src/state/bin-store";
+import { INITIAL_BIN_SPEC } from "../../shared/gridfinity/types";
 import { applyProjectEditBatch } from "../../client/src/state/project-edit-batch";
 import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
 import { importSvgShape } from "../../client/src/lib/geometry/svg-import";
@@ -33,7 +33,7 @@ import { surfaceFitCheckStyleSchema } from "../../shared/gridfinity/fit-check";
 import { labelTabSurfaces, labelTabWritingArea } from "../../shared/gridfinity/label-tab-surfaces";
 import { renderProjectLayoutSvg } from "../../shared/gridfinity/layout-svg";
 import type { AutomationModelFormat, FitCheckExportOptions } from "./export-worker";
-import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, type ProjectDoc } from "../../shared/gridfinity/project";
+import { PROJECT_SCHEMA_VERSION, serializeProjectDoc, serializeProjectFile, type ProjectDoc } from "../../shared/gridfinity/project";
 import { MAX_PROJECT_EDITS, projectEditSchema, svgRefSchema, type ProjectEdit } from "../../shared/gridfinity/project-edits";
 import { projectLayoutIssues } from "../../shared/gridfinity/project-validation";
 import { activeSnapLabelFace, activeSnapLabelSettings, snapLabelTabKeys } from "../../shared/gridfinity/snap-label";
@@ -46,9 +46,10 @@ import {
   projectIdSchema, projectNameSchema, readFolderProject, requestIdSchema, revisionIdSchema,
 } from "../../shared/project-library/format";
 import { ConnectedLibrary, type RequestOutcome } from "../../shared/project-library/library";
-import { MAX_CACHED_OVERLAYS, MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
+import { type ArtifactLabel, MAX_CACHED_OVERLAYS, MAX_STAGED_PLANS, MAX_STAGED_PLANS_TOTAL_BYTES } from "../project-library/node-folder";
 import type { TraceContourEdit } from "./contour-edits";
 import { MAX_CONTOUR_EDITS, MAX_CONTOUR_HOLES, MAX_CONTOUR_SHAPES, MAX_CONTOUR_VERTICES, withinContourInputBudget } from "./contour-budget";
+import { extractProvenanceMeta } from "./trace-provenance";
 import { withMcpImages } from "./mcp-images";
 import type {
   CalibrationOverride,
@@ -77,10 +78,20 @@ export const TRACE_TIMEOUT_MS = 60_000;
 const MAX_LAYOUT_OBJECTS = 256;
 const MAX_LAYOUT_OBB_SHAPE_POINTS = 1024;
 const MAX_LAYOUT_OBB_TOTAL_POINTS = 4096;
+const AUTO_PHOTO_SCAN_MAX_FILES = 32;
+const AUTO_PHOTO_SCAN_MAX_BYTES = 64 * 1024 * 1024;
 
 type ArtifactExtension = "3mf" | "stl" | "svg" | "pocketry.json" | "png" | "jpg";
+const EXPORT_FORMAT_TAGS: Partial<Record<AutomationModelFormat | "layout-svg" | "backup", string>> = {
+  "fit-check-stl": "fit-check",
+  "layout-svg": "layout",
+  "3mf-multicolor": "multicolor",
+  "3mf-bambu": "bambu",
+  "3mf-prusa": "prusa",
+};
+
 export interface AutomationArtifacts {
-  write(extension: ArtifactExtension, bytes: Uint8Array): Promise<string>;
+  write(extension: ArtifactExtension, bytes: Uint8Array, label?: ArtifactLabel): Promise<string>;
   writeOverlay?(extension: "png" | "jpg", bytes: Uint8Array, signal?: AbortSignal): Promise<string>;
   remove?(artifactPath: string): Promise<void>;
   model(project: ProjectDoc, format: AutomationModelFormat, signal: AbortSignal, fitCheck?: FitCheckExportOptions): Promise<Uint8Array>;
@@ -352,7 +363,7 @@ const previewSvgBinInput = z.strictObject({
 
 const WINDOWS_RESERVED_NAME_RE = /^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9]) *(?:\.|$)/;
 const RESERVED_POCKETRY_PREFIX_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-/;
-const EXPORTED_OVERLAY_PHOTO_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-[eE][xX][pP][oO][rR][tT]-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$/;
+const EXPORTED_OVERLAY_PHOTO_RE = /^[pP][oO][cC][kK][eE][tT][rR][yY]-[eE][xX][pP][oO][rR][tT]-(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,46}[a-zA-Z0-9])?-)?[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$/;
 
 const photoRefSchema = z.string()
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,120}\.(?:[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP])$/, "Expected a single photo filename without paths.")
@@ -1124,6 +1135,7 @@ export class AutomationService {
           checkCancellation(signal);
         }
         let photoBytes: Uint8Array | undefined;
+        let resolvedPhotoRef: string | undefined = photoRef;
         if (photoRef) {
           if (!this.workspace.readPhoto) {
             throw new LibraryError("storage", "Photo overlay rendering requires a connected local library folder.");
@@ -1131,7 +1143,34 @@ export class AutomationService {
           const loaded = await this.workspace.readPhoto(photoRef, TRACE_PHOTO_MAX_BYTES);
           photoBytes = loaded.bytes;
           checkCancellation(signal);
+        } else if (svgText && !calibrationOverride && this.workspace.listPhotos && this.workspace.readPhoto) {
+          const prov = extractProvenanceMeta(svgText);
+          if (prov.sourceSha256 && (prov.calibrationStatus === "calibrated" || prov.calibrationStatus === "calibrated-strip")) {
+            const listed = await this.workspace.listPhotos();
+            let scannedFiles = 0;
+            let scannedBytes = 0;
+            for (const candidate of listed.photos) {
+              checkCancellation(signal);
+              if (scannedFiles >= AUTO_PHOTO_SCAN_MAX_FILES) break;
+              if (candidate.bytes <= 0 || candidate.bytes > TRACE_PHOTO_MAX_BYTES) continue;
+              if (scannedBytes + candidate.bytes > AUTO_PHOTO_SCAN_MAX_BYTES) continue;
+              scannedFiles += 1;
+              scannedBytes += candidate.bytes;
+              try {
+                // Do not let a file that grew since listing exceed its reserved byte budget.
+                const loaded = await this.workspace.readPhoto(candidate.filename, candidate.bytes);
+                if ((await digest(loaded.bytes)) === prov.sourceSha256) {
+                  photoBytes = loaded.bytes;
+                  resolvedPhotoRef = candidate.filename;
+                  break;
+                }
+              } catch {
+                // Ignore unrelated unreadable photos while looking up a matching sourcePhotoSha256.
+              }
+            }
+          }
         }
+        checkCancellation(signal);
         const normalizedContours = contours?.map(c => ({
           outer: c.outer.map(p => ({ x: p.x, y: p.y })),
           ...(c.holes ? { holes: c.holes.map(h => h.map(p => ({ x: p.x, y: p.y }))) } : {}),
@@ -1142,6 +1181,7 @@ export class AutomationService {
           workingSizePx,
           mmPerPx,
           photoBytes,
+          autoMatchedPhoto: photoBytes !== undefined && photoRef === undefined,
           roi,
           viewCropPx,
           calibrationOverride: calibrationOverride as CalibrationOverride | undefined,
@@ -1211,7 +1251,7 @@ export class AutomationService {
         }
         const response: Record<string, unknown> = {
           ...(svgRef ? { svgRef, sourceSvgSha256 } : {}),
-          ...(photoRef ? { photoRef } : {}),
+          ...(edited.usedPhoto && resolvedPhotoRef ? { photoRef: resolvedPhotoRef } : {}),
           ...(edited.sourcePhotoSha256 ? { sourcePhotoSha256: edited.sourcePhotoSha256 } : {}),
           workingSizePx: edited.workingSizePx,
           roi: edited.roi,
@@ -1528,7 +1568,7 @@ export class AutomationService {
           }
         }
         const bytes = format === "backup"
-          ? encode(JSON.stringify(serializeProjectDoc(saved.doc)))
+          ? encode(JSON.stringify(serializeProjectFile(saved.doc)))
           : format === "layout-svg"
             ? encode(await this.compute.renderLayoutSvg(saved.doc, signal))
             : await this.artifacts.model(saved.doc, format, signal, fitCheck);
@@ -1544,7 +1584,10 @@ export class AutomationService {
               : "3mf";
         const sha256 = await digest(bytes);
         checkCancellation(signal);
-        const path = await this.artifacts.write(extension, bytes);
+        const path = await this.artifacts.write(extension, bytes, {
+          name: saved.doc.name,
+          formatTag: EXPORT_FORMAT_TAGS[format],
+        });
         return { projectId, revision, artifact: { format, path, bytes: bytes.byteLength, sha256 } };
       }),
   };

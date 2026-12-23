@@ -4,6 +4,7 @@ import { writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { EDITOR_METADATA } from "../shared/editor-metadata";
 import { setupVite } from "./vite";
 
 let server: Server;
@@ -62,8 +63,10 @@ afterAll(async () => {
 }, 30_000);
 
 it.each([
+  ["/gridfinity-bin-generator/", "Gridfinity bin generator"],
+  ["/guides/gridfinity-compartment-bins/", "Make a Gridfinity compartment bin"],
   ["/quick-start/", "Turn a tool photo into a Gridfinity bin"],
-  ["/samples/", "Pocketry sample projects"],
+  ["/samples/", "Sample designs"],
   ["/samples/wiha-60mm-drivers/", "Wiha 60 mm drivers"],
 ])("serves the static guide at %s before the development app fallback", async (route, heading) => {
   const response = await fetch(`${baseUrl}${route}`);
@@ -71,6 +74,15 @@ it.each([
   expect(response.headers.get("content-type")).toContain("text/html");
   expect(await response.text()).toContain(`<h1>${heading}</h1>`);
 });
+
+it.each(["/bin", "/bin/", "/bin?sample=pocketry-sample-wiha-drivers"])(
+  "serves Bin metadata before JavaScript runs at %s", async route => {
+    const html = await (await fetch(baseUrl + route)).text();
+    expect(html).toContain(`<title>${EDITOR_METADATA.bin.title.replaceAll("&", "&amp;")}</title>`);
+    expect(html).toContain(`<meta name="description" content="${EDITOR_METADATA.bin.description}"`);
+    expect(html).toContain("/src/main.tsx");
+  },
+);
 
 it("serves the generated sitemap as XML in development", async () => {
   const response = await fetch(`${baseUrl}/sitemap.xml`);
@@ -216,7 +228,7 @@ describe("development security boundary", () => {
     ["/bin", "<html"],
     ["/src/main.tsx", "createRoot"],
     ["/src/pages/about.tsx", "package.json"],
-    [`/@fs/${root}/package.json?import`, "rest-express"],
+    [`/@fs/${root}/package.json?import`, "pocketry"],
     ["/@vite/client", "WebSocket"],
     [`/@fs/${root}/shared/gridfinity/types.ts`, "binSpecSchema"],
     ["/src/lib/gridfinity/bin.worker.ts?worker_file&type=module", "createBinWorkerHandlers"],

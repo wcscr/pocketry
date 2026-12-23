@@ -15,7 +15,9 @@ and internal refactors usually need no changelog entry.
 - [Open in Pocketry links](open-in-pocketry.md): share an editable project or select one from a library export.
 - [Connected project folders](library-folder.md)
 - [Local automation CLI and MCP](local-automation.md)
-- [Photo-to-bin quick start](https://pocketry.xyz/quick-start/) and [sample downloads](https://pocketry.xyz/samples/).
+- [Gridfinity bin generator](https://pocketry.xyz/gridfinity-bin-generator/) for plain bins, dividers and custom cutouts.
+- [Compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) with two editable 2 × 3 designs.
+- [Illustrated Wolfbox photo-to-cutout tutorial](https://pocketry.xyz/quick-start/) and [sample downloads](https://pocketry.xyz/samples/).
 - [Photo-to-bin tutorial](../README.md#basic-process) and
   [tutorial image sources/capture steps](images/README.md).
 - [Self-hosting](self-hosting.md): Node 26 (required since 1.12.0), Docker,
@@ -56,7 +58,7 @@ and internal refactors usually need no changelog entry.
   [How outlines are evaluated](outline-evaluation.md); the
   [detection plan](outline-detection-plan.md) is a proposal, not implemented behavior.
   [Combined detector](outline-combined-detector.md) describes source sampling,
-  experimental correction brushes, reconstruction, and the geometry preservation checks.
+  outline editing, reconstruction, and the geometry preservation checks.
   The [1.9 → 1.10 release comparison](outline-detection-1.9-to-1.10.md)
   shows every maintainer-selected reference photo at the released defaults.
   The [November 12 full-workflow comparison](outline-full-workflow-validation-2026-11-12.md)

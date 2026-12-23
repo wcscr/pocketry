@@ -203,7 +203,7 @@ export function nodeTraceCompute(options?: NodeComputeOptions): AutomationTraceC
 export function nodeArtifacts(folder: NodeLibraryFolder): AutomationArtifacts {
   return {
     model: buildNodeModel,
-    write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+    write: (extension, bytes, label) => folder.publishArtifact(extension, bytes, label),
     writeOverlay: (extension, bytes, signal) => folder.publishOverlay(extension, bytes, signal),
     remove: (artifactPath) => folder.removeArtifact(artifactPath),
   };

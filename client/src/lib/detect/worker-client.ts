@@ -6,13 +6,18 @@ import type { ReconstructionResult } from "@shared/geometry/contour-reconstructi
 import type { OutlineSimplificationRequest } from "@shared/geometry/outline-simplification";
 import type { DetectOptions, DetectResult, ImageLike } from "./types";
 import type { CurveSymmetryRequest, CurveSymmetryResult } from "../geometry/curve-symmetry";
+import { isDetectionEvent } from "./diagnostics";
+
+/** A null update dismisses the prompt as soon as the worker settles. */
+export type SlowDetection = (extend: (() => boolean) | null) => void;
 
 /** One warm detection worker; superseding/cancelling terminates synchronous WASM. */
 export function createDetectionClient(spawn: () => MessageEndpoint) {
   let client: WorkerClient | undefined;
   let active: (() => void) | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  async function invoke<T>(method: string, prepare: () => { payload: unknown; transfer?: Transferable[] }, signal?: AbortSignal, releaseAfter = false): Promise<T> {
+  async function invoke<T>(method: string, prepare: () => { payload: unknown; transfer?: Transferable[] }, signal?: AbortSignal,
+    releaseAfter = false, onStage?: DetectOptions["onStage"], onSlow?: SlowDetection): Promise<T> {
     if (signal?.aborted) throw new WorkerCancelledError();
     clearTimeout(idleTimer);
     active?.();
@@ -24,16 +29,33 @@ export function createDetectionClient(spawn: () => MessageEndpoint) {
     active = stop;
     signal?.addEventListener("abort", stop, { once: true });
     let timedOut = false;
-    const timeout = setTimeout(() => { timedOut = true; stop(); }, 30_000);
+    const expire = () => { timedOut = true; stop(); };
+    let timeout = setTimeout(expire, onSlow ? 60_000 : 30_000);
+    let prompted = false, extended = false;
+    const warning = onSlow && setTimeout(() => {
+      if (active !== stop) return;
+      prompted = true;
+      onSlow(() => {
+        if (active !== stop || timedOut || extended || signal?.aborted) return false;
+        extended = true;
+        clearTimeout(timeout);
+        timeout = setTimeout(expire, 90_000);
+        return true;
+      });
+    }, 10_000);
     try {
       // Payload preparation can fail too; always detach the listener/timer.
       const { payload, transfer } = prepare();
-      return await current.call<T>(method, payload, { signal, transfer, channel: "detect" });
+      return await current.call<T>(method, payload, { signal, transfer, channel: "detect",
+        onStage: value => { if (isDetectionEvent(value)) onStage?.(value); },
+      });
     } catch (error) {
-      if (timedOut) throw new Error("Detection took too long. Try a smaller region.");
+      if (timedOut) throw new DOMException("Detection took too long. Please try again.", "TimeoutError");
       throw error;
     } finally {
       clearTimeout(timeout);
+      clearTimeout(warning);
+      if (prompted) onSlow?.(null);
       signal?.removeEventListener("abort", stop);
       if (active === stop) active = undefined;
       // OpenCV's WASM heap cannot shrink. Keep slider/retrace bursts warm,
@@ -48,13 +70,13 @@ export function createDetectionClient(spawn: () => MessageEndpoint) {
     reproject(payload: ReprojectionRequest, signal?: AbortSignal): Promise<ImageLike> {
       return invoke("reproject", () => ({ payload, transfer: [payload.image.data.buffer] }), signal);
     },
-    detect(image: ImageLike, options: DetectOptions = {}): Promise<DetectResult> {
-      const { signal, ...wireOptions } = options;
+    detect(image: ImageLike, options: DetectOptions = {}, onSlow?: SlowDetection): Promise<DetectResult> {
+      const { signal, onStage, ...wireOptions } = options;
       return invoke("detect", () => {
         // Preserve caller pixels for calibration, editing and retry.
         const data = image.data.slice();
         return { payload: { image: { width: image.width, height: image.height, data }, options: wireOptions }, transfer: [data.buffer] };
-      }, signal, options.highDetail);
+      }, signal, options.highDetail, onStage, onSlow);
     },
     reconstruct(payload: ReconstructionRequest, signal?: AbortSignal): Promise<ReconstructionResult> {
       return invoke("reconstruct", () => ({ payload }), signal);

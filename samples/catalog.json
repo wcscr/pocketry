@@ -116,5 +116,66 @@
       { "file": "photos/tape-measure-front.jpg", "caption": "Tape measure outside the bin" },
       { "file": "photos/tape-measure-clip.jpg", "caption": "Belt clip on the back of the tape measure" }
     ]
+  },
+  "craftsman-hex-key-sets": {
+    "description": "A Gridfinity bin for three Craftsman folding hex key sets: SAE, metric, and star (Torx).",
+    "tools": ["Craftsman folding hex key sets (SAE, metric, and star)"],
+    "features": ["Three fitted pockets, about 23 mm deep", "Raised SAE, Metric, and * labels", "Black body with orange pocket floors, top border, and lettering"],
+    "keywords": ["allen wrench", "allen key", "hex wrench", "torx", "folding key set", "half-pitch", "two-color", "multicolor"]
+  },
+  "ultim8-accessory-bin": {
+    "productPage": {"name": "ULTIM8™ JIG Deluxe Kit at Wham Bam Systems", "url": "https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order"},
+    "description": "A 7 × 6 Gridfinity bin for the loose parts of the Wham Bam Systems ULTIM8™ JIG Deluxe kit. The one-piece print needs 293.5 × 251.5 mm of usable bed space.",
+    "tools": ["ULTIM8™ JIG fixtures and cam locks", "Spring clips", "Backing plates", "Magnets"],
+    "features": ["Matching rows for the 5.0 and 2.4 parts", "13 raised labels and 10 shared finger scoops", "Black body with mint pocket floors, rim, and lettering"],
+    "keywords": ["Wham Bam", "WhamBam", "organizer", "half-pitch", "two-color", "multicolor"],
+    "detailPhotos": [
+      { "file": "photos/printed-bin-overhead.jpg", "caption": "5.0 and 2.4 fixtures sorted by shape" },
+      { "file": "photos/printed-bin-drawer.jpg", "caption": "Loaded bin in a tool drawer" }
+    ]
+  },
+  "plain-bin": {
+    "description": "A 2 × 3 × 4u hollow Gridfinity bin for loose parts. Start here to add dividers or change the size.",
+    "tools": [
+      "Loose hardware",
+      "Small parts"
+    ],
+    "features": [
+      "One open compartment without dividers or tabs",
+      "Gridfinity feet and a standard stacking lip"
+    ],
+    "keywords": [
+      "basic",
+      "empty",
+      "undivided",
+      "parts tray",
+      "2x3"
+    ],
+    "preview": "preview.webp",
+    "compartmentGuide": true
+  },
+  "six-compartment-bin": {
+    "description": "A 2 × 3 × 4u Gridfinity screw organizer with six scoops and editable raised labels.",
+    "tools": [
+      "Metric screws",
+      "Nuts",
+      "Washers"
+    ],
+    "features": [
+      "Two rows and three columns with 1.2 mm dividers",
+      "A scoop and a full-width label tab in each compartment",
+      "M2, M2.5, M3, M4, M5 and M6 lettering in a separate color"
+    ],
+    "keywords": [
+      "hardware",
+      "fasteners",
+      "divided",
+      "2x3",
+      "6 compartments",
+      "labels",
+      "scoops"
+    ],
+    "preview": "preview.webp",
+    "compartmentGuide": true
   }
 }

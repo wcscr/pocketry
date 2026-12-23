@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { ConnectedLibrary } from "../../shared/project-library/library";
 import { LibraryError, readFolderProject } from "../../shared/project-library/format";
-import { serializeProjectDoc } from "../../shared/gridfinity/project";
+import { serializeProjectDoc, serializeProjectFile } from "../../shared/gridfinity/project";
 import { MAX_STAGED_PLANS, NodeLibraryFolder, stagedPlanFilename } from "../project-library/node-folder";
 import { folderFixture, modelBrowserFolder } from "../project-library/folder.test-support";
 import { AutomationService, inlineCompute } from "./service";
@@ -71,7 +71,7 @@ describe("local automation commands", () => {
     expect(summary).not.toHaveProperty("history");
     const output = await restarted.commands.export_revision.execute({ projectId: id, revision, format: "backup" }, new AbortController().signal);
     const backup = await readFile(output.artifact.path, "utf8");
-    expect(backup).toBe(JSON.stringify(serializeProjectDoc(reopened.doc)));
+    expect(backup).toBe(JSON.stringify(serializeProjectFile(reopened.doc)));
     expect(readFolderProject(JSON.parse(backup))).toEqual(reopened.doc);
   });
 
@@ -341,7 +341,7 @@ describe("local automation commands", () => {
   it("validates and routes fit-check-stl exports with thickness and style options", async () => {
     const calls: { format: string; fitCheck?: { thicknessMm?: number; style?: string } }[] = [];
     const fitService = new AutomationService(library, {
-      write: (extension, bytes) => folder.publishArtifact(extension, bytes),
+      write: (extension, bytes, label) => folder.publishArtifact(extension, bytes, label),
       model: async (_project, format, _signal, fitCheck) => {
         calls.push({ format, fitCheck });
         return new Uint8Array([1, 2, 3, 4]);
@@ -370,7 +370,7 @@ describe("local automation commands", () => {
     const defaultFit = await fitService.commands.export_revision.execute({
       projectId: pub.projectIds[0], revision: pub.revision, format: "fit-check-stl",
     }, new AbortController().signal);
-    expect(defaultFit.artifact.path.endsWith(".stl")).toBe(true);
+    expect(defaultFit.artifact.path.split("/").pop()).toMatch(/^pocketry-export-pocketed-fit-check-[0-9a-f-]+\.stl$/);
     expect(defaultFit.artifact.format).toBe("fit-check-stl");
 
     await fitService.commands.export_revision.execute({
@@ -3262,6 +3262,29 @@ describe("local automation commands", () => {
     expect(previewWithoutVertices).not.toHaveProperty("contours");
     expect(Array.isArray(previewWithoutVertices.suspectSegments)).toBe(true);
     expect(Array.isArray(traced.suspectSegments)).toBe(true);
+    expect((previewWithoutVertices.warnings as string[]).some(w => /blank background without a photo/i.test(w))).toBe(true);
+
+    // Simulate an older trace whose matching photo no longer auto-calibrates.
+    const driverPhotoBytes = await readFile(join(root, "driver-photo.png"));
+    const driverSha = createHash("sha256").update(driverPhotoBytes).digest("hex");
+    const autoCalSvg = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 320 240">`,
+      `<!-- Pocketry trace provenance: sourcePhotoSha256=${driverSha} calibration=calibrated detector=teed -->`,
+      `<path d="M100 80 L220 80 L220 160 L100 160 Z" fill="none" stroke="#000"/>`,
+      `</svg>`,
+    ].join("\n");
+    await writeFile(join(root, "auto-cal-tool.svg"), autoCalSvg);
+    const reopen = { svgRef: "auto-cal-tool.svg", edits: [] };
+    const fallback = await traceService.commands.edit_trace_outline.execute(reopen, signal);
+    expect(fallback).not.toHaveProperty("photoRef");
+    expect(fallback.sourcePhotoSha256).toBe(driverSha);
+    expect(fallback.warnings).toContainEqual(expect.stringMatching(/blank background.*uncalibrated/i));
+    await expect(traceService.commands.edit_trace_outline.execute({
+      ...reopen, photoRef: "driver-photo.png",
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/uncalibrated/i) });
+    await expect(traceService.commands.edit_trace_outline.execute({
+      ...reopen, calibrationOverride,
+    }, signal)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/requires photoRef/i) });
 
     const zoomedPreview = await traceService.commands.edit_trace_outline.execute({
       svgRef: "traced-driver.svg",

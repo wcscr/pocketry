@@ -56,13 +56,13 @@ export function ProjectBackupPrompt({ open, busy, targetName, replacesProject, h
         {result === "error" && <p role="alert" className="text-sm text-destructive">Could not save. Export a backup or cancel to keep working.</p>}
       </form>}
       <div className="grid gap-2 sm:grid-cols-2">
-        {hasProject && <Button variant="outline" className="min-h-11" disabled={working} onClick={onExportProject}>Export current project</Button>}
+        {hasProject && <Button variant="outline" className="min-h-11" disabled={working} onClick={onExportProject}>Download editable backup</Button>}
         {hasLibrary && <Button variant="outline" className="min-h-11" disabled={working} onClick={onExportLibrary}>Export existing library</Button>}
       </div>
       <p className="text-xs text-muted-foreground">Library exports include named projects. Save or export an unnamed draft separately.</p>
       <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
         <Button variant="outline" className="min-h-11" disabled={working} onClick={onCancel}>Cancel</Button>
-        <Button className="min-h-11" disabled={working} onClick={onContinue}>{working ? "Working…" : replacesProject ? "Open sample" : "Add sample library"}</Button>
+        <Button className="min-h-11" disabled={working} onClick={onContinue}>{working ? "Working…" : replacesProject ? "Open a copy" : "Add sample library"}</Button>
       </div>
     </DialogContent>
   </Dialog>;

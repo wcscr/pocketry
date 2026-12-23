@@ -1,6 +1,7 @@
+import { APPLICATION_LABEL } from "@shared/export-metadata";
 import { strToU8, zipSync } from "fflate";
 import { escapeXml } from "@shared/xml-text";
-import { prusaColorProject } from "./prusa-color-project";
+import { prusaColorProject, prusaPalette } from "./prusa-color-project";
 
 /**
  * 3MF writer — the default mesh export format (per the plan: smaller than
@@ -51,8 +52,8 @@ export interface ThreeMfOptions {
   combineObjects?: boolean;
   /** Add PrusaSlicer 2.9.7/3.0 alpha12/13 painting alongside standard colors (up to 255).
    * Requires combineObjects; filament slots follow the deduplicated palette.
-   * On its own, does not embed printer, filament, or process settings. */
-  prusaPaint?: boolean;
+   * "with-palette" adds display colors without a printer or process preset. */
+  prusaPaint?: boolean | "with-palette";
   /** Set up palette slots/colors using a labeled preview printer project.
    * Requires combineObjects and prusaPaint. Open as a project in PrusaSlicer;
    * select the actual printer and print settings before printing. */
@@ -147,6 +148,10 @@ export function writeThreeMf(
     for (const [path, content] of Object.entries(prusaColorProject(palette.colors, Math.ceil(extent)))) {
       entries[path] = strToU8(content);
     }
+  } else if (options.prusaPaint === "with-palette" && painting !== null) {
+    entries["Metadata/Slic3r_PE.config"] = strToU8(prusaPalette(palette.colors) + "\n");
+  }
+  if (entries["Metadata/Slic3r_PE.config"]) {
     entries["[Content_Types].xml"] = strToU8(CONTENT_TYPES.replace("</Types>",
       ' <Default Extension="json" ContentType="application/json"/>\n <Default Extension="config" ContentType="text/plain"/>\n</Types>'));
   }
@@ -254,7 +259,7 @@ function prusaPaintCode(slot: number): string {
 function buildPrusaPainting(objects: readonly ThreeMfObject[], palette: MaterialPalette): PrusaPainting | null {
   if (palette.colors.length === 0) return null;
   if (palette.colors.length > 255) {
-    throw new Error("Prusa painting supports at most 255 distinct colors. Reduce the colors or use regular Multi-color 3MF.");
+    throw new Error("Multicolor supports at most 255 distinct colors. Reduce the colors or choose Separate parts.");
   }
   const version = palette.colors.length <= 16 ? 1 : 2;
   const objectCodes = palette.objectIndices.map(index => index === null ? null : prusaPaintCode(index + 1));
@@ -302,7 +307,7 @@ function buildModelXml(
   if (options.title) {
     parts.push(` <metadata name="Title">${escapeXml(options.title)}</metadata>\n`);
   }
-  parts.push(' <metadata name="Application">Pocketry</metadata>\n');
+  parts.push(` <metadata name="Application">${escapeXml(APPLICATION_LABEL)}</metadata>\n`);
   if (painting !== null) {
     parts.push(` <metadata name="slic3rpe:MmPaintingVersion">${painting.version}</metadata>\n`);
   }

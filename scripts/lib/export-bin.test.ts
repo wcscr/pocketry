@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,7 +64,9 @@ describe("shared headless export", () => {
     expect(model).toContain('unit="millimeter"');
     expect(model.match(/<triangle /g)).toHaveLength(count);
     expect(await readProjectFile(result.paths.project!)).toEqual(JSON.parse(JSON.stringify(singleColor)));
-    expect(parseProjectDoc(JSON.parse(await readFile(result.paths.project!, "utf8")))).not.toBeNull();
+    const file = JSON.parse(await readFile(result.paths.project!, "utf8"));
+    expect(file.designedWith).toEqual({ name: "Pocketry", version });
+    expect(parseProjectDoc(file)).not.toBeNull();
   }, 20_000);
 
   it("blocks invalid geometry and path-like output names before creating files", async () => {
@@ -92,7 +95,7 @@ describe("shared headless export", () => {
     const model = strFromU8(unzipSync(await readFile(result.paths.threeMf))["3D/3dmodel.model"]);
     expect(model).toContain('<metadata name="Title">Pocketry Gridfinity bin 2x3x6</metadata>');
     expect(model).toContain('name="Gridfinity bin 2x3x6"');
-    expect((await readFile(result.paths.stl)).subarray(0, 80).toString().replace(/\0+$/, "")).toBe("Pocketry Gridfinity bin 2x3x6");
+    expect((await readFile(result.paths.stl)).subarray(0, 80).toString().replace(/\0+$/, "")).toBe(`Designed with Pocketry ${version} | Gridfinity bin 2x3x6`);
   }, 20_000);
 
   it("bounds local inputs and rejects directories and unknown project schemas", async () => {

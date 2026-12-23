@@ -76,8 +76,9 @@ it("keeps a published request recoverable when removing its browser metadata fai
 it.each([
   { action: "import", interrupted: "before" },
   { action: "copy", interrupted: "after" },
+  { action: "copy", interrupted: "connection" },
   { action: "import", interrupted: "capacity" },
-] as const)("resumes a large $action interrupted $interrupted the last batch is written", async ({ action, interrupted }) => {
+] as const)("resumes a large $action after interruption ($interrupted)", async ({ action, interrupted }) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("crypto", webcrypto);
   const node = document.createElement("div");
@@ -96,8 +97,9 @@ it.each([
   let pending: FolderIntent[] = [];
   const files = new Map<string, Uint8Array>();
   let unavailable = false;
+  let selected = folder;
   vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
-  vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
+  vi.spyOn(BrowserLibraryFolder, "saved").mockImplementation(async () => selected);
   vi.spyOn(folder, "canWrite").mockResolvedValue(true);
   vi.spyOn(folder, "pending").mockImplementation(async () => structuredClone(pending));
   vi.spyOn(folder, "remember").mockImplementation(async intent => { pending = [structuredClone(intent)]; });
@@ -116,7 +118,9 @@ it.each([
   let writes = 0;
   vi.spyOn(folder, "publish").mockImplementation(async (name, bytes) => {
     writes++;
-    if (interrupted === "capacity") {
+    if (interrupted === "connection") {
+      if (writes === 1) selected = new BrowserLibraryFolder({ name: folder.name } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+    } else if (interrupted === "capacity") {
       if (writes === 1) Object.assign(FOLDER_LIMITS, { revisions: 1 });
     } else if (writes === lastBatch) {
       unavailable = true;
@@ -150,8 +154,13 @@ it.each([
     });
     expect(current.pending).toMatchObject([{ kind: "batch", action }]);
     expect(current.error).toContain("Check and resume in Library");
-    expect(files.size).toBe(interrupted === "capacity" ? 1 : lastBatch - (interrupted === "before" ? 1 : 0));
+    expect(files.size).toBe(interrupted === "capacity" || interrupted === "connection" ? 1 : lastBatch - (interrupted === "before" ? 1 : 0));
 
+    if (interrupted === "connection") {
+      expect(current.connectionChanged).toBe(true);
+      expect(current.error).toContain("changed in another tab");
+      selected = folder;
+    }
     unavailable = false;
     Object.assign(FOLDER_LIMITS, { revisions: originalLimit });
     await act(async () => root.render(<Harness key="reloaded" />));
@@ -268,5 +277,51 @@ it("shows actionable error copy and keeps raw error details in a collapsible blo
   } finally {
     await act(async () => root.unmount());
     rootNode.remove();
+  }
+});
+
+it("requires an explicit choice after a different tab connects a folder with the same name", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("crypto", webcrypto);
+  const root = createRoot(document.createElement("div"));
+  const makeFolder = () => new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0]);
+  const first = makeFolder();
+  const second = makeFolder();
+  let selected = first;
+  vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+  vi.spyOn(BrowserLibraryFolder, "saved").mockImplementation(async () => selected);
+  vi.spyOn(BrowserLibraryFolder, "choose").mockResolvedValue(second);
+  vi.spyOn(BrowserLibraryFolder.prototype, "canWrite").mockResolvedValue(true);
+  vi.spyOn(BrowserLibraryFolder.prototype, "pending").mockResolvedValue([]);
+  vi.spyOn(BrowserLibraryFolder.prototype, "entries").mockImplementation(async function* () {});
+  vi.spyOn(ProjectPersistence, "exportProjectLibrary").mockResolvedValue({
+    format: "pocketry-library", schemaVersion: 1, projects: [],
+  });
+  const prepare = vi.fn();
+  const write = vi.spyOn(BrowserLibraryFolder.prototype, "publish");
+  let current!: ReturnType<typeof useFolderLibrary>;
+  function Harness() { current = useFolderLibrary(); return null; }
+  try {
+    await act(async () => root.render(<Harness />));
+    await act(async () => { await current.copyBrowserProjects(); });
+    expect(current.copyReport?.connectionId).toBe(first.id);
+    selected = second;
+    await act(async () => { expect(await current.confirmBrowserCopy(null, vi.fn())).toBeUndefined(); });
+    expect(current.error).toContain("changed in another tab");
+    await act(async () => { await current.refresh(); });
+    expect(current.folder?.id).toBe(first.id);
+    expect(current.canWrite).toBe(false);
+    await act(async () => {
+      await current.save({ schemaVersion: PROJECT_SCHEMA_VERSION, spec: parseBinSpec({ gridX: 2, gridY: 1, heightUnits: 3 }),
+        shapes: [], cutouts: [], fingerHoles: [] }, "Tray", null, undefined, prepare);
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => { await current.connect(); });
+    expect(current.folder?.id).toBe(second.id);
+    expect(current.canWrite).toBe(true);
+    expect(current.connectionChanged).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
   }
 });

@@ -5,6 +5,7 @@ import {
   flushHydration,
   renderPage,
   openSettingsSection,
+  readExportHint,
   selectPocket,
 } from "./bin-designer.test-support";
 import * as React from "react";
@@ -70,6 +71,7 @@ describe("BinDesignerPage", () => {
       const json = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
       expect(parseProjectDoc(JSON.parse(json))).toMatchObject({ spec: project.spec, shapes: [shape] });
       expect(binGeometryMock.buildOnce).not.toHaveBeenCalled();
+      expect(libraryButton.textContent).toBe("Export Full Library");
       expect(libraryButton.disabled).toBe(false);
       await React.act(async () => libraryButton.click());
       expect(ProjectPersistence.exportProjectLibrary).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ spec: project.spec, shapes: [shape] }));
@@ -213,22 +215,16 @@ describe("BinDesignerPage", () => {
     } finally { unmount(); }
   });
 
-  it.each(["stl", "3mf"])("cancels %s without downloads and resets the JSON checkbox for the next request", async (format) => {
+  it.each(["stl", "3mf"])("cancels %s without building or downloading", async (format) => {
     const { container, unmount } = renderPage();
     await flushHydration();
     openSettingsSection(container, "export");
     const trigger = container.querySelector<HTMLButtonElement>(`[data-testid="button-export-${format}"]`)!;
     React.act(() => trigger.click());
-    const checkbox = () => document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!;
-    expect(checkbox().getAttribute("aria-checked")).toBe("false");
-    React.act(() => checkbox().click());
-    expect(checkbox().getAttribute("aria-checked")).toBe("true");
     React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Cancel")!.click());
-    expect(document.querySelector('[data-testid="checkbox-export-project"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(downloadBlob).not.toHaveBeenCalled();
     expect(binGeometryMock.buildOnce).not.toHaveBeenCalled();
-    React.act(() => trigger.click());
-    expect(checkbox().getAttribute("aria-checked")).toBe("false");
     unmount();
   });
 
@@ -323,16 +319,13 @@ describe("BinDesignerPage", () => {
     ["stl", "", "stl"],
     ["single-color-3mf", "", "3mf"],
     ["multicolor-3mf", "-multicolor", "3mf"],
-    ["bambu-3mf", "-compatible-multicolor", "3mf"],
-    ["prusa-3mf", "-prusa-color-preview", "3mf"],
+    ["separate-parts-3mf", "-separate-parts", "3mf"],
     ["surface-fit-test", "-surface-fit-test-0.6mm", "stl"],
     ["surface-outline", "-tool-outlines-5mm-wide-0.6mm-thick", "stl"],
     ["fit-check", "-Left-wrench-fit-template-0.6mm", "stl"],
     ["layout-svg", "-layout", "svg"],
     ["layout-dxf", "-layout", "dxf"],
-  ].flatMap(([kind, suffix, extension]) => [false, true].map((includeProject) => ({ kind, suffix, extension, includeProject }))))(
-    "exports $kind with project JSON only when requested ($includeProject)",
-    async ({ kind, suffix, extension, includeProject }) => {
+  ])("downloads only the selected %s file", async (kind, suffix, extension) => {
     const shape = rectangularShape("tool", "Wrench");
     const project: ProjectDoc = {
       ...EMPTY_PROJECT,
@@ -367,6 +360,8 @@ describe("BinDesignerPage", () => {
       openSettingsSection(container, "export");
       if (kind.startsWith("surface-") || kind === "fit-check") {
         await React.act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-export-open-fit-check"]')!.click());
+        expect(container.querySelector('[data-fit-diagram="surface"]')).not.toBeNull();
+        if (kind === "fit-check") expect(container.querySelector('[data-fit-diagram="tool"]')).not.toBeNull();
       }
       if (kind === "surface-fit-test") {
         React.act(() => container.querySelector('[data-testid="select-surface-fit-test-style"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
@@ -378,34 +373,19 @@ describe("BinDesignerPage", () => {
         container.querySelector<HTMLButtonElement>(`[data-testid="${button}"]`)!.click();
       });
       expect(downloadBlob).not.toHaveBeenCalled();
-      const bambuWarning = document.querySelector('[data-testid="export-bambu-color-warning"]');
-      if (kind.endsWith("3mf")) {
-        expect(bambuWarning?.textContent).toContain("Bambu Studio 2.9.1.70");
-        expect(bambuWarning?.textContent).toContain("Regular Multi-color 3MF loses colors on separate parts");
-        expect(bambuWarning?.textContent).toContain("Use Bambu 3MF below to keep colors in one model");
-        expect(bambuWarning?.textContent).toContain("A fix for separate-part imports is in progress");
-        expect(bambuWarning?.querySelector("a")?.getAttribute("href")).toBe("https://github.com/wcscr/pocketry/issues/211");
-        expect(document.querySelector('[data-testid="button-export-multicolor-3mf"]')?.getAttribute("aria-describedby")).toBe(bambuWarning?.id);
-        expect(document.querySelector('[data-testid="button-export-bambu-3mf"]')?.textContent).toContain("no longer separate named parts");
-        expect(document.querySelector('[data-testid="button-export-prusa-3mf"]')?.textContent).toContain("select your actual printer and print settings before printing");
-      } else {
-        expect(bambuWarning).toBeNull();
-      }
-      const checkbox = document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!;
-      expect(checkbox.getAttribute("aria-checked")).toBe("false");
-      if (includeProject) React.act(() => checkbox.click());
+      expect(document.querySelector('[role="dialog"] [role="checkbox"]')).toBeNull();
       await React.act(async () => {
         const button = kind.endsWith("3mf") ? `button-export-${kind}` : "button-confirm-export";
         document.querySelector<HTMLButtonElement>(`[data-testid="${button}"]`)!.click();
       });
-      expect(downloadBlob).toHaveBeenCalledTimes(includeProject ? 2 : 1);
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
       if (kind.startsWith("surface-")) {
         expect(binGeometryMock.buildSurfaceFitCheck).toHaveBeenCalledWith(0.6, expect.any(Object), kind === "surface-outline" ? "outline" : "full");
       }
       const [model, modelName] = vi.mocked(downloadBlob).mock.calls.at(-1)!;
       expect(modelName).toMatch(new RegExp(`^Layout-2-bin-4x4x6\\.5${suffix.replaceAll(".", "\\.")}-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}\\.${extension}$`));
       expect(model.size).toBeGreaterThan(84);
-      if (kind === "bambu-3mf" || kind === "prusa-3mf") {
+      if (kind === "multicolor-3mf" || kind === "separate-parts-3mf") {
         const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result as ArrayBuffer);
@@ -414,42 +394,31 @@ describe("BinDesignerPage", () => {
         });
         const entries = unzipSync(new Uint8Array(buffer));
         const xml = strFromU8(entries["3D/3dmodel.model"]);
-        expect(xml.match(/<object /g)).toHaveLength(1);
-        expect(xml).toContain('pid="1" p1="1"');
-        expect(entries["Metadata/model_settings.config"]).toBeUndefined();
-        if (kind === "prusa-3mf") {
-          expect(strFromU8(entries["Metadata/Slic3r_PE.config"])).toContain("filament_colour =");
-          expect(JSON.parse(strFromU8(entries["Metadata/PrusaSlicer3_project.json"])).config_containers[0].preset.hw_config.tool_count).toBeGreaterThan(1);
+        if (kind === "multicolor-3mf") {
+          expect(xml.match(/<object /g)).toHaveLength(1);
+          expect(xml).toContain('pid="1" p1="1"');
+          expect(entries["Metadata/model_settings.config"]).toBeUndefined();
+          expect(strFromU8(entries["Metadata/Slic3r_PE.config"])).toContain("filament_colour = #BFBFBF;#000000");
+          expect(JSON.parse(strFromU8(entries["Metadata/PrusaSlicer3_project.json"])).config_containers[0].preset.hw_config.tool_count).toBe(2);
+          expect(xml).toContain('slic3rpe:mmu_segmentation="8"');
+          expect(JSON.parse(strFromU8(entries["Metadata/Slic3r_facets_annotation.json"]))[0].mmSegmentationFacets)
+            .toEqual(expect.arrayContaining([{ triangle: expect.any(Number), dividing: "8" }]));
         } else {
+          expect(xml.match(/<mesh>/g)).toHaveLength(3);
+          expect(xml).toContain("pocket floors");
+          expect(xml).toContain("stacking rim top");
+          expect(xml).not.toContain("mmu_segmentation");
+          expect(entries["Metadata/Slic3r_facets_annotation.json"]).toBeUndefined();
           expect(entries["Metadata/Slic3r_PE.config"]).toBeUndefined();
           expect(entries["Metadata/PrusaSlicer3_project.json"]).toBeUndefined();
         }
-        expect(xml).toContain('slic3rpe:mmu_segmentation="8"');
-        expect(JSON.parse(strFromU8(entries["Metadata/Slic3r_facets_annotation.json"]))[0].mmSegmentationFacets)
-          .toEqual(expect.arrayContaining([{ triangle: expect.any(Number), dividing: "8" }]));
       }
-      if (!includeProject) return;
-      const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
-      expect(backupName).toBe(modelName.replace(/\.(stl|3mf|svg|dxf)$/, ".pocketry.json"));
-      const json = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsText(backup);
-      });
-      expect(parseProjectDoc(JSON.parse(json))).toEqual({
-        ...project, name: "Layout 2", keepBinSize: false, materials: DEFAULT_BIN_MATERIALS,
-        transformOrigins: { pockets: project.cutouts.map(cutout => ({ cutout, spec: project.spec })), fingerHoles: project.fingerHoles },
-        history: { index: 0, stack: [{ label: "Project opened", doc: {
-          spec: project.spec, cutouts: project.cutouts, fingerHoles: project.fingerHoles,
-        } }] },
-      });
     } finally {
       unmount();
     }
   });
 
-  it("does not download an export pair when geometry generation fails", async () => {
+  it("does not download a file when geometry generation fails", async () => {
     binGeometryMock.buildOnce.mockRejectedValueOnce(new Error("Mesh failed"));
     const { container, unmount } = renderPage();
     await flushHydration();
@@ -485,7 +454,7 @@ describe("BinDesignerPage", () => {
     unmount();
   });
 
-  it("asks about 3MF colors and warns before discarding them in STL", () => {
+  it("shows all three 3MF outcomes, returns focus on cancel and warns before discarding colors in STL", async () => {
     const { container, unmount } = renderPage();
     openSettingsSection(container, "export");
 
@@ -497,22 +466,36 @@ describe("BinDesignerPage", () => {
       ).click();
     });
     expect(document.body.textContent).toContain(
-      "Include multiple colors in the 3MF?",
+      "Choose a 3MF format",
     );
-    expect(
-      document.querySelector('[data-testid="button-export-single-color-3mf"]'),
-    ).not.toBeNull();
-    expect(
-      (
-        document.querySelector(
-          '[data-testid="button-export-multicolor-3mf"]',
-        ) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const choices = [...dialog.querySelectorAll<HTMLButtonElement>('button[data-testid^="button-export-"]')];
+    expect(choices.map(choice => choice.getAttribute("aria-label"))).toEqual([
+      "One color", "Multicolor", "Separate parts",
+    ]);
+    expect(choices[0].textContent).toContain("Use only the body color");
+    expect(choices[1].textContent).toContain("Keep your colors on one model");
+    expect(choices[2].textContent).toContain("Set part colors in your slicer");
+    expect(choices[2].getAttribute("aria-describedby")).toContain("export-separate-parts-description");
+    expect(choices.every(choice => !choice.disabled)).toBe(true);
+    expect(dialog.textContent?.match(/Separate parts/g)).toHaveLength(1);
+    expect(dialog.textContent).not.toMatch(/PrusaSlicer|Bambu Studio|pocketry\.json|mm down/);
+    expect(dialog.textContent).not.toContain("Also save editable project");
+    expect(await readExportHint("One color")).toContain("body color");
+    const painted = await readExportHint("Multicolor");
+    expect(painted).toContain("Check filament matches in Bambu Studio");
+    expect(painted).toContain("In PrusaSlicer, open as a project");
+    expect(painted).toContain("select your printer and print settings");
+    const separate = await readExportHint("Separate parts");
+    expect(separate).toContain("even when parts share a color");
+    expect(separate).toContain("Bambu Studio may assign one filament to all parts");
+    expect(binGeometryMock.buildOnce).not.toHaveBeenCalled();
+    expect(downloadBlob).not.toHaveBeenCalled();
 
     React.act(() => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Cancel")!.click();
     });
+    await vi.waitFor(() => expect(document.activeElement).toBe(container.querySelector('[data-testid="button-export-3mf"]')));
     React.act(() => {
       (
         container.querySelector(
@@ -524,7 +507,7 @@ describe("BinDesignerPage", () => {
     expect(
       document.querySelector('[data-testid="button-confirm-export"]'),
     ).not.toBeNull();
-    expect(document.body.textContent).toContain("Use multi-color 3MF");
+    expect(document.body.textContent).toContain("Use Save 3MF → Multicolor");
     unmount();
   });
 
@@ -546,7 +529,7 @@ describe("BinDesignerPage", () => {
     }
   });
 
-  it("hides the Bambu Studio multi-color warning in the 3MF dialog when no multi-color options are enabled", async () => {
+  it("offers only One color and explains how to enable color exports for a plain model", async () => {
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
       ...EMPTY_PROJECT,
       materials: {
@@ -562,10 +545,14 @@ describe("BinDesignerPage", () => {
       await flushHydration();
       openSettingsSection(container, "export");
       React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
-      expect(document.querySelector('[data-testid="export-bambu-color-warning"]')).toBeNull();
-      const multicolorButton = document.querySelector<HTMLButtonElement>('[data-testid="button-export-multicolor-3mf"]')!;
-      expect(multicolorButton.disabled).toBe(true);
-      expect(multicolorButton.getAttribute("aria-describedby")).toBeNull();
+      const dialog = document.querySelector('[role="dialog"]')!;
+      const choices = [...dialog.querySelectorAll<HTMLButtonElement>('button[data-testid^="button-export-"]')];
+      expect(choices.map(choice => choice.disabled)).toEqual([false, true, true]);
+      expect(dialog.textContent).toContain("Materials & Colors");
+      for (const name of ["Multicolor", "Separate parts"]) {
+        expect(await readExportHint(name)).toContain("Add surface text");
+      }
+      expect(dialog.textContent).not.toContain("Bambu Studio");
     } finally {
       unmount();
     }

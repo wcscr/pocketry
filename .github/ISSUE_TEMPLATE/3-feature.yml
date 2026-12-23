@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest a new feature or an improvement to an existing workflow.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search existing issues](https://github.com/wcscr/pocketry/issues?q=is%3Aissue) first. Use a descriptive title and suggest one improvement at a time.
+        **This issue is public.** Leave out personal information, private photos and confidential designs.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to accomplish?
+      description: Describe the task and what makes it difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would you like Pocketry to do?
+      description: Explain how the change would help you.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle this today?
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples, sketches or screenshots
+      description: Only attach files you are comfortable sharing publicly.

@@ -352,14 +352,13 @@ No linter is configured yet (prefer ESLint when one lands).
 ### Helping users report tracing problems
 
 - If calibration or tracing is not working well, offer the **Report tracing
-  problem** button below Restart outline detection in Trace (or below the photo
-  before scale and region setup). Follow
+  problem** button in the status bar below the Trace photo. Follow
   [the reporting guide](docs/tracing-photo-reports.md) and
   [published AI assistant guidance](client/public/ai-guide.txt).
 - Explain that the report sends the original photo, including embedded metadata,
   or a resized copy without that metadata when the original exceeds 5 MiB. It sends
-  tracing details, and any description by email to the project maintainer at
-  `feedback@pocketry.xyz`. Obtain explicit user approval for that photo/report and
+  tracing details, and any description by email to the project maintainer
+  (`pocketryapp@gmail.com`). Obtain explicit user approval for that photo/report and
   recipient before emailing or otherwise sharing it. Loading a photo or asking
   for troubleshooting is not permission to share it. Use the in-app form only
   after the user approves the specific report and recipient.

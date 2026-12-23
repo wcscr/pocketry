@@ -1,7 +1,8 @@
+import { version } from "../../package.json";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { binDimensionsMm } from "../../client/src/lib/gridfinity/bin";
-import { INITIAL_BIN_SPEC } from "../../client/src/state/bin-store";
+import { INITIAL_BIN_SPEC } from "./types";
 import { readFolderProject } from "../project-library/format";
 import { cutoutPlacementSchema } from "./cutout";
 import { downsampleOpenPolyline, renderProjectLayoutSvg } from "./layout-svg";
@@ -46,6 +47,7 @@ describe("renderProjectLayoutSvg", () => {
     );
     const dims = binDimensionsMm(sample.spec);
     const svg = renderProjectLayoutSvg(sample);
+    expect(svg).toContain(`<!-- Designed with Pocketry ${version} -->`);
     expect(svg.startsWith("<svg ")).toBe(true);
     expect(svg.trimEnd().endsWith("</svg>")).toBe(true);
     expect(svg).toContain('id="bin-envelope"');

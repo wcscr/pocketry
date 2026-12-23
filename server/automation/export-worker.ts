@@ -1,5 +1,8 @@
 import Module from "manifold-3d";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
 import { writeBinarySTL } from "../../client/src/lib/export/stl-writer";
 import { EXPORT_QUALITY } from "../../client/src/lib/gridfinity/bin";
@@ -29,10 +32,14 @@ export interface FitCheckExportOptions {
 const data = workerData as { project: ProjectDoc; format: AutomationModelFormat; fitCheck?: FitCheckExportOptions };
 const require = createRequire(import.meta.url);
 const port = parentPort!;
+const bundledManifoldWasm = resolve(dirname(fileURLToPath(import.meta.url)), "../public/manifold/manifold.wasm");
 
 try {
   const handlers = createBinWorkerHandlers(async () => {
-    const wasm = await Module({ locateFile: () => require.resolve("manifold-3d/manifold.wasm") });
+    const wasmPath = existsSync(bundledManifoldWasm)
+      ? bundledManifoldWasm
+      : require.resolve("manifold-3d/manifold.wasm");
+    const wasm = await Module({ locateFile: () => wasmPath });
     wasm.setup();
     return wasm;
   });
@@ -54,7 +61,7 @@ try {
     }, { signal: new AbortController().signal, progress: () => {} });
     bytes = new Uint8Array(writeBinarySTL(
       { positions: result.value.mesh.positions, indices: result.value.mesh.indices },
-      `Pocketry fit check ${binSizeLabel(data.project.spec)}`,
+      `fit check ${binSizeLabel(data.project.spec)}`,
     ));
   } else {
     const model = prepareModelExport(data.project, data.format);

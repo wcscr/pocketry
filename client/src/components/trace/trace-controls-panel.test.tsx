@@ -10,9 +10,9 @@ import type { Calibration } from "@shared/geometry/scale";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { downloadBlob } from "@/lib/download";
 import { ShapeLibraryProvider } from "@/state/shape-library";
-import { TraceProvider, useTrace, type TraceStore } from "@/state/trace-store";
+import { TraceProvider, useTrace, initialTraceState, traceReducer, type TraceStore } from "@/state/trace-store";
 
-import { TraceControlsPanel } from "./trace-controls-panel";
+import { TraceControlsPanel, outlineSummary } from "./trace-controls-panel";
 import { useTraceHandoff } from "./trace-handoff";
 
 vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn() }));
@@ -290,9 +290,7 @@ it("keeps optional smoothing inside Manual detection settings", async () => {
   const manual = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Manual detection settings")!;
   expect(manual).toBeDefined();
   const restart = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Restart outline detection")!;
-  const report = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Report tracing problem")!;
-  expect(report).toBeDefined();
-  expect(restart.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(host.textContent).not.toContain("Report tracing problem");
   const contours = host.querySelector('[data-testid="detection-contours"]')!;
   expect(contours.compareDocumentPosition(manual) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(manual.compareDocumentPosition(restart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -499,7 +497,7 @@ describe("TraceControlsPanel guided workflow", () => {
     await click("load-source");
     await click("detect-auto-scale");
     await click("button-set-scale");
-    expect(host.textContent).toContain("Set scale manually:");
+    expect(host.textContent).toContain("Set scale manually");
     expect(host.textContent).not.toContain("Auto Calibration Unsuccessful");
     const retry = host.querySelector<HTMLButtonElement>('[data-testid="button-detect-markers"]')!;
     const advanced = retry.closest("details")!;
@@ -563,16 +561,16 @@ describe("TraceControlsPanel guided workflow", () => {
     await click("button-set-scale");
     expect(
       host.querySelector('[data-testid="button-set-scale"]')?.textContent,
-    ).toBe("Placing ruler");
+    ).toBe("Cancel ruler");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent,
-    ).toContain("Set scale manually:");
+    ).toContain("Set scale manually");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent,
-    ).toContain("Select two points on the image that are a known distance apart");
+    ).toContain("Use a length you can measure, like the width of the tool");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent,
-    ).toContain("Zoom in first for more precise placement");
+    ).toContain("Zoom in for more precise placement");
 
     expect(host.textContent).toContain("Download optional calibration aids");
     expect(host.textContent).not.toContain("Paper sheets and");
@@ -794,8 +792,8 @@ describe("TraceControlsPanel guided workflow", () => {
     expect(trace.pendingAutoCalibration).toBeNull();
     expect(section("scale")?.dataset.state).toBe("open");
     expect(sectionTrigger("crop")?.disabled).toBe(true);
-    expect(host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent).toContain("Set scale manually:");
-    expect(host.querySelector('[data-testid="button-set-scale"]')?.textContent).toBe("Placing ruler");
+    expect(host.querySelector('[data-testid="manual-scale-guidance"]')?.textContent).toContain("Set scale manually");
+    expect(host.querySelector('[data-testid="button-set-scale"]')?.textContent).toBe("Cancel ruler");
     expect(document.activeElement).toBe(host.querySelector('[data-testid="button-set-scale"]'));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 
@@ -843,7 +841,7 @@ describe("TraceControlsPanel guided workflow", () => {
       host.querySelector('[data-testid="reference-length-setting"]')?.className,
     ).toContain("ring-2");
     expect(section("scale")?.textContent).toContain(
-      "Ruler placed. Enter its real length",
+      "You can also press Enter to confirm.",
     );
 
     await changeNumber("ruler-length", "50");
@@ -963,7 +961,7 @@ describe("TraceControlsPanel guided workflow", () => {
     expect(sectionTrigger("crop")?.disabled).toBe(true);
     expect(
       host.querySelector('[data-testid="button-set-scale"]')?.textContent,
-    ).toBe("Placing ruler");
+    ).toBe("Cancel ruler");
     expect(
       host.querySelector('[data-testid="manual-scale-guidance"]'),
     ).not.toBeNull();
@@ -1157,4 +1155,21 @@ it("shows and gates Save SVG to local folder when a folder handoff is provided",
     await React.act(async () => folderRoot.unmount());
     folderHost.remove();
   }
+});
+
+it("summarizes outline evidence across import, edits and Undo, independently of sensitivity", () => {
+  const outline = [{ outer: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 20 }], holes: [] }];
+  const image = { ...initialTraceState, imageUrl: "photo", imageSize: { width: 200, height: 200 } };
+  expect(outlineSummary(image, false, false)).toBe("Set scale");
+  expect(outlineSummary(image, true, false)).toBe("Select region");
+  expect(outlineSummary({ ...image, sensitivity: 127 }, true, true)).toBe("No outline");
+  expect(outlineSummary({ ...image, processing: true, processingTask: "detecting-outline" }, true, true)).toBe("Detecting…");
+  expect(outlineSummary({ ...image, outline }, true, true)).toBe("Outline ready");
+  const detected = traceReducer(image, { type: "DETECTED", imageUrl: "photo", outline, rawOutline: outline, svg: "", region: null });
+  expect(outlineSummary(detected, true, true)).toBe("Detected");
+  const imported = traceReducer(detected, { type: "OUTLINE_IMPORTED", outline, replace: true });
+  expect(outlineSummary(imported, true, true)).toBe("Imported");
+  const edited = traceReducer(imported, { type: "ADD_CONTOUR" });
+  expect(outlineSummary(edited, true, true)).toBe("Edited");
+  expect(outlineSummary(traceReducer(edited, { type: "UNDO" }), true, true)).toBe("Imported");
 });

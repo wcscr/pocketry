@@ -21,6 +21,17 @@ export function useHasTouchInput(): boolean {
   return useSyncExternalStore(subscribeTouch, touchSnapshot, () => false);
 }
 
+// Keep the workspace layout independent of the space needed for header text.
+const HEADER_QUERY = "(width < 48rem)";
+const subscribeHeader = (notify: () => void) => subscribeQuery(HEADER_QUERY, notify);
+const headerSnapshot = () => window.matchMedia?.(HEADER_QUERY).matches ?? false;
+
+export function useCompactHeader(): boolean {
+  const isMobile = useIsMobile();
+  const narrow = useSyncExternalStore(subscribeHeader, headerSnapshot, () => false);
+  return isMobile || narrow;
+}
+
 let lastLayout: boolean | undefined;
 let keyboardLayout: boolean | undefined;
 let releaseKeyboard: ReturnType<typeof setTimeout> | undefined;

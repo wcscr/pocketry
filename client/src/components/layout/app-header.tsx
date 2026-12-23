@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Ellipsis,
   RotateCcw,
+  Search,
   Settings,
 } from "lucide-react";
 import { Link } from "wouter";
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useCompactHeader } from "@/hooks/use-mobile";
 import { FeedbackMenu, FeedbackMenuItems } from "./feedback-menu";
 
 import { WORKSPACES } from "./workspaces";
@@ -51,11 +52,16 @@ export function AppHeader({
   onFeedbackClick,
   onStartOver,
 }: AppHeaderProps): JSX.Element {
-  const isMobile = useIsMobile();
+  const compactHeader = useCompactHeader();
   const route = useAppRoute();
   const isAbout = route === "about";
-  const { setLibraryRequested } = usePanelState();
-  const { enabled: experimentalEnabled, inspectorEnabled, setSettingsOpen } = useExperimentalFeatures();
+  const { traceEntry, requestLibrary, dialogFocus, dialogs } = usePanelState();
+  const trigger = (name: string) => document.querySelector<HTMLElement>(`[data-header-action="${compactHeader ? "menu" : name}"]`);
+  const help = () => { dialogFocus.remember(trigger("help")); onHelpClick(); };
+  const settings = () => { dialogFocus.remember(trigger("settings")); setSettingsOpen(true); };
+  const feedback = (kind: FeedbackKind) => { dialogFocus.remember(trigger("feedback")); onFeedbackClick?.(kind); };
+  const search = () => dialogs.present("search", trigger("search"));
+  const { enabled: experimentalEnabled, setSettingsOpen } = useExperimentalFeatures();
   const isBinRoute = route === "bin" || route === "fixture";
   const currentWorkspace = WORKSPACES.find(workspace =>
     workspace.path === (isBinRoute ? BIN_PATH : route === "trace" ? TRACE_PATH : undefined));
@@ -68,11 +74,11 @@ export function AppHeader({
         <div className="flex gap-2 [align-items:last_baseline]">
           <Link
             href="/"
-            aria-label="Pocketry home"
-            className="flex shrink-0 items-center rounded-md border-2 border-[#d97514] bg-[#151a20] px-2.5 py-1.5 leading-none text-[#e38225] shadow-[inset_0_0_0_2px_#080c10,inset_0_0_0_3px_#2b333d] transition-colors hover:border-[#ed8a27] hover:text-[#f0983e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            aria-label="Pocketry.xyz home"
+            className="flex shrink-0 items-baseline rounded-md border-2 border-[#d97514] bg-[#151a20] px-2.5 max-[26.5rem]:px-1.5 max-[19rem]:px-1 py-1.5 leading-none text-[#e38225] shadow-[inset_0_0_0_2px_#080c10,inset_0_0_0_3px_#2b333d] transition-colors hover:border-[#ed8a27] hover:text-[#f0983e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <span
-              className="translate-y-px text-base font-semibold leading-none tracking-[-0.015em]"
+              className="translate-y-px text-base max-[26.5rem]:text-sm max-[26.5rem]:leading-none font-semibold leading-none tracking-[-0.015em]"
               style={{
                 fontFamily: BRAND_FONT_FAMILY,
                 textShadow: "0 -1px 0 #080c10, 0 1px 0 rgb(255 158 54 / 0.15)",
@@ -80,9 +86,10 @@ export function AppHeader({
             >
               Pocketry
             </span>
+            <span className="translate-y-px font-sans text-xs font-normal leading-none text-slate-400">.xyz</span>
           </Link>
           <span
-            className="text-[10px] italic text-muted-foreground/80"
+            className="max-[25rem]:hidden md:max-[50rem]:hidden text-[10px] italic text-muted-foreground/80"
             style={{ fontFamily: BRAND_FONT_FAMILY }}
           >
             by
@@ -93,35 +100,36 @@ export function AppHeader({
           alt="Sugarcreek Research, LLC"
           width={32}
           height={32}
-          className="h-8 w-8 shrink-0 object-contain dark:invert"
+          className="h-8 w-8 shrink-0 object-contain dark:invert max-[25rem]:hidden md:max-[50rem]:hidden"
         />
       </div>
 
-      <nav className={cn("items-center gap-1 ml-4", isMobile ? "hidden" : "flex")} aria-label="Workspaces">
+      <nav className={cn("items-center gap-1 ml-4 max-[56.25rem]:ml-0 max-[56.25rem]:[&>*]:px-1", compactHeader ? "hidden" : "flex")} aria-label="Workspaces">
         {WORKSPACES.map((workspace) => (
           <WorkspaceLink key={workspace.path} path={workspace.path} isActive={currentWorkspace?.path === workspace.path}>
             <workspace.icon className="h-4 w-4" aria-hidden />
             {workspace.label}
           </WorkspaceLink>
         ))}
-        <Link href="/bin" onClick={() => setLibraryRequested(true)} aria-haspopup="dialog"
+        <button type="button" onClick={event => requestLibrary(event.currentTarget)} aria-haspopup="dialog"
           className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground">
           <LibraryBig className="h-4 w-4" aria-hidden />Library
-        </Link>
-        <a href="/samples/" target="_blank" rel="noopener noreferrer" className="rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground">
-          Samples<span className="sr-only"> (opens in a new tab)</span>
+        </button>
+        <a href="/samples/" target="_blank" rel="noopener noreferrer" className="rounded-md px-2.5 py-1.5 whitespace-nowrap text-sm text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground">
+          Browse samples <span aria-hidden>↗</span><span className="sr-only"> (opens in a new tab)</span>
         </a>
       </nav>
 
-      <div className={cn("ml-auto items-center gap-1", isMobile ? "flex" : "hidden")}>
-        <Link href="/bin" onClick={() => setLibraryRequested(true)} aria-haspopup="dialog"
-          className="flex min-h-11 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium hover:bg-accent">
-          <LibraryBig className="h-4 w-4" aria-hidden />Library
-        </Link>
+      <div className={cn("ml-auto items-center gap-1 max-[21rem]:gap-0", compactHeader ? "flex" : "hidden")}>
+        <button type="button" onClick={event => requestLibrary(event.currentTarget)} aria-haspopup="dialog"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-medium hover:bg-accent">
+          <LibraryBig className="h-4 w-4 min-[19rem]:max-[22rem]:hidden" aria-hidden />
+          <span className="max-[19rem]:sr-only">Library</span>
+        </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-11 gap-1 px-2" aria-label={`Workspace: ${routeLabel}`}>
-              {routeLabel}<ChevronDown className="h-4 w-4" aria-hidden />
+            <Button variant="ghost" className="h-11 min-w-11 gap-1 px-2 max-[26.5rem]:px-1 max-[26.5rem]:text-xs" aria-label={`Workspace: ${routeLabel}`}>
+              <span className="max-[19rem]:sr-only">{routeLabel}</span><ChevronDown className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -131,31 +139,38 @@ export function AppHeader({
               </Link>
             </DropdownMenuItem>)}
             <DropdownMenuItem asChild className="min-h-11">
-              <a href="/samples/" target="_blank" rel="noopener noreferrer">Browse sample designs<span className="sr-only"> (opens in a new tab)</span></a>
+              <a href="/samples/" target="_blank" rel="noopener noreferrer">Browse samples <span aria-hidden>↗</span><span className="sr-only"> (opens in a new tab)</span></a>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" className="h-11 w-11 p-0" aria-label="More options"><Ellipsis className="h-5 w-5" /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {currentWorkspace && !(isBinRoute && inspectorEnabled) && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
-            <DropdownMenuItem className="min-h-11" onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" />App settings{experimentalEnabled && <span className="ml-auto pl-3 text-xs text-muted-foreground">Experimental on</span>}</DropdownMenuItem>
-            <DropdownMenuItem className="min-h-11" onSelect={onHelpClick}><CircleHelp className="mr-2 h-4 w-4" />Help</DropdownMenuItem>
+        {/* Dialogs launched here own the pointer lock and subsequent focus. */}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild><Button variant="ghost" className="h-11 w-11 p-0" data-header-action="menu" aria-label="More options"><Ellipsis className="h-5 w-5" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+            if (document.querySelector('[role="dialog"][data-state="open"]')) event.preventDefault();
+          }}>
+            <DropdownMenuItem className="min-h-11" onSelect={search}><Search className="mr-2 h-4 w-4" />Find tools and settings</DropdownMenuItem>
+            {!isBinRoute && currentWorkspace && traceEntry === "continue" && <DropdownMenuItem className="min-h-11" onSelect={() => onPanelOpenChange(true)}><PanelLeftOpen className="mr-2 h-4 w-4" />All properties</DropdownMenuItem>}
+            <DropdownMenuItem className="min-h-11" onSelect={settings}><Settings className="mr-2 h-4 w-4" />App settings{experimentalEnabled && <span className="ml-auto pl-3 text-xs text-muted-foreground">Experimental on</span>}</DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11" onSelect={help}><CircleHelp className="mr-2 h-4 w-4" />Help</DropdownMenuItem>
             <DropdownMenuItem asChild className="min-h-11"><Link href="/about"><Info className="mr-2 h-4 w-4" />About Pocketry</Link></DropdownMenuItem>
-            <FeedbackMenuItems onFeedbackClick={onFeedbackClick} />
+            <FeedbackMenuItems onFeedbackClick={onFeedbackClick && feedback} />
             {onStartOver && <><DropdownMenuSeparator /><DropdownMenuItem className="min-h-11" onSelect={onStartOver}><RotateCcw className="mr-2 h-4 w-4" />New photo</DropdownMenuItem></>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <div className={cn("ml-auto shrink-0 items-center gap-1", isMobile ? "hidden" : "flex")}>
+      <div className={cn("ml-auto shrink-0 items-center gap-1", compactHeader ? "hidden" : "flex")}>
+        <Button variant="ghost" size="sm" data-header-action="search" onClick={search} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K">
+          <Search className="h-4 w-4 min-[56.25rem]:mr-1" aria-hidden /><span className="max-[56.25rem]:sr-only">Search</span>
+        </Button>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
               aria-label={experimentalEnabled ? "App settings (experimental features enabled)" : "App settings"}
-              onClick={() => setSettingsOpen(true)}
+              data-header-action="settings" onClick={settings}
               className="relative"
             >
               <Settings className="h-4 w-4" aria-hidden="true" />
@@ -181,7 +196,7 @@ export function AppHeader({
             <Button
               variant="ghost"
               size="icon"
-              onClick={onHelpClick}
+              data-header-action="help" onClick={help}
               aria-label="Help"
             >
               <CircleHelp className="h-4 w-4" />
@@ -190,7 +205,7 @@ export function AppHeader({
           <TooltipContent>How to use Pocketry</TooltipContent>
         </Tooltip>
 
-        <FeedbackMenu onFeedbackClick={onFeedbackClick} />
+        <FeedbackMenu onFeedbackClick={onFeedbackClick && feedback} />
       </div>
     </>
   );

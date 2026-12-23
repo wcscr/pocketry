@@ -1,3 +1,7 @@
+import { simplePocketSize } from "@/lib/gridfinity/basic-shape";
+import { clearanceSummary } from "@/lib/gridfinity/clearance-summary";
+import { useMobileObjectTools } from "./mobile-object-tools-context";
+import { MobileObjectHeading, useOpenObject, useRestoreDeletedRow, objectHeadingId } from "./mobile-object-navigation";
 import type { FolderRefreshOptions, LibraryStorage } from "@/hooks/use-folder-library";
 import { groupForSelection } from "@shared/gridfinity/object-groups";
 import { expandGroupSelection, type GroupRef } from "@shared/gridfinity/object-groups";
@@ -23,7 +27,7 @@ import { ProjectBackupPrompt } from "@/components/project/project-backup-prompt"
 import { LibraryProjectAction } from "@/components/project/library-project-action";
 import type { SampleLibrary } from "@/lib/project/samples";
 import { canOpenLinkAutomatically, loadOpenLinkSource, openLinkNeedsFragment, parseOpenLinkSourceUrl } from "@/lib/project/open-link";
-import { EditableObjectName, ObjectActions } from "./object-list-controls";
+import { EditableObjectName, ObjectActions, ObjectName } from "./object-list-controls";
 import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
 import { pocketDepthChangePatch } from "@shared/gridfinity/pocket-depth-change";
 import { MaterialColorSwatch } from "./material-color-swatch";
@@ -37,7 +41,8 @@ import {
 import { RefinedMagnetControls } from "./refined-magnet-controls";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useExperimentalFeatures } from "@/state/experimental-features";
-import { issueSettingsTarget } from "@/lib/gridfinity/issue-settings";
+import { issueKey } from "@/lib/gridfinity/issue-settings";
+import { IssueButton } from "./canvas-warnings";
 import { hasPocketTilt, pocketAxis } from "@shared/gridfinity/pocket-orientation";
 import { wallSlantTopOffsetMm } from "@shared/gridfinity/wall-slant";
 import {
@@ -80,11 +85,13 @@ import { useLocation, useSearch } from "wouter";
 import { useLocationProperty } from "wouter/use-browser-location";
 import { LinkedDesignControls } from "./linked-design-controls";
 import { AddPocketMenu } from "./add-pocket-menu";
+import { labelIssueActions } from "./label-recovery";
 import { AddFingerAccessButton } from "./add-finger-access-button";
 import { binWorkflowSections } from "./bin-workflow";
 import { PropertySurface } from "@/components/layout/property-surface";
 import { InspectorPanelSections } from "./inspector-panel-sections";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { projectActivityLabel, projectActionLabel, type FolderStatus } from "@/state/project-activity";
 import { usePanelState, useProjectStatusHost } from "@/components/layout/panel-context";
 import { Ultim8Link } from "@/components/ui/ultim8-link";
 import { FillHeightControl } from "./fill-height-control";
@@ -111,6 +118,7 @@ import {
   resolvePocketDepth,
   pocketName,
   type DepthSpec,
+  type CutoutPlacement,
   type TracedShape,
 } from "@shared/gridfinity/cutout";
 import { resolvePocketSplit } from "@shared/gridfinity/pocket-split";
@@ -202,7 +210,9 @@ import { PocketSplitControls } from "./pocket-split-controls";
 import { changeBinGridPitchPreservingSize } from "@shared/gridfinity/grid-pitch";
 import { PocketDepthSummary, PocketInsertionControls, PocketMeasurements, PocketSizeInputs, PositionInputs } from "./pocket-measurements";
 import { ObjectGroupControls } from "./object-group-controls";
-import { ExportConfirmationDialog, ProjectBackupOption } from "./export-confirmation-dialog";
+import { ExportConfirmationDialog } from "./export-confirmation-dialog";
+import { ThreeMfDialog, type ThreeMfFormat } from "./three-mf-dialog";
+import { SlicerExport } from "./slicer-export";
 import { FingerAccessShapeControls } from "./finger-access-shape-controls";
 import { INITIAL_BIN_SPEC, binReducer, useBin, type BinState } from "@/state/bin-store";
 import { useShapeLibrary } from "@/state/shape-library";
@@ -214,8 +224,16 @@ const maxGridUi = (pitch: GridPitch): number =>
 const formatUnitCount = (value: number): string =>
   Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0$/, "");
 
+// Size each action from its icon and label. When the pair wraps, each fills its own row.
+const pocketActionClass = "h-auto min-h-9 max-w-full grow justify-center gap-1 whitespace-normal px-1 py-1";
+
 export type ConstructionGroupId = "walls" | "compartments" | "floor" | "base" | "labels";
 export type ConstructionDisclosureState = Partial<Record<ConstructionGroupId, boolean>>;
+
+/** A fit check always uses the chosen test geometry, independently of the full model. */
+export type FitTestRequest =
+  | { kind: "surface"; style: SurfaceFitCheckStyle; thicknessMm: number }
+  | { kind: "template"; shape: TracedShape; cutout: CutoutPlacement; thicknessMm: number };
 
 export interface BinControlsPanelProps {
   /** Session UI state survives both inspector navigation and responsive remounts. */
@@ -227,6 +245,7 @@ export interface BinControlsPanelProps {
   ultim8Entry?: boolean;
   onUltim8EntryComplete?: () => void;
   issues: readonly ValidationIssue[];
+  issueObjects?: (issue: ValidationIssue) => string;
   onRevealIssue: (issue: ValidationIssue) => void;
   /** A fresh request reveals settings after the controls drawer mounts. */
   settingsSectionRequest?: { id: string; focusId?: string };
@@ -250,14 +269,16 @@ export interface BinControlsPanelProps {
   building: boolean;
   previewIsDraft?: boolean;
   exporting: boolean;
-  onExport: (format: "3mf" | "3mf-multicolor" | "3mf-bambu" | "3mf-prusa" | "stl", includeProject: boolean) => void;
+  onExport: (format: ThreeMfFormat | "stl") => void;
+  buildSlicerModel: (format: "3mf" | "3mf-prusa-transfer") => Promise<Blob>;
+  buildFitModel: (request: FitTestRequest) => Promise<Blob>;
   onExportSnapLabels: () => void;
-  onExportFitCheck: (cutoutId: string, depthMm: number, includeProject: boolean) => void;
-  onExportSurfaceFitCheck: (thicknessMm: number, includeProject: boolean, style: SurfaceFitCheckStyle) => void;
-  onExportLayout: (format: "dxf" | "svg", includeProject: boolean) => void;
+  onExportFitCheck: (cutoutId: string, depthMm: number) => void;
+  onExportSurfaceFitCheck: (thicknessMm: number, style: SurfaceFitCheckStyle) => void;
+  onExportLayout: (format: "dxf" | "svg") => void;
   onAutoArrange: () => void;
   onExportProject: () => void;
-  onImportProject: (doc: ProjectDoc) => Promise<boolean>;
+  onImportProject: (doc: ProjectDoc, source?: "sample", saveDraft?: boolean) => Promise<boolean>;
   onOpenLinkedProject: (doc: ProjectDoc, name: string) => Promise<boolean>;
   projectLibraryReady: boolean;
   projectLibraryError?: string | null;
@@ -274,6 +295,7 @@ export interface BinControlsPanelProps {
   libraryStorage?: LibraryStorageControls;
   renderFolderLibrary?: (options: FolderLibraryActions) => React.ReactNode;
   renderFolderLibrarySettings?: (onRecovered: () => void) => React.ReactNode;
+  folderStatus?: FolderStatus;
   openedInFolder?: boolean;
   onExportLibrary: () => void;
   onExportCompactLibrary: () => void;
@@ -322,6 +344,7 @@ export function BinControlsPanel({
   ultim8Entry = false,
   onUltim8EntryComplete,
   issues,
+  issueObjects,
   onRevealIssue,
   settingsSectionRequest,
   onNavigateSettings,
@@ -338,6 +361,8 @@ export function BinControlsPanel({
   previewIsDraft = false,
   exporting,
   onExport,
+  buildSlicerModel,
+  buildFitModel,
   onExportSnapLabels,
   onExportFitCheck,
   onExportSurfaceFitCheck,
@@ -361,6 +386,7 @@ export function BinControlsPanel({
   libraryStorage,
   renderFolderLibrary,
   renderFolderLibrarySettings,
+  folderStatus,
   openedInFolder,
   onExportLibrary,
   onExportCompactLibrary,
@@ -469,11 +495,14 @@ export function BinControlsPanel({
   const { shapes } = useShapeLibrary();
   const [renamingFingerId, setRenamingFingerId] = useState<string | null>(null);
   const [renamingPocketId, setRenamingPocketId] = useState<string | null>(null);
+  const mobile = !!useMobileObjectTools();
+  const openObject = useOpenObject();
+  useRestoreDeletedRow();
   const selectingPocketFromList = useRef(false);
   useEffect(() => {
     const keepListPosition = selectingPocketFromList.current;
     selectingPocketFromList.current = false;
-    if (keepListPosition || inspector || !selectedCutoutId || renamingPocketId === selectedCutoutId) return;
+    if (mobile || keepListPosition || inspector || !selectedCutoutId || renamingPocketId === selectedCutoutId) return;
     // Selection brings the fixed Pockets section into view. Re-selecting the
     // same canvas pocket increments the request so it is reachable from any section.
     revealPanelSection("bin-settings-pockets", BIN_SETTINGS_SECTIONS, "pocket-properties");
@@ -510,9 +539,14 @@ export function BinControlsPanel({
     stopPocketInspection();
     const { id, focusId: requestedFocusId } = settingsSectionRequest;
     const focusId = requestedFocusId?.startsWith("bin-label-tab") && isJig ? "select-bin-bottom" : requestedFocusId;
+    if (focusId === "pocket-extra" && inspector) {
+      inspector.setTool("properties");
+      inspector.openInspector();
+      return;
+    }
     if (id === "bin-settings-text" && selectedSurfaceTextId && !focusId) inspector?.setTool("properties");
     else inspector?.showSection(id);
-    if (!inspector) return revealPanelSection(id, BIN_SETTINGS_SECTIONS, focusId);
+    if (!inspector) return revealPanelSection(id, BIN_SETTINGS_SECTIONS, focusId ?? (mobile ? objectHeadingId(id) : undefined));
     // Wait for the section and mobile drawer to mount before moving keyboard focus.
     let frame = 0;
     let cancelReveal = () => {};
@@ -560,13 +594,12 @@ export function BinControlsPanel({
   const [projectNameOpen, setProjectNameOpen] = useState(false);
   const projectNameButtonRef = useRef<HTMLButtonElement>(null);
   const projectNameReturnFocusRef = useRef<HTMLButtonElement | null>(null);
-  const threeMfTitleRef = useRef<HTMLHeadingElement>(null);
-  const [includeThreeMfProject, setIncludeThreeMfProject] = useState(false);
+  const threeMfTrigger = useRef<HTMLButtonElement>(null);
   const [pendingExport, setPendingExport] = useState<{
     title: string;
     description: string;
     confirmLabel: string;
-    onConfirm: (includeProject: boolean) => void;
+    onConfirm: () => void;
   } | null>(null);
   const hasColorablePocket = cutouts.some(hasColorablePocketSurfaces);
   const hasSelectedFloorColor = colorPocketFloors && (spec.fill === "none" || hasColorablePocket);
@@ -607,15 +640,16 @@ export function BinControlsPanel({
     patchSpec({ labelTab: { ...spec.labelTab, snap: { ...settings, ...patch } } }, transient);
   };
 
-  const exportIssueList = (errors: ValidationIssue[]) => <ul className="space-y-2">
-    {errors.map((issue, index) => <li key={`${issue.code}-${index}`}>
-      <button type="button" className="min-h-11 w-full rounded border bg-background px-3 py-2 text-left text-xs leading-relaxed hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        data-export-issue={issue.code} onClick={() => onRevealIssue(issue)}>
-        {issue.message}<span className="mt-1 block font-medium underline">{issueSettingsTarget(issue.code, issue.snapLabel)?.label
-          ?? (issue.surfaceTextIds?.length ? "Position text in Layout" : "Show settings to fix this")}</span>
-      </button>
+  const holeIds = new Set(cutouts.filter(item => item.role === "hole").map(item => item.id));
+  const issueList = (items: readonly ValidationIssue[], context: "export" | "panel") => items.length ? <ul className="space-y-2">
+    {items.map(issue => <li key={issueKey(issue)} className="space-y-1">
+      <IssueButton issue={issue} objects={issueObjects?.(issue)} context={context} onReveal={onRevealIssue} holeIds={holeIds} />
+      {context === "export" && labelIssueActions(issue)}
     </li>)}
-  </ul>;
+  </ul> : null;
+  const selectedIssues = issues.filter(issue => issue.severity === "error" && issue.code !== "pocket-depth-needed" && (
+    (selectedCutoutId && issue.cutoutIds?.includes(selectedCutoutId)) ||
+    (selectedFingerHoleId && issue.fingerHoleIds?.includes(selectedFingerHoleId))));
 
   const jigSetup = useMemo(() => {
     if (!ultim8DialogOpen) return null;
@@ -743,13 +777,18 @@ export function BinControlsPanel({
     });
   };
 
+  const surfaceDisabled = exporting || hasNonTextErrors || (effectiveSurfaceFitCheckStyle === "outline" && cutouts.length === 0);
   const fitTestControls = (
           <div
             className="space-y-3 rounded-lg border border-indigo-500/25 bg-indigo-500/5 p-3"
             data-testid="export-preview-layout"
           >
-            <div>
-              <SettingLabel label="Export fit check" hint="Print a thin template and try the actual tools before printing the full bin. Choose the full pocket-layout surface or 5 mm wide bands around tool openings. Tool outlines omit the bin perimeter and separate finger access features; widely spaced tools print as separate pieces. Thickness sets the printed height. Surface templates omit the base, walls, label tab, and stacking lip, so they do not test pocket depth or baseplate fit." />
+            <div className="flex items-center gap-2">
+              <FitDiagram surface />
+              <div className="min-w-0">
+                <SettingLabel label="Surface fit test" hint="Check the whole surface or 5 mm wide bands around openings. Tool outlines omit the bin perimeter and separate finger access. Widely spaced tools print as separate pieces. This test omits the base, walls, label tab and stacking lip. Check depth and baseplate fit separately." />
+                <p className="text-xs">Try your tools in the printed openings.</p>
+              </div>
             </div>
 
             {(cutouts.length > 0 || fingerHoles.length > 0) && (
@@ -793,7 +832,7 @@ export function BinControlsPanel({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  disabled={exporting || hasNonTextErrors || (effectiveSurfaceFitCheckStyle === "outline" && cutouts.length === 0)}
+                  disabled={surfaceDisabled}
                   onClick={() =>
                     setPendingExport({
                       title: "Save surface fit test STL?",
@@ -801,7 +840,7 @@ export function BinControlsPanel({
                         ? `Download ${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide tool outlines, ${surfaceFitCheckThicknessMm} mm thick.`
                         : `Download the complete pocket layout as a ${surfaceFitCheckThicknessMm} mm thin plate.`,
                       confirmLabel: "Download STL",
-                      onConfirm: (includeProject) => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, includeProject, effectiveSurfaceFitCheckStyle),
+                      onConfirm: () => onExportSurfaceFitCheck(surfaceFitCheckThicknessMm, effectiveSurfaceFitCheckStyle),
                     })
                   }
                   data-testid="button-export-surface-fit-test"
@@ -809,16 +848,25 @@ export function BinControlsPanel({
                   <Download className="h-4 w-4" />
                   {exporting ? "Building…" : "Save surface fit test STL"}
                 </Button>
+                <SlicerExport disabled={surfaceDisabled} format="STL"
+                  description={effectiveSurfaceFitCheckStyle === "outline"
+                    ? `Tool outlines · ${SURFACE_FIT_CHECK_OUTLINE_WIDTH_MM} mm wide · ${surfaceFitCheckThicknessMm} mm thick`
+                    : `Full surface · ${surfaceFitCheckThicknessMm} mm thick`}
+                  buildModel={() => buildFitModel({ kind: "surface", style: effectiveSurfaceFitCheckStyle, thicknessMm: surfaceFitCheckThicknessMm })} />
               </div>
             )}
 
             {selectedCutout && selectedShape ? (
               <div className="space-y-2 border-t pt-2.5">
-                <div>
+                <div className="flex items-center gap-2">
+                  <FitDiagram />
+                  <div className="min-w-0">
                   <SettingLabel label="Tool fit template" hint={selectedCutout.profileBottom
                     ? "The source silhouette, including its Trace margin and profile scale. Use a surface fit test to check the straight slot width."
                     : "A filled tool outline without the bin or finger access features. Includes its Trace margin, signed pocket clearance, and outline corner rounding."} />
+                  <p className="text-xs">Print a solid silhouette of the selected tool.</p>
                   <p className="truncate text-xs font-medium" title={pocketName(selectedCutout, selectedShape)}>{pocketName(selectedCutout, selectedShape)}</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Label className="w-20 shrink-0 text-xs">Thickness</Label>
@@ -846,13 +894,16 @@ export function BinControlsPanel({
                       ? `Download the source profile of “${pocketName(selectedCutout, selectedShape)}” at ${fitCheckDepthMm} mm thick. Use a surface fit test to check the slot width.`
                       : `Download the filled outline of “${pocketName(selectedCutout, selectedShape)}” at ${fitCheckDepthMm} mm thick.`,
                     confirmLabel: "Download STL",
-                    onConfirm: (includeProject) => onExportFitCheck(selectedCutout.id, fitCheckDepthMm, includeProject),
+                    onConfirm: () => onExportFitCheck(selectedCutout.id, fitCheckDepthMm),
                   })}
                   data-testid="button-export-fit-check"
                 >
                   <Download className="h-4 w-4" />
                   {exporting ? "Building…" : "Save fit template STL"}
                 </Button>
+                <SlicerExport disabled={exporting} format="STL"
+                  description={`${selectedCutout.profileBottom ? "Source profile" : "Filled outline"} of “${pocketName(selectedCutout, selectedShape)}” · ${fitCheckDepthMm} mm thick`}
+                  buildModel={() => buildFitModel({ kind: "template", cutout: selectedCutout, shape: selectedShape, thicknessMm: fitCheckDepthMm })} />
               </div>
             ) : cutouts.length > 0 ? (
               <p className="border-t pt-2.5 text-[11px] text-muted-foreground">
@@ -905,7 +956,7 @@ export function BinControlsPanel({
                     "flex items-center rounded-md border text-xs",
                     isSelected ? "border-violet-500/50 bg-violet-500/10" : "border-transparent hover:bg-accent",
                   )}>
-                    {<label className="ml-1 flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
+                    {<label className="ml-1 flex h-8 w-6 max-md:h-11 max-md:w-11 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
                       onChange={() => { inspector?.keepObjectsOpen(); dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: true }); }} /></label>}
                     {renamingPocketId === cutout.id && shape ? (
                       <EditableObjectName key={cutout.id} name={name} kind="shape" onRename={(name) => dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { name }, historyLabel: cutout.role === "hole" ? "Rename hole" : "Rename pocket" })} onDone={() => setRenamingPocketId(null)} />
@@ -921,12 +972,12 @@ export function BinControlsPanel({
                         <>
                           <button
                             type="button"
-                            className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                            className="flex min-h-8 max-md:min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
                             aria-label={`${name} — edit ${cutout.role === "hole" ? "hole" : "pocket"} properties`}
                             aria-describedby={statusId}
                             aria-pressed={isSelected}
                             aria-controls="pocket-properties"
-                            data-testid={`button-select-${cutout.id}`}
+                            data-object-id={cutout.id} data-testid={`button-select-${cutout.id}`}
                             title="Double-click to rename"
                             onDoubleClick={startRenaming}
                             onClick={event => {
@@ -934,10 +985,10 @@ export function BinControlsPanel({
                               selectingPocketFromList.current = selectedCutoutId !== cutout.id;
                               dispatch({ type: "SELECT_CUTOUT", id: cutout.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) });
                               if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen();
-                              else inspector?.setTool("properties");
+                              else openObject("pocket", cutout.id, event.currentTarget);
                             }}
                           >
-                            <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}>{name}</span>
+                            <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-violet-700 dark:text-violet-300")}><ObjectName name={name} /></span>
                             {cutout.role === "hole" && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Hole</span>}
                             {cutout.depthPending && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Depth needed</span>}
                             {cutout.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
@@ -977,7 +1028,7 @@ export function BinControlsPanel({
                       "flex items-center rounded-md border text-xs",
                       isSelected ? "border-cyan-500/50 bg-cyan-500/10" : "border-transparent hover:bg-accent",
                     )}>
-                      {<label className="ml-1 flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
+                      {<label className="ml-1 flex h-8 w-6 max-md:h-11 max-md:w-11 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Include ${name} in selection`} checked={isSelected}
                         onChange={() => { inspector?.keepObjectsOpen(); dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: true }); }} /></label>}
                       {renamingFingerId === hole.id ? (
                         <EditableObjectName key={hole.id} name={name} kind="finger-hole"
@@ -994,11 +1045,11 @@ export function BinControlsPanel({
                             <button type="button"
                               className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-label={`${name} — edit finger access properties`} aria-describedby={statusId} aria-pressed={isSelected} aria-controls="finger-access-properties"
-                              data-testid={`button-select-finger-hole-${hole.id}`}
+                              data-object-id={hole.id} data-testid={`button-select-finger-hole-${hole.id}`}
                               title="Double-click to rename"
                               onDoubleClick={startRenaming}
-                              onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else inspector?.setTool("properties"); }}>
-                              <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}>{name}</span>
+                              onClick={event => { dispatch({ type: "SELECT_FINGER_HOLE", id: hole.id, additive: (event.shiftKey || event.metaKey || event.ctrlKey) }); if (event.shiftKey || event.metaKey || event.ctrlKey) inspector?.keepObjectsOpen(); else openObject("finger", hole.id, event.currentTarget); }}>
+                              <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-medium text-cyan-700 dark:text-cyan-300")}><ObjectName name={name} /></span>
                               {hole.placementGroup && <span aria-hidden="true" className="text-[10px] text-muted-foreground">Grouped</span>}
                               {hole.designLink && <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
                             </button>
@@ -1047,23 +1098,17 @@ export function BinControlsPanel({
   const pocketClearance = selectedCutout && selectedShape && (
               <details className="group/clearance border-t pt-1 text-xs" data-testid="pocket-clearance-settings">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2 font-medium [&::-webkit-details-marker]:hidden">
-                  <span className="flex items-center gap-1">{selectedCutout.role === "hole" ? "Hole offset" : "Extra pocket clearance"}
-                    <HelpHint label={selectedCutout.role === "hole" ? "hole offset" : "extra pocket clearance"}>
-                      {selectedCutout.role === "hole" ? "Adjusts the kept outline after scaling. Positive values enlarge the kept area and reduce the surrounding pocket opening; negative values shrink the kept area. Zero keeps the original outline size. Narrow features can disappear when shrunk." : "Adjusts each edge after scaling. Negative values shrink the pocket; positive values enlarge it. Zero keeps the original outline size. Narrow features can disappear when shrunk."}
-                      <span className="mt-1 block">{selectedCutout.role === "hole"
-                        ? selectedShape.source === "basic-shape" ? `Drawn in millimeters. Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : selectedShape.traceMarginMm === undefined ? `Original trace margin unknown (older project). Kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional kept outline offset: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                        : selectedShape.source === "basic-shape"
-                          ? `Drawn in millimeters. Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : selectedShape.traceMarginMm === undefined
-                          ? `Original trace margin unknown (older project). Extra allowance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`
-                          : `Trace margin included in this outline: ${selectedShape.traceMarginMm.toFixed(2)} mm before scaling. Additional pocket clearance: ${selectedCutout.clearanceMm.toFixed(2)} mm per edge.`}</span>
-                    </HelpHint>
+                  <span className="min-w-0 space-y-1">
+                    <span className="flex items-center gap-1">{selectedCutout.role === "hole" ? "Hole offset" : "Extra pocket clearance"}
+                      <HelpHint label={selectedCutout.role === "hole" ? "hole offset" : "extra pocket clearance"}>
+                        {selectedCutout.role === "hole" ? "A positive offset keeps more material and narrows the surrounding pocket. A negative offset keeps less." : "Positive values enlarge the pocket. Negative values shrink it. Narrow features can disappear when shrunk."}
+                      </HelpHint>
+                    </span>
+                    <span className="block font-normal text-muted-foreground">{clearanceSummary(selectedShape, selectedCutout)}</span>
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open/clearance:rotate-180" />
                 </summary>
-                <div className="space-y-2 pb-2" key={selectedCutout.id}>
+                <div className="space-y-2 pb-2" id="pocket-extra" tabIndex={-1} key={selectedCutout.id}>
                   <MmSlider
                     label={selectedCutout.role === "hole" ? "Hole offset" : "Extra pocket clearance"}
                     value={selectedCutout.clearanceMm}
@@ -1085,11 +1130,15 @@ export function BinControlsPanel({
                 </div>
               </details>
   );
+  const basicSize = selectedCutout && selectedShape && simplePocketSize(spec, selectedShape, selectedCutout);
   const pocketProperties = selectedCutout && selectedShape && (
             <PropertySurface tone="violet" id="pocket-properties" role="region" aria-label={selectedCutout.role === "hole" ? "Selected hole properties" : "Selected pocket properties"}>
               <div className="property-heading -mx-3 -mt-3 flex min-w-0 flex-wrap items-center gap-2 rounded-t-lg border-b px-3 py-2" data-testid="pocket-properties-heading">
-                <h3 className="text-xs font-semibold">{selectedCutout.role === "hole" ? "Hole properties" : "Pocket properties"}</h3>
+                {mobile && !inspector ? <MobileObjectHeading kind="pocket" name={pocketName(selectedCutout, selectedShape)} /> : <>
+                <h3 className={mobile && inspector && basicSize ? "sr-only" : "text-xs font-semibold"}>{selectedCutout.role === "hole" ? "Hole properties" : "Pocket properties"}</h3>
                 <span className={inspector ? "sr-only" : "min-w-0 flex-1 truncate text-xs"} title={pocketName(selectedCutout, selectedShape)}>{pocketName(selectedCutout, selectedShape)}</span>
+                </>}
+                {basicSize && <p className="min-w-[6rem] flex-1 text-xs text-muted-foreground" data-testid="basic-pocket-dimensions">{basicSize}</p>}
                 <Button
                   variant={editorMode === "contour" ? "default" : "outline"}
                   size="sm"
@@ -1114,6 +1163,7 @@ export function BinControlsPanel({
                   {editorMode === "contour" ? "Done" : "Edit contour"}
                 </Button>
               </div>
+              {issueList(selectedIssues, "panel")}
 
 
               {!inspector && <ObjectGroupControls />}
@@ -1303,9 +1353,12 @@ export function BinControlsPanel({
   const fingerProperties = selectedFingerHole && fingerSizeLimits && (
               <PropertySurface tone="cyan" id="finger-access-properties" role="region" aria-label="Selected finger access properties">
                 <div className="property-heading -mx-3 -mt-3 flex min-w-0 flex-wrap items-center gap-2 rounded-t-lg border-b px-3 py-2" data-testid="finger-access-properties-heading">
+                  {mobile && !inspector ? <MobileObjectHeading kind="finger" name={selectedFingerHole.name ?? `Finger access ${fingerHoles.indexOf(selectedFingerHole) + 1}`} /> : <>
                   <h3 className="text-xs font-semibold">Finger access properties</h3>
                   <span className={inspector ? "sr-only" : "min-w-0 flex-1 truncate text-xs"}>{selectedFingerHole.name ?? `Finger access ${fingerHoles.indexOf(selectedFingerHole) + 1}`}</span>
+                  </>}
                 </div>
+              {issueList(selectedIssues, "panel")}
               {!inspector && <ObjectGroupControls />}
               {selectedFingerHole.placementGroup && <p className="py-2 text-xs text-muted-foreground">Geometry below applies to {selectedFingerHole.name ?? `Finger access ${fingerHoles.indexOf(selectedFingerHole) + 1}`}{selectedFingerHole.designLink ? " and its linked copies" : ""}. Move and Rotate affect the whole group.</p>}
               {!inspector && !!selectedFingerHole.designLink && <LinkedDesignControls kind="finger" activeId={selectedFingerHole.id} labels={new Map(fingerHoles.map((h, i) => [h.id, h.name ?? `Finger access ${i + 1}`]))} />}
@@ -1578,16 +1631,14 @@ export function BinControlsPanel({
             </PropertySurface>
             );
 
-  const { setLibraryRequested } = usePanelState();
+  const { requestLibrary } = usePanelState();
   const savingToFolder = libraryStorage?.mode === "folder";
-  const projectNameAction = savingToFolder ? "Save to local folder" : "Edit project name";
+  const projectNameAction = projectActionLabel(savingToFolder, !!activeProjectId);
   const openProjectName = () => {
     if (!hydrated || !projectLibraryReady || projectBusy || (savingToFolder && libraryStorage?.busy)) return;
-    if (savingToFolder && !libraryStorage?.canSave) { setLibraryRequested(true); return; }
+    if (savingToFolder && !libraryStorage?.canSave) { requestLibrary(); return; }
     libraryStorage?.clearFeedback?.();
     projectNameReturnFocusRef.current = projectNameButtonRef.current;
-    if (inspector) inspector.showSection("bin-settings-project");
-    else revealPanelSection("bin-settings-project", BIN_SETTINGS_SECTIONS);
     setProjectNameOpen(true);
   };
 
@@ -1597,18 +1648,19 @@ export function BinControlsPanel({
           <p className="cursor-text truncate text-sm font-medium" data-testid="project-status-title"
             title={`${currentProjectName ?? "Untitled project"} — double-click to ${savingToFolder ? "save to folder" : "rename"}`}
             onDoubleClick={openProjectName}>{currentProjectName ?? "Untitled project"}</p>
-          <Button type="button" variant="ghost" size="icon"
+          <Button type="button" variant={activeProjectId ? "ghost" : "outline"} size="sm"
             ref={projectNameButtonRef}
-            className="h-8 w-8 shrink-0 text-muted-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="min-h-8 shrink-0 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
             aria-label={projectNameAction} title={projectNameAction}
             data-testid="button-edit-project-name"
             disabled={!hydrated || !projectLibraryReady || projectBusy}
             onClick={openProjectName}>
-            {savingToFolder ? <Save aria-hidden /> : <Pencil aria-hidden />}
+            {projectNameAction}
           </Button>
         </div>
-        <p className="text-[11px] text-muted-foreground" role="status">{!hydrated ? "Opening project…" : projectBusy ? "Working…" : saveStatus === "saving" ? activeProjectId ? "Saving to browser library…" : "Draft — saving locally…" : saveStatus === "error" ? "Could not save. Export this project to keep your work." : activeProjectId ? "Saved to Library in this browser"
-          : openedInFolder ? "Folder project · Draft autosaved in this browser" : "Draft autosaved in this browser · not in Library"}</p>
+        <p className="text-[13px] font-medium" role="status">{projectActivityLabel({
+          status: !hydrated ? "loading" : projectBusy ? "saving" : saveStatus, activeProjectId, hasDocument: hydrated, folder: folderStatus,
+        })}</p>
       </div>
   );
 
@@ -1628,9 +1680,10 @@ export function BinControlsPanel({
       </div> : !projectStatusHost && projectStatus}
       {/* On short screens the section headers remain reachable by scrolling;
           reserve the limited height for editable fields instead of shortcuts. */}
-      {!inspector && <div className={exportOnly ? "hidden" : "shrink-0 [@media(max-height:500px)]:hidden"}>
+      {!inspector && <div className={exportOnly ? "hidden" : mobile ? "shrink-0" : "shrink-0 [@media(max-height:500px)]:hidden"}>
         <PanelSettingsIndex
           ariaLabel={`Find ${bodyNoun} settings`}
+          compact={mobile}
           testIdPrefix="bin"
           items={BIN_SETTINGS_SECTIONS}
           onNavigate={id => { stopPocketInspection(); revealPanelSection(id, BIN_SETTINGS_SECTIONS); }}
@@ -1723,7 +1776,7 @@ export function BinControlsPanel({
             </div>
           </div>}
           <div className="flex items-start gap-1">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm font-medium tabular-nums">
               Outer size {dims.widthMm.toFixed(1)} × {dims.lengthMm.toFixed(1)} ×{" "}
               {dims.totalHeightMm.toFixed(1)} mm
               {spec.lip === "standard"
@@ -1792,7 +1845,7 @@ export function BinControlsPanel({
           {!isJig && (spec.arbitrarySizeMm ? <div className="flex items-center justify-between gap-3">
             <SettingLabel label={`Keep ${bodyNoun} size fixed`} hint={`Arbitrary sizes always keep the entered dimensions. Change the millimeter fields or use Fit ${bodyNoun} to contents to resize.`} />
             <Switch checked disabled aria-label={`Keep ${bodyNoun} size fixed`} />
-          </div> : <FeatureSwitch label={`Keep ${bodyNoun} size fixed`} description="Adding tools keeps these dimensions. Tools that do not fit stay visible for adjustment." checked={keepBinSize} onChange={(fixed) => onKeepBinSizeChange?.(fixed)} />)}
+          </div> : <FeatureSwitch label={`Keep ${bodyNoun} size fixed`} description="Adding tools keeps these dimensions. If a trace doesn’t fit a rectangular bin, you can approve a one-time resize." checked={keepBinSize} onChange={(fixed) => onKeepBinSizeChange?.(fixed)} />)}
           {showPreviewBusy && (
             <div
               className="flex items-center gap-1.5 rounded-md border border-blue-500/25 bg-blue-500/10 px-2.5 py-1.5 text-xs font-medium text-blue-800 dark:text-blue-100"
@@ -1860,7 +1913,7 @@ export function BinControlsPanel({
           defaultOpen={false}
           className="scroll-mt-16"
         >
-          <section aria-label="Interior" className="space-y-3 pb-1">
+          <section id="bin-interior" tabIndex={-1} aria-label="Interior" className="space-y-3 pb-1">
             <h3 className="text-sm font-semibold">Interior</h3>
             <RadioGroup aria-label="Interior" value={spec.fill} className="grid grid-cols-2 gap-2"
               onValueChange={fill => patchSpec({ fill: fill === "solid" ? "solid" : "none" })}>
@@ -2096,7 +2149,7 @@ export function BinControlsPanel({
           {!hasSmoothBase(spec) && (
             <>
               <FeatureSwitch
-                label="Magnet holes"
+                id="magnet-holes" label="Magnet holes"
                 description={
                   spec.gridPitch === "full"
                     ? spec.magnetStyle === "refined" ? "Side entry with retaining skin" : "⌀6.5 × 2.4 mm, four per cell"
@@ -2139,7 +2192,7 @@ export function BinControlsPanel({
           </SettingsGroup>
           {!isJig && <SettingsGroup title="Label tabs" {...constructionGroup("labels")}
             summary={issues.some(issue => issue.code.startsWith("label-tab-")) ? "Check label tab" : spec.labelTab ? `${({ full: "Full width", center: "Center", left: "Left", right: "Right" } as const)[spec.labelTab.width]} · ${spec.labelTab.autoWall ? "Auto" : labelWallNames[spec.labelTab.wall]}` : "Off"}>
-          <FeatureSwitch label="Label tab"
+          <FeatureSwitch id="bin-tab-switch" label="Label tab"
             description="A sloped shelf under the rim for labeling the bin. Automatic placement follows the acute-angle side of slanted walls, opposite the scoops."
             checked={spec.labelTab !== null}
             disabled={Boolean(savedSnap) && !experimentalEnabled}
@@ -2356,9 +2409,9 @@ export function BinControlsPanel({
           className="scroll-mt-16"
         >
           {pocketList}
-          <div className="grid grid-cols-2 gap-1">
-            <AddPocketMenu className="min-w-0 gap-1 px-1.5" />
-            <Button variant="outline" size="sm" className="min-w-0 gap-1 px-1.5" onClick={onAutoArrange} disabled={cutouts.length === 0 || [...cutouts, ...fingerHoles].some(object => object.placementGroup)} title={[...cutouts, ...fingerHoles].some(object => object.placementGroup) ? "Ungroup objects before auto-arranging" : undefined} data-testid="button-auto-arrange">
+          <div className="flex flex-wrap gap-1">
+            <AddPocketMenu className={pocketActionClass} />
+            <Button variant="outline" size="sm" className={pocketActionClass} onClick={onAutoArrange} disabled={cutouts.length === 0 || [...cutouts, ...fingerHoles].some(object => object.placementGroup)} title={[...cutouts, ...fingerHoles].some(object => object.placementGroup) ? "Ungroup objects before auto-arranging" : undefined} data-testid="button-auto-arrange">
               <LayoutGrid className="h-4 w-4" />Arrange &amp; rotate
             </Button>
           </div>
@@ -2414,9 +2467,7 @@ export function BinControlsPanel({
             <SnapLabelRows snap={snap} surfaces={snapLabelTabs} selectedIndex={selectedSnapLabelIndex} onChange={patchSnap} onPosition={onPositionSnapLabel} onSelect={onSelectSnapLabel} />
           </div>}
           {/* Misplaced labels are left out of the preview and block export until moved. */}
-          {issues.filter(issue => issue.surfaceTextIds?.length).map(issue =>
-            <p key={`${issue.code}-${issue.surfaceTextIds!.join(",")}-${issue.message}`} role="alert" className="text-xs text-destructive"
-              data-testid="surface-text-issue">{issue.message}</p>)}
+          {issueList(issues.filter(issue => issue.surfaceTextIds?.length), "panel")}
           {geometryError && fixedTextCount > 0 && <p role="alert" className="text-xs text-destructive">{geometryError}</p>}
         </PanelSection>
 
@@ -2734,10 +2785,10 @@ export function BinControlsPanel({
             </div>
           ) : null}
 
-          {hasErrors && <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-blocked-reasons">
+          {hasErrors && <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-blocked-reasons">
             <p className="font-medium">{binExportErrors.length} {binExportErrors.length === 1 ? "problem blocks" : "problems block"} 3D export</p>
             <p>Fix these problems before exporting the {bodyNoun} or a fit test.</p>
-            {exportIssueList(binExportErrors)}
+            {issueList(binExportErrors, "export")}
           </div>}
 
           <Button
@@ -2755,15 +2806,16 @@ export function BinControlsPanel({
           >
             <div>
               {isJig && <p className="mb-1 text-xs font-medium">{spec.pegBottom?.underside === "flat" ? "STL / 3MF · pegs up" : "STL / 3MF · pegs down"}</p>}
-              <SettingLabel label={isJig ? "Export fixture" : "Export bin design"} hint={`Export the complete ${bodyNoun} at print quality. Use 3MF to preserve optional material colors. Select the editable-project checkbox in the export dialog to also save a project JSON with your objects and settings.`} />
+              <SettingLabel label={isJig ? "Export fixture" : "Export bin design"} hint={`Export the complete ${bodyNoun} at print quality. Use 3MF to preserve optional material colors. Choose Download editable backup separately to keep your tools and settings.`} />
             </div>
             <div className="flex gap-2">
               <Button
                 className="flex-1"
                 size="sm"
                 disabled={exporting || hasErrors}
-                onClick={() => { setIncludeThreeMfProject(false); setThreeMfDialogOpen(true); }}
-                data-testid="button-export-3mf"
+                ref={threeMfTrigger}
+                onClick={() => setThreeMfDialogOpen(true)}
+                id="save-3mf" data-testid="button-export-3mf"
               >
                 <Box className="h-4 w-4" />
                 {exporting ? "Exporting…" : "Save 3MF"}
@@ -2776,20 +2828,23 @@ export function BinControlsPanel({
                 onClick={() => setPendingExport({
                   title: hasSelectedMulticolor ? "STL will not include your colors" : `Save ${bodyNoun} STL?`,
                   description: exportDimensions + (fixedTextCount ? ` STL joins text to the ${bodyNoun}; use 3MF to keep labels as separate parts. ` : " ") + (hasSelectedMulticolor
-                    ? "STL stores geometry only. Use multi-color 3MF to preserve your selected material colors."
+                    ? "STL stores geometry only. Use Save 3MF → Multicolor to keep your colors."
                     : `Download the complete ${bodyNoun} at print quality.`),
                   confirmLabel: hasSelectedMulticolor ? "Export STL without colors" : "Download STL",
-                  onConfirm: (includeProject) => onExport("stl", includeProject),
+                  onConfirm: () => onExport("stl"),
                 })}
                 data-testid="button-export-stl"
               >
                 Save STL
               </Button>
             </div>
+            <SlicerExport disabled={exporting || hasErrors} format="3MF" description={exportDimensions}
+              painted={hasSelectedMulticolor} floorWarning={hasFloorMaterialWarning}
+              buildModel={() => buildSlicerModel(hasSelectedMulticolor ? "3mf-prusa-transfer" : "3mf")} />
           </div>
-          {hasSnapLabelErrors && <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
+          {hasSnapLabelErrors && <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
             <p className="font-medium">Fix these problems before exporting the snap-in labels.</p>
-            {exportIssueList(snapLabelErrors)}
+            {issueList(snapLabelErrors, "export")}
           </div>}
           {!!snap?.labels.length && <Button variant="outline" className="w-full"
             disabled={exporting || hasErrors || hasSnapLabelErrors} onClick={onExportSnapLabels} data-testid="button-export-snap-labels">
@@ -2811,7 +2866,7 @@ export function BinControlsPanel({
                     title: "Save layout DXF?",
                     description: "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download DXF",
-                    onConfirm: (includeProject) => onExportLayout("dxf", includeProject),
+                    onConfirm: () => onExportLayout("dxf"),
                   })}
                   style={isJig ? { order: 1 } : undefined}
                   data-testid="button-layout-dxf"
@@ -2828,7 +2883,7 @@ export function BinControlsPanel({
                       ? "Installed top view at 1:1 millimeters: fixture outline, pocket openings, finger access, and retained pegs. Align the blue peg circles with matching holes in your calibrated mat template. The SVG origin is the fixture’s top-left; it does not set a bed position."
                       : "Download the footprint and pocket outlines in millimeters.",
                     confirmLabel: "Download SVG",
-                    onConfirm: (includeProject) => onExportLayout("svg", includeProject),
+                    onConfirm: () => onExportLayout("svg"),
                   })}
                   disabled={Boolean(spec.pegBottom) && (exporting || hasNonTextErrors)}
                   data-testid="button-layout-svg"
@@ -2849,7 +2904,7 @@ export function BinControlsPanel({
                 onClick={onExportProject}
                 data-testid="button-export-current-project-backup"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" />Export current project
+                <Download className="h-3.5 w-3.5 shrink-0" />Download editable backup
               </Button>
               <HelpHint label="current project export">
                 Download this design, tools, and settings as an editable .pocketry.json file.
@@ -2864,10 +2919,10 @@ export function BinControlsPanel({
                 onClick={onExportLibrary}
                 data-testid="button-export-library-backup"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" />{libraryStorage?.mode === "folder" ? "Export folder library" : "Export library"}
+                <Download className="h-3.5 w-3.5 shrink-0" />{libraryStorage?.mode === "folder" ? "Export folder library" : "Export Full Library"}
               </Button>
               <HelpHint label="library export">
-                {libraryStorage?.mode === "folder" ? "Download all named projects in the connected folder as JSON." : "Download all named projects saved in this browser as JSON."} Unnamed drafts are not included. Use Export current project to keep a draft.
+                {libraryStorage?.mode === "folder" ? "Download all named projects in the connected folder as JSON." : "Download all named projects saved in this browser as JSON."} Unnamed drafts are not included. Use Download editable backup to keep a draft.
               </HelpHint>
             </div>
           </div>
@@ -2909,6 +2964,7 @@ export function BinControlsPanel({
             libraryStorage={libraryStorage}
             renderFolderLibrary={renderFolderLibrary}
             renderFolderLibrarySettings={renderFolderLibrarySettings}
+            folderStatus={folderStatus}
             openedInFolder={openedInFolder}
             onExportLibrary={onExportLibrary}
             onExportCompactLibrary={onExportCompactLibrary}
@@ -3006,131 +3062,25 @@ export function BinControlsPanel({
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={threeMfDialogOpen} onOpenChange={setThreeMfDialogOpen}>
-        <DialogContent className="max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] grid-cols-1 overflow-y-auto sm:max-w-md" onOpenAutoFocus={(event) => {
-          // Start at the dimensions, even when the export choices need scrolling.
-          event.preventDefault();
-          threeMfTitleRef.current?.focus({ preventScroll: true });
-        }}>
-          <DialogHeader className="min-w-0 pr-6 text-left">
-            <DialogTitle ref={threeMfTitleRef} tabIndex={-1}>Include multiple colors in the 3MF?</DialogTitle>
-            <DialogDescription>
-              {exportDimensions}{" "}
-              Choose a single printable body or preserve the material colors
-              selected in Materials &amp; Colors.
-            </DialogDescription>
-          </DialogHeader>
-          {hasFloorMaterialWarning && (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-floor-color-warning">
-              <p className="font-medium">Floor color may show on the underside.</p>
-              <p className="mt-1">Review the warnings on the canvas before exporting multiple colors. A shallower pocket or thinner color layer can keep the color inside the bin.</p>
-            </div>
-          )}
-          <ProjectBackupOption checked={includeThreeMfProject} onChange={setIncludeThreeMfProject} />
-          <div className="grid min-w-0 grid-cols-1 gap-2">
-            <Button
-              variant="outline"
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf", includeThreeMfProject);
-              }}
-              data-testid="button-export-single-color-3mf"
-            >
-              <Box className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Single-color 3MF</span>
-                <span className="block text-[11px] font-normal text-muted-foreground">
-                  {fixedTextCount ? `${isJig ? "Fixture" : "Bin"} and separate text parts using the selected body color.` : "One body using the selected body color."}
-                </span>
-              </span>
-            </Button>
-            {hasSelectedMulticolor && (
-              <div id="bambu-multicolor-import-warning" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100" role="status" data-testid="export-bambu-color-warning">
-                <p className="font-medium">Bambu Studio 2.9.1.70: separate-part color issue</p>
-                <p className="mt-1">Regular Multi-color 3MF loses colors on separate parts in this version. Use Bambu 3MF below to keep colors in one model. A fix for separate-part imports is in progress. <a href="https://github.com/wcscr/pocketry/issues/211" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Follow the fix</a>.</p>
-              </div>
-            )}
-            <Button
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              aria-describedby={hasSelectedMulticolor ? "bambu-multicolor-import-warning" : undefined}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf-multicolor", includeThreeMfProject);
-              }}
-              data-testid="button-export-multicolor-3mf"
-            >
-              <Palette className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Multi-color 3MF</span>
-                <span className="block text-[11px] font-normal opacity-80">
-                  {hasSelectedMulticolor
-                    ? `Separate ${[
-                        hasSelectedFloorColor
-                          ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)`
-                          : null,
-                        hasSelectedRimColor
-                          ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
-                          : null,
-                        hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
-                        fixedTextCount ? "colored text parts" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" and ")} for slicer assignment.`
-                    : "Add surface text, or choose a label background, floor, rim, or border color in Materials & Colors first."}
-                </span>
-              </span>
-            </Button>
-            <Button
-              variant="outline"
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf-bambu", includeThreeMfProject);
-              }}
-              data-testid="button-export-bambu-3mf"
-            >
-              <Palette className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Bambu 3MF</span>
-                <span className="block text-[11px] font-normal text-muted-foreground">One model with painted color regions; body, labels, and text are no longer separate named parts.</span>
-              </span>
-            </Button>
-            <Button
-              variant="outline"
-              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal px-3 py-2.5 text-left"
-              disabled={exporting || hasErrors || !hasSelectedMulticolor}
-              onClick={() => {
-                setThreeMfDialogOpen(false);
-                onExport("3mf-prusa", includeThreeMfProject);
-              }}
-              data-testid="button-export-prusa-3mf"
-            >
-              <Palette className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">Prusa color preview 3MF</span>
-                <span className="block text-[11px] font-normal text-muted-foreground">Open as a project to set up filament slots and colors automatically in PrusaSlicer 2.9 and 3.0 alpha. Includes a preview printer setup; select your actual printer and print settings before printing.</span>
-              </span>
-            </Button>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setThreeMfDialogOpen(false)}>
-              Cancel
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {threeMfDialogOpen && <ThreeMfDialog trigger={threeMfTrigger} dimensions={exportDimensions}
+        hasText={!!fixedTextCount} floorWarning={hasFloorMaterialWarning} disabled={exporting || hasErrors}
+        onClose={() => setThreeMfDialogOpen(false)} onExport={onExport}
+        parts={hasSelectedMulticolor ? new Intl.ListFormat("en").format([
+          hasSelectedFloorColor ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)` : null,
+          hasSelectedRimColor
+            ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
+            : null,
+          hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,
+          fixedTextCount ? "colored text parts" : null,
+        ].filter(part => part !== null)) : null} />}
 
       {pendingExport && (
         <ExportConfirmationDialog
           {...pendingExport}
           onCancel={() => setPendingExport(null)}
-          onConfirm={(includeProject) => {
+          onConfirm={() => {
             setPendingExport(null);
-            pendingExport.onConfirm(includeProject);
+            pendingExport.onConfirm();
           }}
         />
       )}
@@ -3152,6 +3102,7 @@ export function BinControlsPanel({
 
 interface LibraryStorageControls {
   mode: LibraryStorage;
+  folderSupported: boolean;
   choose: (storage: LibraryStorage) => void;
   refresh: (options?: FolderRefreshOptions) => void;
   folderName?: string;
@@ -3170,7 +3121,7 @@ interface FolderLibraryActions {
   onSave: () => void;
 }
 
-interface ProjectControlsProps {
+export interface ProjectControlsProps {
   ultim8Entry: boolean;
   isJig: boolean;
   onUltim8EntryComplete?: () => void;
@@ -3195,6 +3146,7 @@ interface ProjectControlsProps {
   libraryStorage?: LibraryStorageControls;
   renderFolderLibrary?: (options: FolderLibraryActions) => React.ReactNode;
   renderFolderLibrarySettings?: (onRecovered: () => void) => React.ReactNode;
+  folderStatus?: FolderStatus;
   openedInFolder?: boolean;
   onExportLibrary: () => void;
   onExportCompactLibrary: () => void;
@@ -3202,7 +3154,7 @@ interface ProjectControlsProps {
   onImportLibrary: (file: File, mode: LibraryImportMode) => Promise<boolean>;
   onNewProject: (saveDraftName?: string, fixture?: boolean) => Promise<boolean>;
   onExportProject: () => void;
-  onImportProject: (doc: ProjectDoc) => Promise<boolean>;
+  onImportProject: (doc: ProjectDoc, source?: "sample", saveDraft?: boolean) => Promise<boolean>;
   onOpenLinkedProject: (doc: ProjectDoc, name: string) => Promise<boolean>;
 }
 
@@ -3220,7 +3172,7 @@ type OpenLinkState =
 
 const projectActionClass = "h-auto min-h-11 min-w-0 gap-1.5 whitespace-normal px-2 py-2 text-xs";
 
-function ProjectControls({
+export function ProjectControls({
   ultim8Entry,
   isJig,
   onUltim8EntryComplete,
@@ -3244,6 +3196,7 @@ function ProjectControls({
   libraryStorage,
   renderFolderLibrary,
   renderFolderLibrarySettings,
+  folderStatus,
   openedInFolder,
   onExportLibrary,
   onExportCompactLibrary,
@@ -3263,12 +3216,13 @@ function ProjectControls({
   const hasLibraryProjects = usingFolder ? libraryStorage.folderHasProjects : projects.length > 0;
   const [location, navigate] = useLocation();
   const search = useSearch();
-  const linkedSampleId = /^\/bin\/?$/.test(location) ? new URLSearchParams(search).get("sample") : null;
   const hash = useLocationProperty(() => window.location.hash, () => "");
   const hashParams = new URLSearchParams(hash.slice(1));
   const fromFragment = hashParams.has("source");
   const linkParams = fromFragment ? hashParams : new URLSearchParams(search);
   const linkedSource = /^\/bin\/?$/.test(location) ? linkParams.get("source") : null;
+  // Never let a sample parameter bypass the external file trust checks.
+  const linkedSampleId = /^\/bin\/?$/.test(location) && linkedSource === null ? new URLSearchParams(search).get("sample") : null;
   const linkedProjectId = linkParams.get("project");
   const linkedKey = linkedSource === null ? null : JSON.stringify([linkedSource, linkedProjectId, fromFragment]);
   const approvedLinkedKey = useRef<string | null>(null);
@@ -3284,6 +3238,8 @@ function ProjectControls({
     const params = new URLSearchParams(search);
     params.delete("source");
     params.delete("project");
+    // A handled source must not turn into a second import when its dialog closes.
+    params.delete("sample");
     const remaining = params.toString();
     navigate(`${location}${remaining ? `?${remaining}` : ""}${fromFragment ? "" : hash}`, { replace: true });
   };
@@ -3302,12 +3258,13 @@ function ProjectControls({
     const params = new URLSearchParams(search);
     params.delete("sample");
     const remaining = params.toString();
-    navigate(remaining ? `${location}?${remaining}` : location, { replace: true });
+    navigate(`${location}${remaining ? `?${remaining}` : ""}${hash}`, { replace: true });
   };
   const [removeProject, setRemoveProject] = useState<ProjectLibraryItem | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectError, setNewProjectError] = useState(false);
+  useEffect(() => { setNewProjectError(false); }, [activeProjectId]);
   const unsavedDraft = !activeProjectId && hasDraftWork;
   /** One transaction serves the New Project button and the fixture entry. */
   const createNewProject = async (saveDraftName?: string): Promise<void> => {
@@ -3359,17 +3316,25 @@ function ProjectControls({
   const [pendingLibraryFile, setPendingLibraryFile] = useState<File | null>(null);
   const [libraryImportMode, setLibraryImportMode] = useState<LibraryImportMode>("merge");
   const [pendingOpenProject, setPendingOpenProject] = useState<ProjectOpenTarget | null>(null);
+  const pendingProjectName = pendingOpenProject?.kind === "library" ? pendingOpenProject.project.name
+    : pendingOpenProject?.kind === "link" ? pendingOpenProject.name : pendingOpenProject?.doc.name ?? "Imported project";
   const keepDraftButtonRef = useRef<HTMLButtonElement>(null);
   const { toast } = useToast();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const { libraryRequested, setLibraryRequested, sampleLibraryRequested, setSampleLibraryRequested, newProjectRequested, setNewProjectRequested } = usePanelState();
+  const { dialogs, sampleLibraryRequested, setSampleLibraryRequested, newProjectRequested, setNewProjectRequested } = usePanelState();
+  const visit = dialogs.layer?.kind === "library" ? dialogs.layer : null;
+  const handledVisit = useRef<string | null>(null);
+  const openedProject = () => {
+    setLibraryOpen(false);
+    if (visit) dialogs.finish(/^\/(bin|ultim8)\/?$/.test(location) ? undefined : "/bin", false);
+  };
   useEffect(() => {
-    if (!libraryRequested || !libraryReady || busy) return;
+    if (!visit || handledVisit.current === visit.token || !libraryReady || busy) return;
+    handledVisit.current = visit.token;
     setLibraryOpen(true);
     setSelectedProjectId(activeProjectId);
-    setLibraryRequested(false);
     refreshSelectedLibrary();
-  }, [libraryRequested, libraryReady, busy, activeProjectId, setLibraryRequested, onRefreshProjects, usingFolder]);
+  }, [visit, libraryReady, busy, activeProjectId, onRefreshProjects, usingFolder]);
   useEffect(() => {
     if (!sampleLibraryRequested || !ready || busy) return;
     setLibraryOpen(false);
@@ -3385,16 +3350,18 @@ function ProjectControls({
     setNewProjectRequested(false);
   }, [newProjectRequested, ready, busy, currentProjectName, setNewProjectRequested]);
 
-  const completeSampleAction = async (action: NonNullable<typeof sampleAction>) => {
-    if (!ready || busy) return;
+  const completeSampleAction = async (action: NonNullable<typeof sampleAction>, saveDraft = false) => {
+    if (!ready || busy) return false;
     const opened = action.kind === "project"
-      ? await onImportProject(action.doc)
+      ? await onImportProject(action.doc, "sample", saveDraft)
       : await onImportLibrary(new File([JSON.stringify(action.library)], "pocketry-sample-library.json", { type: "application/json" }), "merge");
-    if (!opened) return;
+    if (!opened) return false;
     setSampleAction(null);
     setSamplesOpen(false);
     clearSampleLink();
-    setLibraryOpen(action.kind === "library");
+    if (action.kind === "library") setLibraryOpen(true);
+    else openedProject();
+    return true;
   };
   const chooseSampleAction = (action: NonNullable<typeof sampleAction>) => {
     if (!ready || busy) return;
@@ -3435,7 +3402,7 @@ function ProjectControls({
       : target.kind === "link" ? await onOpenLinkedProject(target.doc, target.name) : await onImportProject(target.doc);
     if (opened) {
       setPendingOpenProject(null);
-      setLibraryOpen(false);
+      openedProject();
       if (target.kind === "link" && currentLinkedKey.current === target.key) {
         setOpenLinkState(null);
         clearOpenLink();
@@ -3537,7 +3504,7 @@ function ProjectControls({
     const renaming = !!project || (!usingFolder && !!activeProjectId);
     const updatingFolderProject = usingFolder && openedInFolder && !project;
     const staleFolderBase = updatingFolderProject && !!libraryStorage?.staleFolderBase;
-    const saveAction = usingFolder ? "Save to local folder" : renaming ? "Rename project" : "Save to library";
+    const saveAction = projectActionLabel(usingFolder, renaming);
     const setOpen = (open: boolean) => {
       if (project) setRenameProjectId(open ? project.id : null);
       else if (open) requestSave();
@@ -3581,6 +3548,10 @@ function ProjectControls({
             <DialogHeader className="min-w-0 [overflow-wrap:anywhere]">
               <DialogTitle>{renaming ? "Rename project" : usingFolder ? "Save project to local folder" : "Save project to library"}</DialogTitle>
             </DialogHeader>
+            {usingFolder && !project && libraryStorage?.folderName && <p className="break-words text-sm">
+              Save to <strong>{libraryStorage.folderName}</strong>.
+              {!updatingFolderProject && activeProjectId && " This creates a new folder project. To edit an existing copy, open it in Library first."}
+            </p>}
             <div className="min-w-0 space-y-2">
               <div className="flex items-center gap-1">
                 <Label htmlFor="project-library-name">Project name</Label>
@@ -3613,7 +3584,7 @@ function ProjectControls({
                 </Button>
               </> : <>
                 <Button type="submit" disabled={busy || folderBusy || folderSaveBlocked || projectName.trim().length === 0} data-testid="button-confirm-save-library">
-                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : "Save project"}
+                  {busy ? "Saving…" : renaming ? "Save name" : updatingFolderProject ? "Save changes" : usingFolder && activeProjectId ? "Save as new project" : "Save project"}
                 </Button>
                 {updatingFolderProject && <Button type="submit" variant="outline" value="save-as-new"
                   disabled={busy || folderBusy || folderSaveBlocked || !projectName.trim()}>Save as new project</Button>}
@@ -3627,10 +3598,27 @@ function ProjectControls({
 
   const librarySubdialogOpen = samplesOpen || sampleAction || saveOpen || renameProjectId || removeProject || pendingLibraryFile || pendingOpenProject || openLinkState || settingsOpen;
 
+  useEffect(() => {
+    if (!visit) return;
+    visit.onBack = () => {
+      if (busy || folderBusy || librarySettingsOpen || librarySubdialogOpen) {
+        // Back belongs to the topmost confirmation. Retain the outer visit.
+        history.pushState({ pocketryDialog: visit.token }, "", visit.url);
+        if (!busy && !folderBusy) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        return;
+      }
+      setLibraryOpen(false);
+      dialogs.finish();
+    };
+    return () => { delete visit.onBack; };
+  }, [visit, dialogs.finish, busy, folderBusy, librarySettingsOpen, librarySubdialogOpen]);
+
   const renderLibraryDialog = (): JSX.Element => (
     <Dialog
       open={libraryOpen && !librarySettingsOpen && !librarySubdialogOpen}
       onOpenChange={(open) => {
+        if (!open && (busy || folderBusy)) return;
+        if (!open && visit) dialogs.finish();
         setLibraryOpen(open);
         if (open) { setSelectedProjectId(activeProjectId); refreshSelectedLibrary(); }
         else setLibrarySettingsOpen(false);
@@ -3647,13 +3635,13 @@ function ProjectControls({
         >
           <LibraryBig className="h-3.5 w-3.5 shrink-0" />
           <span>Library</span>
-          <span className="ml-auto text-muted-foreground">{storageLabel}{folderSaveBlocked ? libraryStorage?.legacyFolder ? " · Recovery needed" : libraryStorage?.folderName ? " · Check pending save" : " · Setup needed" : ""}</span>
+          <span className="ml-auto text-[13px] font-medium">{storageLabel}{folderSaveBlocked ? libraryStorage?.legacyFolder ? " · Recovery needed" : libraryStorage?.folderName ? " · Check pending save" : " · Setup needed" : ""}</span>
         </Button>
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
         ref={libraryDialogRef}
-        onCloseAutoFocus={event => { if (librarySettingsOpen || librarySubdialogOpen) event.preventDefault(); }}
+        onCloseAutoFocus={event => { if (visit || librarySettingsOpen || librarySubdialogOpen) event.preventDefault(); }}
         className="flex max-h-[85dvh] flex-col overflow-hidden p-4 sm:p-6 [&>button]:hidden [@media(max-height:500px)]:max-h-[calc(100dvh_-_2rem)] [@media(max-height:500px)]:overflow-y-auto [@media(max-height:500px)]:scroll-pt-[var(--library-header-height)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -3679,12 +3667,16 @@ function ProjectControls({
         <DialogHeader data-testid="library-manager-header" className="relative shrink-0 pr-10 bg-background before:pointer-events-none before:absolute before:-inset-x-4 before:-top-4 before:h-4 before:bg-background [@media(max-height:500px)]:sticky [@media(max-height:500px)]:top-0 [@media(max-height:500px)]:z-10">
           <div className="flex flex-wrap items-center justify-between gap-x-2">
             <DialogTitle>Project Library</DialogTitle>
+            <Button type="button" size="sm" variant="outline" className="min-h-11" disabled={!ready || busy || folderBusy || folderSaveBlocked}
+              id="library-import" data-testid="button-import-library-direct" onClick={() => libraryImportInputRef.current?.click()}>Import library</Button>
+            <Button id="library-samples" type="button" size="sm" variant="outline" className="min-h-11"
+              disabled={!ready || busy} onClick={() => setSamplesOpen(true)}>Open a sample</Button>
             <Button type="button" variant="ghost" size="sm" className="min-h-11" aria-haspopup="dialog"
               data-testid="button-library-settings" onClick={() => setLibrarySettingsOpen(true)}>
               <Settings className="h-4 w-4" aria-hidden />Settings
             </Button>
           </div>
-          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid="library-active-storage">
+          <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium" data-testid="library-active-storage">
             <span className="shrink-0">Storage:{" "}</span>
             <span className="truncate rounded bg-muted px-2 py-1">
               {storageLabel}{usingFolder && libraryStorage.folderName ? ` · ${libraryStorage.folderName}` : ""}
@@ -3704,7 +3696,7 @@ function ProjectControls({
         >
         {usingFolder ? renderFolderLibrary?.({
           hasDraft: unsavedDraft,
-          onOpened: () => setLibraryOpen(false),
+          onOpened: openedProject,
           onSave: saveDraftFromLibrary,
         }) : <>
         {!libraryError && projects.length > 0 && <p className="mb-2 text-xs text-muted-foreground">{projects.length} saved {projects.length === 1 ? "project" : "projects"}</p>}
@@ -3717,7 +3709,7 @@ function ProjectControls({
           ) : projects.length === 0 ? (
             <div className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">
               <p>No named projects yet.</p>
-              <Button className="mt-3 min-h-11 h-auto w-full whitespace-normal" data-testid="button-save-draft-library" disabled={!ready || busy} onClick={saveDraftFromLibrary}>Save this draft to Library</Button>
+              <Button className="mt-3 min-h-11 h-auto w-full whitespace-normal" data-testid="button-save-draft-library" disabled={!ready || busy} onClick={saveDraftFromLibrary}>Save to Library</Button>
             </div>
           ) : (
             projects.map((project) => {
@@ -3832,10 +3824,12 @@ function ProjectControls({
             { mode: "browser", label: "Browser storage", icon: PanelTop },
           ] as const).map(({ mode, label, icon: Icon }) => {
             const selected = libraryStorage.mode === mode;
+            const unavailable = mode === "folder" && !libraryStorage.folderSupported;
             return <Button key={mode} type="button" variant={selected ? "default" : "outline"}
               aria-current={selected || undefined}
+              aria-describedby={unavailable ? "folder-storage-unavailable" : undefined}
               className="h-auto min-h-12 justify-start gap-2 whitespace-normal px-2.5 py-2 text-left"
-              data-testid={`library-storage-${mode}`} disabled={busy || folderBusy}
+              data-testid={`library-storage-${mode}`} disabled={busy || folderBusy || unavailable}
               onClick={() => {
                 libraryStorage.choose(mode);
                 if (mode === "folder") libraryStorage.refresh({ requestAccess: true });
@@ -3847,6 +3841,11 @@ function ProjectControls({
             </Button>;
           })}
         </div>}
+        {libraryStorage && !libraryStorage.folderSupported && (
+          <p id="folder-storage-unavailable" className="text-xs text-muted-foreground">
+            Local folders are unavailable here. To connect a folder, open Pocketry in desktop Chrome or Edge.
+          </p>
+        )}
         {usingFolder && renderFolderLibrarySettings?.(() => setLibrarySettingsOpen(false))}
         {(!usingFolder || (libraryStorage?.folderName && !libraryStorage.legacyFolder)) && <div className="shrink-0 space-y-1.5 border-t pt-3" data-testid="library-file-backup">
           <div className="flex items-center justify-between gap-2">
@@ -3869,17 +3868,10 @@ function ProjectControls({
             </Button>
           </div>
         </div>}
-        <input ref={libraryImportInputRef} type="file" accept=".json,application/json"
-          className="hidden" aria-label="Import library JSON" data-testid="input-import-library"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file && !busy) { setLibraryImportMode("merge"); setPendingLibraryFile(file); }
-          }} />
         <DialogFooter className="sm:justify-between">
           <Button size="sm" variant="ghost" className={projectActionClass} disabled={!ready || busy}
             data-testid="button-open-sample-library" onClick={() => { setLibrarySettingsOpen(false); setSamplesOpen(true); }}>
-            <LibraryBig className="h-3.5 w-3.5 shrink-0" />Sample Library
+            <LibraryBig className="h-3.5 w-3.5 shrink-0" />Open a sample
           </Button>
           <DialogClose asChild><Button type="button" className="min-h-11" data-testid="button-close-library-settings">Done</Button></DialogClose>
         </DialogFooter>
@@ -3913,7 +3905,9 @@ function ProjectControls({
         </div>
         {renderNameDialog()}
         </div>
-        {saveStatus === "error" && <p className="text-[11px] text-destructive" role="status">Autosave is unavailable. Export this project to keep your work.</p>}
+        <p className="text-[11px] text-muted-foreground">{projectActivityLabel({
+          status: !ready ? "loading" : busy ? "saving" : saveStatus, activeProjectId, hasDocument: hydrated, folder: folderStatus,
+        })}</p>
       </div>
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Project actions">
         <AlertDialog open={newProjectOpen} onOpenChange={open => {
@@ -3995,19 +3989,41 @@ function ProjectControls({
           disabled={!ready || busy}
           onClick={onExportProject}
           title="Download this design as an editable .pocketry.json file"
-          data-testid="button-export-project"
+          id="project-backup" data-testid="button-export-project"
         >
-          <Download className="h-3.5 w-3.5 shrink-0" />Export project
+          <Download className="h-3.5 w-3.5 shrink-0" />Download editable backup
         </Button>
       </div>
       {(!activeProjectId || usingFolder) && <Button variant="outline" className="min-h-11 h-auto w-full whitespace-normal"
         disabled={!ready || busy || folderBusy} onClick={requestSave}>
-        {usingFolder ? folderSaveBlocked ? "Set up local storage" : "Save to local folder" : "Save this draft to Library"}
+        {usingFolder ? folderSaveBlocked ? "Set up local storage" : "Save to local folder" : "Save to Library"}
       </Button>}
       {renderLibraryDialog()}
       {renderLibrarySettings()}
-      <SampleLibraryDialog open={(samplesOpen || (linkedSampleId !== null && ready)) && !sampleAction && !settingsOpen} busy={busy}
+        <input ref={libraryImportInputRef} type="file" accept=".json,application/json"
+          className="hidden" aria-label="Import library JSON" data-testid="input-import-library"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file && !busy) { setLibraryImportMode("merge"); setPendingLibraryFile(file); }
+          }} />
+      <SampleLibraryDialog destination={usingFolder ? libraryStorage.folderName ? `the local folder “${libraryStorage.folderName}”` : "a local folder after setup" : undefined} open={(samplesOpen || (linkedSampleId !== null && ready)) && !sampleAction && !settingsOpen} busy={busy}
         sampleId={linkedSampleId}
+        link={linkedSampleId === null ? undefined : {
+          current: activeProjectId || hasDraftWork ? currentProjectName || "Untitled project" : null,
+          draft: unsavedDraft && !folderStatus?.confirmed,
+          writesToFolder: usingFolder,
+          blocked: folderSaveBlocked || !!libraryError,
+          busy: folderBusy,
+          open: project => {
+            projectFileReadRevision.current += 1;
+            return completeSampleAction({ kind: "project", doc: project.doc }, unsavedDraft);
+          },
+          discard: project => {
+            projectFileReadRevision.current += 1;
+            return completeSampleAction({ kind: "project", doc: project.doc });
+          },
+        }}
         onBrowseAll={() => { setSamplesOpen(true); clearSampleLink(); }}
         onOpenChange={open => { setSamplesOpen(open); if (!open) clearSampleLink(); }}
         onOpenSample={project => chooseSampleAction({ kind: "project", doc: project.doc })}
@@ -4065,7 +4081,7 @@ function ProjectControls({
           {(hasDraftWork || activeProjectId || hasLibraryProjects) && <div className="space-y-2 rounded-md border p-3">
             <p className="text-sm">Would you like to export a backup before importing?</p>
             <div className="flex flex-wrap gap-2">
-              {(hasDraftWork || activeProjectId) && <Button variant="outline" disabled={busy} onClick={onExportProject}>Export current project</Button>}
+              {(hasDraftWork || activeProjectId) && <Button variant="outline" disabled={busy} onClick={onExportProject}>Download editable backup</Button>}
               {hasLibraryProjects && <Button variant="outline" disabled={busy} onClick={onExportLibrary}>Export existing library</Button>}
             </div>
           </div>}
@@ -4090,7 +4106,8 @@ function ProjectControls({
         <DialogContent className="max-h-[85dvh] overflow-y-auto" data-testid="open-link-dialog">
           <DialogHeader>
             <DialogTitle>{openLinkState?.kind === "confirm" ? "Open a linked design?" : openLinkState?.kind === "picker" ? "Choose a design to open" : openLinkState?.kind === "error" ? "Could not open this link" : "Opening linked design…"}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription role={openLinkState?.kind === "error" ? "alert" : undefined}
+              className={openLinkState?.kind === "error" ? "break-words text-destructive" : undefined}>
               {openLinkState?.kind === "confirm" ? <>Download the Pocketry file from <strong className="break-all">{openLinkState.origin}</strong>?</>
                 : openLinkState?.kind === "picker" ? "Choose a design from this library to open as an editable copy."
                 : openLinkState?.kind === "error" ? openLinkState.message : "Loading and checking the Pocketry JSON file."}
@@ -4102,7 +4119,6 @@ function ProjectControls({
               {project.name}
             </Button>)}
           </div>}
-          {openLinkState?.kind === "error" && <p role="alert" className="text-sm text-destructive">{openLinkState.message}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setOpenLinkState(null); clearOpenLink(); }}>Close</Button>
             {openLinkState?.kind === "confirm" && <Button data-testid="button-confirm-link-download" onClick={() => {
@@ -4128,21 +4144,21 @@ function ProjectControls({
           if (openProjectSourceRef.current?.isConnected) openProjectSourceRef.current.focus({ preventScroll: true });
         }}>
           <AlertDialogHeader className="min-w-0 [overflow-wrap:anywhere]">
-            <AlertDialogTitle>Replace the current draft?</AlertDialogTitle>
+            <AlertDialogTitle>{activeProjectId ? `Open “${pendingProjectName}”?` : "Replace the current draft?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              This draft has work that is not saved in your library. Opening “{pendingOpenProject?.kind === "library" ? pendingOpenProject.project.name : pendingOpenProject?.kind === "link" ? pendingOpenProject.name : pendingOpenProject?.doc.name}”
-              {" "}will replace it. Keep working to save or export the draft first.
+              {activeProjectId ? `Your edits are saved as “${currentProjectName}” in this browser’s library.`
+                : `This draft has work that is not saved in your library. Opening “${pendingProjectName}” will replace it. Keep working to save or export the draft first.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="min-h-11" disabled={busy} onClick={onExportProject}>Export current project</Button>
+            <Button variant="outline" className="min-h-11" disabled={busy} onClick={onExportProject}>Download editable backup</Button>
             {hasLibraryProjects && <Button variant="outline" className="min-h-11" disabled={busy} onClick={onExportLibrary}>Export existing library</Button>}
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel ref={keepDraftButtonRef} className="min-h-11" disabled={busy}>Keep working</AlertDialogCancel>
             <AlertDialogAction
               disabled={busy}
-              className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={cn("min-h-11", !activeProjectId && "bg-destructive text-destructive-foreground hover:bg-destructive/90")}
               onClick={(event) => {
                 // Keep the choice available if opening the project fails.
                 event.preventDefault();
@@ -4150,7 +4166,7 @@ function ProjectControls({
               }}
               data-testid="button-discard-draft-open"
             >
-              {busy ? "Opening…" : "Discard draft and open"}
+              {busy ? "Opening…" : activeProjectId ? "Open project" : "Discard draft and open"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -4324,4 +4340,14 @@ function AdvancedLinks({ linked, children }: { linked: boolean; children: ReactN
   const { enabled } = useExperimentalFeatures();
   if (!enabled && !linked) return null;
   return linked ? <>{children}</> : <details className="group/links border-t pt-1 text-xs" data-testid="linked-copies-disclosure"><summary className="flex cursor-pointer items-center justify-between gap-2 py-2 font-medium">Linked copies<ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open/links:rotate-180" /></summary>{children}</details>;
+}
+
+/** A cut-through surface and its filled counterpart use the same silhouette. */
+function FitDiagram({ surface = false }: { surface?: boolean }) {
+  const tool = "M18 10h13a8 8 0 0 1 0 16H18a8 8 0 0 1 0-16Z";
+  return <svg aria-hidden data-fit-diagram={surface ? "surface" : "tool"} width="58" height="36" viewBox="0 0 58 36"
+    className="shrink-0 text-indigo-700 dark:text-indigo-300" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+    <path fillRule="evenodd" fill="currentColor" fillOpacity={surface ? 0.18 : 0.8}
+      d={surface ? "M7 3H51Q55 3 55 7V29Q55 33 51 33H7Q3 33 3 29V7Q3 3 7 3Z M44 12h6v12h-6Z " + tool : tool} />
+  </svg>;
 }

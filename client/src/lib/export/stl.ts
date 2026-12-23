@@ -34,7 +34,7 @@ export interface StlOptions {
   /** Extrusion depth. Millimetres when `scale` is calibrated. */
   heightMm: number;
   scale: ExportScale;
-  /** Up to 80 ASCII characters of provenance. */
+  /** Optional description after the app version in the 80-byte ASCII header. */
   header?: string;
 }
 

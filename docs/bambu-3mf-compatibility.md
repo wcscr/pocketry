@@ -1,20 +1,26 @@
 # Bambu and Prusa multi-color import
 
-Bambu Studio 2.9.1.70 loses Pocketry's color assignments on separate 3MF parts.
-The separate-part fix remains tracked in [issue #211](https://github.com/wcscr/pocketry/issues/211).
-
 ## Export and filament setup
 
-Choose **Export → Save 3MF**:
+Choose **Export → Save 3MF → Multicolor** for Bambu Studio and PrusaSlicer.
+The same file (`-multicolor-`) carries the painted model and the Prusa color preview.
 
-- **Bambu 3MF** (`-compatible-multicolor-`): map the displayed colors to your
-  filaments during import. This file includes painting but no printer settings.
-- **Prusa color preview 3MF** (`-prusa-color-preview-`): use **File → Open Project**
-  in PrusaSlicer 2.9.7 or 3.0 alpha12/alpha13. It automatically creates one slot
-  per unique color and applies Pocketry's RGB colors and painted regions.
-  Importing only geometry skips the slot/color setup.
+- **Bambu Studio** loads geometry and colors, leaving your printer profile in
+  place. Check the color count, choose **Next**, then review **Filament Matching**.
+  Use **Complete All Filaments** for missing matches. Check each swatch before
+  confirming because Bambu may choose a similar filament you already have.
+- **PrusaSlicer** loads one slot per unique RGB color when you use
+  **File → Open Project**. Importing only geometry skips this setup.
 
-The Prusa option loads a labeled **Pocketry color preview - choose your printer**
+Choose **One color** for the body color or **Separate parts** (`-separate-parts-`)
+to assign a filament to each named part in your slicer. For example, you can
+change the rim without repainting the pocket floors, even if both use the
+same color in Pocketry. Bambu Studio 2.9.1.70 and 2.9.2.62 can load all
+named parts with one filament. See [issue #211](https://github.com/wcscr/pocketry/issues/211).
+
+### PrusaSlicer preview
+
+Opening the Multicolor project in PrusaSlicer loads a **Pocketry color preview - choose your printer**
 configuration. Select your actual printer, materials, and print settings before
 printing. Prusa's project format cannot add these slots while preserving an
 arbitrary active printer configuration. Prusa 3 additionally requires a known
@@ -26,25 +32,20 @@ Saved user presets are not overwritten.
 Inspect the sliced layer preview before printing. The export supports up to 255
 unique painted colors, subject to the slicer's and printer's own material limits.
 Repeated RGB colors share a filament slot, in their first-appearance order in the
-export. If a design exceeds 255 colors, use regular **Multi-color 3MF** or reduce
-its colors; the compatible export reports the limit instead of dropping paint.
-
-Both options concatenate the printable meshes into one object. They preserve
-coordinates, triangle winding, and distinct vertex identities, including
-components that touch. They neither weld nor remesh the parts. Body, inserts,
-and text consequently stop appearing as separate named parts in the slicer.
-Keep the optional editable Pocketry project backup to change them later.
-
-Both files identify Pocketry as their application. Regular **Multi-color 3MF**,
-single-color 3MF, and STL remain available. Regular multi-color export preserves named parts for
-manual filament assignment; it does not include this painting compatibility data.
+export. If a design exceeds 255 colors, choose **Separate parts** or reduce
+the color count.
 
 ## Painting format
 
-Both compatible exports keep the standard 3MF Materials color group and per-face
-`pid`/`p1` assignments used by Bambu. They add two optional Prusa representations:
+Multicolor concatenates the printable meshes into one object without welding
+or remeshing. Coordinates, winding and distinct vertex identities survive,
+including where components touch. Body, inserts and text lose their separate
+names. Choose **Download editable backup** separately to change them later in Pocketry.
 
-- **2.9.7:** `slic3rpe:mmu_segmentation` on painted triangles, with
+The file keeps the standard 3MF Materials color group and per-face
+`pid`/`p1` assignments used by Bambu. It also includes two Prusa representations.
+
+- **2.9.7/2.9.8:** `slic3rpe:mmu_segmentation` on painted triangles, with
   `slic3rpe:MmPaintingVersion` metadata. The namespace is
   `http://schemas.slic3r.org/3mf/2017/06` and is not a required extension.
 - **3.0.0-alpha12/alpha13:** `Metadata/Slic3r_facets_annotation.json` maps the combined
@@ -77,21 +78,37 @@ same deduplicated palette as the paint maps:
   hardware names are required, and extruder offsets must match the tool count.
 
 No vendor print-profile data, machine start/end G-code, or assets are bundled.
-The preview uses slicer defaults for unspecified settings. The model coordinates
-and painting are identical to the Bambu export.
+The preview uses slicer defaults for unspecified settings. Direct Prusa transfers
+send the painted model and palette without the preview printer configuration.
+For the existing CLI/MCP format names, see [local automation](local-automation.md#export-formats).
 
 Format references: [Prusa 3 hardware JSON](https://github.com/prusa3d/PrusaSlicer/blob/version_3.0.0-alpha12/src/slic3r-shared/src/Slic3r/Biz/Config/HwConfigJson.cpp),
 [configuration loading](https://github.com/prusa3d/PrusaSlicer/blob/version_3.0.0-alpha12/src/slic3r-shared/src/Slic3r/Biz/Config/ConfigLoad.cpp),
 and [legacy hardware matching](https://github.com/prusa3d/PrusaSlicer/blob/version_3.0.0-alpha12/src/slic3r-shared/src/Slic3r/Biz/Preset/IO/PresetMetadataLegacyLoader.cpp).
 
-## Verification (2026-11-05)
+## Multicolor verification (2026-12-18)
+
+Bambu Studio 2.9.2.62 and 2.9.2.65 on macOS each imported the same Pocketry
+Prusa preview file, now used for Multicolor. After filament matching, both
+saved projects retained the original RGB assignment on all 6,202 triangles
+of a 1 × 1 × 3u bin. Slicing those saved projects with the H2D profile at
+0.2 mm produced 123 layers with extrusion for the gray body, red floor and
+blue rim. PrusaSlicer 2.9.8 retained all 6,202 inline paint assignments on
+import and re-export.
+
+On the Wiha 40 mm driver sample, 2.9.2.62 preserved the two regions across
+293,676 faces but matched orange to an existing red filament. A separate-parts
+control of the small bin kept the three part names with a single filament.
+These are import and diagnostic slicing checks. No physical print was tested.
+
+## Earlier verification (2026-11-05)
 
 Serialized tests cover exact coordinates, triangle indexes, per-face colors,
 shared palette colors, mixed uncolored faces, closed touching components,
 deterministic output, painting version boundaries, and absence of printer/process
 profiles from the Bambu option. Preview tests cover palette deduplication, slot
 counts, both configuration formats, preview bed bounds, and unchanged geometry.
-UI workflows cover the export, optional editable backup, warning, and independent
+UI workflows cover the export, separate editable backup, warning, and independent
 label backgrounds. Real-bin geometry checks cover the paint maps of
 six-label bins at 4U and 5.5U heights.
 
@@ -136,4 +153,4 @@ Sparse infill density is a slicing setting. Bambu Studio and PrusaSlicer store
 such settings in their own project metadata; there is no shared infill setting
 these import paths reliably apply. The Prusa preview is only a color setup, not
 a qualified print profile. Choose the actual printer, materials, and slicing
-settings before printing. Other exports leave these settings to the slicer.
+settings before printing. In Bambu Studio, choose these settings in the slicer.

@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ShapeLibraryProvider } from "@/state/shape-library";
 import { TraceProvider, useTrace, type TraceStore } from "@/state/trace-store";
 import { TraceControlsPanel } from "./trace-controls-panel";
+import { TraceReview, selectionContacts } from "./trace-review";
 import { useTraceHandoff } from "./trace-handoff";
 import { TraceEditingWorkspace } from "./trace-editing-workspace";
 
@@ -26,13 +27,14 @@ const reprocess = vi.fn();
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
 function Canvas(): JSX.Element {
   React.useEffect(() => { canvasMounts += 1; }, []);
-  return <div data-testid="trace-canvas-sentinel" />;
+  const state = useTrace();
+  return <div data-testid="trace-canvas-sentinel"><TraceReview sides={selectionContacts(state)} onFocus={() => {}} /></div>;
 }
 function Harness({ enabled = true }: { enabled?: boolean }): JSX.Element {
   trace = useTrace();
   const handoff = useTraceHandoff();
   const [panelOpen, setPanelOpen] = React.useState(true);
-  return <TraceEditingWorkspace enabled={enabled} autoSaveId="test-trace" panelOpen={panelOpen} onPanelOpenChange={setPanelOpen}
+  return <TraceEditingWorkspace empty={false} enabled={enabled} autoSaveId="test-trace" panelOpen={panelOpen} onPanelOpenChange={setPanelOpen}
     panel={<TraceControlsPanel handoff={handoff} active onReplaceImage={() => {}} onStartOver={() => trace.dispatch({ type: "SOURCE_CLEARED" })} onRotateImage={() => {}} onExport={exportTrace}
       onReprocess={reprocess} onDetectMarkers={() => {}} onDetectPaperCorners={() => {}} onApplyPerspective={() => {}} />}
     canvas={<Canvas />} />;
@@ -83,6 +85,42 @@ afterEach(() => {
 });
 
 describe("trace workflow and properties", () => {
+  it("uses raw outer contacts before margin, names sides, allows intentional crops and keeps estimates reachable", async () => {
+    await loadPhoto();
+    const region = { x: 10, y: 20, width: 200, height: 100 };
+    const shape = (left: number, bottom: number) => ({ outer: [{ x: left, y: 24 }, { x: 100, y: 24 },
+      { x: 100, y: bottom }, { x: left, y: bottom }], holes: [] });
+    const tight = [shape(11.1, 118.9)];
+    const contact = [shape(11, 105), shape(50, 119)];
+    const detect = (rawOutline: typeof contact) => trace.dispatch({ type: "DETECTED", region, rawOutline, outline: [shape(8, 122)],
+      imageUrl: trace.imageUrl, estimatedEdgeRegions: [shape(20, 50).outer], svg: "" });
+    await act(() => {
+      trace.dispatch({ type: "SET_CALIBRATION", calibration });
+      trace.dispatch({ type: "SET_REGION", region });
+      detect(tight);
+    });
+    expect(selectionContacts(trace)).toEqual([]);
+    await act(() => detect(contact));
+    expect(selectionContacts(trace)).toEqual(["left", "bottom"]);
+    const byName = (text: string) => [...document.querySelectorAll("button")].find(b => b.textContent === text);
+    expect(byName("Review edge")).toBeDefined();
+    await act(() => byName("Review region")!.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("left, bottom");
+    const history = trace.history;
+    await act(() => byName("Continue with this outline")!.click());
+    expect(trace.history).toBe(history);
+    expect(byName("Review edge")).toBeDefined();
+    expect(byName("Review region")).toBeUndefined();
+    await act(() => trace.dispatch({ type: "OUTLINE_COMMITTED", outline: [shape(30, 96)] }));
+    expect(selectionContacts(trace)).toEqual([]);
+    await act(() => trace.dispatch({ type: "UNDO" }));
+    expect(selectionContacts(trace)).toEqual(["left", "bottom"]);
+    await act(() => trace.dispatch({ type: "SET_REGION", region: { ...region, width: 260 } }));
+    expect(selectionContacts(trace)).toEqual([]);
+    await act(() => trace.dispatch({ type: "SET_REGION", region: null }));
+    expect(byName("Review edge")).toBeUndefined();
+  });
+
   it.each([true, false])("offers a guarded New photo as the final workflow action (workflow=%s)", async enabled => {
     await act(() => root.render(<TooltipProvider><ShapeLibraryProvider><TraceProvider><Harness enabled={enabled} /></TraceProvider></ShapeLibraryProvider></TooltipProvider>));
     expect(button("button-start-over").disabled).toBe(true);
@@ -123,6 +161,7 @@ describe("trace workflow and properties", () => {
     const actions = host.querySelector('[aria-label="6. Add or Export"]')!;
     expect(actions.contains(button("button-add-to-bin"))).toBe(true);
     expect(actions.contains(button("button-export-outline"))).toBe(true);
+    expect(host.querySelector("#trace-settings-output")).toBe(actions);
     expect(button("button-add-to-bin").disabled).toBe(false);
     expect(button("button-export-outline").disabled).toBe(false);
     await act(() => trace.dispatch({ type: "SET_MODE", mode: "calibrate" }));
@@ -141,15 +180,16 @@ describe("trace workflow and properties", () => {
     const right = host.querySelector("#objects-panel")!;
     expect(left.querySelector("#ruler-length")).toBeNull();
     expect(left.textContent).not.toContain("Choose a clear photo of the whole tool.");
-    expect(right.querySelector("#ruler-length")).not.toBeNull();
-    expect(host.querySelectorAll("#ruler-length")).toHaveLength(1);
+    expect(right.querySelector('[data-testid="button-set-scale"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="button-set-scale"]')).toHaveLength(1);
+    expect(right.querySelector("#ruler-length")).toBeNull();
     expect(button("trace-workflow-region").disabled).toBe(true);
     await act(() => button("trace-workflow-photo").click());
     expect(right.textContent).toContain("Tool photo");
     await act(() => host.querySelector<HTMLButtonElement>('[aria-label="About photo step"]')!.click());
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Choose a clear photo of the whole tool.");
     await act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    expect(right.querySelector("#ruler-length")).toBeNull();
+    expect(right.querySelector('[data-testid="button-set-scale"]')).toBeNull();
     expect(canvasMounts).toBe(1);
   });
 
@@ -157,7 +197,7 @@ describe("trace workflow and properties", () => {
     await act(() => trace.dispatch({ type: "SOURCE_LOADED", imageUrl: "photo", fileName: "Manual photo" }));
     await act(() => trace.dispatch({ type: "SOURCE_READY", imageSize: { width: 800, height: 600 } }));
     expect(button("trace-workflow-scale").getAttribute("aria-current")).toBe("step");
-    expect(host.querySelector("#objects-panel #ruler-length")).not.toBeNull();
+    expect(host.querySelector('#objects-panel [data-testid="button-set-scale"]')).not.toBeNull();
   });
 
   it("requires explicit auto-scale acceptance before advancing to region and outline", async () => {
@@ -192,6 +232,10 @@ describe("trace workflow and properties", () => {
     expect(host.querySelector("#objects-panel")!.hasAttribute("hidden")).toBe(false);
     expect(trace.calibration).toBeNull();
     const confirm = [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === "Confirm scale")!;
+    expect(confirm.disabled).toBe(true);
+    expect(host.querySelector<HTMLInputElement>("#ruler-length")!.value).toBe("");
+    await act(() => trace.dispatch({ type: "SET_RULER_LENGTH_INPUT", value: "82" }));
+    expect(confirm.disabled).toBe(false);
     await act(() => confirm.click());
     expect(trace.calibration).not.toBeNull();
     expect(host.querySelector("#objects-panel #trace-settings-crop")).not.toBeNull();

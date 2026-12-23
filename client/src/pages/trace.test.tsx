@@ -20,6 +20,7 @@ import { downloadBlob } from "@/lib/download";
 import { loadTraceDraft, saveTraceDraft, traceDraftSnapshot } from "@/lib/trace-draft";
 import type { TraceDraft } from "@shared/trace-draft";
 import { generateSTL } from "@/lib/export/stl";
+import { version } from "../../../package.json";
 import { parseProjectDoc } from "@shared/gridfinity/project";
 import type { Outline } from "@shared/geometry/types";
 import { autoCalibrate, type AutoCalibrationResult } from "@/lib/calibrate/auto-calibrate";
@@ -27,6 +28,8 @@ import { detectPaperCorners } from "@/lib/calibrate/paper-corners";
 import type { PerspectiveQuad } from "@/lib/calibrate/perspective";
 import type { DetectionFrame } from "@/components/trace/use-image-source";
 import { TRACE_PHOTO_MAX_BYTES } from "@/lib/trace-photo";
+import { useProjectLibrary } from "@/state/project-library";
+import { LIBRARY_STORAGE_KEY } from "@/hooks/use-folder-library";
 import { BrowserLibraryFolder } from "@/lib/project/browser-folder";
 import { ConnectedLibrary } from "@shared/project-library/library";
 import { Toaster } from "@/components/ui/toaster";
@@ -125,7 +128,7 @@ function SeedExportOutline({ format, calibrated = true }: { format: "svg" | "dxf
   return null;
 }
 
-async function chooseExportFormat(format: "dxf" | "stl"): Promise<void> {
+async function chooseExportFormat(format: "dxf" | "stl" | "json"): Promise<void> {
   await React.act(async () => document.querySelector<HTMLButtonElement>("#trace-export-format")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await React.act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.startsWith(format.toUpperCase()))!.click());
 }
@@ -133,16 +136,14 @@ async function chooseExportFormat(format: "dxf" | "stl"): Promise<void> {
 vi.mock("@/components/trace/trace-canvas", () => ({
   TraceCanvas: ({
     emptyState,
-    onCorrection,
     onReprocess,
-    estimatedEdgeFocusRequest = 0,
+    estimatedEdgeFocusRequest,
   }: TraceCanvasProps) => {
     const { dispatch, imageUrl } = useTrace();
     return (
     <>
       {!imageUrl && emptyState}
-      <output data-testid="estimated-focus-request">{estimatedEdgeFocusRequest}</output>
-      {onCorrection && <button data-testid="submit-brush" onClick={() => onCorrection([{ kind: "paper", points: [{ x: 25, y: 25 }], radius: 4 }])}>Submit brush</button>}
+      <output data-testid="estimated-focus-request">{estimatedEdgeFocusRequest?.mode}</output>
       <button data-testid="run-detection" onClick={() => onReprocess()}>
         Run detection
       </button>
@@ -303,9 +304,13 @@ describe("Trace detection workflow", () => {
     await React.act(async () => root.render(<PanelProvider><TraceProvider><Probe /><TracePage /></TraceProvider></PanelProvider>));
     await React.act(async () => current.dispatch({ type: "TRACE_DRAFT_RESTORED", draft: recovered }));
     const notice = () => host.querySelector('[data-testid="estimated-edge-notice"]')!;
-    expect(notice().textContent).toContain("An edge hidden by the measurement aid is estimated");
-    React.act(() => notice().querySelector('button')!.click());
-    expect(host.querySelector('[data-testid="estimated-focus-request"]')?.textContent).toBe("1");
+    expect(notice().textContent).toBe("Estimated edgeReview edge");
+    await React.act(async () => notice().querySelector('button')!.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("An edge hidden by the measurement aid is estimated");
+    expect(host.querySelector('[data-testid="estimated-focus-request"]')?.textContent).toBe("");
+    await React.act(async () => [...dialog.querySelectorAll('button')].find(button => button.textContent === "Show estimated area")!.click());
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="estimated-focus-request"]')?.textContent).toBe("pan"));
     React.act(() => current.dispatch({ type: "OUTLINE_COMMITTED", outline: [...exportOutline] }));
     expect(notice()).not.toBeNull();
     React.act(() => current.dispatch({ type: "SET_REGION", region: null }));
@@ -317,7 +322,7 @@ describe("Trace detection workflow", () => {
   });
 
   it.each([
-    ["Trace a Photo", false, "/"],
+    ["Choose a photo", false, "/"],
     ["Design a Bin", false, "/bin"],
     ["Open Sample Projects", true, "/bin"],
   ])("uses %s from the initial screen (browse samples=%s)", async (label, browseSamples, destination) => {
@@ -330,13 +335,15 @@ describe("Trace detection workflow", () => {
       return null;
     }
     await React.act(async () => root.render(<Router hook={route.hook}><PanelProvider><TraceProvider><SampleRequestProbe /><TracePage /></TraceProvider></PanelProvider></Router>));
-    expect(document.querySelector('[aria-label="Get started"] [aria-current="page"]')?.textContent).toBe("Trace a Photo");
-    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"][aria-label="Choose another photo"]')!;
+    expect(document.querySelectorAll('[role="button"][aria-label="Choose a photo"]')).toHaveLength(1);
+    expect(document.querySelector('[data-testid="mobile-trace-actions"]')).toBeNull();
+    const target = document.querySelector<HTMLElement>('[role="button"][aria-label="Choose a photo"]')!;
+    const fileInput = target.querySelector<HTMLInputElement>('input')!;
     const clickSpy = vi.spyOn(fileInput, "click").mockImplementation(() => {});
-    const button = [...document.querySelectorAll("button")].find(button => button.textContent === label)!;
+    const button = label === "Choose a photo" ? target : [...document.querySelectorAll("button")].find(button => button.textContent === label)!;
     expect(button).toBeDefined();
     await React.act(async () => button.click());
-    expect(clickSpy).toHaveBeenCalledTimes(label === "Trace a Photo" ? 1 : 0);
+    expect(clickSpy).toHaveBeenCalledTimes(label === "Choose a photo" ? 1 : 0);
     expect(requested).toBe(browseSamples);
     expect(location).toBe(destination);
   });
@@ -348,6 +355,42 @@ describe("Trace detection workflow", () => {
     toWorking: { x: retry ? 0.25 : 0.375, y: retry ? 0.25 : 0.375 },
   });
 
+  it.each([false, true])("guides manual scale after a failed scan through confirmation (mobile=%s)", async mobile => {
+    vi.stubGlobal("matchMedia", () => ({ matches: mobile, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(window, "innerWidth", { value: mobile ? 390 : 1440, configurable: true, writable: true });
+    getDetectionFrameMock.mockReturnValue(detectionFrame());
+    let current!: ReturnType<typeof useTrace>;
+    function Probe(): null { current = useTrace(); return null; }
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    const tip = () => host.querySelector('[data-testid="manual-scale-prompt"]');
+    const prompt = () => tip()?.textContent;
+    const action = mobile ? "Tap" : "Click";
+    expect(prompt()).toContain("Scale couldn’t be detected automatically");
+    expect(prompt()).toContain(`${action} the first point`);
+    expect(tip()?.classList.contains("manual-scale-waiting")).toBe(true);
+    expect(current.rulerLengthInput).toBe("");
+    const start = { startX: 0, startY: 0 };
+    const points = { ...start, endX: 100, endY: 0 };
+    await React.act(async () => current.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: start }));
+    expect(prompt()).toContain(`${action} the second point`);
+    expect(tip()?.classList.contains("manual-scale-waiting")).toBe(false);
+    await React.act(async () => {
+      current.dispatch({ type: "SET_DRAFT_CALIBRATION", draftCalibration: points });
+      current.dispatch({ type: "SET_MODE", mode: "pan" });
+    });
+    expect(prompt()).toContain("Enter the distance in mm and choose Confirm scale");
+    expect(current.calibration).toBeNull();
+    await React.act(async () => current.dispatch({ type: "SET_CALIBRATION", calibration: { ...points, lengthMm: 85 } }));
+    expect(prompt()).toBeUndefined();
+    expect(current.mode).toBe("region");
+    await React.act(async () => current.dispatch({ type: "SET_MODE", mode: "calibrate" }));
+    expect(prompt()).toContain("Set scale manually");
+    expect(current.rulerLengthInput).toBe("");
+    await React.act(async () => current.dispatch({ type: "CANCEL_MANUAL_CALIBRATION" }));
+    expect(current.rulerLengthInput).toBe("85");
+    expect(prompt()).toBeUndefined();
+  });
+
   it("automatically offers detected corners in working coordinates when there are no markers", async () => {
     const frame = { ...detectionFrame(), toWorking: { x: 0.4, y: 0.375 } };
     getDetectionFrameMock.mockReturnValue(frame);
@@ -356,6 +399,7 @@ describe("Trace detection workflow", () => {
     let current!: ReturnType<typeof useTrace>;
     function Probe(): null { current = useTrace(); return null; }
     await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    expect(host.querySelector('[data-testid="manual-scale-prompt"]')).toBeNull();
     expect(autoCalibrate).toHaveBeenCalledWith(frame.imageData);
     expect(detectPaperCorners).toHaveBeenCalledWith(frame.imageData);
     expect(current.manualPerspectivePoints).toEqual(points.map(({ x, y }) => ({ x: x * 0.4, y: y * 0.375 })));
@@ -718,16 +762,57 @@ describe("Trace detection workflow", () => {
     Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true, writable: true });
   });
 
+  it("uses the folder selected in Library without remounting Trace", async () => {
+    const previous = localStorage.getItem(LIBRARY_STORAGE_KEY);
+    const makeFolder = (name: string) => {
+      const folder = new BrowserLibraryFolder({ name } as ConstructorParameters<typeof BrowserLibraryFolder>[0], undefined, name);
+      vi.spyOn(folder, "canWrite").mockResolvedValue(true);
+      vi.spyOn(folder, "pending").mockResolvedValue([]);
+      vi.spyOn(folder, "saveSvgImport").mockResolvedValue({ filename: "outline.svg" });
+      return folder;
+    };
+    const first = makeFolder("Old workshop");
+    const second = makeFolder("New workshop");
+    vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
+    let selected = first;
+    vi.spyOn(BrowserLibraryFolder, "saved").mockImplementation(async () => selected);
+    vi.spyOn(BrowserLibraryFolder, "choose").mockImplementation(async () => selected = second);
+    vi.spyOn(ConnectedLibrary.prototype, "browse").mockResolvedValue({ projects: [], hasPublishedRevisions: false, canRecoverLegacy: false });
+    let library!: ReturnType<typeof useProjectLibrary>;
+    function LibraryProbe() { library = useProjectLibrary(); return null; }
+    const saveButton = () => host.querySelector<HTMLButtonElement>('[data-testid="save-svg-folder"]');
+    try {
+      localStorage.setItem(LIBRARY_STORAGE_KEY, "browser");
+      await React.act(async () => root.render(<PanelProvider><TraceProvider>
+        <SeedExportOutline format="svg" /><TracePage /><LibraryProbe />
+      </TraceProvider></PanelProvider>));
+      expect(saveButton()).toBeNull();
+      await React.act(async () => library.storage[1]("folder"));
+      expect(library.folderLibrary.folder).toBe(first);
+      expect(saveButton()).not.toBeNull();
+      await React.act(async () => { await library.folderLibrary.connect(); });
+      await React.act(async () => saveButton()!.click());
+      expect(second.saveSvgImport).toHaveBeenCalledOnce();
+      expect(first.saveSvgImport).not.toHaveBeenCalled();
+      await React.act(async () => library.storage[1]("browser"));
+      expect(saveButton()).toBeNull();
+    } finally {
+      if (previous === null) localStorage.removeItem(LIBRARY_STORAGE_KEY);
+      else localStorage.setItem(LIBRARY_STORAGE_KEY, previous);
+    }
+  });
+
   it.each(["available", "denied", "unavailable"] as const)("handles Copy filename after a successful folder save when clipboard access is %s", async access => {
     const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-    const previousStorage = localStorage.getItem("pocketry:library-storage");
+    const previousStorage = localStorage.getItem(LIBRARY_STORAGE_KEY);
     const folder = new BrowserLibraryFolder({ name: "Workshop" } as ConstructorParameters<typeof BrowserLibraryFolder>[0], undefined, "test-folder");
     const filename = "test-tool-123.svg";
     const writeText = vi.fn().mockImplementation(async () => {
       if (access === "denied") throw new DOMException("Clipboard access denied", "NotAllowedError");
     });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: access === "unavailable" ? undefined : { writeText } });
-    localStorage.setItem("pocketry:library-storage", "folder");
+    setExperimentalTools(false);
+    localStorage.setItem(LIBRARY_STORAGE_KEY, "folder");
     vi.spyOn(BrowserLibraryFolder, "supported").mockReturnValue(true);
     vi.spyOn(BrowserLibraryFolder, "saved").mockResolvedValue(folder);
     vi.spyOn(folder, "canWrite").mockResolvedValue(true);
@@ -738,7 +823,6 @@ describe("Trace detection workflow", () => {
       await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider>
         <SeedExportOutline format="svg" /><TracePage /><Toaster />
       </TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
-      setExperimentalTools(true);
       const saveButton = () => host.querySelector<HTMLButtonElement>('[data-testid="save-svg-folder"]')!;
       await vi.waitFor(() => expect(saveButton()).not.toBeNull());
       await React.act(async () => saveButton().click());
@@ -752,50 +836,55 @@ describe("Trace detection workflow", () => {
         if (access === "denied") expect(document.body.textContent).toContain(`Copy this filename manually: ${filename}`);
       }
     } finally {
-      setExperimentalTools(false);
       if (previous) Object.defineProperty(navigator, "clipboard", previous);
       else Reflect.deleteProperty(navigator, "clipboard");
-      if (previousStorage === null) localStorage.removeItem("pocketry:library-storage");
-      else localStorage.setItem("pocketry:library-storage", previousStorage);
+      if (previousStorage === null) localStorage.removeItem(LIBRARY_STORAGE_KEY);
+      else localStorage.setItem(LIBRARY_STORAGE_KEY, previousStorage);
     }
   });
 
-  it.each((["svg", "dxf", "stl"] as const).flatMap((format) => [false, true].map((includeProject) => ({ format, includeProject }))))(
-    "exports Trace $format with JSON only when requested ($includeProject)",
-    async ({ format, includeProject }) => {
+  it.each(["svg", "dxf", "stl"] as const)(
+    "downloads only the selected Trace %s file",
+    async (format) => {
       await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format={format} /><TracePage /></TraceProvider></PanelProvider>));
       React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
       expect(document.querySelector("#trace-export-format")?.textContent).toBe("SVG — vector outline");
       if (format !== "svg") await chooseExportFormat(format);
-      const checkbox = document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!;
-      expect(checkbox.getAttribute("aria-checked")).toBe("false");
+      expect(document.querySelector('[role="dialog"] [role="checkbox"]')).toBeNull();
       expect(downloadBlob).not.toHaveBeenCalled();
       expect(document.body.textContent).toContain("Outline size: 30 × 20 mm (width × height)");
       expect(document.body.textContent).toContain("Scale: Manual ruler");
       if (format === "stl") expect(document.body.textContent).toContain("extrusion");
-      if (includeProject) React.act(() => checkbox.click());
       await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
-      expect(downloadBlob).toHaveBeenCalledTimes(includeProject ? 2 : 1);
+      expect(downloadBlob).toHaveBeenCalledTimes(1);
       const [model, filename] = vi.mocked(downloadBlob).mock.calls.at(-1)!;
       expect(model.size).toBeGreaterThan(0);
       expect(filename).toBe(`${format === "stl" ? "model" : "outline"}_Test-tool.${format}`);
-      if (includeProject) {
-        const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
-        expect(backupName).toBe(filename.replace(/\.[^.]+$/, ".pocketry.json"));
-        const json = await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup); });
-        const project = parseProjectDoc(JSON.parse(json));
-        expect(project?.shapes[0].bboxMm).toEqual({ minX: -15, maxX: 15, minY: -10, maxY: 10 });
-        expect(project?.shapes[0].sourceMmPerPx).toBe(0.5);
-        expect(project?.cutouts[0].shapeId).toBe(project?.shapes[0].id);
-      }
     },
   );
 
-  it("keeps uncalibrated outlines exportable but requires a scale for a Pocketry project", async () => {
+  it("downloads a calibrated Trace project on its own without generating geometry", async () => {
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format="svg" /><TracePage /></TraceProvider></PanelProvider>));
+    React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
+    await chooseExportFormat("json");
+    const confirm = document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!;
+    expect(confirm.textContent).toBe("Download JSON");
+    await React.act(async () => confirm.click());
+    expect(generateSTL).not.toHaveBeenCalled();
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+    const [backup, backupName] = vi.mocked(downloadBlob).mock.calls[0];
+    expect(backupName).toBe("outline_Test-tool.pocketry.json");
+    const json = await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(backup); });
+    expect(JSON.parse(json).designedWith).toEqual({ name: "Pocketry", version });
+    const project = parseProjectDoc(JSON.parse(json));
+    expect(project?.shapes[0].bboxMm).toEqual({ minX: -15, maxX: 15, minY: -10, maxY: 10 });
+    expect(project?.shapes[0].sourceMmPerPx).toBe(0.5);
+    expect(project?.cutouts[0].shapeId).toBe(project?.shapes[0].id);
+  });
+
+  it("keeps uncalibrated outlines exportable as pixel SVGs", async () => {
     await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format="svg" calibrated={false} /><TracePage /></TraceProvider></PanelProvider>));
     React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
-    expect(document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!.disabled).toBe(true);
-    expect(document.body.textContent).toContain("Set the scale to include an editable Pocketry project.");
     expect(document.body.textContent).toContain("Unscaled SVG outline: 60 × 40 image pixels. No physical size is defined.");
     expect(document.querySelector('[data-testid="button-confirm-export"]')?.textContent).toBe("Download SVG (pixels)");
     await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
@@ -808,8 +897,8 @@ describe("Trace detection workflow", () => {
     React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
     expect(document.querySelector("#trace-export-format")?.textContent).toBe("SVG — image pixels (unscaled)");
     await React.act(async () => document.querySelector<HTMLButtonElement>("#trace-export-format")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    const physicalOptions = [...document.querySelectorAll('[role="option"]')].filter(option => /^(STL|DXF)/.test(option.textContent ?? ""));
-    expect(physicalOptions).toHaveLength(2);
+    const physicalOptions = [...document.querySelectorAll('[role="option"]')].filter(option => /^(STL|DXF|JSON)/.test(option.textContent ?? ""));
+    expect(physicalOptions).toHaveLength(3);
     expect(physicalOptions.every(option => option.getAttribute("aria-disabled") === "true")).toBe(true);
     await React.act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(generateSTL).not.toHaveBeenCalled();
@@ -958,21 +1047,40 @@ describe("Trace detection workflow", () => {
     expect(host.querySelector('[data-testid="trace-photo-error"]')).toBeNull();
   });
 
+  it("focuses a usable drop target after a failed recovery without opening a chooser", async () => {
+    let failRecovery!: (reason: Error) => void;
+    vi.mocked(loadTraceDraft).mockReturnValueOnce(new Promise((_, reject) => { failRecovery = reject; }));
+    let panel!: ReturnType<typeof usePanelState>;
+    function Probe() { panel = usePanelState(); return null; }
+    await React.act(async () => root.render(<PanelProvider><TraceProvider persist><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    const click = vi.spyOn(host.querySelector<HTMLInputElement>('[aria-label="Choose another photo"]')!, "click");
+    await React.act(async () => panel.setFocusPhotoRequested(true));
+    expect(panel.traceEntry).toBeNull();
+    await React.act(async () => failRecovery(new Error("Unreadable")));
+    expect(host.textContent).toContain("Couldn’t restore");
+    expect(typeof panel.traceEntry).toBe("function");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Choose a photo");
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("waits for recovery before reviewing a chosen photo (valid=%s)", async (valid) => {
     let finishRecovery!: (draft: TraceDraft) => void;
     vi.mocked(loadTraceDraft).mockReturnValueOnce(new Promise(resolve => { finishRecovery = resolve; }));
     let current!: ReturnType<typeof useTrace>;
-    function Probe(): null { current = useTrace(); return null; }
+    let panel!: ReturnType<typeof usePanelState>;
+    function Probe(): null { current = useTrace(); panel = usePanelState(); return null; }
     const recovered = traceDraftSnapshot({ ...initialTraceState, imageUrl: "data:image/png;base64,recovered", fileName: "Recovered", imageSize: { width: 800, height: 600 }, outline: exportOutline })!;
     if (valid) decodeImageFileMock.mockResolvedValueOnce({ imageUrl: "replacement", naturalSize: { width: 800, height: 600 } });
     else decodeImageFileMock.mockRejectedValueOnce(new Error("Invalid photo"));
     await React.act(async () => root.render(<PanelProvider><TraceProvider persist><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    expect(panel.traceEntry).toBeNull();
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, "files", { configurable: true, value: [new File(["replacement"], "replacement.png", { type: "image/png" })] });
     await React.act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
     expect(decodeImageFileMock).not.toHaveBeenCalled();
     await React.act(async () => finishRecovery(recovered));
     expect(decodeImageFileMock).toHaveBeenCalledOnce();
+    expect(panel.traceEntry).toBe("continue");
     expect(current.imageUrl).toBe(recovered.state.imageUrl);
     expect(current.outline).toEqual(exportOutline);
     if (valid) {
@@ -999,38 +1107,31 @@ describe("Trace detection workflow", () => {
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 
-  it("downloads neither file when Trace STL generation fails", async () => {
+  it("does not download a file when Trace STL generation fails", async () => {
     vi.mocked(generateSTL).mockRejectedValueOnce(new Error("Mesh failed"));
     await React.act(async () => root.render(<PanelProvider><TraceProvider><SeedExportOutline format="stl" /><TracePage /></TraceProvider></PanelProvider>));
     React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="export-trace"]')!.click());
-    React.act(() => document.querySelector<HTMLButtonElement>('[data-testid="checkbox-export-project"]')!.click());
     await chooseExportFormat("stl");
     await React.act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
     expect(generateSTL).toHaveBeenCalledTimes(1);
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 
-  it("keeps photo and scale tips collapsed with calibration downloads available inside", async () => {
-    await React.act(async () => {
-      root.render(<PanelProvider><TraceProvider><TracePage /></TraceProvider></PanelProvider>);
-    });
-    const tips = host.querySelector<HTMLDetailsElement>("details")!;
-    expect(tips.open).toBe(false);
-    expect(tips.querySelector("summary")?.textContent).toBe("Photo & scale tips");
-    await React.act(async () => tips.querySelector("summary")!.click());
-    expect(tips.open).toBe(true);
-    expect(tips.textContent).toContain("Put your tool on a plain, contrasting background and photograph it from above.");
-    expect(host.textContent).toContain("Set the scale using:");
-    expect(host.textContent).toContain("A measurement");
-    expect(host.textContent).toContain("The corners of a sheet of paper");
-    expect(host.textContent).toContain("A calibration sheet or aid (optional)");
-    expect(host.textContent).not.toContain("You don’t need a photo");
-    expect(host.textContent).not.toContain("Paper sheets and");
-    expect(host.querySelector('[aria-label="Download a measurement aid as 3MF"]')).toBeNull();
-    expect(host.textContent).not.toContain("A4 PDF");
-    expect([...host.querySelectorAll("button")].filter((button) => button.textContent === "Download optional calibration aids")).toHaveLength(1);
-    await React.act(async () => tips.querySelector("summary")!.click());
-    expect(tips.open).toBe(false);
+  it("offers a single ready chooser and focuses the empty target after navigation", async () => {
+    let panel!: ReturnType<typeof usePanelState>;
+    function Probe() { panel = usePanelState(); return null; }
+    await React.act(async () => root.render(<PanelProvider><Probe /><TraceProvider><TracePage /></TraceProvider></PanelProvider>));
+    const click = vi.spyOn(host.querySelector<HTMLInputElement>('[aria-label="Choose another photo"]')!, "click").mockImplementation(() => {});
+    await React.act(async () => panel.setFocusPhotoRequested(true));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Choose a photo");
+    expect(click).not.toHaveBeenCalled();
+    if (typeof panel.traceEntry !== "function") throw new Error("Expected a ready photo input");
+    panel.traceEntry();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain("a known measurement");
+    expect([...host.querySelectorAll("button")].filter(button => button.textContent === "Download optional calibration aids")).toHaveLength(1);
+    await React.act(async () => root.render(<PanelProvider><Probe /></PanelProvider>));
+    expect(panel.traceEntry).toBeNull();
   });
 
   it("keeps the current photo visible until its replacement is decoded", async () => {
@@ -1123,7 +1224,7 @@ describe("Trace detection workflow", () => {
       current.dispatch({ type: "SET_TOLERANCE", tolerancePx: 3 });
       current.dispatch({ type: "SET_SMOOTHING", smoothing: 2 });
       current.dispatch({ type: "DETECTED", imageUrl: current.imageUrl, region: { x: 10, y: 20, width: 300, height: 200 }, outline: exportOutline, rawOutline: exportOutline,
-        detectionHints: [{ kind: "tool", points: [{ x: 25, y: 25 }], radius: 4 }], svg: "" });
+        svg: "" });
       current.dispatch({ type: "OUTLINE_COMMITTED", outline: exportOutline.map(shape => ({ ...shape, outer: shape.outer.map(p => ({ ...p, x: p.x + 2 })) })), label: "Move outline" });
     });
     const before = current;
@@ -1141,25 +1242,24 @@ describe("Trace detection workflow", () => {
       await React.act(async () => fail(new Error("Detection failed")));
       expect(current.outline).toBe(before.outline); expect(current.history).toBe(before.history);
       expect(current.sensitivity).toBe(97); expect(current.tolerancePx).toBe(3); expect(current.smoothing).toBe(2);
-      expect(current.detectionHints).toBe(before.detectionHints);
     } else {
       const fresh = exportOutline.map(shape => ({ ...shape, outer: shape.outer.map(p => ({ ...p, x: p.x + 10 })) }));
       await React.act(async () => finish({ outline: fresh, rawOutline: fresh, refinementBase: fresh, svg: "" }));
       expect(current.outline).toBe(fresh); expect(current.rawOutline).toBe(fresh);
       expect(current.sensitivity).toBe(128); expect(current.tolerancePx).toBe(1.2); expect(current.smoothing).toBe(1);
-      expect(current.boundaryMethod).toBe(action === "switch" ? "color" : "teed"); expect(current.detectionHints).toEqual([]);
+      expect(current.boundaryMethod).toBe(action === "switch" ? "color" : "teed");
       expect(current.history.index).toBe(before.history.index + 1);
       React.act(() => current.undo());
       expect(current.outline).toBe(before.outline); expect(current.rawOutline).toBe(before.rawOutline);
       expect(current.sensitivity).toBe(97); expect(current.tolerancePx).toBe(3); expect(current.smoothing).toBe(2);
-      expect(current.boundaryMethod).toBe("teed"); expect(current.detectionHints).toEqual(before.detectionHints);
+      expect(current.boundaryMethod).toBe("teed");
       React.act(() => current.redo()); expect(current.outline).toBe(fresh); expect(current.sensitivity).toBe(128);
     }
     expect(current.processing).toBe(false); expect(current.imageUrl).toBe(before.imageUrl);
     expect(current.calibration).toBe(before.calibration); expect(current.region).toBe(before.region); expect(current.margin).toBe(1);
   });
 
-  it.each([false, true])("replays saved marks only with experimental features enabled (%s) and preserves Undo", async enabled => {
+  it.each([false, true])("re-detects from the photo regardless of experimental features (%s) and preserves Undo", async enabled => {
     let current!: ReturnType<typeof useTrace>;
     function Probe() { current = useTrace(); return null; }
     await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
@@ -1168,42 +1268,17 @@ describe("Trace detection workflow", () => {
     React.act(() => {
       current.dispatch({ type: "SET_REGION", region });
       current.dispatch({ type: "DETECTED", imageUrl: current.imageUrl, region, outline: exportOutline, rawOutline: exportOutline,
-        detectionHints: [{ kind: "paper", points: [{ x: 25, y: 25 }], radius: 4 }], svg: "" });
+        svg: "" });
     });
     const draft = traceDraftSnapshot(current)!;
     React.act(() => current.dispatch({ type: "TRACE_DRAFT_RESTORED", draft }));
     expect(current.outline).toEqual(exportOutline);
     const saved = current;
-    expect(saved.detectionHints).toHaveLength(1);
     await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="run-detection"]')!.click());
-    expect(processImageMock.mock.lastCall![1].detect.hints).toEqual(enabled ? saved.detectionHints : []);
-    expect(current.detectionHints).toEqual(enabled ? saved.detectionHints : []);
+    expect(processImageMock.mock.lastCall![1].detect.hints).toBeUndefined();
     React.act(() => current.undo());
     expect(current.outline).toEqual(saved.outline);
-    expect(current.detectionHints).toEqual(saved.detectionHints);
     setExperimentalTools(false);
-  });
-
-  it("discards a brush result that finishes after experimental editing is switched off", async () => {
-    let current!: ReturnType<typeof useTrace>;
-    function Probe() { current = useTrace(); return null; }
-    await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
-    setExperimentalTools(true);
-    React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="set-region"]')!.click());
-    const history = current.history;
-    let finish!: (value: unknown) => void;
-    processImageMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-    await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="submit-brush"]')!.click());
-    const { hints, signal } = processImageMock.mock.lastCall![1].detect;
-    expect(current.processing).toBe(true);
-    expect(hints).toEqual([{ kind: "paper", points: [{ x: 25, y: 25 }], radius: 4 }]);
-    setExperimentalTools(false);
-    expect(signal.aborted).toBe(true);
-    expect(host.querySelector('[data-testid="submit-brush"]')).toBeNull();
-    await React.act(async () => finish({ outline: exportOutline, rawOutline: exportOutline, svg: "" }));
-    expect(current.history).toBe(history);
-    expect(current.processing).toBe(false);
-    expect(current.detectionHints).toEqual([]);
   });
 
   it("uses original-photo crop pixels for the default tool-edge detection", async () => {
@@ -1304,6 +1379,58 @@ describe("Trace detection workflow", () => {
     });
     await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="commit-new-region"]')!.click());
     expect(processImageMock.mock.lastCall![1].detect.occlusions).toEqual([[{ x: 20, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 60 }, { x: 20, y: 60 }]]);
+  });
+
+  it.each(["Keep waiting", "Try Color contrast", "Cancel"])("handles a slow trace with %s and ignores stale results", async choice => {
+    let current!: ReturnType<typeof useTrace>;
+    function Probe() { current = useTrace(); return null; }
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider>));
+    const region = { x: 80, y: 90, width: 200, height: 100 };
+    const calibration = { startX: 0, startY: 0, endX: 100, endY: 0, lengthMm: 50 };
+    React.act(() => current.dispatch({ type: "SET_CALIBRATION", calibration }));
+    const imageData = { width: 400, height: 200, data: new Uint8ClampedArray(400 * 200 * 4) };
+    getToolDetectionFrameMock.mockReturnValue({ imageData, region, toWorking: { x: .5, y: .5 } });
+    let finish!: (value: unknown) => void;
+    const extend = vi.fn(() => true);
+    processImageMock.mockImplementationOnce((_, options) => {
+      options.onSlow(extend);
+      return new Promise(resolve => { finish = resolve; });
+    }).mockResolvedValue({ outline: exportOutline, rawOutline: exportOutline, svg: "color" });
+    await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="commit-new-region"]')!.click());
+    const first = processImageMock.mock.calls[0][1];
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(b => b.textContent === choice);
+    expect(button).toBeDefined();
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("may miss parts");
+    await React.act(async () => button!.click());
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(first.detect.signal.aborted).toBe(choice !== "Keep waiting");
+    expect(extend).toHaveBeenCalledTimes(choice === "Keep waiting" ? 1 : 0);
+    expect(current.processing).toBe(choice === "Keep waiting");
+    expect(processImageMock).toHaveBeenCalledTimes(choice === "Try Color contrast" ? 2 : 1);
+    if (choice === "Try Color contrast") {
+      expect(getToolDetectionFrameMock).toHaveBeenCalledOnce();
+      expect(getImageDataMock).toHaveBeenCalledWith(region);
+      expect(processImageMock.mock.lastCall![1]).toMatchObject({ calibration, region: { originalRegion: region },
+        detect: { boundary: "color", highDetail: false } });
+    }
+    await React.act(async () => finish({ outline: exportOutline, rawOutline: exportOutline, svg: "first" }));
+    expect(current.processing).toBe(false);
+    expect(current.calibration).toEqual(calibration);
+    expect(current.region).toEqual(region);
+    expect(current.boundaryMethod).toBe(choice === "Try Color contrast" ? "color" : "teed");
+    expect(current.outline).toEqual(choice === "Cancel" ? [] : exportOutline);
+  });
+
+  it.each(["ModelTimeoutError", "TimeoutError"])("offers explicit recovery after %s", async name => {
+    await React.act(async () => root.render(<PanelProvider><TraceProvider><WorkflowController /><TracePage /></TraceProvider></PanelProvider>));
+    processImageMock.mockRejectedValueOnce(Object.assign(new Error("private details"), { name }));
+    await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="commit-new-region"]')!.click());
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain(name === "ModelTimeoutError" ? "download timed out" : "Tracing timed out");
+    expect(dialog.textContent).not.toContain("private details");
+    expect(processImageMock).toHaveBeenCalledOnce();
+    await React.act(async () => [...dialog.querySelectorAll("button")].find(b => b.textContent === "Try Color contrast")!.click());
+    expect(processImageMock.mock.lastCall![1].detect.boundary).toBe("color");
   });
 
   it("announces active outline detection and aborts it when Cancel is clicked", async () => {

@@ -62,10 +62,12 @@ export async function setupVite(app: Express, server: Server) {
 
   serveLegalFiles(app);
   app.use(vite.middlewares);
-  // Match the Quick Start directory URL before the app fallback, as static hosts do.
-  app.get("/quick-start/", (_req, res) => {
-    res.sendFile(path.resolve(__dirname, "..", "client", "public", "quick-start", "index.html"));
-  });
+  // Serve static guide directories before the editor fallback, as production hosts do.
+  for (const guide of ["gridfinity-bin-generator", "guides/gridfinity-compartment-bins", "quick-start"]) {
+    app.get(`/${guide}/`, (_req, res) => {
+      res.sendFile(path.resolve(__dirname, "..", "client", "public", guide, "index.html"));
+    });
+  }
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
 
@@ -103,6 +105,8 @@ export function serveStatic(app: Express) {
   }
 
   app.use(express.static(distPath));
+  // Serve the same extensionless Bin URL as the static deployment.
+  app.get(/^\/bin\/?$/, (_req, res) => res.sendFile(path.join(distPath, "bin.html")));
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (_req, res) => {

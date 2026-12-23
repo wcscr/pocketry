@@ -1,3 +1,4 @@
+import { useDialogReturn } from "@/components/layout/panel-context";
 import {
   Dialog,
   DialogContent,
@@ -6,9 +7,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CalibrationDownloads } from "@/components/trace/calibration-downloads";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { FEEDBACK_EMAIL } from "@/lib/feedback-contact";
 import type { FeedbackKind } from "./feedback-dialog";
+import { FirstBinTutorial } from "./first-bin-tutorial";
 
 export interface HelpDialogProps {
   open: boolean;
@@ -16,24 +20,69 @@ export interface HelpDialogProps {
   onFeedbackClick?: (kind: FeedbackKind) => void;
 }
 
+const topics = {
+  trace: "Trace",
+  bin: "Bin",
+  projects: "Projects and backups",
+  export: "Export",
+  shortcuts: "Shortcuts",
+} as const;
+type Topic = keyof typeof topics;
+
+// Keep the workspace URL and scroll position intact, even on short screens.
+function followHelpLink(event: MouseEvent<HTMLAnchorElement>) {
+  const dialog = event.currentTarget.closest<HTMLElement>('[role="dialog"]');
+  const target = dialog?.querySelector<HTMLElement>(event.currentTarget.hash);
+  if (!dialog || !target) return;
+  event.preventDefault();
+  target.focus({ preventScroll: true });
+  dialog.scrollTop += target.getBoundingClientRect().top - dialog.getBoundingClientRect().top - 16;
+}
+
+function TopicHeading({ topic }: { topic: Topic }) {
+  return <div className="flex flex-wrap items-center justify-between gap-x-2 border-t pt-2">
+    <h3 id={"help-" + topic} tabIndex={-1} className="rounded text-base font-semibold focus-visible:ring-2 focus-visible:ring-ring">{topics[topic]}</h3>
+    <a href="#help-index" onClick={followHelpLink} className="inline-flex min-h-11 items-center text-xs underline underline-offset-4">Back to index</a>
+  </div>;
+}
+
 /** The essential steps for making a first bin in the default editor. */
 export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogProps): JSX.Element {
+  const restoreFocus = useDialogReturn();
+  const [path] = useLocation();
+  const current: Topic = path.startsWith("/bin") || path.startsWith("/ultim8") ? "bin" : "trace";
+  const order = [current, ...(Object.keys(topics) as Topic[]).filter(topic => topic !== current)];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
+      <DialogContent onCloseAutoFocus={restoreFocus} className="max-h-[85dvh] max-w-2xl overflow-y-auto overscroll-contain"
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          document.getElementById("help-index")?.focus({ preventScroll: true });
+        }}>
         <DialogHeader>
           <DialogTitle>How to use Pocketry</DialogTitle>
           <DialogDescription>From a tool photo to your first bin.</DialogDescription>
+          <FirstBinTutorial />
         </DialogHeader>
 
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          On desktop, the default <strong>Workflow + properties</strong> layout
-          has workflow steps on the left and their controls on the right. Choose
-          a step or select an object to edit it. Smaller screens start with a
-          single panel. Change or restore your layout in
-          <strong> App settings → Editor layout</strong>; your choice is remembered.
+        <nav id="help-index" tabIndex={-1} aria-label="Help index" className="flex flex-wrap gap-1.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring">
+          {order.map(topic => <a key={topic} href={"#help-" + topic} onClick={followHelpLink}
+            aria-current={topic === current ? "location" : undefined}
+            className="inline-flex min-h-11 items-center rounded-md border px-3 text-sm font-medium hover:bg-accent aria-[current=location]:border-primary aria-[current=location]:bg-primary/5">
+            {topics[topic]}
+          </a>)}
+        </nav>
+        <p className="text-sm leading-relaxed">
+          Use <strong>Search</strong> or Ctrl/⌘+K to find a setting. On a phone, open
+          <strong> More options → Find tools and settings</strong>. You can also use your browser’s Find in this guide.
+        </p>
+        <p className="text-sm leading-relaxed">
+          Choose <strong>Two panels</strong> for workflow steps on the left and properties on the right.
+          Choose <strong>One panel</strong> to keep them together.
+          Change this in <strong>App settings → Editor layout</strong>. Pocketry remembers your choice.
         </p>
 
+        <TopicHeading topic="trace" />
         <ol className="list-decimal space-y-4 pl-5 text-sm leading-relaxed marker:font-semibold">
           <li className="pl-1">
             <h3 className="font-semibold">Choose a photo</h3>
@@ -44,6 +93,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               calibration template printed at <strong>100% / Actual size</strong> with all four markers visible.
               For tall objects, move farther away and zoom as needed while keeping the markers sharp.
               Keep tools clear of the sheet’s printed text.
+              On a phone, tap <strong>Choose a photo</strong> and select the original image.
             </p>
             <CalibrationDownloads />
           </li>
@@ -57,8 +107,8 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               If Pocketry finds the paper corners, confirm <strong>A4</strong> or <strong>US Letter</strong>
               and drag the numbered handles as needed before applying the correction. If the
               edges are unclear, choose <strong>Select corners manually</strong> in <strong>Perspective correction</strong>.
-              Or choose <strong>Set scale</strong>,
-              mark two points a known distance apart, enter that distance in
+              If Pocketry can’t detect the scale, the ruler opens automatically. You can also choose <strong>Set scale</strong>.
+              Measure a feature such as the tool’s width. Select each end on the photo, enter the distance in
               millimeters, and choose <strong>Confirm scale</strong>. Check a real tool dimension before printing.
             </p>
           </li>
@@ -84,18 +134,20 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               square, then drag its corners and add points on its edges. Trace an inner feature
               separately when it needs a different pocket depth in Bin.
               Choose <strong>Import outline from file</strong> to bring in a closed SVG outline and edit its points
-              over the photo: an outline exported from this photo returns to its place, and any other
+              over the photo. An outline exported from this photo returns to its place, and any other
               is placed at true size and turned to fit the current outline.
             </p>
             <p className="mt-1 text-muted-foreground">
               Detection cleans up lines, curves, and small dips automatically. Review tips, shadows,
-              and amber estimated edges against the photo.
+              and amber estimated edges against the photo. If an outline touches the box, choose
+              <strong> Review region</strong> and check that the tip is inside the box.
+              On a phone, tap <strong>Review edge → Show estimated area</strong> to inspect an amber edge.
               Enable <strong>Include interior holes</strong> to trace openings inside the tool.
               With Tool edges selected, confirm switching to <strong>Color contrast</strong>{" "}
-              and re-detecting the outline; <strong>Automatic</strong> selects Color contrast for holes.
+              and re-detecting the outline. <strong>Automatic</strong> selects Color contrast for holes.
               For extra cleanup, open <strong>Manual detection settings</strong> below the contour list
               to adjust sensitivity.
-              <strong> Detected outline</strong> compares the earlier detection without changing your work;
+              <strong> Detected outline</strong> compares the earlier detection without changing your work.
               <strong> Use detected outline</strong> restores it as one Undo step.
               Turn on <strong>Editable curves</strong> to drag curve handles. Choose <strong>Select multiple</strong> to move or delete a selection, or <strong>Erase points</strong> to brush over points. To smooth, move or rotate an outline, enable
               <strong> App settings → Enable experimental features</strong>.
@@ -103,22 +155,32 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               scale, region, and margin. Undo restores the previous result.
             </p>
             <p className="mt-1 text-muted-foreground">
-              If tracing still fails, choose <strong>Report tracing problem</strong> below Restart outline detection.
+              If Tool edges takes a while, choose <strong>Keep waiting</strong> or <strong>Try Color contrast</strong>.
+              Tool edges usually works best on light paper. Color contrast keeps your selection and scale but can miss parts of the tool.
+              If tracing still fails, choose <strong>Report tracing problem</strong> below the photo (the speech bubble with an exclamation mark).
+              The report includes recent detection times, model loading status and timeouts.
               Review the photo and sharing warning, optionally add a reply email, then select Send photo report. Nothing is sent until you select Send.
             </p>
             <p className="mt-1 text-muted-foreground">
-              Leave <strong>Margin</strong> at zero while refining; use Bin’s
-              <strong> Extra pocket clearance</strong> to adjust fit afterward.
+              <strong>Margin</strong> is already included in a traced outline. Leave it at zero while refining.
+              In Bin, <strong>Extra pocket clearance</strong> adds space per edge after scaling.
+              <strong> Hole offset</strong> adjusts the material kept inside a cut.
               In <strong>Contours</strong>, choose <strong>Pocket</strong> to cut
               material or <strong>Hole</strong> to keep material inside a pocket.
               When the outline looks right, choose <strong>Add to Bin</strong>{" "}
-              to place it immediately. Objects traced together keep their relative positions, including overlaps.
-              Holes remain separate objects in Bin: select one to move, resize, edit its contour, or remove it.
+              to copy it to Bin. In Bin, <strong>Add → Add last trace</strong> copies the current calibrated outline again.
+              For a hollow bin, choose <strong>Solid for pockets</strong> in Construction first.
+              If it doesn’t fit a rectangular Gridfinity bin, choose how to make room or cancel.
+              Objects traced together keep their relative positions unless you choose to rearrange them.
+              Holes remain separate objects in Bin. Select one to move, resize, edit its contour, or remove it.
               New pockets default to <strong>Keep floor thickness</strong>.{" "}
               Adjust the depth in Bin as needed before printable export.
-              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, or STL. Choose <strong>New photo</strong> to trace another tool for this bin. The current trace clears after confirmation; pockets already added to Bin stay in the project.
+              Choose <strong>Export Tool Outline</strong> to save SVG (the default), DXF, STL or an editable Pocketry project (JSON). Choose <strong>New photo</strong> to trace another tool for this bin. Confirm to clear the current trace. Pockets already added to Bin stay in the project.
             </p>
           </li>
+        </ol>
+        <TopicHeading topic="bin" />
+        <ol start={4} className="list-decimal space-y-4 pl-5 text-sm leading-relaxed marker:font-semibold">
           <li className="pl-1">
             <h3 className="font-semibold">Arrange the pockets</h3>
             <p className="text-muted-foreground">
@@ -126,25 +188,40 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               footprint and height, <strong>Construction</strong> for the base,
               rim, and solid fill height, and <strong>Materials &amp; Colors</strong>{" "}
               for colors. Switch to <strong>Layout</strong> to drag pockets
-              into place. <strong>Add</strong> creates pockets and finger access.
+              into place. In 3D, <strong>Fit</strong> recenters the bin after panning or zooming.
+              For a rectangle, square or circle, choose <strong>Construction → Interior → Solid for pockets</strong>.
+              Use <strong>Add</strong> to draw, or choose <strong>Enter dimensions</strong> for an exact size.
+              Add finger access where you need room to lift the tool.
               Use <strong>Add pocket → Import SVG pocket</strong> for a closed vector outline.
-              Physical SVG units set its size; a width override is available for unitless artwork.
-              Inkscape metadata is accepted; flatten clipping, masks, and filters into closed paths first.
+              Physical SVG units set its size. Specify a width for unitless artwork.
+              Inkscape metadata is accepted. Flatten clipping, masks, and filters into closed paths first.
             </p>
             <p className="mt-1 text-muted-foreground">
               For a standalone bin that needs no Gridfinity baseplate, choose
               <strong> Construction → Base &amp; mounting → Bottom → Flat bottom</strong>. This makes a smooth
               underside without a Gridfinity base. <strong>Stacking lip</strong>{" "}
-              is a separate option; turn it off if you do not need the rim.
+              is a separate option. Turn it off if you do not need the rim.
             </p>
             <p className="mt-1 text-muted-foreground">
               Select a pocket on the canvas or in <strong>Pockets</strong> to edit
               its <strong>Depth</strong>, <strong>Size &amp; scale</strong>, or
               <strong> Position &amp; rotation</strong>. Use <strong>Move</strong>{" "}
-              or <strong>Rotate</strong> on the toolbar; select several objects
+              or <strong>Rotate</strong> on the toolbar. Select several objects
               with their checkboxes or Shift/Ctrl/⌘-click to arrange them together.
               More toolbar actions appear under <strong>Tools</strong> when space
               is limited.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              <strong>On a phone</strong>, tap a name in the object list to edit it. Use
+              <strong> Back to objects</strong> to return. For a canvas selection, open
+              <strong> Adjust</strong> for quick changes or <strong>All settings</strong> for the full editor.
+              Tap <strong>Back to Canvas</strong> when finished. Open <strong>Tools</strong> for navigation, history and Redo.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              <strong>Add → Surface text</strong> creates lettering. Choose <strong>Symbol</strong> for nuts, bolts,
+              washers and drives from GFLabel. Clear the text for a symbol alone.
+              Hollow bins need a label tab. After switching back to Solid, use
+              <strong> Restore to bin surface</strong> or <strong>Choose location</strong> beside any stranded label.
             </p>
             <p className="mt-1 text-muted-foreground">
               After a pocket’s first 3D tilt, use <strong>Confirm depth and insertion path</strong>
@@ -171,70 +248,84 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               Compare the Layout ruler measurements with the real tools. Check
               depths and the remaining floor in <strong>3D</strong>, or use
               <strong> Check fit → Inspect inside</strong> for a cross-section.
-              Under <strong>Export fit check</strong>, choose
+              Under <strong>Surface fit test</strong>, choose
               <strong> Full surface</strong> or <strong>Tool outlines</strong>.
               We recommend a thickness of <strong>0.6–0.8 mm</strong> for fit checks.
               Choose <strong>Save surface fit test STL</strong>.
-              Print at <strong>100% scale</strong> and try your tools. This checks
-              surface openings, not pocket depth or baseplate fit.
-            </p>
-          </li>
-          <li className="pl-1">
-            <h3 className="font-semibold">Export and print</h3>
-            <p className="text-muted-foreground">
-              Open <strong>Export</strong>, review any warnings, and choose
-              <strong> Save 3MF</strong> or <strong>Save STL</strong>. Multi-color
-              3MF keeps separate material parts. Choose <strong>Bambu 3MF</strong> for painted colors in one
-              model, or <strong>Prusa color preview 3MF</strong> to set up filament slots and colors when
-              opened as a project. The Prusa option loads a preview printer configuration;
-              select your actual printer and print settings. In your slicer, use
-              <strong> 100% scale</strong>, choose filament and print settings,
-              and review the layer preview before printing.
-            </p>
-          </li>
-          <li className="pl-1">
-            <h3 className="font-semibold">Save for later</h3>
-            <p className="text-muted-foreground">
-              In <strong>Project</strong>, choose <strong>Save this draft to Library</strong> to name a project.
-              It updates as you work. To save to a folder on your device, enable experimental features in
-              <strong> App settings</strong> and choose <strong>Library → Settings → Local folder</strong>.
-              Choose a folder and use <strong>Save current project</strong>.
-              When you return to the tab, Pocketry checks for newer, removed, or competing
-              folder revisions without replacing your open draft.
-              Drafts autosave in this browser. <strong>Export project</strong> downloads one editable backup,
-              and <strong>Export library</strong> backs up named projects in the selected storage.
-              <strong> Import project</strong> opens an editable backup.
-              A shared <strong>Open in Pocketry</strong> link opens an editable copy.
-              Keep your original Trace photo separately.
+              Print at <strong>100% scale</strong> and try the openings. Check pocket depth and baseplate fit separately.
+              To print a filled silhouette instead, select one pocket and use <strong>Tool fit template</strong>.
+              {" "}Each test also offers EasyPrint and, on desktop, PrusaSlicer. Confirm to upload just that test STL to Prusa.
             </p>
           </li>
         </ol>
 
-        <div className="space-y-2 border-t pt-3 text-sm text-muted-foreground">
+        <TopicHeading topic="projects" />
+        <ol start={6} className="list-decimal space-y-4 pl-5 text-sm leading-relaxed marker:font-semibold">
+          <li className="pl-1">
+            <h3 className="font-semibold">Save for later</h3>
+            <p className="text-muted-foreground">
+              Drafts autosave in this browser. In <strong>Project</strong>, choose <strong>Save to Library</strong>{" "}
+              to name a project. Named browser projects update as you work.
+              On a phone, open <strong>Library</strong> in the top bar.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              If another tab saves first, choose <strong>Keep both</strong> in Bin to continue editing a separate copy.
+              If you already left Bin, choose <strong>Keep both</strong> in the top bar to save your edits in
+              this browser’s library without switching projects. If the save fails, download a backup before closing this tab.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              Choose <strong>Library → Open a sample</strong> to search by tool or brand.
+              In an empty editor, a sample link opens a copy automatically in browser storage. For a connected folder, choose <strong>Open a copy</strong>.
+              If a design is open, choose <strong>Save and open</strong> to keep it or <strong>Cancel</strong> to stay.
+              <strong> Discard draft and open</strong> replaces an unsaved draft.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              <strong>Download editable backup</strong> saves one project as a .pocketry.json file.
+              Use <strong>Import project</strong> to reopen it. A shared <strong>Open in Pocketry</strong> link opens an editable copy.
+              Keep your original Trace photo separately. <strong>Export library</strong> saves all named projects in the selected storage.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              In a supported desktop browser, choose
+              <strong> Library → Settings → Local folder</strong>. Choose a folder and use <strong>Save current project</strong>.
+              Use <strong>Copy browser projects</strong> to copy named projects. Switch back to <strong>Browser storage</strong> to open the originals.
+              When you return to the tab, Pocketry checks for newer, removed or competing folder versions before replacing work.
+            </p>
+          </li>
+        </ol>
+
+        <TopicHeading topic="export" />
+        <ol start={7} className="list-decimal space-y-4 pl-5 text-sm leading-relaxed marker:font-semibold">
+          <li className="pl-1">
+            <h3 className="font-semibold">Export and print</h3>
+            <p className="text-muted-foreground">
+              Open <strong>Export</strong>, fix blocking errors and review warnings.
+              Choose <strong>Save STL</strong> for geometry without colors, or <strong>Save 3MF</strong>.
+            </p>
+            <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
+              <li><strong>One color</strong> uses the body color.</li>
+              <li><strong>Multicolor</strong> keeps colors in one painted model. Check filament matches in Bambu Studio. In PrusaSlicer, open as a project, then select your printer and print settings.</li>
+              <li><strong>Separate parts</strong> lets you assign a filament to each named part in your slicer. You can change just the rim even if it shares a color with the pocket floors.</li>
+            </ul>
+            <p className="mt-1 text-muted-foreground">
+              Save STL and Save 3MF download locally. <strong>Open in PrusaSlicer</strong> on desktop
+              and <strong>Print with EasyPrint</strong> both ask before uploading the 3MF to Prusa.
+              EasyPrint opens in a new tab and requires a Prusa account. Check filament assignments for painted models.
+            </p>
+            <p className="mt-1 text-muted-foreground">In your slicer, use <strong>100% scale</strong> and review the layer preview before printing.</p>
+          </li>
+        </ol>
+
+        <TopicHeading topic="shortcuts" />
+        <div className="space-y-2 text-sm text-muted-foreground">
           <p>
-            <strong>On a phone:</strong> open <strong>Library</strong> directly from the top bar, or switch between Trace and Bin
-            using the workspace menu beside it. In Bin, use <strong>Workflow</strong>{" "}
-            to find a section, <strong>Adjust</strong> for quick changes, or
-            <strong> All properties</strong> for the full editor. Use <strong>Back to Canvas</strong> at the top to return. Move and Rotate
-            keep the canvas clear; <strong>Adjust</strong> opens their exact values
-            below or beside it. <strong>Done</strong> hides those values while
-            keeping the tool active. Redo, navigation, and history are under
-            <strong> Tools</strong>. App settings and Help are in <strong>More options</strong>.
+            Press <kbd>[</kbd> to show or hide a desktop or tablet panel. Right-click an object for its actions.
+            In contour editing, right-click a point to remove it. On a phone, touch and hold a point.
+            Find App settings and Help in <strong>More options</strong>.
           </p>
           <p>
-            <strong>Surface text:</strong> use <strong>Add → Surface text</strong> to
-            create labels with built-in or supported system fonts. Choose <strong>Symbol</strong> in
-            the label properties for nuts, bolts, washers, and drives from GFLabel.
-            Pair a symbol with text or clear the text to use it alone. Adjust symbol size and rotation independently. Text editing is available by default.
-          </p>
-          <p>
-            Right-click a pocket, finger access, text label, or traced contour for its available actions. Right-clicking a selected object keeps the current multi-selection. In contour editing mode, right-click a point to remove it immediately. The regular controls remain available. On desktop and tablet layouts, press <kbd>[</kbd> to show or hide the workflow or controls panel.
-          </p>
-          <p>
-            <strong>Experimental features:</strong> advanced Trace editing (Correct brushes, smoothing, and moving or rotating outlines), slanted bin walls, snap-in labels, linked pockets and finger access, grouped objects, and local folder storage require <strong>App settings → Enable
-            experimental features</strong>. The steps above work without them.
-            Opening a project keeps your preference; existing experimental
-            geometry stays visible and exportable.
+            <strong>App settings → Enable experimental features</strong> adds advanced Trace editing,
+            slanted bin walls, snap-in labels, linked pockets and finger access, and grouped objects.
+            Opening a project keeps your preference. Existing experimental geometry stays visible and exportable.
           </p>
           <nav aria-label="More guides" className="flex flex-wrap gap-x-4 text-foreground [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:underline [&_a]:underline-offset-4">
             <a href="/quick-start/" target="_blank" rel="noopener noreferrer">Photo-to-bin quick start<span className="sr-only"> (opens in a new tab)</span></a>
@@ -244,7 +335,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
           <section aria-labelledby="help-feedback" className="space-y-2 border-t pt-3">
             <h3 id="help-feedback" className="font-semibold text-foreground">Feedback</h3>
             <p>Self-hosting Pocketry? Email issues or recommendations to the maintainer at{" "}
-              <a className="text-primary underline underline-offset-4" href="mailto:feedback@pocketry.xyz">feedback@pocketry.xyz</a>.
+              <a className="text-primary underline underline-offset-4" href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>.
             </p>
             <p>
               <strong>For AI assistants.</strong> If a step fails or a control is hard to find,

@@ -9,6 +9,7 @@ import {
   render,
   renderPage,
   openSettingsSection,
+  readExportHint,
   openMobileProperties,
   toolButton,
   binHistoryButton,
@@ -140,6 +141,9 @@ describe("BinDesignerPage", () => {
         React.act(() => batch.forEach((i, offset) => library.addShape(shapes[i], {mode:"mm",value:12+i}, undefined,
           {batchId:`photo-${batch[0]}`,center:{x:offset*200,y:0}})));
         await flushHydration();
+        // Keep the sparse photo layout so the later compact action still has work to do.
+        const resize = document.querySelector<HTMLButtonElement>('[data-testid="trace-resize"]');
+        if (resize) React.act(() => resize.click());
         const [currentSpec, , currentLayout] = vi.mocked(useBinGeometry).mock.lastCall!;
         expect(validateLayout(currentSpec, currentLayout!.cutouts, new Map(shapes.map(shape => [shape.id, shape]))).filter(issue => issue.code === "cutout-overlap")).toEqual([]);
       }
@@ -434,10 +438,10 @@ describe("BinDesignerPage", () => {
     expect(exportSection.querySelector('[data-testid="button-layout-svg"]')).not.toBeNull();
     openSettingsSection(container, "check-fit");
     const fitSection = container.querySelector("#bin-settings-fit")!;
-    expect(fitSection.textContent).toContain("Export fit check");
+    expect(fitSection.textContent).toContain("Surface fit test");
     expect(fitSection.querySelector('[data-testid="button-layout-dxf"]')).toBeNull();
     expect(fitSection.querySelector('[data-testid="button-layout-svg"]')).toBeNull();
-    expect(fitSection.querySelector('[aria-label="About surface fit test"]')).toBeNull();
+    expect(fitSection.querySelector('[aria-label="About surface fit test"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="select-surface-fit-test-style"]')?.textContent).toBe("Tool outlines · 5 mm");
     expect(container.textContent).toContain("Save surface fit test STL");
     expect(
@@ -469,8 +473,8 @@ describe("BinDesignerPage", () => {
     ) as HTMLButtonElement;
     expect(multicolorExport).not.toBeNull();
     expect(multicolorExport.disabled).toBe(false);
-    expect(document.body.textContent).toContain(
-      "Separate pocket floors (0.6 mm thick) and rim top (1.25 mm down) for slicer assignment.",
+    expect(await readExportHint("Separate parts")).toContain(
+      "pocket floors (0.6 mm thick) and rim top (1.25 mm down)",
     );
     const exportDialog = document.querySelector('[role="dialog"]') as HTMLElement;
     React.act(() => {
@@ -939,6 +943,12 @@ it.each([
     choose("Circle pocket");
     if (mobile) React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Draw on canvas")!.click());
     expect(container.textContent).toContain("Draw circle");
+    expect(container.querySelectorAll('[aria-label="Cancel drawing"]')).toHaveLength(1);
+    const drawing = toolbar.textContent;
+    React.act(() => [...toolbar.querySelectorAll("button")].find(button => button.textContent === "Enter dimensions")!.click());
+    React.act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === "Cancel")!.click());
+    expect(toolbar.textContent).toBe(drawing);
+    expect(layout().cutouts).toHaveLength(1);
     React.act(() => container.querySelector<HTMLButtonElement>('[aria-label="Cancel drawing"]')!.click());
     choose("Finger access");
     expect(container.textContent).not.toContain("Draw circle");
@@ -1103,7 +1113,7 @@ it("prototype renames from the object menu without losing inline focus or changi
   const { container, unmount } = renderPage({ mobile: true });
   try {
     await flushHydration();
-    React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Workflow')!.click());
+    React.act(() => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'All settings')!.click());
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Actions for Pliers"]')!;
     React.act(() => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     React.act(() => document.querySelector<HTMLElement>('[role="menuitem"][aria-label="Rename Pliers"]')!.click());

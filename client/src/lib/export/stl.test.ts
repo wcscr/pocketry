@@ -1,3 +1,4 @@
+import { version } from "../../../../package.json";
 import { ringBounds } from "@shared/geometry/rings";
 import type { Outline, Point } from "@shared/geometry/types";
 import { curvesFromOutline, editCurves, sampleCurves } from "@shared/geometry/curves";
@@ -212,7 +213,7 @@ describe("writeBinarySTL — file structure", () => {
     // Several readers sniff the first five bytes instead of checking the
     // length, and would then parse a binary file as ASCII.
     const buffer = await generateSTL(annulus(), { heightMm: 5, scale: calibrated });
-    expect(parseSTL(buffer).header.startsWith("solid")).toBe(false);
+    expect(parseSTL(buffer).header).toBe(`Designed with Pocketry ${version} | binary STL`);
   });
 
   it("defuses a caller-supplied header that would look like ASCII", () => {
@@ -226,11 +227,13 @@ describe("writeBinarySTL — file structure", () => {
   it("keeps a custom header, truncated to 80 bytes", () => {
     const mesh = triangleMesh();
     expect(parseSTL(writeBinarySTL(mesh, "ToolTrace / hammer")).header).toBe(
-      "ToolTrace / hammer",
+      `Designed with Pocketry ${version} | ToolTrace / hammer`,
     );
     const long = "x".repeat(200);
     expect(writeBinarySTL(mesh, long).byteLength).toBe(84 + 50);
-    expect(parseSTL(writeBinarySTL(mesh, long)).header).toHaveLength(80);
+    const { header } = parseSTL(writeBinarySTL(mesh, long));
+    expect(header).toHaveLength(80);
+    expect(header).toContain(`Designed with Pocketry ${version} | xxx`);
   });
 
   it("writes an 84-byte file for an empty mesh", () => {

@@ -39,7 +39,7 @@ https://github.com/wcscr/pocketry#crediting-pocketry.
    showing a local overlay to a hosted model.
    If local automation is available,
    have the person connect **Library → Settings → Local folder** in a supported
-   desktop browser after enabling experimental features in App settings. Use
+   desktop browser. Use
    the CLI or MCP against that folder's `pocketry-library` subdirectory to
    inspect and trace a tool photo placed in the library folder (`list_imports`
    returns both `.svg` files and root photos; call `inspect_photo` to verify
@@ -75,7 +75,13 @@ https://github.com/wcscr/pocketry#crediting-pocketry.
    `format: "fit-check-stl"`). Adjust the design from that result. A surface fit
    check tests openings, not full pocket depth, insertion, baseplate fit, or
    every grip motion; inspect those separately. Export the final STL or 3MF
-   only after the person reviews the revised design.
+   only after the person reviews the revised design. Save STL and Save 3MF
+   download locally. Choose Multicolor for one painted model or Separate parts
+   for manual filament assignment. Check Bambu Studio filament matches. Open
+   Multicolor as a project in PrusaSlicer and select your actual printer and
+   print settings. Both Open in PrusaSlicer and Print with EasyPrint send
+   the printable 3MF or selected fit-check STL to Prusa. Get explicit permission for that model and
+   destination before choosing Upload and open.
 
 ## Helping with a trace
 
@@ -113,18 +119,21 @@ merely because a button was clicked. Preserve the user's current work.
 
 ## If tracing is not working well
 
-Suggest "Report tracing problem", the button below Restart outline detection
-in Trace. Before scale or region setup, it appears below the photo. Reporting is
+If Tool edges is slow, the user can keep waiting, try Color contrast with
+the same selection and scale, or cancel. Review the outline after switching.
+
+Suggest "Report tracing problem" in the status bar below the Trace photo
+(the speech bubble with an exclamation mark). Reporting is
 available even when calibration or outline detection fails. It is optional;
 continue helping if the user declines.
 
 Before emailing or otherwise sharing a report, obtain the user's explicit
 approval for the specific photo/report and the destination:
 
-- Recipient: the project maintainer at feedback@pocketry.xyz.
+- Recipient: the project maintainer (pocketryapp@gmail.com).
 - Contents: the source photo or a resized copy; tracing settings, calibration,
-  region, and outlines; app version and browser details; and the user's optional
-  problem description and reply address.
+  region, outlines, recent detection times, model loading status, any timeouts,
+  app version, browser details, and the user's optional description and reply address.
 - The attachment comes from the original scene even after perspective correction
   or cropping. Pocketry resizes a copy locally if the source exceeds 5 MiB. The
   original attachment includes embedded metadata such as location if present;
@@ -149,7 +158,7 @@ sending fails, offer to help the user email the photo directly, with their
 approval. Do not use the
 retired /api/images routes or another upload service.
 For a self-hosted installation, advise the user to email issues or
-recommendations to the maintainer at feedback@pocketry.xyz.
+recommendations to the maintainer at pocketryapp@gmail.com.
 
 ## Report bugs, request improvements, and contribute
 
