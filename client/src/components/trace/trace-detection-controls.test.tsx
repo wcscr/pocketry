@@ -231,6 +231,35 @@ it.each([false, true])("higher sensitivity includes more while preserving stored
   } finally { React.act(() => root.unmount()); }
 });
 
+it.each([false, true])("keeps detection tuning without correction brushes in experimental mode (compact=%s)", async compact => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  let trace!: TraceStore;
+  function Harness() {
+    trace = useTrace();
+    return <TraceDetectionControls compact={compact} onReprocess={() => {}} />;
+  }
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await React.act(async () => root.render(<ExperimentalFeaturesProvider><TraceProvider><Harness /></TraceProvider></ExperimentalFeaturesProvider>));
+    const region = { x: 0, y: 0, width: 80, height: 80 };
+    const outline = [{ outer: [{ x: 2, y: 2 }, { x: 70, y: 2 }, { x: 35, y: 70 }], holes: [] }];
+    React.act(() => {
+      trace.dispatch({ type: "SOURCE_LOADED", imageUrl: "photo", fileName: "Tool" });
+      trace.dispatch({ type: "SET_REGION", region });
+      trace.dispatch({ type: "DETECTED", imageUrl: "photo", region, outline, rawOutline: outline, svg: "" });
+    });
+    setExperimentalTools(true);
+    expect(host.querySelector('[aria-label="Sensitivity"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Simplification"]')).not.toBeNull();
+    const actions = [...host.querySelectorAll("button")].map(button => button.textContent?.trim());
+    expect(actions).not.toContain("Correct");
+    expect(actions).not.toContain("Correct outline");
+  } finally { React.act(() => root.unmount()); }
+});
+
 it.each([false, true])("names point reduction consistently in drawer and compact controls (compact=%s)", async (compact) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", NoopResizeObserver);
@@ -294,13 +323,13 @@ it.each(["restart", "switch"])("confirms %s even without point edits, and keeps 
   } finally { React.act(() => root.unmount()); }
 });
 
-it.each(["none", "sensitivity", "simplification", "smoothing", "corrections", "edits", "undone edits", "restored defaults", "compatible holes", "incompatible holes", "curves preference"])(
+it.each(["none", "sensitivity", "simplification", "smoothing", "edits", "undone edits", "restored defaults", "compatible holes", "incompatible holes", "curves preference"])(
   "warns on a method switch only when adjustments would be discarded: %s", async adjustment => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.stubGlobal("ResizeObserver", NoopResizeObserver);
     let trace!: TraceStore;
     const reprocess = vi.fn((settings: Parameters<React.ComponentProps<typeof TraceDetectionControls>["onReprocess"]>[0]) => {
       trace.dispatch({ type: "DETECTED", imageUrl: trace.imageUrl, region: trace.region,
-        outline: trace.outline.map(shape => ({ ...shape })), rawOutline: trace.rawOutline, detectionHints: [], svg: "",
+        outline: trace.outline.map(shape => ({ ...shape })), rawOutline: trace.rawOutline, svg: "",
         settings: { boundaryMethod: settings.boundary!, sensitivity: settings.sensitivity,
           includeInteriorHoles: settings.includeInteriorHoles, tolerancePx: initialTraceState.tolerancePx, smoothing: initialTraceState.smoothing } });
     });
@@ -320,8 +349,7 @@ it.each(["none", "sensitivity", "simplification", "smoothing", "corrections", "e
           trace.dispatch({ type: "SET_INCLUDE_INTERIOR_HOLES", include: true });
         }
         if (adjustment === "curves preference") trace.dispatch({ type: "SET_EDITABLE_CURVES", enabled: true });
-        trace.dispatch({ type: "DETECTED", imageUrl: "photo", region: { x: 0, y: 0, width: 100, height: 100 }, outline, rawOutline: outline, svg: "",
-          detectionHints: adjustment === "corrections" ? [{ kind: "tool", points: [{ x: 50, y: 50 }], radius: 4 }] : [] });
+        trace.dispatch({ type: "DETECTED", imageUrl: "photo", region: { x: 0, y: 0, width: 100, height: 100 }, outline, rawOutline: outline, svg: "" });
         if (adjustment === "edits" || adjustment === "undone edits") {
           trace.dispatch({ type: "OUTLINE_COMMITTED", outline: [{ ...outline[0], outer: [...outline[0].outer, { x: 5, y: 50 }] }], label: "Edit contour" });
           if (adjustment === "undone edits") trace.dispatch({ type: "UNDO" });
@@ -338,7 +366,7 @@ it.each(["none", "sensitivity", "simplification", "smoothing", "corrections", "e
         select.value = method; select.dispatchEvent(new Event("change", { bubbles: true }));
       });
       change(nextMethod);
-      const needsWarning = ["sensitivity", "simplification", "smoothing", "corrections", "edits", "incompatible holes"].includes(adjustment);
+      const needsWarning = ["sensitivity", "simplification", "smoothing", "edits", "incompatible holes"].includes(adjustment);
       if (needsWarning) {
         expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Switch detection method?");
         expect(reprocess).not.toHaveBeenCalled(); expect(trace.outline).toBe(before.outline); expect(trace.history).toBe(before.history);

@@ -27,7 +27,8 @@ it("preserves original bytes after perspective correction and reports only this 
     description: "The tip is missing.", userAgent: "test browser",
     photo: { file: "original-photo.png", name: "../../My tool", size: { width: 1, height: 1 }, rotation: 1 },
     trace: { imageSize: trace.imageSize, imageRotation: 2, calibration: trace.calibration,
-      region: trace.region, sensitivity: 97, outline: trace.outline, detectionHints: trace.detectionHints } });
+      region: trace.region, sensitivity: 97, outline: trace.outline } });
+  expect(details.trace).not.toHaveProperty("detectionHints");
   expect(strFromU8(files["tracing-details.json"])).not.toMatch(/data:image|corrected|secret=token|private project|otherProject/);
   expect(JSON.stringify(trace)).toBe(before);
   expect(traceReportPhoto(trace)).toBe(png);

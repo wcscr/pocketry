@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.6 — 2026-12-23
+
+- Retired the experimental **Correct** brushes in Trace. Use **Edit outline** to adjust points. Older drafts keep their outlines and undo history.
+
 ## 1.49.5 — 2026-12-22
 
 - Welcome calls the tracing action **Trace a tool**. Welcome and Help show the 28-second overview before the full tutorial.

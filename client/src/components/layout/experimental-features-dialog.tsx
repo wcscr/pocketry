@@ -38,7 +38,7 @@ export function ExperimentalFeaturesDialog(): JSX.Element {
           <Switch id="experimental-features" checked={enabled} onCheckedChange={setEnabled} aria-describedby="experimental-features-description" />
         </div>
         <ul id="experimental-features-description" className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>Advanced Trace editing, including Correct brushes, smoothing, and contour transforms</li>
+          <li>Advanced Trace editing, including smoothing and contour transforms</li>
           <li>Slanted bin walls</li>
           <li>Snap-in labels for bin tabs</li>
           <li>Linked pockets and finger access with shared size, shape, and depth</li>

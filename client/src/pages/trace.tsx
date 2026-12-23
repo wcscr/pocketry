@@ -2,7 +2,6 @@ import { highlightTool } from "@/components/layout/tool-search";
 import { resolveTool } from "@/components/layout/tool-index";
 import { createDetectionLog } from "@/lib/detect/diagnostics";
 import type { DetectionSettings } from "@/components/trace/trace-detection-controls";
-import type { DetectionHint } from "@shared/geometry/detection-hints";
 import { affineHomography, composeHomography, inverseHomography, workingToPhoto } from "@shared/geometry/projective";
 import { ContourMenuProvider } from "@/components/trace/contour-context-menu";
 import { useLocation } from "wouter";
@@ -19,7 +18,7 @@ import { MobileTraceActions } from "@/components/trace/mobile-trace-actions";
 import { useProjectLibrary } from "@/state/project-library";
 import { useWorkspaceViewport } from "@/hooks/use-workspace-viewport";
 import { ToastAction } from "@/components/ui/toast";
-import { TraceCanvas, type OutlineToolRequest } from "@/components/trace/trace-canvas";
+import { TraceCanvas, type SmoothOutlineRequest } from "@/components/trace/trace-canvas";
 import { ManualScalePrompt } from "@/components/trace/manual-scale-prompt";
 import { TracePhotoBoundsControl } from "@/components/trace/trace-photo-bounds-control";
 import { TracePhotoReport } from "@/components/trace/trace-photo-report";
@@ -156,12 +155,12 @@ function TraceWorkspace(): JSX.Element {
     setSearchTarget(undefined);
     highlightTool(target.focus ?? id!, id);
   }, [searchTarget, photo, scaled, region, outline, store.draftSaveStatus, setSearchTarget, setPanelOpen, toast]);
-  const [outlineToolRequest, setOutlineToolRequest] = useState<OutlineToolRequest>();
-  const requestOutlineTool = (tool: OutlineToolRequest["tool"]) => {
+  const [smoothOutlineRequest, setSmoothOutlineRequest] = useState<SmoothOutlineRequest>();
+  const requestSmoothOutline = () => {
     if (!advancedEditing) return;
     store.detectedOutlineReview.close();
     dispatch({ type: "SET_MODE", mode: "pan" });
-    setOutlineToolRequest({ tool, sourceRevision: store.sourceRevision });
+    setSmoothOutlineRequest({ sourceRevision: store.sourceRevision });
   };
   const openSettings = (id: string) => {
     setSettingsSectionRequest({ id });
@@ -199,8 +198,6 @@ function TraceWorkspace(): JSX.Element {
   } | null>(null);
   const detectionRequest = useRef(0);
   const detectionAbort = useRef<AbortController | null>(null);
-  const brushDetection = useRef<AbortController | null>(null);
-  useEffect(() => { if (!advancedEditing) brushDetection.current?.abort(); }, [advancedEditing]);
   useEffect(() => {
     setDetectionChoice(null);
     return () => detectionAbort.current?.abort();
@@ -210,7 +207,6 @@ function TraceWorkspace(): JSX.Element {
     detectionRequest.current += 1;
     detectionAbort.current?.abort();
     detectionAbort.current = null;
-    brushDetection.current = null;
     dispatch({ type: "SET_PROCESSING", processing: false });
   };
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -282,7 +278,7 @@ function TraceWorkspace(): JSX.Element {
     [toast],
   );
 
-  const runDetection = useCallback(async function run(settings?: DetectionSettings & { hints?: DetectionHint[] },
+  const runDetection = useCallback(async function run(settings?: DetectionSettings,
     requestedRegion?: Rect, switched = false): Promise<void> {
     if (source.status !== "ready") return;
 
@@ -296,13 +292,11 @@ function TraceWorkspace(): JSX.Element {
         : null;
     if (!region) return;
 
-    const hints = advancedEditing && !requestedRegion && !settings?.restart ? settings?.hints ?? store.detectionHints : [];
     setDetectionChoice(null);
     const request = ++detectionRequest.current;
     detectionAbort.current?.abort();
     const controller = new AbortController();
     detectionAbort.current = controller;
-    brushDetection.current = settings?.hints !== undefined || hints.length > 0 ? controller : null;
     const sourceRevision = store.sourceRevision;
     const current = () => !controller.signal.aborted && request === detectionRequest.current &&
       latestStore.current.sourceRevision === sourceRevision;
@@ -391,7 +385,7 @@ function TraceWorkspace(): JSX.Element {
         margin: store.margin,
         calibration: store.calibration,
         detect: {
-          boundary, hints, highDetail: settings?.highDetail, onStage: attempt.record,
+          boundary, highDetail: settings?.highDetail, onStage: attempt.record,
           signal: controller.signal,
           occlusions,
           sensitivity: detectionSettings.sensitivity,
@@ -416,10 +410,9 @@ function TraceWorkspace(): JSX.Element {
         autoSimplification: result.autoSimplification,
         refinementBase: result.refinementBase,
         estimatedEdgeRegions: result.estimatedEdgeRegions,
-        detectionHints: hints,
         settings: detectionSettings,
         label: settings?.highDetail ? "High-detail outline" : settings?.restart ? requestedBoundary !== store.boundaryMethod ? "Change detection method" : "Restart outline detection"
-          : settings?.hints ? hints.length ? "Correct outline" : "Clear corrections" : undefined,
+          : undefined,
         svg: result.svg,
         region,
       });
@@ -447,7 +440,6 @@ function TraceWorkspace(): JSX.Element {
         variant: "destructive",
       });
     } finally {
-      if (brushDetection.current === controller) brushDetection.current = null;
       if (request === detectionRequest.current) {
         if (controller.signal.aborted) setDetectionChoice(null);
         dispatch({ type: "SET_PROCESSING", processing: false });
@@ -469,9 +461,7 @@ function TraceWorkspace(): JSX.Element {
     store.sensitivity,
     store.includeInteriorHoles,
     store.boundaryMethod,
-    advancedEditing,
     straightRunTolerance,
-    store.detectionHints,
     store.editableCurves,
     store.perspectiveCorrection,
     store.imageRotation,
@@ -1129,7 +1119,6 @@ function TraceWorkspace(): JSX.Element {
             onChoosePhoto={() => photoInputRef.current?.click()}
             onStartOver={startOver}
             onReprocess={(settings) => void runDetection(settings)}
-            onCorrectOutline={() => requestOutlineTool("correct")}
             onOpenSettings={openSettings}
             onDetectMarkers={() => void detectMarkers(true)}
             onApplyPerspective={(proposal, template, scale) => void applyPerspective(proposal, template, scale)}
@@ -1141,8 +1130,7 @@ function TraceWorkspace(): JSX.Element {
             active={workflowLayout || panelOpen}
             settingsSectionRequest={settingsSectionRequest}
             onCanvasInteraction={showCanvas}
-            onSmoothOutline={() => requestOutlineTool("smooth")}
-            onCorrectOutline={() => requestOutlineTool("correct")}
+            onSmoothOutline={requestSmoothOutline}
             onReplaceImage={() => photoInputRef.current?.click()}
             onStartOver={startOver}
             onRotateImage={handleRotateImage}
@@ -1172,9 +1160,8 @@ function TraceWorkspace(): JSX.Element {
             </p>}
             <div className="relative min-h-0 flex-1">
                 <TraceCanvas
-                  outlineToolRequest={outlineToolRequest}
-                  onOutlineToolHandled={() => setOutlineToolRequest(undefined)}
-                  onCorrection={advancedEditing ? hints => void runDetection({ sensitivity: store.sensitivity, includeInteriorHoles: store.includeInteriorHoles, hints }) : undefined}
+                  smoothOutlineRequest={smoothOutlineRequest}
+                  onSmoothOutlineHandled={() => setSmoothOutlineRequest(undefined)}
                   cropEdges={cropEdges}
                   estimatedEdgeFocusRequest={estimatedEdgeFocusRequest}
                   onEstimatedEdgeFocusHandled={() => setEstimatedEdgeFocusRequest(undefined)}
