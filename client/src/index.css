@@ -206,6 +206,10 @@ body:has(.trace-canvas) [data-toast-layout] li:not(:has(button:not([toast-close]
 }
 body:has(.trace-canvas) [data-toast-layout] [toast-close] { pointer-events: auto; }
 
+/* Keep lingering detection messages below the contour dialog and its
+   portalled help hints, particularly over the size fields on short screens. */
+body:has(.trace-contour-dialog) [data-toast-layout] { z-index: 49; }
+
 /* Detection notices can still be visible when editing starts. Keep their hit
    targets clear of the toolbar on both the fullscreen and split-pane layouts. */
 body:has(.trace-outline-toolbar) [data-toast-layout="desktop"] { top: 3.5rem; bottom: auto; }

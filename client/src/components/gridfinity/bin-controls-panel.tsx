@@ -9,6 +9,7 @@ import { defaultLabelTabWall, DEFAULT_LABEL_TAB_RECESS_MM, labelTabFrontRimHeigh
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
 import { compartmentLayout, compartmentLayoutError, compartmentsEnabled, MAX_COMPARTMENTS_PER_AXIS, updateCompartmentSettings } from "@shared/gridfinity/compartments";
 import { effectiveBottomFilletRadiusMm } from "@shared/gridfinity/bottom-fillet";
+import { changeSizeScale } from "@/components/ui/size-and-scale-inputs";
 import { SettingsGroup } from "@/components/layout/settings-group";
 import { LabelTabSizeControls } from "./label-tab-size-controls";
 import { SnapLabelRows, snapSocketName } from "./snap-label-rows";
@@ -750,39 +751,8 @@ export function BinControlsPanel({
 
   const setPocketScale = (axis: "x" | "y", percent: number) => {
     if (!selectedCutout) return;
-    const requested = Math.min(20, Math.max(0.05, percent / 100));
-    const changedScale = axis === "x" ? selectedCutout.scaleX : selectedCutout.scaleY;
-    // The number field also commits on blur. Drawing and linked scaling can
-    // leave sub-picometre rounding differences; these are not another edit.
-    if (Math.abs(requested - changedScale) < 1e-12) return;
-    if (!selectedCutout.aspectRatioLocked) {
-      dispatch({
-        type: "UPDATE_CUTOUT",
-        id: selectedCutout.id,
-        patch: axis === "x" ? { scaleX: requested } : { scaleY: requested },
-        historyLabel: "Scale tool pocket",
-      });
-      return;
-    }
-    let factor = requested / changedScale;
-    factor = Math.min(
-      20 / selectedCutout.scaleX,
-      20 / selectedCutout.scaleY,
-      Math.max(
-        0.05 / selectedCutout.scaleX,
-        0.05 / selectedCutout.scaleY,
-        factor,
-      ),
-    );
-    dispatch({
-      type: "UPDATE_CUTOUT",
-      id: selectedCutout.id,
-      patch: {
-        scaleX: selectedCutout.scaleX * factor,
-        scaleY: selectedCutout.scaleY * factor,
-      },
-      historyLabel: "Scale tool pocket",
-    });
+    const patch = changeSizeScale(selectedCutout, axis, percent);
+    if (patch) dispatch({ type: "UPDATE_CUTOUT", id: selectedCutout.id, patch, historyLabel: "Scale tool pocket" });
   };
   const pendingRemoval =
     cutouts.find((cutout) => cutout.id === pendingRemovalId) ?? null;

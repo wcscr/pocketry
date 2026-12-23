@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { initialTraceState, useTrace } from "@/state/trace-store";
 import { LabelledSlider } from "./labelled-slider";
+import { TraceOutlineSizeTool } from "./trace-contour-position-tool";
 import { TraceSymmetryTool } from "./trace-symmetry-tool";
 
 export interface DetectionSettings {
@@ -147,6 +148,7 @@ export function TraceDetectionControls({ onReprocess, compact = false, children,
       </div>
       {holesHelp && <p id={holesHelpId} className="text-xs text-muted-foreground">{holesHelp}</p>}
     </div>}
+    {trace.outline.length > 0 && <TraceOutlineSizeTool />}
     {outlineActions}
     {compact ? tuning : <div className="space-y-3 border-t pt-3">
       <div className="flex items-center gap-1">

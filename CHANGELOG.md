@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.50.0 — 2026-12-23
+
+- Match a traced outline to measured dimensions with **Size & scale**. Adjust one contour or all contours without changing photo calibration.
+
 ## 1.49.6 — 2026-12-23
 
 - Retired the experimental **Correct** brushes in Trace. Use **Edit outline** to adjust points. Older drafts keep their outlines and undo history.

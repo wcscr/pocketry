@@ -120,8 +120,16 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               default. For other backgrounds, choose <strong>Color contrast</strong> or
               <strong> Automatic · match background</strong> under <strong>Find the outline using</strong>.
               If perspective correction crops the tool, enable
-              <strong> Show full photo</strong> beside the canvas. In
-              <strong> Outline</strong>, choose <strong>Edit outline</strong>. Click an edge to add a point, drag a point to move it, or right-click a point to remove it. On a touchscreen, touch and hold a point to remove it.
+              <strong> Show full photo</strong> beside the canvas.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              Compare the outline with the tool using a ruler or calipers. To correct its size, set Margin to zero and choose
+              <strong> Outline → Size &amp; scale</strong> (on a phone, <strong>Adjust → Size &amp; scale</strong>).
+              Enter the width or length in millimeters, or change the percentage. Turn off <strong>Keep proportions</strong> to adjust each separately.
+              Check the purple preview and choose <strong>Apply</strong>. The photo scale stays fixed.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              In <strong>Outline</strong>, choose <strong>Edit outline</strong>. Click an edge to add a point, drag a point to move it, or right-click a point to remove it. On a touchscreen, touch and hold a point to remove it.
               Choose <strong>Add manual contour</strong> to start another trace with a four-point
               square, then drag its corners and add points on its edges. Trace an inner feature
               separately when it needs a different pocket depth in Bin.
@@ -141,7 +149,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               to adjust sensitivity.
               <strong> Detected outline</strong> compares the earlier detection without changing your work.
               <strong> Use detected outline</strong> restores it as one Undo step.
-              Turn on <strong>Editable curves</strong> to drag curve handles. Choose <strong>Select multiple</strong> to move or delete a selection, or <strong>Erase points</strong> to brush over points. For smoothing or contour transforms, enable
+              Turn on <strong>Editable curves</strong> to drag curve handles. Choose <strong>Select multiple</strong> to move or delete a selection, or <strong>Erase points</strong> to brush over points. To smooth, move or rotate an outline, enable
               <strong> App settings → Enable experimental features</strong>.
               <strong> Restart outline detection</strong> resets detection settings while keeping the photo,
               scale, region, and margin. Undo restores the previous result.

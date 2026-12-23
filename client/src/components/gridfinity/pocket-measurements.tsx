@@ -5,7 +5,8 @@ import { defaultPocketInsertion, pocketInsertionAxis, pocketInsertionError } fro
 import { profileAlongX, profilePrisms, hasProfileRotation } from "@shared/gridfinity/profile-bottom";
 import { outlineBounds } from "@/lib/geometry/outline";
 import { useState, type ReactNode } from "react";
-import { ChevronDown, Lock, Unlock } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { SizeAndScaleInputs } from "@/components/ui/size-and-scale-inputs";
 import { pocketName, placementFootprint, resolvePlacedPocketDepth, pocketOccupiedOutline, pocketLayoutAllowanceMm, type CutoutPlacement, type TracedShape } from "@shared/gridfinity/cutout";
 import { binTotalHeightMm } from "@shared/gridfinity/standard";
 import { Button } from "@/components/ui/button";
@@ -274,75 +275,17 @@ export function PocketSizeInputs({ cutout, shape, setScale }: {
   setScale: (axis: "x" | "y", percent: number) => void;
 }): JSX.Element {
   const { dispatch } = useBin();
-  const clearance = cutout.profileBottom ? 0 : cutout.clearanceMm;
-  const dimension = (axis: "x" | "y") => cutout.profileBottom
-    ? ((axis === "x") === profileAlongX(cutout.profileBottom) ? "Profile length" : "Profile height")
-    : `Pocket ${axis === "x" ? "width" : "length"}`;
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1"><p className="text-xs font-medium">{cutout.profileBottom ? "Source profile dimensions" : "Dimensions"}</p><HelpHint label="pocket size">{cutout.profileBottom ? "Length and height of the upright source outline. Slot width is independent. Scaling keeps the lowest point at the selected elevation." : "Width and length in mm, before rotation. Includes extra clearance; top edge rounding widens the opening further."}</HelpHint></div>
-        <Button
-          type="button"
-          variant={cutout.aspectRatioLocked ? "secondary" : "outline"}
-          size="sm"
-          className="h-6 shrink-0 gap-1 px-1.5 text-[11px]"
-          aria-label={cutout.aspectRatioLocked ? "Unlock pocket aspect ratio" : "Lock pocket aspect ratio"}
-          aria-pressed={cutout.aspectRatioLocked}
-          onClick={() => dispatch({
-            type: "UPDATE_CUTOUT", id: cutout.id,
-            patch: { aspectRatioLocked: !cutout.aspectRatioLocked },
-            historyLabel: cutout.aspectRatioLocked ? "Unlock pocket proportions" : "Lock pocket proportions",
-          })}
-        >
-          {cutout.aspectRatioLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-          Keep proportions
-        </Button>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        {(["x", "y"] as const).map((axis) => {
-          const extent = axis === "x" ? shape.bboxMm.maxX - shape.bboxMm.minX : shape.bboxMm.maxY - shape.bboxMm.minY;
-          const scale = axis === "x" ? cutout.scaleX : cutout.scaleY;
-          return (
-            <Label key={axis} className="flex min-w-0 items-center gap-1 text-xs">
-              {cutout.profileBottom ? (dimension(axis) === "Profile length" ? "L" : "H") : axis === "x" ? "W" : "L"}
-              <DraftNumberInput
-                className="h-8 min-w-0"
-                aria-label={`${dimension(axis)} in millimeters`}
-                value={Math.max(0, extent * scale + 2 * clearance)}
-                displayPrecision={2}
-                min={Math.max(0, extent * 0.05 + 2 * clearance)}
-                max={Math.max(0, extent * 20 + 2 * clearance)}
-                step={0.1}
-                onValueChange={(value) => setScale(axis, (value - 2 * clearance) / extent * 100)}
-              />
-              <span className="text-[11px] text-muted-foreground">mm</span>
-            </Label>
-          );
-        })}
-      </div>
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <div className="flex items-center gap-1"><p className="text-xs font-medium">Scale</p><HelpHint label="pocket scale">Drag layout edges or corners. Keep proportions links width and length.</HelpHint></div>
-        {(cutout.scaleX !== 1 || cutout.scaleY !== 1) && (
-          <Button type="button" variant="ghost" size="sm" className="h-5 px-1.5 text-[11px]" onClick={() => dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { scaleX: 1, scaleY: 1 }, historyLabel: "Reset tool pocket scale" })}>Reset 100%</Button>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        {(["x", "y"] as const).map((axis) => (
-          <Label key={axis} className="flex min-w-0 items-center gap-1 text-xs">
-            {cutout.profileBottom ? (dimension(axis) === "Profile length" ? "L" : "H") : axis === "x" ? "W" : "L"}
-            <DraftNumberInput
-              className="h-8 min-w-0"
-              aria-label={`${dimension(axis)} scale percent`}
-              data-testid={`input-pocket-scale-${axis}`}
-              value={Math.round((axis === "x" ? cutout.scaleX : cutout.scaleY) * 1000) / 10}
-              min={5} max={2000} step={1}
-              onValueChange={(percent) => setScale(axis, percent)}
-            />
-            <span className="text-[11px] text-muted-foreground">%</span>
-          </Label>
-        ))}
-      </div>
-    </div>
-  );
+  return <SizeAndScaleInputs subject="pocket" size={cutout}
+    widthMm={shape.bboxMm.maxX - shape.bboxMm.minX} lengthMm={shape.bboxMm.maxY - shape.bboxMm.minY}
+    clearanceMm={cutout.profileBottom ? 0 : cutout.clearanceMm}
+    profileLengthAxis={cutout.profileBottom ? (profileAlongX(cutout.profileBottom) ? "x" : "y") : undefined}
+    sizeHint={cutout.profileBottom
+      ? "Length and height of the upright source outline. Slot width is independent. Scaling keeps the lowest point at the selected elevation."
+      : "Width and length in mm, before rotation. Includes extra clearance; top edge rounding widens the opening further."}
+    scaleHint="Drag layout edges or corners. Keep proportions links width and length."
+    toggleLock={() => dispatch({ type: "UPDATE_CUTOUT", id: cutout.id,
+      patch: { aspectRatioLocked: !cutout.aspectRatioLocked },
+      historyLabel: cutout.aspectRatioLocked ? "Unlock pocket proportions" : "Lock pocket proportions" })}
+    reset={() => dispatch({ type: "UPDATE_CUTOUT", id: cutout.id, patch: { scaleX: 1, scaleY: 1 }, historyLabel: "Reset tool pocket scale" })}
+    setScale={setScale} />;
 }

@@ -166,6 +166,15 @@ contour** can trace an inner feature for a different pocket depth in Bin.
 Enable experimental features in **App settings** to move and rotate entire
 contours or clean up several contours at once.
 
+To match a measured tool, choose **Size & scale** under **Outline** or on a
+phone under **Adjust**. Set the photo scale and clear any Trace margin first.
+Width runs left to right and length runs top to bottom, so straighten a tilted
+outline before entering measurements. Select a shape or **All contours**, then
+enter millimeters or a percentage. **Keep proportions** links both axes.
+Compare the purple preview with the dashed original. **Apply** changes the
+outline in one undoable step and leaves the photo calibration alone. Add any
+extra clearance in Bin.
+
 **Manual detection settings**, below the contour list, contains sensitivity and the detected-outline comparison. Turning on experimental features adds point simplification and **Smooth outline**. Optional smoothing previews the current accepted outline,
 including manual edits, with Original/Preview comparison and one undoable Apply.
 A checkmark indicates smoothing already applied during detection or a previous

@@ -159,6 +159,16 @@ describe("Mobile trace progression", () => {
     expect(button("Choose a photo")).toBeDefined();
   });
 
+  it("opens Size & scale from Adjust with proportions linked by default", () => {
+    readyOutline();
+    React.act(() => button("Adjust").click());
+    React.act(() => button("Size & scale").click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector("h2")?.textContent).toBe("Size & scale");
+    expect(dialog?.querySelector('[aria-label="Unlock outline aspect ratio"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(dialog?.querySelector('[aria-label="Outline length in millimeters"]')).toBeTruthy();
+  });
+
   it("opens Symmetry & straighten from Adjust by default", () => {
     readyOutline();
     React.act(() => button("Adjust").click());
