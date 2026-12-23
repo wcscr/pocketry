@@ -88,7 +88,6 @@ export interface TraceControlsPanelProps {
   active?: boolean;
   settingsSectionRequest?: { id: string };
   onCanvasInteraction?: () => void;
-  onCorrectOutline?: () => void;
   onSmoothOutline?: () => void;
   onReplaceImage: () => void;
   onStartOver: () => void;
@@ -144,7 +143,6 @@ export function TraceControlsPanel({
   connectedFolderName,
   onReprocess,
   onSmoothOutline,
-  onCorrectOutline,
   onDetectMarkers,
   onDetectPaperCorners,
   onApplyPerspective,
@@ -862,7 +860,7 @@ export function TraceControlsPanel({
           className="scroll-mt-16"
           disabled={!scale.mmPerPx || !hasDetectionRegion || reviewingScale}
         >
-          <TraceDetectionControls onCorrectOutline={onCorrectOutline && (() => { onCorrectOutline(); onCanvasInteraction(); })} onReprocess={onReprocess} outlineActions={<>
+          <TraceDetectionControls onReprocess={onReprocess} outlineActions={<>
           {hasOutline && <TraceSymmetryTool />}
           <div className="flex items-center gap-1">
           <Button variant="outline" size="sm" className="min-w-0 flex-1"

@@ -136,7 +136,6 @@ async function chooseExportFormat(format: "dxf" | "stl" | "json"): Promise<void>
 vi.mock("@/components/trace/trace-canvas", () => ({
   TraceCanvas: ({
     emptyState,
-    onCorrection,
     onReprocess,
     estimatedEdgeFocusRequest,
   }: TraceCanvasProps) => {
@@ -145,7 +144,6 @@ vi.mock("@/components/trace/trace-canvas", () => ({
     <>
       {!imageUrl && emptyState}
       <output data-testid="estimated-focus-request">{estimatedEdgeFocusRequest?.mode}</output>
-      {onCorrection && <button data-testid="submit-brush" onClick={() => onCorrection([{ kind: "paper", points: [{ x: 25, y: 25 }], radius: 4 }])}>Submit brush</button>}
       <button data-testid="run-detection" onClick={() => onReprocess()}>
         Run detection
       </button>
@@ -1226,7 +1224,7 @@ describe("Trace detection workflow", () => {
       current.dispatch({ type: "SET_TOLERANCE", tolerancePx: 3 });
       current.dispatch({ type: "SET_SMOOTHING", smoothing: 2 });
       current.dispatch({ type: "DETECTED", imageUrl: current.imageUrl, region: { x: 10, y: 20, width: 300, height: 200 }, outline: exportOutline, rawOutline: exportOutline,
-        detectionHints: [{ kind: "tool", points: [{ x: 25, y: 25 }], radius: 4 }], svg: "" });
+        svg: "" });
       current.dispatch({ type: "OUTLINE_COMMITTED", outline: exportOutline.map(shape => ({ ...shape, outer: shape.outer.map(p => ({ ...p, x: p.x + 2 })) })), label: "Move outline" });
     });
     const before = current;
@@ -1244,25 +1242,24 @@ describe("Trace detection workflow", () => {
       await React.act(async () => fail(new Error("Detection failed")));
       expect(current.outline).toBe(before.outline); expect(current.history).toBe(before.history);
       expect(current.sensitivity).toBe(97); expect(current.tolerancePx).toBe(3); expect(current.smoothing).toBe(2);
-      expect(current.detectionHints).toBe(before.detectionHints);
     } else {
       const fresh = exportOutline.map(shape => ({ ...shape, outer: shape.outer.map(p => ({ ...p, x: p.x + 10 })) }));
       await React.act(async () => finish({ outline: fresh, rawOutline: fresh, refinementBase: fresh, svg: "" }));
       expect(current.outline).toBe(fresh); expect(current.rawOutline).toBe(fresh);
       expect(current.sensitivity).toBe(128); expect(current.tolerancePx).toBe(1.2); expect(current.smoothing).toBe(1);
-      expect(current.boundaryMethod).toBe(action === "switch" ? "color" : "teed"); expect(current.detectionHints).toEqual([]);
+      expect(current.boundaryMethod).toBe(action === "switch" ? "color" : "teed");
       expect(current.history.index).toBe(before.history.index + 1);
       React.act(() => current.undo());
       expect(current.outline).toBe(before.outline); expect(current.rawOutline).toBe(before.rawOutline);
       expect(current.sensitivity).toBe(97); expect(current.tolerancePx).toBe(3); expect(current.smoothing).toBe(2);
-      expect(current.boundaryMethod).toBe("teed"); expect(current.detectionHints).toEqual(before.detectionHints);
+      expect(current.boundaryMethod).toBe("teed");
       React.act(() => current.redo()); expect(current.outline).toBe(fresh); expect(current.sensitivity).toBe(128);
     }
     expect(current.processing).toBe(false); expect(current.imageUrl).toBe(before.imageUrl);
     expect(current.calibration).toBe(before.calibration); expect(current.region).toBe(before.region); expect(current.margin).toBe(1);
   });
 
-  it.each([false, true])("replays saved marks only with experimental features enabled (%s) and preserves Undo", async enabled => {
+  it.each([false, true])("re-detects from the photo regardless of experimental features (%s) and preserves Undo", async enabled => {
     let current!: ReturnType<typeof useTrace>;
     function Probe() { current = useTrace(); return null; }
     await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
@@ -1271,42 +1268,17 @@ describe("Trace detection workflow", () => {
     React.act(() => {
       current.dispatch({ type: "SET_REGION", region });
       current.dispatch({ type: "DETECTED", imageUrl: current.imageUrl, region, outline: exportOutline, rawOutline: exportOutline,
-        detectionHints: [{ kind: "paper", points: [{ x: 25, y: 25 }], radius: 4 }], svg: "" });
+        svg: "" });
     });
     const draft = traceDraftSnapshot(current)!;
     React.act(() => current.dispatch({ type: "TRACE_DRAFT_RESTORED", draft }));
     expect(current.outline).toEqual(exportOutline);
     const saved = current;
-    expect(saved.detectionHints).toHaveLength(1);
     await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="run-detection"]')!.click());
-    expect(processImageMock.mock.lastCall![1].detect.hints).toEqual(enabled ? saved.detectionHints : []);
-    expect(current.detectionHints).toEqual(enabled ? saved.detectionHints : []);
+    expect(processImageMock.mock.lastCall![1].detect.hints).toBeUndefined();
     React.act(() => current.undo());
     expect(current.outline).toEqual(saved.outline);
-    expect(current.detectionHints).toEqual(saved.detectionHints);
     setExperimentalTools(false);
-  });
-
-  it("discards a brush result that finishes after experimental editing is switched off", async () => {
-    let current!: ReturnType<typeof useTrace>;
-    function Probe() { current = useTrace(); return null; }
-    await React.act(async () => root.render(<ExperimentalFeaturesProvider><PanelProvider><TraceProvider><WorkflowController /><Probe /><TracePage /></TraceProvider></PanelProvider></ExperimentalFeaturesProvider>));
-    setExperimentalTools(true);
-    React.act(() => host.querySelector<HTMLButtonElement>('[data-testid="set-region"]')!.click());
-    const history = current.history;
-    let finish!: (value: unknown) => void;
-    processImageMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-    await React.act(async () => host.querySelector<HTMLButtonElement>('[data-testid="submit-brush"]')!.click());
-    const { hints, signal } = processImageMock.mock.lastCall![1].detect;
-    expect(current.processing).toBe(true);
-    expect(hints).toEqual([{ kind: "paper", points: [{ x: 25, y: 25 }], radius: 4 }]);
-    setExperimentalTools(false);
-    expect(signal.aborted).toBe(true);
-    expect(host.querySelector('[data-testid="submit-brush"]')).toBeNull();
-    await React.act(async () => finish({ outline: exportOutline, rawOutline: exportOutline, svg: "" }));
-    expect(current.history).toBe(history);
-    expect(current.processing).toBe(false);
-    expect(current.detectionHints).toEqual([]);
   });
 
   it("uses original-photo crop pixels for the default tool-edge detection", async () => {

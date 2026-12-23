@@ -15,7 +15,8 @@ const imageSize = z.object({ width: finite.positive(), height: finite.positive()
 const imageAlignment = z.object({ sourceSize: imageSize, size: imageSize,
   matrix: z.tuple([finite, finite, finite, finite, finite, finite]).refine(m => Math.abs(m[0]*m[3]-m[1]*m[2]) > 1e-12),
 });
-const detectionHints = z.array(z.object({ kind: z.enum(["tool", "paper"]), points: z.array(vec2Schema).min(1).max(MAX_HINT_POINTS), radius: finite.positive() })).max(MAX_DETECTION_HINTS);
+// Read old brush data only to protect the resulting contours as manual edits.
+const legacyHints = z.array(z.object({ kind: z.enum(["tool", "paper"]), points: z.array(vec2Schema).min(1).max(MAX_HINT_POINTS), radius: finite.positive() })).max(MAX_DETECTION_HINTS);
 const margin = finite.min(0).max(5).nullable();
 const calibrationFields = {
   startX: finite, startY: finite, endX: finite, endY: finite, lengthMm: finite.positive(),
@@ -55,7 +56,7 @@ const historyEntry = z.object({
   hasManualEdits: z.boolean().optional(),
   detectedRegion: frameFields.region.unwrap().optional(),
   estimatedEdgeRegions: z.array(z.array(vec2Schema).min(3)).optional(),
-  detectionHints: detectionHints.optional(),
+  detectionHints: legacyHints.optional(),
   photoFrame: z.object(frameFields).optional(),
 });
 
@@ -73,7 +74,7 @@ export const traceDraftSchema = z.object({
     imageAlignment: imageAlignment.nullable().default(null),
     outline, rawOutline: outline, curves: curveOutlineSchema.optional(),
     estimatedEdgeRegions: z.array(z.array(vec2Schema).min(3)).default([]),
-    detectionHints: detectionHints.default([]),
+    detectionHints: legacyHints.optional(),
     selection: z.object({ shapeIndex: finite.int().nonnegative(), ringIndex: finite.int().min(-1) }).nullable(),
     history: z.object({ stack: z.array(historyEntry).min(1).max(50), index: finite.int().nonnegative() })
       .refine((value) => value.index < value.stack.length),
@@ -106,8 +107,9 @@ export const traceDraftSchema = z.object({
       const curves = normalizeCurves(value.curves, tolerance);
       return { ...value, curves, outline: sampleCurves(curves, tolerance) };
     };
-    const state = restore(draft.state, mmPerPixel(draft.state.calibration));
-    return { ...draft, state: { ...state, history: { ...state.history, stack: state.history.stack.map(entry => {
+    const { detectionHints, ...state } = restore(draft.state, mmPerPixel(draft.state.calibration));
+    return { ...draft, state: { ...state, history: { ...state.history, stack: state.history.stack.map(({ detectionHints: marks, ...entry }, index) => {
+      if (marks?.length || (index === state.history.index && detectionHints?.length)) entry.hasManualEdits = true;
       // Explicit null means this frame was uncalibrated. Only legacy frames
       // without photo metadata inherit the current ruler.
       const restored = restore(entry, mmPerPixel(entry.photoFrame ? entry.photoFrame.calibration : state.calibration));

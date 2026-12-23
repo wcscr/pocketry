@@ -35,7 +35,7 @@ these cases.
 
 After a **Tool edges** detection, choose **Retry at higher resolution** in Outline
 (or Adjust outline on mobile) to run the same region through the 768 px edge
-model. It uses the current sensitivity and correction marks. Review the
+model. It uses the current sensitivity. Review the
 result against the photo. Undo and Redo compare the two outlines. If the model
 fails or rejects the boundary, the current outline and history are retained.
 The next ordinary detection starts at 512 px. The high-detail worker is released
@@ -143,18 +143,16 @@ move it, click an edge to add a point, or right-click a point to remove it.
 With **Editable curves** on, select a point and drag its handles to shape the adjacent edges. The controls wrap to fit the canvas. On phones and short windows,
 the editor uses the full screen until you choose **Done**. Moving a point on a hole
 updates every pocket that shares it. In standard point editing, using Undo or
-Redo during a drag ends the drag and restores the chosen history entry. Older drafts open with their saved outlines and edit history. Standard detection starts from the photo.
+Redo during a drag ends the drag and restores the chosen history entry. Older drafts open with their saved outlines and edit history. Re-detection starts from the photo. Older outlines made with correction marks are treated as manual edits, so you can keep them or confirm replacement.
 
 **Edit outline → Erase points** removes points from the first contour the brush touches. Hold and drag to see the new boundary. Points needed to keep a valid contour stay visible. Release to commit the deletions shown, press Escape to discard it, or use Undo to restore all its points. If the press ends without a release, because the browser cancels it, the window loses focus or is resized, or the view zooms, the deletions shown are committed the same way. A stroke that cannot be applied, because the outline changed underneath it or a second finger started a pinch, restores its points and says so. The same brush works on curve anchors.
-
-Enable experimental features in **App settings** to open **Manual detection settings → Correct** (on phones, **Adjust → Correct**). Draw with **Add** on missing material or **Remove** on unwanted background. Each completed stroke reruns detection. **Undo** restores the previous result. **Done** closes the brushes. Switching experimental features off hides saved marks and cancels an unfinished stroke.
 
 Detection finds a boundary, reconstructs supported lines and rounded sections,
 and applies the bounded smoothing pass automatically. The finishing pass permits
 up to 0.2 mm of movement (2 px without calibration) from the reconstructed outline.
 It must also stay within the original material-detail allowance and must not add
 broader boundary ripples. A rejected proposal keeps the reconstructed boundary.
-New point outlines thin the sampled polygon for hand editing. Nearby points on shallow turns have a 4 mm spacing target (16 px without calibration). Corners turning 30° or more stay pinned, and a shallow curve keeps closer points wherever thinning would move the boundary by more than 0.10 mm (0.5 px without calibration). A second pass replaces nearly straight runs with a single edge when every intervening vertex on the fitted outline lies within 0.30 mm of that segment by default (up to 1.5 px without calibration). Choose 0.10, 0.20, 0.30, 0.50, or 1.00 mm in **App settings → Advanced settings → Straight-line tolerance**. This browser preference applies on the next point detection, including an explicit restart. Both passes respect the detection detail setting. Straight-line simplification builds on the points already removed at a tighter tolerance. When a proposed edge cuts into the tool, crosses a correction mark, or breaks a contour, Pocketry keeps the last accepted edits and checks other runs separately. Editable curves keep their fitted anchors and handles.
+New point outlines thin the sampled polygon for hand editing. Nearby points on shallow turns have a 4 mm spacing target (16 px without calibration). Corners turning 30° or more stay pinned, and a shallow curve keeps closer points wherever thinning would move the boundary by more than 0.10 mm (0.5 px without calibration). A second pass replaces nearly straight runs with a single edge when every intervening vertex on the fitted outline lies within 0.30 mm of that segment by default (up to 1.5 px without calibration). Choose 0.10, 0.20, 0.30, 0.50, or 1.00 mm in **App settings → Advanced settings → Straight-line tolerance**. This browser preference applies on the next point detection, including an explicit restart. Both passes respect the detection detail setting. Straight-line simplification builds on the points already removed at a tighter tolerance. When a proposed edge cuts into the tool, or breaks a contour, Pocketry keeps the last accepted edits and checks other runs separately. Editable curves keep their fitted anchors and handles.
 
 **Include interior holes** stays available with every detection method. Enabling
 it with **Tool edges** asks to switch to **Color contrast** and re-detect, explaining
@@ -192,7 +190,7 @@ is retained where supported; Tool edges turns it off.
 Method-specific tuning is reset because a sensitivity bias or point tolerance
 chosen for one detector need not suit another. Within a method, sensitivity and
 interior-hole changes re-read the photo with the current tuning. They ask
-before replacing manual point edits. With experimental features enabled, tuning reuses brush marks for the same region. Standard re-detection, a new region, or a restart clears them. The manual Simplification slider
+before replacing manual point edits. The manual Simplification slider
 works from the accepted refinement base, including committed edits. Optional smoothing
 starts from the currently displayed boundary and retains that source until
 another edit or detection establishes a new one. It smooths small bumps within its

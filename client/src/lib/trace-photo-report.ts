@@ -76,7 +76,6 @@ function prepareTracePhotoReport(trace: ReportTrace, note: string, userAgent: st
       smoothing: trace.smoothing,
       margin: trace.margin,
       editableCurves: trace.editableCurves,
-      detectionHints: trace.detectionHints,
       estimatedEdgeRegions: trace.estimatedEdgeRegions,
       outline: trace.outline,
       rawOutline: trace.rawOutline,

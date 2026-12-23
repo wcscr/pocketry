@@ -321,14 +321,26 @@ it("rotates estimated areas together with a quarter-turned photo and history", (
   expect(rotated.history.stack[0].estimatedEdgeRegions).toEqual(rotated.estimatedEdgeRegions);
 });
 
-it("recovers correction marks and source mapping", () => {
-  const state=calibrated();
-  state.detectionHints=[{kind:"paper",points:[{x:30,y:40},{x:35,y:45}],radius:1}];
-  state.perspectiveCorrection={source:"template",paper:"letter",toOriginal:[.001,0,0,0,.001,0,0,0,1]};
-  const snapshot=traceDraftSnapshot(state)!;
-  const restored=traceReducer(initialTraceState,{type:"TRACE_DRAFT_RESTORED",draft:traceDraftSchema.parse(snapshot)});
-  expect(restored.detectionHints).toEqual(state.detectionHints);
-  expect(restored.perspectiveCorrection).toEqual(state.perspectiveCorrection);
-  const { detectionHints: _hints,...legacy }=snapshot.state;
-  expect(traceDraftSchema.parse({...snapshot,state:legacy}).state.detectionHints).toEqual([]);
+it.each(["current", "history", "both"])("keeps legacy corrected outlines and undo without replaying marks (%s)", source => {
+  const state = calibrated();
+  const draft = traceDraftSnapshot(state)!;
+  const marks = [{ kind: "paper", points: [{ x: 30, y: 40 }, { x: 35, y: 45 }], radius: 1 }];
+  const entry = { outline, margin: 0, label: "Correct outline", hasManualEdits: false };
+  const legacy = { ...draft, state: { ...draft.state,
+    perspectiveCorrection: { source: "template", paper: "letter", toOriginal: [.001, 0, 0, 0, .001, 0, 0, 0, 1] },
+    detectionHints: source === "history" ? [] : marks,
+    history: { index: 1, stack: [
+      { ...entry, outline: [], label: "Before", detectionHints: [] },
+      { ...entry, detectionHints: source === "current" ? [] : marks },
+      { ...entry, detectionHints: marks },
+    ] },
+  } };
+  const restored = traceReducer(initialTraceState, { type: "TRACE_DRAFT_RESTORED", draft: traceDraftSchema.parse(legacy) });
+  expect(restored.outline).toEqual(outline);
+  expect(restored.perspectiveCorrection).toEqual(legacy.state.perspectiveCorrection);
+  expect(restored.history.stack.map(frame => frame.hasManualEdits)).toEqual([false, true, true]);
+  const undone = traceReducer(restored, { type: "UNDO" });
+  expect(undone.outline).toEqual([]);
+  expect(traceReducer(undone, { type: "REDO" }).outline).toEqual(outline);
+  expect(JSON.stringify(traceDraftSnapshot(restored))).not.toContain("detectionHints");
 });
