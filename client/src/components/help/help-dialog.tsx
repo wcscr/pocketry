@@ -189,6 +189,14 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               Inkscape metadata is accepted. Flatten clipping, masks, and filters into closed paths first.
             </p>
             <p className="mt-1 text-muted-foreground">
+              To make raised tool holders in a solid bin, enable experimental features in
+              <strong> App settings</strong>, then turn on <strong>Recessed border</strong> under
+              <strong> Construction → Interior</strong>. Draw a pocket across
+              the raised area into the border and select <strong>Match border depth</strong> for
+              a level floor. Move connected pockets manually. Choose the two surface colors in
+              <strong> Materials &amp; Colors</strong>.
+            </p>
+            <p className="mt-1 text-muted-foreground">
               For a standalone bin that needs no Gridfinity baseplate, choose
               <strong> Construction → Base &amp; mounting → Bottom → Flat bottom</strong>. This makes a smooth
               underside without a Gridfinity base. <strong>Stacking lip</strong>{" "}
@@ -242,6 +250,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               <strong> Check fit → Inspect inside</strong> for a cross-section.
               Under <strong>Surface fit test</strong>, choose
               <strong> Full surface</strong> or <strong>Tool outlines</strong>.
+              A recessed border can divide the Full surface sheet into separate pieces.
               We recommend a thickness of <strong>0.6–0.8 mm</strong> for fit checks.
               Choose <strong>Save surface fit test STL</strong>.
               Print at <strong>100% scale</strong> and try the openings. Check pocket depth and baseplate fit separately.
@@ -316,7 +325,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
           </p>
           <p>
             <strong>App settings → Enable experimental features</strong> adds advanced Trace editing,
-            slanted bin walls, snap-in labels, linked pockets and finger access, and grouped objects.
+            slanted bin walls, recessed borders, snap-in labels, linked pockets and finger access, and grouped objects.
             Opening a project keeps your preference. Existing experimental geometry stays visible and exportable.
           </p>
           <nav aria-label="More guides" className="flex flex-wrap gap-x-4 text-foreground [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:underline [&_a]:underline-offset-4">

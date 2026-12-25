@@ -25,6 +25,9 @@ export const binMaterialsSchema = z.object({
   binColor: colorSchema,
   pocketFloorColor: colorSchema,
   stackingRimColor: colorSchema,
+  /** Absent overrides inherit the rim and pocket floor respectively. */
+  raisedTopColor: colorSchema.optional(),
+  recessFloorColor: colorSchema.optional(),
   /** Null follows the bin body; older projects keep their existing label faces. */
   labelBackgroundColor: colorSchema.nullable().default(null),
   labelBackgroundThicknessMm: z.number().min(MULTICOLOR_MIN_THICKNESS_MM).max(MULTICOLOR_FLOOR_MAX_THICKNESS_MM).default(MULTICOLOR_LABEL_THICKNESS_MM),

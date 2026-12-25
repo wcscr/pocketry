@@ -614,6 +614,8 @@ const cutoutPlacementInputSchema = z
     role: z.literal("hole").optional(),
     designLink: designLinkSchema.optional(),
     placementGroup: objectGroupSchema.optional(),
+    /** Keep the last resolved millimeter depth when the border is disabled. */
+    matchBorderDepth: z.boolean().optional(),
     /** Unadjusted depths and mouth anchor retained for reversible fill edits. */
     fillHeightReference: z.object({
       topZ: z.number().finite(),

@@ -56,6 +56,17 @@ it.each(["x", "y"] as const)("detects slanted walls along %s in the current desi
   ] } })).toBe(true);
 });
 
+it("detects a recessed border in the current design and saved history, but not a disabled one", () => {
+  const recessedBorder = { enabled: true, widthMm: 5, depthMm: 5, fullDepth: false };
+  const spec = { ...ordinary.spec, recessedBorder };
+  expect(projectUsesExperimentalFeatures({ ...ordinary, spec })).toBe(true);
+  expect(projectUsesExperimentalFeatures({ ...ordinary, history: { index: 1, stack: [
+    { label: "Recessed", doc: { spec, cutouts: [], fingerHoles: [] } },
+    { label: "Removed", doc: { spec: ordinary.spec, cutouts: [], fingerHoles: [] } },
+  ] } })).toBe(true);
+  expect(projectUsesExperimentalFeatures({ ...ordinary, spec: { ...spec, recessedBorder: { ...recessedBorder, enabled: false } } })).toBe(false);
+});
+
 it.each([
   { tilt: { xDeg: 45, yDeg: 0 } },
   { tilt: { xDeg: 0, yDeg: -30 } },

@@ -40,6 +40,7 @@ export function ExperimentalFeaturesDialog(): JSX.Element {
         <ul id="experimental-features-description" className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
           <li>Advanced Trace editing, including smoothing and contour transforms</li>
           <li>Slanted bin walls</li>
+          <li>A recessed border around the storage area of solid bins</li>
           <li>Snap-in labels for bin tabs</li>
           <li>Linked pockets and finger access with shared size, shape, and depth</li>
           <li>Grouped objects that move and rotate together</li>

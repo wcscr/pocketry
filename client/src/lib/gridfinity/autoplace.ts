@@ -26,7 +26,8 @@ import {
   type BinFootprint,
 } from "@shared/gridfinity/footprint";
 import { parseBinSpec } from "@shared/gridfinity/types";
-import { validateBinSpec, validateLayout } from "@shared/gridfinity/validate";
+import { recessedBorder } from "@shared/gridfinity/recessed-border";
+import { hasBorderConnection, validateBinSpec, validateLayout } from "@shared/gridfinity/validate";
 import { minAreaObb } from "@shared/geometry/obb";
 import type { Bounds, Point } from "@shared/geometry/types";
 import type { TracePlacements } from "@shared/gridfinity/trace-placement";
@@ -63,7 +64,7 @@ export function linkedPocketCopyPosition(spec: BinSpec, source: CutoutPlacement,
       return null;
     }
   }
-  const inset = placementInsetMm(spec.lip);
+  const inset = placementInsetMm(spec.lip, recessedBorder(spec)?.width);
   const halfW = binWidthMm(spec) / 2 - inset, halfH = binLengthMm(spec) / 2 - inset;
   const minX = -halfW - local.minX, maxX = halfW - local.maxX;
   const minY = -halfH - local.minY, maxY = halfH - local.maxY;
@@ -77,7 +78,7 @@ export function linkedPocketCopyPosition(spec: BinSpec, source: CutoutPlacement,
     [b.maxY + ITEM_GAP_MM - local.minY, b.minY - ITEM_GAP_MM - local.maxY])], minY, maxY, source.position.y);
   const distance = (p: Point) => Math.hypot(p.x - source.position.x, p.y - source.position.y);
   const candidates = xs.flatMap(x => ys.map(y => ({ x, y }))).sort((a, b) => distance(a) - distance(b));
-  const boundaryCodes = new Set(["out-of-bounds", "wall-breach", "lip-collision", "thin-material", "label-tab-shadow", "tilted-pocket-envelope"]);
+  const boundaryCodes = new Set(["border-overlap", "invalid-border", "out-of-bounds", "wall-breach", "lip-collision", "thin-material", "label-tab-shadow", "tilted-pocket-envelope"]);
   for (const position of candidates) {
     const box = { minX: local.minX + position.x, maxX: local.maxX + position.x,
       minY: local.minY + position.y, maxY: local.maxY + position.y };
@@ -85,7 +86,7 @@ export function linkedPocketCopyPosition(spec: BinSpec, source: CutoutPlacement,
       && box.minY < b.maxY + ITEM_GAP_MM - 1e-7 && box.maxY > b.minY - ITEM_GAP_MM + 1e-7)) continue;
     // Use the shared validator for rounded/custom footprints and label tabs.
     // Treat a retained Hole like a pocket for this placement-only check.
-    const candidate = { ...source, position, role: undefined, depthPending: undefined };
+    const candidate = { ...source, position, role: undefined, depthPending: undefined, matchBorderDepth: undefined };
     if (validateLayout(spec, [candidate], shapes).some(issue => boundaryCodes.has(issue.code))) continue;
     return position;
   }
@@ -296,11 +297,12 @@ export function autoPlaceFresh(
   lip: BinSpec["lip"],
   gridPitch: GridPitch = "full",
   placements: TracePlacements = {},
+  spec?: BinSpec,
 ): AutoPlaceResult {
   if (shapes.length === 0) {
     return { cutouts: [], gridX: 1, gridY: 1, overflow: false };
   }
-  const inset = placementInsetMm(lip);
+  const inset = placementInsetMm(lip, spec && recessedBorder(spec)?.width);
   const byId = new Map(shapes.map((shape) => [shape.id, shape]));
 
   for (const grid of gridCandidates(gridPitch)) {
@@ -404,14 +406,14 @@ export function autoPlaceIncremental(
   const occupied = existingBounds(options.existing, options.shapesById, [], options.spec);
   if (!occupied) {
     if (options.keepBinSize || options.spec?.arbitrarySizeMm) {
-      const interior = interiorMm(options.spec ?? options, placementInsetMm(options.lip), options.gridPitch);
+      const interior = interiorMm(options.spec ?? options, placementInsetMm(options.lip, options.spec && recessedBorder(options.spec)?.width), options.gridPitch);
       const block = packShapes(shapes, interior.widthMm, options.placements ?? {});
       const byId = new Map(shapes.map((shape) => [shape.id, shape]));
       return { cutouts: block.items.map((item) => toPlacement(item, byId, 0, 0)),
         gridX: options.gridX, gridY: options.gridY,
         overflow: block.widthMm > interior.widthMm || block.heightMm > interior.heightMm };
     }
-    const fresh = autoPlaceFresh(shapes, options.lip, options.gridPitch, options.placements);
+    const fresh = autoPlaceFresh(shapes, options.lip, options.gridPitch, options.placements, options.spec);
     return {
       ...fresh,
       gridX: Math.max(fresh.gridX, options.gridX),
@@ -427,7 +429,7 @@ export function autoPlaceIncremental(
     };
   }
 
-  const inset = placementInsetMm(options.lip);
+  const inset = placementInsetMm(options.lip, options.spec && recessedBorder(options.spec)?.width);
   const byId = new Map(shapes.map((shape) => [shape.id, shape]));
 
   for (const grid of (options.keepBinSize || options.spec?.arbitrarySizeMm) ? [options.spec ?? options] : gridCandidates(options.gridPitch, options.gridX, options.gridY)) {
@@ -509,7 +511,7 @@ export function fitLayoutToPlacements(
   }
 
   // Cutter bounds already include each pocket's clearance and top round.
-  const inset = placementInsetMm(lip, 0);
+  const inset = placementInsetMm(lip, recessedBorder(spec)?.width);
   const centreX = (bounds.minX + bounds.maxX) / 2;
   const centreY = (bounds.minY + bounds.maxY) / 2;
   const halfWNeeded = (bounds.maxX - bounds.minX) / 2 + inset;
@@ -597,6 +599,8 @@ export interface AutoArrangeResult {
 }
 
 const FOOTPRINT_CODES = new Set([
+  "border-overlap",
+  "invalid-border",
   "out-of-bounds",
   "wall-breach",
   "lip-collision",
@@ -706,11 +710,14 @@ export function fitRectangularBinToPlacements(
   footprint: BinFootprint;
   specPatch?: Partial<BinSpec>;
 } {
+  if (hasBorderConnection(spec, cutouts, shapesById)) {
+    return { cutouts: [...cutouts], fingerHoles: [...fingerHoles], gridX: spec.gridX, gridY: spec.gridY, footprint: spec.footprint };
+  }
   if (spec.arbitrarySizeMm) {
     const bounds = existingBounds(cutouts, shapesById, fingerHoles, spec);
     if (!bounds) return { cutouts: [...cutouts], fingerHoles: [...fingerHoles], gridX: spec.gridX, gridY: spec.gridY, footprint: { kind: "rectangle" } };
     const x = (bounds.minX + bounds.maxX) / 2, y = (bounds.minY + bounds.maxY) / 2;
-    const inset = placementInsetMm(spec.lip, 0);
+    const inset = placementInsetMm(spec.lip, recessedBorder(spec)?.width);
     const size = { width: Math.min(671.5, Math.max(10, bounds.maxX - bounds.minX + 2 * inset)), length: Math.min(671.5, Math.max(10, bounds.maxY - bounds.minY + 2 * inset)) };
     return { cutouts: cutouts.map(c => ({ ...c, position: { x: c.position.x - x, y: c.position.y - y } })),
       fingerHoles: fingerHoles.map(h => ({ ...h, center: { x: h.center.x - x, y: h.center.y - y } })),
@@ -748,6 +755,7 @@ export function autoArrangeLayout(
   // boundary cell for removal when the caller will keep the full rectangle.
   footprintMode: "trim" | "rectangle" = "trim",
 ): AutoArrangeResult | null {
+  if (baseSpec && hasBorderConnection(baseSpec, cutouts, shapesById)) return null;
   const items: ArrangeItem[] = [];
   for (const cutout of cutouts) {
     const shape = shapesById.get(cutout.shapeId);
@@ -786,7 +794,7 @@ export function autoArrangeLayout(
       item.heightMm +
       2 * pocketLayoutAllowanceMm(item.cutout),
   })));
-  const inset = placementInsetMm(lip);
+  const inset = placementInsetMm(lip, baseSpec && recessedBorder(baseSpec)?.width);
   const fixedHoleBounds = existingBounds([], shapesById, fingerHoles);
   const containsFixedHoles = (widthMm: number, heightMm: number): boolean =>
     !fixedHoleBounds ||

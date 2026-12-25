@@ -18,7 +18,7 @@ export function adjustPocketsForFillHeight(
   for (const cutout of cutouts) {
     // Placed solids already keep their lowest point fixed. Resizing their source
     // with the fill would change thickness or reject sideways/inverted poses.
-    if (hasRigidPocket(cutout) || cutout.profileBottom) {
+    if (cutout.matchBorderDepth || hasRigidPocket(cutout) || cutout.profileBottom) {
       adjusted.push(cutout.fillHeightReference ? withoutReference(cutout) : cutout);
       continue;
     }

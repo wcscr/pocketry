@@ -220,6 +220,7 @@ export async function exportProject(
 
   const materials = project.materials ?? DEFAULT_BIN_MATERIALS;
   const wantsMulticolor = Boolean(
+    (project.spec.fill === "solid" && project.spec.recessedBorder?.enabled && (materials.colorPocketFloors || materials.raisedTopColor || materials.recessFloorColor)) ||
     (materials.colorPocketFloors && (project.spec.fill === "none" || project.cutouts.some(hasColorablePocketSurfaces)))
     || (materials.labelBackgroundColor !== null && project.spec.labelTab)
     || materials.colorStackingRim
@@ -237,7 +238,8 @@ export async function exportProject(
 
   const stl = prepareModelExport(project, "stl").serialize(built.value);
   const hasExtraColorParts = Boolean(
-    built.value.materialMeshes?.pocketFloors?.indices.length
+    built.value.materialMeshes?.raisedTop?.indices.length || built.value.materialMeshes?.recessFloor?.indices.length
+    || built.value.materialMeshes?.pocketFloors?.indices.length
     || built.value.materialMeshes?.stackingRim?.indices.length
     || built.value.materialMeshes?.labelBackground?.indices.length
     || (built.value.textMeshes?.length && project.spec.textColor !== null),

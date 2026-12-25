@@ -1,3 +1,4 @@
+import { resolveBorderCutout } from "@shared/gridfinity/recessed-border";
 import type { BasicPocketDraft } from "@/lib/gridfinity/basic-shape";
 import { defaultLabelTabWall } from "@shared/gridfinity/label-tab";
 import { preserveSnapLabelLocations, textsAfterLabelTabEdit } from "@shared/gridfinity/label-tab-surfaces";
@@ -296,6 +297,12 @@ function clearancePromptIds(state: BinState, doc: BinDoc): string[] {
   }).map(c => c.id);
 }
 
+function resolveBorderDepths(doc: BinDoc): BinDoc {
+  return doc.cutouts.some(c => c.matchBorderDepth)
+    ? { ...doc, cutouts: doc.cutouts.map(c => resolveBorderCutout(doc.spec, c)) }
+    : doc;
+}
+
 /** Applies a material change: new doc becomes present, redo tail is cut. */
 function commit(
   state: BinState,
@@ -306,7 +313,7 @@ function commit(
 ): BinState {
   const materials = materialPatch ? binMaterialsSchema.parse({ ...state.materials, ...materialPatch }) : state.materials;
   const materialChange = sameJsonData(materials, state.materials) ? undefined : { before: state.materials, after: materials };
-  doc = reconcileFillHeightReferences(state, doc);
+  doc = reconcileFillHeightReferences(state, resolveBorderDepths(doc));
   doc = limitFingerAccessForBinChange(state, doc);
   doc = pruneObjectGroups(doc);
   const stack = [
@@ -347,6 +354,7 @@ function specPatchLabel(patch: Partial<BinSpecInput>): string {
   if ("gridPitch" in patch) return "Change grid pitch";
   if ("lip" in patch) return "Change stacking lip";
   if ("fill" in patch) return "Change solid fill";
+  if ("recessedBorder" in patch) return "Change recessed border";
   if ("compartments" in patch) return "Change compartments";
   if ("wallThicknessMm" in patch) return "Change wall thickness";
   if ("fillHeightPercent" in patch) return "Change fill height";
@@ -371,7 +379,7 @@ function cutoutPatchLabel(patch: Partial<CutoutPlacement>): string {
 
 /** A transient change: present state moves, the history does not. */
 function preview(state: BinState, doc: BinDoc, pendingHistoryLabel: string | null = null): BinState {
-  doc = reconcileFillHeightReferences(state, doc);
+  doc = reconcileFillHeightReferences(state, resolveBorderDepths(doc));
   doc = limitFingerAccessForBinChange(state, doc);
   return {
     ...state,

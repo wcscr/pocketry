@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.50.0 — 2026-12-25
+
+- **Experimental:** give a solid bin a **Recessed border**, a channel around the storage area. Set its width and depth, extend pockets into it to leave raised tool holders, and color the raised tops and channel floor separately. Enable experimental features in **App settings** to use it.
+
 ## 1.49.6 — 2026-12-23
 
 - Retired the experimental **Correct** brushes in Trace. Use **Edit outline** to adjust points. Older drafts keep their outlines and undo history.

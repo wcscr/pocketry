@@ -137,6 +137,13 @@ export const binSpecSchema = z
      * default. `none` is the classic hollow storage bin.
      */
     fill: z.enum(["none", "solid"]).default("solid"),
+    /** Physical channel cut into solid fill. Distinct from the flush rim color band. */
+    recessedBorder: z.object({
+      enabled: z.boolean(),
+      widthMm: z.number().min(0.2).max(335),
+      depthMm: z.number().min(0.1).max(300),
+      fullDepth: z.boolean(),
+    }).strict().optional(),
     /** Interior floor-to-wall radius, retained while solid; zero leaves sharp edges. */
     bottomFilletRadiusMm: z.number().min(0).max(50).default(0),
     /** Hollow sub-bins; retained while solid fill is enabled. */

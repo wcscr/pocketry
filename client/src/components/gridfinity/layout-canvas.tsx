@@ -1,3 +1,4 @@
+import { recessedBorder } from "@shared/gridfinity/recessed-border";
 import { dividerStripRings } from "@shared/gridfinity/compartments";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
 import { pickBinContextTarget } from "@/lib/gridfinity/context-target";
@@ -1700,6 +1701,7 @@ function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBand
     return lines;
   }, [spec.gridX, spec.gridY, spec.arbitrarySizeMm, pitchMm, widthMm, lengthMm]);
 
+  const border = recessedBorder(spec);
   const outerFootprint = useMemo(() => footprintOuterRingMm(spec), [spec]);
   const topFootprint = useMemo(() => spec.wallSlant && spec.wallSlant.angleDeg !== 0
     ? wallSlantOutlineMm(spec, outerFootprint, wallSlantHeightMm(spec))
@@ -1886,6 +1888,10 @@ function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBand
             vectorEffect="non-scaling-stroke"
           />
           <defs><clipPath id={`${sceneId}-compartments`}><path d={ringToCanvasPath(interiorFootprint, spec)} /></clipPath></defs>
+          {border && <path data-testid="layout-recessed-border" pointerEvents="none"
+            d={ringToCanvasPath(outerFootprint, spec)} fill="none"
+            clipPath={`url(#${sceneId}-compartments)`} strokeLinejoin="round"
+            className="stroke-foreground/15" strokeWidth={2 * border.inset} />}
           <g clipPath={`url(#${sceneId}-compartments)`} className="pointer-events-none fill-foreground/35" data-testid="layout-dividers">
             <title>Divider footprints at the floor; inspect slants and scoops in 3D</title>
             {dividerStripRings(spec).map((ring, i) => <path key={i} d={ringToCanvasPath(ring, spec)} />)}

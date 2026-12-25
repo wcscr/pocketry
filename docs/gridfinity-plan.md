@@ -35,7 +35,31 @@ Fixed depths stay the same below the fill surface as fill height changes. Turn
 the option off to hold pocket floors in place by adjusting their depths. Turning
 it back on restores the original depths. Projects retain their saved setting.
 
-Slanted-wall editing, linked designs, and grouped objects require **App settings
+**Recessed border** is experimental. Enable experimental features in
+**App settings**, then turn it on under **Construction → Interior** for a
+solid bin with upright walls. The default 5 mm width starts at the opening
+visible from above. The inset from the outside is the width plus 2.6 mm
+with a standard lip or 0.95 mm without one. The channel follows the footprint,
+including concave corners. Reduce the width if the raised area disappears.
+Depth starts at 8 mm below the fill surface. A shallow bin limits that cut
+until the fill is tall enough. **Full depth** follows the top of the base.
+
+To leave several raised holders, draw rectangles across the raised surface
+and extend their ends into the channel, clear of the walls. Choose **Match
+border depth** on each connecting pocket for a continuous floor. This holds
+the bottom edge flat. Switching to **Fixed depth** releases the link. Disabling
+the border pauses matching at the last depth. Ordinary pockets that reach
+the border give a support warning. Wall and pocket checks still apply.
+Move pockets manually while a connection pauses automatic arrangement and
+**Fit bin to contents**.
+
+In **Materials & Colors**, raised tops follow the rim and the channel and
+matched cuts follow pocket floors. Each accepts a custom color. **Full surface**
+fit tests include the channel and warn when the sheet separates into pieces.
+The finished bin retains its common base. Check seated depth and stacking
+clearance separately.
+
+Slanted walls, recessed borders, linked designs, and grouped objects require **App settings
 → Enable experimental features**. Saved designs remain visible and exportable
 with that preference off. The dedicated `/ultim8` entry exposes fixture controls
 without requiring that opt-in; adding jig pegs from the ordinary bin workflow

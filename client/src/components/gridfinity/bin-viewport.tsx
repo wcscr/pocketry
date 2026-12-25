@@ -43,7 +43,7 @@ const RULER_3D_Z_FIGHT_OFFSET_MM = 0.25;
 const EMPTY_MEASUREMENT_OUTLINES: readonly Outline[] = [];
 const EMPTY_MEASUREMENT_PATHS: MeasurementPaths = [];
 
-export type MaterialColorTarget = "bin" | "pocket-floor" | "stacking-rim" | "label-background" | "text";
+export type MaterialColorTarget = "bin" | "pocket-floor" | "raised-top" | "recess-floor" | "stacking-rim" | "label-background" | "text";
 
 /** A lost GPU context must not take the project, history, or Layout view down. */
 class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -75,6 +75,11 @@ export interface BinViewportProps {
   showPocketOutlines?: boolean;
   /** Exact printable pocket-floor or hollow-bin floor material volume. */
   pocketFloorGeometry?: BufferGeometry | null;
+  /** Printable raised-top and channel-floor volumes of a recessed border. */
+  raisedTopGeometry?: BufferGeometry | null;
+  recessFloorGeometry?: BufferGeometry | null;
+  raisedTopColor?: string;
+  recessFloorColor?: string;
   /** Exact printable lip crest or flush border material volume. */
   stackingRimGeometry?: BufferGeometry | null;
   /** Exact printable material below the label writing surface. */
@@ -332,6 +337,7 @@ export function BinViewport({
   pocketEditor,
   showPocketOutlines = true,
   pocketFloorGeometry = null,
+  raisedTopGeometry, recessFloorGeometry, raisedTopColor, recessFloorColor,
   stackingRimGeometry = null,
   labelBackgroundGeometry = null,
   labelBackgroundColor = BIN_BODY_COLOR,
@@ -533,6 +539,12 @@ export function BinViewport({
             />
           </mesh>
         ) : null}
+        {raisedTopGeometry && <mesh geometry={raisedTopGeometry}>
+          <meshStandardMaterial color={raisedTopColor} roughness={0.55} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+        </mesh>}
+        {recessFloorGeometry && <mesh geometry={recessFloorGeometry}>
+          <meshStandardMaterial color={recessFloorColor} roughness={0.55} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+        </mesh>}
         {labelBackgroundGeometry && <mesh geometry={labelBackgroundGeometry}>
           <meshStandardMaterial color={labelBackgroundColor} roughness={0.55} metalness={0.02}
             polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
@@ -686,7 +698,7 @@ export function BinViewport({
       ) : null}
 
       {(hasPocketFloor && showPocketFloorColor) ||
-      (hasStackingRim && showStackingRimColor) || labelBackgroundGeometry || textGeometries.length > 0 ? (
+      (hasStackingRim && showStackingRimColor) || raisedTopGeometry || recessFloorGeometry || labelBackgroundGeometry || textGeometries.length > 0 ? (
         <div
           className="absolute bottom-3 left-3 flex max-h-24 max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 overflow-auto rounded-xl border bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur"
           data-testid="material-color-legend"
@@ -734,6 +746,15 @@ export function BinViewport({
               Rim top
             </button>
           ) : null}
+          {([
+            ["raised-top", raisedTopGeometry, raisedTopColor, "Raised tops"],
+            ["recess-floor", recessFloorGeometry, recessFloorColor, "Recessed floor"],
+          ] as const).map(([target, mesh, color, label]) => mesh && <button key={target} type="button"
+            className="inline-flex items-center gap-1.5 rounded px-1 py-0.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => onEditColor(target)} title={`Edit ${label.toLowerCase()} color`}>
+            <span className="h-2.5 w-2.5 rounded-sm border border-black/10" style={{ backgroundColor: color }} aria-hidden="true" />
+            {label}
+          </button>)}
           {labelBackgroundGeometry && <button type="button"
             className="inline-flex items-center gap-1.5 rounded px-1 py-0.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => onEditColor("label-background")} title="Edit label background color">

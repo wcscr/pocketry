@@ -1,0 +1,54 @@
+import { expect, it } from "vitest";
+import { parseProjectDoc, serializeProjectFile } from "@shared/gridfinity/project";
+import { borderError, recessedBorder } from "@shared/gridfinity/recessed-border";
+import { hasBorderConnection, validateLayout } from "@shared/gridfinity/validate";
+import { binReducer, INITIAL_BIN_STATE } from "@/state/bin-reducer";
+import { autoArrangeLayout, autoPlaceIncremental } from "./autoplace";
+import { recessedExample } from "./recessed-border.test-support";
+
+it("restores paused links, history, full depth and ordinary pockets after reopening", () => {
+  const project = recessedExample();
+  const full = { ...project.spec.recessedBorder!, fullDepth: true };
+  let bin = binReducer(INITIAL_BIN_STATE, { type: "HYDRATE", ...project });
+  bin = binReducer(bin, { type: "PATCH_SPEC", patch: { heightUnits: 3, recessedBorder: full } });
+  expect(bin.cutouts[0].depth).toEqual({ mode: "mm", value: 12.8 });
+  bin = binReducer(bin, { type: "PATCH_SPEC", patch: { recessedBorder: { ...full, enabled: false } } });
+  const doc = parseProjectDoc(JSON.parse(JSON.stringify(serializeProjectFile({ ...project, spec: bin.spec,
+    cutouts: bin.cutouts, history: bin.history }))))!;
+  expect(doc.cutouts[0].matchBorderDepth).toBe(true);
+  bin = binReducer(INITIAL_BIN_STATE, { type: "HYDRATE", ...doc });
+  bin = binReducer(bin, { type: "PATCH_SPEC", patch: { heightUnits: 6 } });
+  expect(bin.cutouts[0].depth).toEqual({ mode: "mm", value: 12.8 });
+  bin = binReducer(bin, { type: "PATCH_SPEC", patch: { recessedBorder: full } });
+  expect(bin.cutouts[0].depth).toEqual({ mode: "mm", value: 33.8 });
+  expect(bin.cutouts[3]).toEqual(project.cutouts[3]);
+  expect(binReducer(bin, { type: "UNDO" }).cutouts[0].depth).toEqual({ mode: "mm", value: 12.8 });
+  const resized = binReducer(bin, { type: "PATCH_SPEC", patch: { fillHeightPercent: 50 } });
+  expect(resized.cutouts[0].depth).toEqual({ mode: "mm", value: 16.9 });
+});
+
+it("keeps the requested depth when the fill temporarily limits it", () => {
+  const { spec } = recessedExample();
+  expect(recessedBorder({ ...spec, heightUnits: 2 })?.depth).toBeCloseTo(5.8);
+  expect(recessedBorder({ ...spec, heightUnits: 3 })?.depth).toBe(8);
+  expect(borderError({ ...spec, heightUnits: 1 })).toMatch(/height/);
+  expect(borderError({ ...spec, wallSlant: { angleDeg: 5, axis: "x" } })).toMatch(/upright/);
+  expect(recessedBorder({ ...spec, fill: "none" })).toBeNull();
+  expect(parseProjectDoc({ ...recessedExample(), schemaVersion: 70, spec: { ...spec, recessedBorder: undefined },
+    shapes: [], cutouts: [] })?.spec.recessedBorder).toBeUndefined();
+});
+
+it("pauses arrangement on contact, and suppresses only the matched border warning", () => {
+  const { spec, shapes, cutouts } = recessedExample();
+  const map = new Map(shapes.map(s => [s.id, s]));
+  const ordinary = { ...cutouts[0], matchBorderDepth: undefined };
+  expect(validateLayout(spec, [ordinary], map)).toContainEqual(expect.objectContaining({code:"border-overlap", severity:"warning"}));
+  expect(validateLayout(spec, [cutouts[0]], map)).toEqual([]);
+  expect(autoArrangeLayout(cutouts, map, spec.lip, spec.gridPitch, [], spec)).toBeNull();
+  const central = { ...cutouts[3], matchBorderDepth: true, position: { x: 0, y: 0 } };
+  expect(hasBorderConnection(spec, [central], map)).toBe(false);
+  expect(autoArrangeLayout([central], map, spec.lip, spec.gridPitch, [], spec)).not.toBeNull();
+  const placed = autoPlaceIncremental([shapes[0]], { ...spec, spec, shapesById: map, existing: [], keepBinSize: true });
+  expect(placed.overflow).toBe(true);
+  expect(validateLayout(spec, [{ ...cutouts[0], position:{x:15,y:0} }], map).some(i=>i.code==="wall-breach")).toBe(true);
+});

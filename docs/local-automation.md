@@ -278,6 +278,13 @@ When the label has no usable ASCII letters or digits, only the UUID follows
 
 ### Export formats
 
+Project schema 71 saves `spec.recessedBorder` separately from the rim color
+band. A cutout with `matchBorderDepth` keeps a fixed millimeter depth for use
+while the border is off. Use the current editor to change matching. When a
+pocket reaches the channel, move pockets individually instead of calling
+`arrange_layout`. A border alone can give the bin multiple colors. Existing
+color 3MF formats include the raised tops and recessed floor.
+
 The `export_revision` format names remain stable for existing scripts.
 
 | Save 3MF choice | CLI/MCP format | Result |
