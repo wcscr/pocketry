@@ -1,3 +1,4 @@
+import { recessedBorder } from "@shared/gridfinity/recessed-border";
 import type { ProjectDoc } from "@shared/gridfinity/project";
 import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { hasColorablePocketSurfaces } from "@shared/gridfinity/pocket-color";
@@ -26,15 +27,18 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
   const materials = exportProjectDoc.materials ?? DEFAULT_BIN_MATERIALS;
   const { binColor, pocketFloorColor, stackingRimColor, labelBackgroundColor } = materials;
   const edgeBandColor = materials.colorStackingRim ? stackingRimColor : binColor;
+  const border = multicolor && recessedBorder(exportProjectDoc.spec);
   const includePocketFloors =
     multicolor &&
     materials.colorPocketFloors &&
-    (exportProjectDoc.spec.fill === "none" ||
+    (border || exportProjectDoc.spec.fill === "none" ||
       exportProjectDoc.cutouts.some(hasColorablePocketSurfaces));
   const includeLabelBackground = multicolor && labelBackgroundColor !== null && !!exportProjectDoc.spec.labelTab;
   const includeStackingRim =
     multicolor && materials.colorStackingRim;
   const options = {
+    ...(border && materials.raisedTopColor && { raisedTopThicknessMm: materials.stackingRimThicknessMm }),
+    ...(border && materials.recessFloorColor && { recessFloorThicknessMm: materials.pocketFloorThicknessMm }),
     labelBackgroundMaterialThicknessMm: includeLabelBackground ? materials.labelBackgroundThicknessMm : undefined,
     pocketFloorMaterialThicknessMm: includePocketFloors
       ? materials.pocketFloorThicknessMm
@@ -87,6 +91,14 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
           },
         },
       ];
+      if (result.materialMeshes?.raisedTop) objects.push({
+        name: `Gridfinity bin ${label} raised tops`, mesh: result.materialMeshes.raisedTop,
+        material: { name: "Raised tops", displayColor: (materials.raisedTopColor ?? stackingRimColor) as `#${string}` },
+      });
+      if (result.materialMeshes?.recessFloor) objects.push({
+        name: `Gridfinity bin ${label} recessed floor`, mesh: result.materialMeshes.recessFloor,
+        material: { name: "Recessed floor", displayColor: (materials.recessFloorColor ?? pocketFloorColor) as `#${string}` },
+      });
       if (includePocketFloors && result.materialMeshes?.pocketFloors) {
         const floorName = exportProjectDoc.spec.fill === "none" ? "Bin floor" : exportProjectDoc.cutouts.some(c => c.role !== "hole" && c.colorCoverage === "interior") ? "Pocket interiors" : "Pocket floors";
         objects.push({

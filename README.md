@@ -171,7 +171,7 @@ in each editable project JSON, `Application` in the 3MF model, the first 80 byte
 of a binary STL, or a comment in SVG and DXF files. The project’s `schemaVersion`
 identifies the data format. Re-exporting an older design records the current app version.
 Pocketry upgrades older projects when opening them. New saves and backups use
-project schema 70. Update older installations and local automation tools before
+project schema 71. Update older installations and local automation tools before
 opening these files or sharing a connected folder between versions.
 
 To send a bin or fixture directly to a slicer, choose **Open in PrusaSlicer**

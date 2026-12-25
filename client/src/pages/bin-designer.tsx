@@ -1,3 +1,4 @@
+import { hasBorderConnection } from "@shared/gridfinity/validate";
 import { highlightTool } from "@/components/layout/tool-search";
 import { resolveTool } from "@/components/layout/tool-index";
 import { hollowBinSummary } from "@/lib/project/hollow-bin-summary";
@@ -684,6 +685,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     textGeometries,
     pocketFloorGeometry,
     stackingRimGeometry,
+    raisedTopGeometry, recessFloorGeometry,
     labelBackgroundGeometry,
     installedSnapLabelGeometry,
     installedSnapLabelTextGeometry,
@@ -769,6 +771,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     }
   }, [cutoutReports, cutouts, layout.shapes, toast]);
 
+  const connected = useMemo(() => hasBorderConnection(spec, cutouts,
+    new Map(library.shapes.map(shape => [shape.id, shape]))), [spec, cutouts, library.shapes]);
   const handleAutoArrange = useCallback(() => {
     if ([...cutouts, ...fingerHoles].some(object => object.placementGroup)) return;
     const shapesById = new Map(library.shapes.map((shape) => [shape.id, shape]));
@@ -1420,10 +1424,14 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   // Only local downloads pass a descriptive STL header. The default header
   // keeps the user's tool and project names out of files sent to Prusa.
   const buildFitModel = useCallback(async (request: FitTestRequest, localHeader?: string) => {
-    const { mesh } = request.kind === "surface"
+    const result = request.kind === "surface"
       ? await buildSurfaceFitCheck(request.thicknessMm, EXPORT_QUALITY, request.style)
       : await buildFitCheck(request.shape, request.cutout, request.thicknessMm, EXPORT_QUALITY);
-    return new Blob([writeBinarySTL(mesh, localHeader)], { type: localHeader ? "application/octet-stream" : "model/stl" });
+    if ("pieceCount" in result && typeof result.pieceCount === "number" && result.pieceCount > 1 &&
+        !window.confirm(`This surface fit test prints as ${result.pieceCount} separate pieces. The test omits the bin base. Continue?`)) {
+      throw new WorkerCancelledError();
+    }
+    return new Blob([writeBinarySTL(result.mesh, localHeader)], { type: localHeader ? "application/octet-stream" : "model/stl" });
   }, [buildFitCheck, buildSurfaceFitCheck]);
 
   const handleExportFitCheck = useCallback(
@@ -1727,7 +1735,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
             selectedFingerHoleId={bin.selectedFingerHoleId}
             selectedSurfaceTextId={bin.selectedSurfaceTextId}
             onRevealIssue={revealIssue}
-            onAutoArrange={![...cutouts, ...fingerHoles].some(object => object.placementGroup) && cutouts.filter(cutout => cutout.role !== "hole").length > 1 ? handleAutoArrange : undefined}
+            onAutoArrange={!connected && ![...cutouts, ...fingerHoles].some(object => object.placementGroup) && cutouts.filter(cutout => cutout.role !== "hole").length > 1 ? handleAutoArrange : undefined}
             fixedBinSize={fixedBinSize}
           />
           {viewMode === "3d" ? (
@@ -1743,6 +1751,10 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
               }}
               pocketFloorGeometry={pocketFloorGeometry}
               stackingRimGeometry={stackingRimGeometry}
+              raisedTopGeometry={raisedTopGeometry}
+              recessFloorGeometry={recessFloorGeometry}
+              raisedTopColor={materials.raisedTopColor ?? edgeBandColor}
+              recessFloorColor={materials.recessFloorColor ?? (colorPocketFloors ? pocketFloorColor : binColor)}
               labelBackgroundGeometry={labelBackgroundGeometry}
               labelBackgroundColor={labelBackgroundColor ?? binColor}
               installedSnapLabelGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelGeometry : null}

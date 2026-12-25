@@ -66,6 +66,8 @@ export interface BinGeometryState {
   stackingRimGeometry: BufferGeometry | null;
   /** Independent printable label-face material. */
   labelBackgroundGeometry: BufferGeometry | null;
+  raisedTopGeometry: BufferGeometry | null;
+  recessFloorGeometry: BufferGeometry | null;
   installedSnapLabelGeometry: BufferGeometry | null;
   installedSnapLabelTextGeometry: BufferGeometry | null;
   /** Independent label meshes, owned and disposed by this hook. */
@@ -100,6 +102,8 @@ export interface BinGeometryState {
     options?: {
       pocketFloorMaterialThicknessMm?: number;
       stackingRimMaterialThicknessMm?: number;
+      raisedTopThicknessMm?: number;
+      recessFloorThicknessMm?: number;
       labelBackgroundMaterialThicknessMm?: number;
       borderWidthMm?: number;
       colorDividerTops?: boolean;
@@ -167,6 +171,10 @@ export function useBinGeometry(
   const geometryRef = useRef<BufferGeometry | null>(null);
   const pocketFloorGeometryRef = useRef<BufferGeometry | null>(null);
   const stackingRimGeometryRef = useRef<BufferGeometry | null>(null);
+  const raisedTopRef = useRef<BufferGeometry | null>(null);
+  const recessFloorRef = useRef<BufferGeometry | null>(null);
+  const [raisedTopGeometry, setRaisedTop] = useState<BufferGeometry | null>(null);
+  const [recessFloorGeometry, setRecessFloor] = useState<BufferGeometry | null>(null);
   const labelBackgroundGeometryRef = useRef<BufferGeometry | null>(null);
   const installedSnapLabelGeometryRef = useRef<BufferGeometry | null>(null);
   const installedSnapLabelTextGeometryRef = useRef<BufferGeometry | null>(null);
@@ -350,6 +358,8 @@ export function useBinGeometry(
       geometryRef.current?.dispose();
       pocketFloorGeometryRef.current?.dispose();
       stackingRimGeometryRef.current?.dispose();
+      raisedTopRef.current?.dispose();
+      recessFloorRef.current?.dispose();
       labelBackgroundGeometryRef.current?.dispose();
       installedSnapLabelGeometryRef.current?.dispose();
       installedSnapLabelTextGeometryRef.current?.dispose();
@@ -358,6 +368,10 @@ export function useBinGeometry(
       geometryRef.current = next;
       pocketFloorGeometryRef.current = nextPocketFloor;
       stackingRimGeometryRef.current = nextStackingRim;
+      raisedTopRef.current = result.materialMeshes?.raisedTop ? toBufferGeometry(result.materialMeshes.raisedTop) : null;
+      recessFloorRef.current = result.materialMeshes?.recessFloor ? toBufferGeometry(result.materialMeshes.recessFloor) : null;
+      setRaisedTop(raisedTopRef.current);
+      setRecessFloor(recessFloorRef.current);
       labelBackgroundGeometryRef.current = nextLabelBackground;
       installedSnapLabelGeometryRef.current = nextInstalledSnapLabels;
       installedSnapLabelTextGeometryRef.current = nextInstalledSnapLabelText;
@@ -396,6 +410,8 @@ export function useBinGeometry(
       geometryRef.current?.dispose();
       pocketFloorGeometryRef.current?.dispose();
       stackingRimGeometryRef.current?.dispose();
+      raisedTopRef.current?.dispose();
+      recessFloorRef.current?.dispose();
       labelBackgroundGeometryRef.current?.dispose();
       installedSnapLabelGeometryRef.current?.dispose();
       installedSnapLabelTextGeometryRef.current?.dispose();
@@ -403,6 +419,8 @@ export function useBinGeometry(
       geometryRef.current = null;
       pocketFloorGeometryRef.current = null;
       stackingRimGeometryRef.current = null;
+      raisedTopRef.current = null;
+      recessFloorRef.current = null;
       labelBackgroundGeometryRef.current = null;
       installedSnapLabelGeometryRef.current = null;
       installedSnapLabelTextGeometryRef.current = null;
@@ -410,6 +428,8 @@ export function useBinGeometry(
       setGeometry(null);
       setPocketFloorGeometry(null);
       setStackingRimGeometry(null);
+      setRaisedTop(null);
+      setRecessFloor(null);
       setLabelBackgroundGeometry(null);
       setInstalledSnapLabelGeometry(null);
       setInstalledSnapLabelTextGeometry(null);
@@ -534,10 +554,14 @@ export function useBinGeometry(
       pocketFloorGeometryRef.current?.dispose();
       pocketFloorGeometryRef.current = null;
       stackingRimGeometryRef.current?.dispose();
+      raisedTopRef.current?.dispose();
+      recessFloorRef.current?.dispose();
       labelBackgroundGeometryRef.current?.dispose();
       installedSnapLabelGeometryRef.current?.dispose();
       installedSnapLabelTextGeometryRef.current?.dispose();
       stackingRimGeometryRef.current = null;
+      raisedTopRef.current = null;
+      recessFloorRef.current = null;
       labelBackgroundGeometryRef.current = null;
       installedSnapLabelGeometryRef.current = null;
       installedSnapLabelTextGeometryRef.current = null;
@@ -553,6 +577,8 @@ export function useBinGeometry(
       options: {
         pocketFloorMaterialThicknessMm?: number;
         stackingRimMaterialThicknessMm?: number;
+        raisedTopThicknessMm?: number;
+        recessFloorThicknessMm?: number;
         labelBackgroundMaterialThicknessMm?: number;
         borderWidthMm?: number;
         colorDividerTops?: boolean;
@@ -575,6 +601,8 @@ export function useBinGeometry(
           options.pocketFloorMaterialThicknessMm,
         stackingRimMaterialThicknessMm:
           options.stackingRimMaterialThicknessMm,
+        raisedTopThicknessMm: options.raisedTopThicknessMm,
+        recessFloorThicknessMm: options.recessFloorThicknessMm,
         borderWidthMm: options.borderWidthMm,
         colorDividerTops: options.colorDividerTops,
         colorSubBinLabelFrontEdges: options.colorSubBinLabelFrontEdges,
@@ -650,6 +678,8 @@ export function useBinGeometry(
     pocketFloorGeometry,
     stackingRimGeometry,
     labelBackgroundGeometry,
+    raisedTopGeometry,
+    recessFloorGeometry,
     installedSnapLabelGeometry,
     installedSnapLabelTextGeometry,
     hasPocketFloor,

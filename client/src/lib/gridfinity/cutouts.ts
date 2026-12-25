@@ -1,3 +1,4 @@
+import { recessedBorder, resolveBorderCutout } from "@shared/gridfinity/recessed-border";
 import { pocketColorAxis, pocketColorLocalAxis } from "@shared/gridfinity/pocket-color";
 import { outsetColorBands, extrudeColorBands, sweepColorBands, floorColorMask } from "./pocket-color";
 import { pegBottomExtensionMm } from "@shared/gridfinity/peg-bottom";
@@ -964,19 +965,25 @@ export function buildRigidPocket(kernel: Kernel, shape: TracedShape, cutout: Cut
 export function buildCutoutCutters(kernel: Kernel, shapesById: ReadonlyMap<string, TracedShape>, cutouts: readonly CutoutPlacement[], spec: BinSpec, quality: BuildQuality, options: CutoutBuildOptions = {}): CutoutCutters {
   const groups = cutouts.filter(cutout => !cutout.depthPending).map(source => {
     // Recursive split/tilt construction builds the volume, independently of its role.
-    const cutout = { ...source, role: undefined };
+    const resolved = resolveBorderCutout(spec, source);
+    const cutout = { ...resolved, role: undefined,
+      // A bottom fillet on each individual cutter would leave a ridge across the join.
+      ...(resolved.matchBorderDepth ? { bottomFilletMm: 0 } : {}) };
     const shape = shapesById.get(cutout.shapeId);
     // Custom coverage replaces the legacy floor mask. Avoid building an
     // expensive tilted mask that will immediately be discarded.
     const colorAxis = pocketColorLocalAxis(cutout);
     const customColor = cutout.colorCoverage === "interior" || colorAxis !== null;
-    const cavityOptions = customColor ? { ...options, floorInsertThicknessMm: 0 } : options;
+    // The shared channel mask already covers flat matched floors. Generating a
+    // second mask from the original outline leaves slivers at curved joins.
+    const channelFloor = resolved.matchBorderDepth && recessedBorder(spec) && cutout.colorCoverage !== "interior";
+    const cavityOptions = customColor || channelFloor ? { ...options, floorInsertThicknessMm: 0 } : options;
     const built: CutoutCutters = cutout.profileBottom && shape
       ? buildProfileBottomCutout(kernel, shape, cutout, spec, cavityOptions.floorInsertThicknessMm)
       : (hasRigidPocket(cutout) || cutout.insertionMode) && shape
         ? buildRigidPocket(kernel, shape, rigidPocket(cutout, shape, spec), spec, quality, cavityOptions, resolvePocketDepth(spec, cutout.depth).cutterTopZ)
         : buildCutoutCuttersInternal(kernel, shapesById, [cutout], spec, quality, cavityOptions);
-    const thickness = options.floorInsertThicknessMm ?? 0;
+    const thickness = channelFloor ? 0 : options.floorInsertThicknessMm ?? 0;
     if (shape && source.role !== "hole" && thickness > 0 && built.cutters.length > 0) {
       if (customColor) {
         const colorPocket = rigidPocket(migrateProfilePocket(cutout), shape, spec);

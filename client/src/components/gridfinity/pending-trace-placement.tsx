@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { defaultPocketFloorThicknessMm, type CutoutPlacement } from "@shared/gridfinity/cutout";
+import { hasBorderConnection } from "@shared/gridfinity/validate";
 import { standardCellSpan } from "@shared/gridfinity/standard";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -24,13 +25,13 @@ export function PendingTracePlacement({ keepBinSize }: { keepBinSize: boolean })
       existing: cutouts, shapesById, placements: library.pendingPlacements };
     const current = autoPlaceIncremental(shapes, { ...options, keepBinSize: true });
     const rectangularGrid = !spec.arbitrarySizeMm && spec.footprint.kind === "rectangle";
-    const ask = current.overflow && rectangularGrid;
+    const ask = current.overflow && rectangularGrid && !hasBorderConnection(spec, cutouts, shapesById);
     // Preserve fresh-bin sizing for an unlocked empty bin. Never replace a
     // custom footprint or an exact millimeter size with a rectangular grid.
     const fresh = !cutouts.length && !fingerHoles.length && rectangularGrid && !keepBinSize
       && spec.gridX === INITIAL_BIN_SPEC.gridX && spec.gridY === INITIAL_BIN_SPEC.gridY
       && spec.gridPitch === INITIAL_BIN_SPEC.gridPitch;
-    const placed = fresh ? autoPlaceFresh(shapes, spec.lip, spec.gridPitch, library.pendingPlacements)
+    const placed = fresh ? autoPlaceFresh(shapes, spec.lip, spec.gridPitch, library.pendingPlacements, spec)
       : ask ? autoPlaceIncremental(shapes, options) : current;
     const withDepth = (cutout: CutoutPlacement): CutoutPlacement => {
       const chosen = library.pendingDepths[cutout.shapeId];

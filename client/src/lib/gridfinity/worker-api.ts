@@ -78,6 +78,10 @@ export interface BuildBinRequest {
   pocketFloorMaterialThicknessMm?: number;
   /** Split a printable layer beneath exposed label-tab faces. */
   labelBackgroundMaterialThicknessMm?: number;
+  /** Split the top of the raised surface inside a recessed border. */
+  raisedTopThicknessMm?: number;
+  /** Split the floor of a recessed border and the pockets matched to it. */
+  recessFloorThicknessMm?: number;
   /** Split this depth down from the lip summit or flush perimeter wall top. */
   stackingRimMaterialThicknessMm?: number;
   /** Inward width of the flush top border. Ignored when the bin has a lip. */
@@ -111,6 +115,8 @@ export interface BuildBinResult {
     pocketFloors?: MeshData;
     stackingRim?: MeshData;
     labelBackground?: MeshData;
+    raisedTop?: MeshData;
+    recessFloor?: MeshData;
   };
   stats: BuildBinStats;
   /** One entry per requested cutout; `emptied` flags collapsed sections. */
@@ -138,4 +144,4 @@ export interface BuildSurfaceFitCheckRequest {
   quality: BuildQuality;
 }
 
-export type BuildSurfaceFitCheckResult = BuildFitCheckResult;
+export type BuildSurfaceFitCheckResult = BuildFitCheckResult & { pieceCount?: number };
