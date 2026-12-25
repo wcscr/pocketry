@@ -280,7 +280,9 @@ When the label has no usable ASCII letters or digits, only the UUID follows
 
 Project schema 71 saves `spec.recessedBorder` separately from the rim color
 band. A cutout with `matchBorderDepth` keeps a fixed millimeter depth for use
-while the border is off. Use the current editor to change matching. When a
+while the border is off. Enable matching in the editor. Setting an explicit
+depth with `update_pocket` releases matching even while it is paused. Omit
+`depth` to preserve the match when renaming or moving a pocket. When a
 pocket reaches the channel, move pockets individually instead of calling
 `arrange_layout`. A border alone can give the bin multiple colors. Existing
 color 3MF formats include the raised tops and recessed floor.

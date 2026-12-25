@@ -86,3 +86,18 @@ it("offers the border only with experimental features and keeps a saved one whil
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].recessedBorder).toEqual(project.spec.recessedBorder);
   } finally { unmount(); }
 });
+
+it.each(["raisedTopColor", "recessFloorColor"] as const)("offers both color 3MF formats for %s alone", async key => {
+  const project = recessedExample();
+  project.materials = { ...project.materials!, colorPocketFloors: false, colorStackingRim: false, [key]: "#733441" };
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(project);
+  const { container, unmount } = renderPage({ experimental: false });
+  try {
+    await flushHydration();
+    openSettingsSection(container, "export");
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-3mf"]')!.click());
+    for (const variant of ["multicolor", "separate-parts"]) {
+      expect(document.querySelector<HTMLButtonElement>(`[data-testid="button-export-${variant}-3mf"]`)!.disabled).toBe(false);
+    }
+  } finally { unmount(); }
+});

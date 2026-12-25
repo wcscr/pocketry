@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { parseProjectDoc, serializeProjectFile } from "@shared/gridfinity/project";
 import { borderError, recessedBorder } from "@shared/gridfinity/recessed-border";
 import { hasBorderConnection, validateLayout } from "@shared/gridfinity/validate";
+import { applyProjectEditBatch } from "@/state/project-edit-batch";
 import { binReducer, INITIAL_BIN_STATE } from "@/state/bin-reducer";
 import { autoArrangeLayout, autoPlaceIncremental } from "./autoplace";
 import { recessedExample } from "./recessed-border.test-support";
@@ -51,4 +52,30 @@ it("pauses arrangement on contact, and suppresses only the matched border warnin
   const placed = autoPlaceIncremental([shapes[0]], { ...spec, spec, shapesById: map, existing: [], keepBinSize: true });
   expect(placed.overflow).toBe(true);
   expect(validateLayout(spec, [{ ...cutouts[0], position:{x:15,y:0} }], map).some(i=>i.code==="wall-breach")).toBe(true);
+});
+
+it.each([true, false])("only explicit automation depth edits release matching (border enabled %s)", async enabled => {
+  const project = recessedExample();
+  project.spec.recessedBorder!.enabled = enabled;
+  const [fixed, through, remaining, renamed] = project.cutouts;
+  renamed.matchBorderDepth = true;
+  renamed.depth = { mode: "mm", value: 8 };
+  const result = await applyProjectEditBatch(project, [
+    { type: "update_pocket", pocketId: fixed.id, settings: { name: "Deeper channel", depth: { mode: "mm", value: 10 } } },
+    { type: "update_pocket", pocketId: through.id, settings: { depth: { mode: "through" } } },
+    { type: "update_pocket", pocketId: remaining.id, settings: { depth: { mode: "remaining", floorThicknessMm: 9 } } },
+    { type: "update_pocket", pocketId: renamed.id, settings: { name: "Still matched" } },
+  ]);
+  if (result.error) throw new Error(result.error.message);
+  const reopened = parseProjectDoc(JSON.parse(JSON.stringify(serializeProjectFile(result.project))))!;
+  const bin = binReducer(INITIAL_BIN_STATE, { type: "HYDRATE", ...reopened });
+  const changed = binReducer(bin, { type: "PATCH_SPEC", patch: {
+    recessedBorder: { ...bin.spec.recessedBorder!, enabled: true, depthMm: 12 },
+  } });
+  expect(changed.cutouts.slice(0, 3).every(c => !c.matchBorderDepth)).toBe(true);
+  expect(changed.cutouts.slice(0, 4).map(c => c.depth)).toEqual([
+    { mode: "mm", value: 10 }, { mode: "through" }, { mode: "remaining", floorThicknessMm: 9 }, { mode: "mm", value: 12 },
+  ]);
+  expect(changed.cutouts[0].name).toBe("Deeper channel");
+  expect(changed.cutouts[3].name).toBe("Still matched");
 });

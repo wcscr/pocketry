@@ -3172,6 +3172,8 @@ export function BinControlsPanel({
         hasText={!!fixedTextCount} floorWarning={hasFloorMaterialWarning} disabled={exporting || hasErrors}
         onClose={() => setThreeMfDialogOpen(false)} onExport={onExport}
         parts={hasSelectedMulticolor ? new Intl.ListFormat("en").format([
+          border && (raisedTopColor || hasSelectedRimColor) ? "raised tops" : null,
+          border && (recessFloorColor || hasSelectedFloorColor) ? "recessed floor" : null,
           hasSelectedFloorColor ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)` : null,
           hasSelectedRimColor
             ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
