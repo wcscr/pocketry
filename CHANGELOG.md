@@ -2,7 +2,7 @@
 
 ## 1.50.0 — 2026-12-30
 
-- Printables app links can open a specific sample. Visitors from Printables can rate Pocketry from a one-time link after exporting a model.
+- Printables app links can open a specific sample. After exporting a model, visitors from Printables can rate Pocketry in Export, postpone the reminder for 30 days, or dismiss it.
 
 ## 1.49.6 — 2026-12-23
 

@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PrintablesRatingLink } from "./printables-rating";
-import { takePrintablesReminder } from "@/lib/printables";
+import { recordPrintablesExport } from "@/lib/printables";
 import { downloadBlob } from "@/lib/download";
 import { slicerFileName, supportsPrusaSlicer, uploadToPrusa, type SlicerTarget } from "@/lib/export/prusa-import";
 
@@ -48,7 +47,7 @@ type Transfer =
   | { phase: "confirm" | "preparing" }
   | { phase: "uploading"; percent: number }
   | { phase: "failed"; message: string; model?: Blob }
-  | { phase: "ready"; model: Blob; href: string; expires: number; showRating: boolean };
+  | { phase: "ready"; model: Blob; href: string; expires: number };
 
 /** A fresh dialog owns each consent, in-flight upload and temporary link. */
 function SlicerDialog({ target, disabled, description, format, painted, floorWarning, buildModel, onClose, restoreFocus }:
@@ -104,10 +103,8 @@ function SlicerDialog({ target, disabled, description, format, painted, floorWar
     if (signal.aborted) return;
     // A browser can block a new tab or custom protocol without reporting failure.
     // Always retain a user-activated link and local download for this same model.
-    setTransfer({
-      phase: "ready", model, href, expires: Date.now() + 30 * 60_000,
-      showRating: format === "3MF" && takePrintablesReminder(),
-    });
+    setTransfer({ phase: "ready", model, href, expires: Date.now() + 30 * 60_000 });
+    if (format === "3MF") recordPrintablesExport();
     const link = document.createElement("a");
     link.href = href;
     link.rel = "noopener noreferrer";
@@ -155,7 +152,6 @@ function SlicerDialog({ target, disabled, description, format, painted, floorWar
       {download && <Button variant="outline" onClick={() => downloadBlob(download, slicerFileName(download))}>
         Download {format} instead
       </Button>}
-      {transfer.phase === "ready" && transfer.showRating && <PrintablesRatingLink />}
       <DialogFooter className="gap-2">
         <Button variant="ghost" onClick={close}>{finished ? "Close" : "Cancel"}</Button>
         {transfer.phase === "confirm" && <Button disabled={disabled} onClick={() => void send()}>Upload and open</Button>}

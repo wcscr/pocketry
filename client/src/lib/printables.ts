@@ -1,6 +1,8 @@
 // Keep referral eligibility in this page only, including Trace → Bin navigation.
 let fromPrintables = false;
-const ratingKey = "pocketry:printables-rating-shown";
+const ratingKey = "pocketry:printables-rating";
+const snoozeMs = 30 * 24 * 60 * 60 * 1000;
+const changed = "pocketry:printables-rating-changed";
 
 /**
  * Run before mounting the router. Printables' /open redirect keeps the
@@ -27,15 +29,48 @@ export function preparePrintablesEntry(): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
-/** Called only after a successful model export. Skip if we can't remember it. */
-export function takePrintablesReminder(): boolean {
-  if (!fromPrintables) return false;
-  fromPrintables = false;
+/** A successful model export unlocks the card for Printables visits only. */
+export function recordPrintablesExport(): void {
+  if (!fromPrintables) return;
   try {
-    if (window.localStorage.getItem(ratingKey)) return false;
-    window.localStorage.setItem(ratingKey, "1");
-    return true;
+    // Never overwrite a dismissal or restart the 30-day wait on another export.
+    if (window.localStorage.getItem(ratingKey) === null) {
+      window.localStorage.setItem(ratingKey, "ready");
+    }
+  } catch {
+    return;
+  }
+  window.dispatchEvent(new Event(changed));
+}
+
+export function showPrintablesRating(): boolean {
+  if (!fromPrintables) return false;
+  try {
+    const value = window.localStorage.getItem(ratingKey);
+    return value === "ready" || (Number(value) > 0 && Number(value) <= Date.now());
   } catch {
     return false;
   }
+}
+
+/** Keep the decision even when the user closes Export or switches workspaces. */
+export function dismissPrintablesRating(choice: "later" | "never"): void {
+  try {
+    window.localStorage.setItem(ratingKey, choice === "later" ? String(Date.now() + snoozeMs) : "never");
+  } catch {
+    // Honor the dismissal for this visit if storage became unavailable.
+    fromPrintables = false;
+  }
+  window.dispatchEvent(new Event(changed));
+}
+
+/** Same-page exports and choices in other tabs both update the open panel. */
+export function subscribePrintablesRating(update: () => void): () => void {
+  if (!fromPrintables) return () => {};
+  window.addEventListener(changed, update);
+  window.addEventListener("storage", update);
+  return () => {
+    window.removeEventListener(changed, update);
+    window.removeEventListener("storage", update);
+  };
 }

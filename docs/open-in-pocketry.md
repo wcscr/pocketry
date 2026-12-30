@@ -65,10 +65,14 @@ For the app's own **Open app** button, set the registered **App URL** to
 Keep the registered URL free of fragments so model links can supply their own.
 
 Pocketry recognizes these launch tags or a Printables referrer for the current
-page. After a successful bin or fixture download or 3MF transfer to Prusa, it
-offers a link to rate Pocketry in the existing confirmation. It remembers only
-that it showed the link in this browser and skips it if local storage is blocked.
-The reminder sends no data to Printables unless the visitor follows the link.
+page. After a successful bin or fixture download or 3MF transfer to Prusa,
+a rating card appears below the model controls in **Export**. It stays there
+when you return from the slicer or reopen Export. It can also appear on later
+Printables visits. **Maybe later** hides it for 30 days. **Don't ask again**
+or following **Rate Pocketry on Printables** dismisses it in that browser
+until site data is cleared. The card stores only its status or a reminder date
+in local storage. It stays hidden when storage is blocked or you visit directly.
+The reminder sends no data to Printables unless you follow the link.
 
 ## Enable Drive links on the deployed site
 
