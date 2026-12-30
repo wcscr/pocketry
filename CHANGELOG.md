@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.50.0 — 2026-12-30
+
+- Printables app links can open a specific sample. After exporting a model, visitors from Printables can rate Pocketry in Export, postpone the reminder for 30 days, or dismiss it.
+
 ## 1.49.6 — 2026-12-23
 
 - Retired the experimental **Correct** brushes in Trace. Use **Edit outline** to adjust points. Older drafts keep their outlines and undo history.

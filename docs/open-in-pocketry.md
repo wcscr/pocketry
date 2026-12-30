@@ -44,6 +44,36 @@ edit and save the copy through the usual controls.
 the library URL can fetch the whole library JSON and all its projects. To share
 only one design, export and host a standalone project file instead.
 
+## Printables model listings
+
+For a bundled sample, append `#printables=` and its slug to the Printables
+app launch URL. For example, these links select the same editable copy.
+
+```text
+https://www.printables.com/app/kR9b4Zp-pocketry-gridfinity-bins-from-tool-photos/open#printables=wolfbox-mf70-airduster-kit
+https://pocketry.xyz/bin?sample=pocketry-sample-wolfbox-mf70-airduster-kit
+```
+
+Use the part of the sample ID after `pocketry-sample-`. The fragment accepts
+only lowercase letters, digits and single separating hyphens. Omit the design
+by ending the launch link with `#printables`. Keep direct links as a fallback.
+The Printables redirect preserved fragments in Chrome during testing, but
+this behavior could change. Test a listing before updating others.
+
+For the app's own **Open app** button, set the registered **App URL** to
+`https://pocketry.xyz/?from=printables`. The button can hide the referrer.
+Keep the registered URL free of fragments so model links can supply their own.
+
+Pocketry recognizes these launch tags or a Printables referrer for the current
+page. After a successful bin or fixture download or 3MF transfer to Prusa,
+a rating card appears below the model controls in **Export**. It stays there
+when you return from the slicer or reopen Export. It can also appear on later
+Printables visits. **Maybe later** hides it for 30 days. **Don't ask again**
+or following **Rate Pocketry on Printables** dismisses it in that browser
+until site data is cleared. The card stores only its status or a reminder date
+in local storage. It stays hidden when storage is blocked or you visit directly.
+The reminder sends no data to Printables unless you follow the link.
+
 ## Enable Drive links on the deployed site
 
 Enable the Google Drive API in your Google Cloud project and create a standard

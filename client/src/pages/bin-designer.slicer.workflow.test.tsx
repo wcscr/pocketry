@@ -6,6 +6,7 @@ import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseCutoutPlacement } from "@shared/gridfinity/cutout";
 import { downloadBlob } from "@/lib/download";
+import { preparePrintablesEntry } from "@/lib/printables";
 import { uploadToPrusa } from "@/lib/export/prusa-import";
 import { loadProjectDoc } from "@/lib/project/persist";
 
@@ -40,6 +41,65 @@ afterEach(() => {
   vi.restoreAllMocks();
   upload.mockReset();
   window.history.replaceState(null, "", originalUrl);
+  preparePrintablesEntry();
+});
+
+it("keeps the Printables card in Export after a successful transfer until dismissed", async () => {
+  window.history.replaceState(null, "", "/bin?from=printables");
+  preparePrintablesEntry();
+  binGeometryMock.buildOnce.mockResolvedValue({ mesh, materialMeshes: { body: mesh, stackingRim: mesh } });
+  const launch = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  upload.mockRejectedValueOnce(new Error("Transfer failed")).mockResolvedValue(web);
+  const { container } = renderPage();
+  await flushHydration();
+  openSettingsSection(container, "export");
+  const rating = () => container.querySelector('#bin-settings-export a[href$="/comments"]');
+  for (const [attempt, show] of [false, true, false].entries()) {
+    await click("Print with EasyPrint");
+    expect(rating()).toBeNull();
+    await click("Upload and open");
+    expect(upload).toHaveBeenCalledTimes(attempt + 1);
+    expect(document.querySelector('[role="dialog"] a[href$="/comments"]')).toBeNull();
+    await click("Close");
+    expect(rating() !== null).toBe(show);
+    if (show) {
+      await click("Don't ask again");
+      expect(rating()).toBeNull();
+    }
+  }
+  expect(launch).toHaveBeenCalledTimes(2);
+});
+
+it.each(["Maybe later", "Rate Pocketry"] as const)("keeps a card after STL download until %s", async choice => {
+  window.history.replaceState(null, "", "/bin?from=printables");
+  preparePrintablesEntry();
+  binGeometryMock.buildOnce.mockRejectedValueOnce(new Error("Build failed")).mockResolvedValue({ mesh });
+  const { container } = renderPage();
+  await flushHydration();
+  openSettingsSection(container, "export");
+  const rating = () => container.querySelector<HTMLAnchorElement>('#bin-settings-export a[href$="/comments"]');
+  async function download() {
+    await click("Save STL");
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-export"]')!.click());
+  }
+  expect(rating()).toBeNull();
+  await download();
+  expect(rating()).toBeNull();
+  await download();
+  expect(downloadBlob).toHaveBeenCalledOnce();
+  expect(rating()?.href).toBe("https://www.printables.com/app/kR9b4Zp-pocketry-gridfinity-bins-from-tool-photos/comments");
+  expect(rating()?.target).toBe("_blank");
+  expect(rating()?.rel).toBe("noopener noreferrer");
+  await download();
+  expect(container.querySelectorAll('[aria-label="Rate Pocketry"]')).toHaveLength(1);
+  if (choice === "Maybe later") await click(choice);
+  else {
+    rating()!.addEventListener("click", event => event.preventDefault());
+    await act(async () => rating()!.click());
+  }
+  expect(rating()).toBeNull();
+  await download();
+  expect(rating()).toBeNull();
 });
 
 it.each([
