@@ -7,6 +7,8 @@ The original black and copper organizer has a standard stacking lip and a channe
 | Flat | [Open in Pocketry](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3-v1-flat) | [Project](horl-3-v1-flat.pocketry.json) · [3MF](horl-3-v1-flat.3mf) | Printed at 0.16 mm and fit-tested with a HORL 3 |
 | Gridfinity | [Open in Pocketry](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3-v1-gridfinity) | [Project](horl-3-v1-gridfinity.pocketry.json) · [3MF](horl-3-v1-gridfinity.3mf) · [Layout](gridfinity-layout.svg) | Unprinted |
 
+[HORL 3 Walnut rolling knife sharpener on Amazon](https://link.amazon/B0ckrkGW9) (paid link). As an Amazon Associate I earn from qualifying purchases.
+
 ![Printed flat-base V1 with the sharpener and accessories in place](photos/printed-bin.jpg)
 
 ## Fit and printing
