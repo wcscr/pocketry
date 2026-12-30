@@ -16,7 +16,8 @@ A queued response does not prove final inbox arrival.
 Pocketry attaches the original when it fits the 5 MiB limit. That attachment
 includes embedded metadata such as location if present. For larger photos,
 Pocketry resizes and compresses a copy on your device before sending it. The copy
-omits the original embedded metadata. The source stays in your trace. The form
+omits the original embedded metadata. In both cases, the separate tracing details
+include the original filename without its extension. The source stays in your trace. The form
 accepts up to 1 MiB of tracing details, and the app does not store a report on its server.
 
 If you self-host Pocketry, email issues or recommendations to the same address.

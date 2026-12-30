@@ -48,6 +48,7 @@ it("shows a button before calibration, warns about the photo, and sends nothing 
   await click("Report tracing problem");
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).toContain("Sending shares your original photo");
+  expect(document.querySelector('form a[href="/about#privacy"]')?.getAttribute("target")).toBe("_blank");
   expect(dialog.querySelector("img")?.getAttribute("src")).toBe(png);
   expect(dialog.querySelector('input[type="email"]')).not.toBeNull();
   await vi.waitFor(() => expect(button("Complete spam check")).toBeTruthy());
@@ -106,6 +107,7 @@ it("offers the maintainer's email when a self-hosted installation lacks the form
 
 it("submits the captured original photo and optional email after the explicit send click", async () => {
   await loadPhoto(); await click("Report tracing problem");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("original filename without its extension");
   const snapshot = trace;
   const attempt = log.start("teed", "teed", { width: 800, height: 600 });
   attempt.record("model-verified");
@@ -123,6 +125,7 @@ it("submits the captured original photo and optional email after the explicit se
   const body = JSON.parse(String(post[1]?.body));
   expect(body.photo).toEqual({ type: "image/png", content: png.split(",")[1] });
   expect(body.replyEmail).toBe("visitor@example.com");
+  expect(JSON.parse(body.details).photo).toMatchObject({ file: "original-photo.png", name: "My tool" });
   expect(JSON.parse(body.details)).toMatchObject({ description: "Missing tip", trace: {
     sensitivity: snapshot.sensitivity,
     detectionAttempts: [{ model: "verified", stage: "inference", outcome: "timed-out", error: { code: "processing-timeout" } }],
@@ -145,6 +148,7 @@ it("discloses resizing and submits a smaller attachment without changing the tra
 
   await loadPhoto(oversized); await click("Report tracing problem");
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("omits the original embedded metadata");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("original filename without its extension");
   expect(toBlob).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(button("Complete spam check")).toBeTruthy());
   await click("Complete spam check");
@@ -158,7 +162,7 @@ it("discloses resizing and submits a smaller attachment without changing the tra
   const post = fetchMock.mock.calls.find(([url]) => url === "/api/trace-report")!;
   const body = JSON.parse(String(post[1]?.body));
   expect(body.photo).toEqual({ type: "image/png", content: png.split(",")[1] });
-  expect(JSON.parse(body.details).photo).toMatchObject({ file: "report-photo.png", attachmentSize: { width: 1920, height: 1440 } });
+  expect(JSON.parse(body.details).photo).toMatchObject({ file: "report-photo.png", name: "My tool", attachmentSize: { width: 1920, height: 1440 } });
   expect(trace.imageUrl === oversized).toBe(true);
 });
 

@@ -23,6 +23,7 @@ Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu St
 [Issues and roadmap](https://github.com/wcscr/pocketry/issues) ·
 [View the source](https://github.com/wcscr/pocketry) ·
 [Version history](CHANGELOG.md) ·
+[Privacy policy](https://pocketry.xyz/about#privacy) ·
 [Read the license](LICENSE) ·
 [Read third-party notices](NOTICE)
 

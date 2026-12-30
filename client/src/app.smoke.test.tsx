@@ -226,6 +226,25 @@ describe("App", () => {
     expect(container.querySelector('header a[href="https://github.com/wcscr/pocketry"]')).toBeNull();
   });
 
+  it("opens the privacy section directly on a first visit without an entry dialog", () => {
+    localStorage.removeItem("pocketry:welcome:1.1.1");
+    window.history.replaceState(null, "", "/about#privacy");
+    renderApp();
+    const policy = container.querySelector('section[aria-labelledby="privacy"]');
+    expect(container.querySelector('section[aria-labelledby="related-projects-heading"]')?.nextElementSibling).toBe(policy);
+    const heading = policy?.querySelector("h2#privacy");
+    expect(heading?.textContent).toBe("Privacy policy");
+    expect(document.activeElement).toBe(heading);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(policy?.textContent).toContain("browser storage");
+    expect(policy?.textContent).toContain("Cloudflare Web Analytics");
+    expect(policy?.textContent).toContain("Send photo report");
+    expect(policy?.textContent).toContain("location metadata");
+    expect(policy?.textContent).toContain("original filename without its extension");
+    expect(policy?.textContent).toContain("paid links");
+    expect(policy?.querySelector('a[href="mailto:pocketryapp@gmail.com"]')).not.toBeNull();
+  });
+
   it("links to a scrollable About page with legal notices and related tools", () => {
     renderApp();
     const about = container.querySelector<HTMLAnchorElement>(
@@ -241,6 +260,8 @@ describe("App", () => {
 
     expect(window.location.pathname).toBe("/about");
     expect(container.textContent).toContain("About Pocketry");
+    expect(container.querySelector('main a[href="#privacy"]')?.textContent).toBe("Privacy policy");
+    expect(document.activeElement).not.toBe(container.querySelector("h2#privacy"));
     expect(container.querySelector('main a[href="https://github.com/wcscr/pocketry"]')?.textContent).toContain("View source on GitHub");
     expect(container.textContent).toContain(
       "Pocketry began in March 2025 as ToolTrace SVG Generator and was renamed in August 2026.",
