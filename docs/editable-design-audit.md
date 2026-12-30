@@ -8,6 +8,24 @@ A person starting in the public editor must be able to create every feature of a
 4. Record the tested version, file SHA-256, controls, output size, named check and decision in [the audit inventory](../samples/editor-audit.json). Keep workflow evidence for each check. The sample test flags missing or changed files. A passing test checks inventory integrity only.
 5. Hold any new or revised design with a gap or an unverified feature. Make the input available with permission, add a public control, or revise the design using supported features. Retest on the public build before release. Existing downloads stay intact. Human review is a separate publishing step.
 
+## HORL 3 V1
+
+**horl-3-v1** covers both black and copper bases. On December 30, 2026,
+the public 1.51.0 editor imported each project in a clean browser with
+experimental features off. Both showed the border and artwork notice.
+Each retained its settings, materials, shapes, placements, finger access,
+artwork and intentional overlaps after a height edit, undo and reload.
+The STL triangles matched the local export. Comparing the solids with
+the original V1 exports gave less than 0.000001 mm³ difference for each.
+PrusaSlicer reported all eight parts of each new 3MF as manifold.
+
+From a blank solid bin on the public build, enable experimental features,
+turn on the recessed border, then use **Layout → Add → SVG logo** for both
+[supplied outlines](../samples/horl-3-v1/). Both appeared in the reusable
+artwork library. Use the guide floor as the signature target. The remaining
+pocket and label controls are shared with V2. Only the original flat base
+has been printed and fit-tested.
+
 ## HORL 3 V2 candidate
 
 **horl-3-v2** uses the local 1.51.0 build. The sample includes the original

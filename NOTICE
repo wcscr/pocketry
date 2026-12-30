@@ -245,7 +245,14 @@ twin-bevel artwork, and a Pocketry 3MF export. It uses the bundled Helvetiker
 lettering. HORL identifies the compatible sharpener. No manufacturer logo,
 manufacturer CAD or third-party organizer model is included.
 
-These sample assets are distributed under Pocketry's AGPL-3.0-only licence.
+The HORL 3 V1 flat and Gridfinity organizer files and photos in
+samples/horl-3-v1 and both V1 projects in the library backup retain
+CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+Design by Will Cobb for Pocketry.xyz with AI assistance. The original
+signature and emblem were converted to editable artwork and the models
+exported again in Pocketry. See samples/horl-3-v1/README.md.
+
+The other sample assets use Pocketry's AGPL-3.0-only licence.
 Product names and marks retain their respective ownership.
 
 ================================================================================
