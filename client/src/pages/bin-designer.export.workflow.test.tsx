@@ -21,6 +21,56 @@ import { strFromU8, unzipSync } from "fflate";
 
 describe("BinDesignerPage", () => {
 
+  it("shares only intentional pairs through an editable backup and lets recipients unmark them", async () => {
+    const shapes = ["a", "b", "c"].map(id => rectangularShape(id, "Pocket " + id));
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
+      ...EMPTY_PROJECT, shapes, spec: parseBinSpec({ gridX: 7, gridY: 2, heightUnits: 6, fill: "solid" }),
+      cutouts: shapes.map(({ id }, index) => parseCutoutPlacement({ id, shapeId: id, position: { x: index * 2, y: 0 } })),
+    });
+    const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find(item => item.textContent?.trim() === text)!;
+    const expand = (host: ParentNode) => React.act(() => host.querySelector<HTMLButtonElement>('[aria-controls="canvas-warning-list"]')!.click());
+    const source = renderPage({ experimental: false });
+    await flushHydration();
+    expand(source.container);
+    const panel = source.container.querySelector('[data-testid="canvas-warnings"]')!;
+    React.act(() => panel.querySelector<HTMLButtonElement>('[aria-label^="Hide warning: 14"],[aria-label^="Hide warning: 7"]')!.click());
+    React.act(() => button(panel, "Hide all").click());
+    React.act(() => button(panel, "Save 3 hidden overlaps as intentional").click());
+    expect(panel.textContent).toContain("Intentional overlaps (3)");
+    expect(panel.textContent).toContain("1 hidden");
+    openSettingsSection(source.container, "export");
+    React.act(() => source.container.querySelector<HTMLButtonElement>('[data-testid="button-export-current-project-backup"]')!.click());
+    const [blob] = vi.mocked(downloadBlob).mock.lastCall!;
+    const json = await new Promise<string>(resolve => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.readAsText(blob); });
+    const saved = parseProjectDoc(JSON.parse(json))!;
+    expect(saved.intentionalOverlaps).toHaveLength(3);
+    source.unmount();
+    localStorage.clear();
+    sessionStorage.clear();
+
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(saved);
+    binGeometryMock.validationIssues = [
+      { code: "tilted-pocket-overlap", cutoutIds: ["b", "a"], severity: "warning", message: "Same pair in 3D" },
+      { code: "thin-material", cutoutIds: ["a", "b"], severity: "warning", message: "Thin wall" },
+    ];
+    const recipient = renderPage({ experimental: false });
+    await flushHydration();
+    expand(recipient.container);
+    const warnings = recipient.container.querySelector('[data-testid="canvas-warnings"]')!;
+    expect(warnings.textContent).toContain("2 warnings");
+    expect(warnings.textContent).toContain("print bed");
+    expect(warnings.textContent).toContain("Thin wall");
+    expect(warnings.textContent).not.toContain("Same pair in 3D");
+    React.act(() => button(warnings, "Intentional overlaps (3)").click());
+    React.act(() => warnings.querySelector<HTMLButtonElement>('[aria-label^="Unmark intentional overlap:"]')!.click());
+    expect(warnings.textContent).toContain("Intentional overlaps (2)");
+    React.act(() => button(warnings, "Unmark all").click());
+    expect(warnings.textContent).not.toContain("Intentional overlaps (");
+    React.act(() => button(warnings, "Save all 4 as intentional").click());
+    expect(warnings.textContent).toContain("Intentional overlaps (3)");
+    recipient.unmount();
+  });
+
   it.each([
     { layout: "standard", mobile: false, named: false }, { layout: "workflow", mobile: false, named: true },
     { layout: "standard", mobile: true, named: true }, { layout: "workflow", mobile: true, named: true },

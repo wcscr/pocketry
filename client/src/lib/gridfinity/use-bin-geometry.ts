@@ -71,6 +71,7 @@ export interface BinGeometryState {
   installedSnapLabelGeometry: BufferGeometry | null;
   installedSnapLabelTextGeometry: BufferGeometry | null;
   /** Independent label meshes, owned and disposed by this hook. */
+  artworkMetrics?: BuildBinResult["artworkMetrics"];
   textGeometries: { label: SurfaceText; geometry: BufferGeometry }[];
   /** True when the preview contains a pocket-floor or hollow-bin floor color volume. */
   hasPocketFloor: boolean;
@@ -100,6 +101,7 @@ export interface BinGeometryState {
   buildOnce: (
     quality: BuildQuality,
     options?: {
+      omitArtworkIds?: readonly string[];
       pocketFloorMaterialThicknessMm?: number;
       stackingRimMaterialThicknessMm?: number;
       raisedTopThicknessMm?: number;
@@ -189,6 +191,7 @@ export function useBinGeometry(
   const [stackingRimGeometry, setStackingRimGeometry] =
     useState<BufferGeometry | null>(null);
   const [hasPocketFloor, setHasPocketFloor] = useState(false);
+  const [artworkMetrics, setArtworkMetrics] = useState<BuildBinResult["artworkMetrics"]>();
   const [textGeometries, setTextGeometries] = useState<BinGeometryState["textGeometries"]>([]);
   const [hasStackingRim, setHasStackingRim] = useState(false);
   const [builtSpec, setBuiltSpec] = useState<BinSpec | null>(null);
@@ -381,6 +384,7 @@ export function useBinGeometry(
       setGeometry(next);
       setPocketFloorGeometry(nextPocketFloor);
       setStackingRimGeometry(nextStackingRim);
+      setArtworkMetrics(result.artworkMetrics);
       setTextGeometries(nextTexts);
       setHasPocketFloor(nextPocketFloor !== null);
       setHasStackingRim(nextStackingRim !== null);
@@ -433,6 +437,7 @@ export function useBinGeometry(
       setLabelBackgroundGeometry(null);
       setInstalledSnapLabelGeometry(null);
       setInstalledSnapLabelTextGeometry(null);
+      setArtworkMetrics(undefined);
       setTextGeometries([]);
       setHasPocketFloor(false);
       setHasStackingRim(false);
@@ -575,6 +580,7 @@ export function useBinGeometry(
     (
       exportQuality: BuildQuality,
       options: {
+        omitArtworkIds?: readonly string[];
         pocketFloorMaterialThicknessMm?: number;
         stackingRimMaterialThicknessMm?: number;
         raisedTopThicknessMm?: number;
@@ -586,7 +592,7 @@ export function useBinGeometry(
       } = {},
     ): Promise<BuildBinResult> => {
       const request: BuildBinRequest = {
-        spec: withoutFontSources(spec),
+        spec: withoutFontSources(options.omitArtworkIds?.length ? {...spec, surfaceTexts:spec.surfaceTexts.filter(l => !options.omitArtworkIds!.includes(l.id))} : spec),
         quality: exportQuality,
         exportTopology: true,
         layout:
@@ -674,6 +680,7 @@ export function useBinGeometry(
 
   return {
     geometry,
+    artworkMetrics,
     textGeometries,
     pocketFloorGeometry,
     stackingRimGeometry,

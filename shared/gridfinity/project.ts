@@ -1,3 +1,4 @@
+import { intentionalOverlapsSchema, livePocketPairs } from "./intentional-overlaps";
 import { withinImportLimits } from "./import-limits";
 import { sameJsonData } from "../json-data-equal";
 import { withFontSourceValidationCache } from "./local-font";
@@ -114,10 +115,12 @@ export { serializeProjectDoc };
  * Version 69 adds refined side-entry magnet settings.
  * Version 70 supports the designedWith application stamp in portable backups.
  * Version 71 adds recessed borders, depth matching and independent accent colors.
+ * Version 72 adds portable artwork, pocket anchors, engraving and per-item color.
+ * Version 73 records intentional overlaps between specific pocket placements.
  * A preview curve branch also used version 60; its optional curves are retained.
  */
 
-export const PROJECT_SCHEMA_VERSION = 71 as const;
+export const PROJECT_SCHEMA_VERSION = 73 as const;
 
 const projectFields = {
   shapes: z.array(tracedShapeSchema),
@@ -189,6 +192,7 @@ const validatedProjectDocSchema = version16ProjectSchema.extend({
   }).optional(),
   /** Absent in older designs; the editor applies DEFAULT_BIN_MATERIALS. */
   materials: binMaterialsSchema.optional(),
+  intentionalOverlaps: intentionalOverlapsSchema.optional(),
   transformOrigins: transformOriginsSchema.optional(),
   history: binHistorySchema.optional(),
 }).superRefine((project, ctx) => {
@@ -216,6 +220,10 @@ export const projectDocSchema = z.unknown().transform((input, ctx) => withFontSo
   if (result.success) {
     // File provenance is not an edit or part of the project's identity.
     const { designedWith: _application, ...doc } = result.data;
+    if (doc.intentionalOverlaps) {
+      doc.intentionalOverlaps = livePocketPairs(doc.intentionalOverlaps, doc.cutouts);
+      if (!doc.intentionalOverlaps.length) delete doc.intentionalOverlaps;
+    }
     return doc;
   }
   for (const issue of result.error.issues) ctx.addIssue({ ...issue });
@@ -452,7 +460,7 @@ function parseProjectInput(input: unknown): ProjectDoc | null {
     input = expandProjectFontSources(input);
   }
   if (input && typeof input === "object" && !Array.isArray(input)
-      && [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70].includes((input as Record<string, unknown>).schemaVersion as number)) {
+      && [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72].includes((input as Record<string, unknown>).schemaVersion as number)) {
     // Strict current schemas still reject unsupported data from version-27 prototypes.
     const legacy = input as Record<string, unknown>;
     const cleaned = legacy.schemaVersion === 37 ? removePreviewPegDensity(legacy) : legacy;

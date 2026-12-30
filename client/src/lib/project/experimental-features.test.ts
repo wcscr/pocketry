@@ -110,3 +110,18 @@ it.each(["pocket", "finger"] as const)("detects grouped %s objects in the design
     { label: "Grouped", doc: grouped }, { label: "Removed", doc: ordinary },
   ] } })).toBe(true);
 });
+
+it.each([
+  { style: "deboss" }, { pocket: { id: "pocket", section: 0, upright: false } },
+  { ink: "surface" }, { ink: "#ccbbaa" },
+  { text: "", widthMm: 4, artwork: { name: "Mark", data: JSON.stringify([
+    { outer: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 0, y: 5 }], holes: [] },
+  ]) } },
+])("recognizes experimental artwork in the design and history: %j", fields => {
+  const label = surfaceTextSchema.parse({ id: "mark", text: "Name", position: { x: 0, y: 0 }, ...fields });
+  const doc = { ...ordinary, spec: { ...ordinary.spec, surfaceTexts: [label] } };
+  expect(projectUsesExperimentalFeatures(doc)).toBe(true);
+  expect(projectUsesExperimentalFeatures({ ...ordinary, history: { index: 1, stack: [
+    { label: "Mark", doc }, { label: "Removed", doc: ordinary },
+  ] } })).toBe(true);
+});

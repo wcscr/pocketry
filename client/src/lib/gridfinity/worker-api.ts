@@ -102,6 +102,7 @@ export interface BuildBinResult {
   /** Bin without text for multipart 3MF or preview without color partitions. */
   bodyMesh?: MeshData;
   /** One independent mesh and identifying label per text part. */
+  artworkMetrics?: { id: string; z: number; remainingMm?: number }[];
   textMeshes?: { label: SurfaceText; z: number; mesh: MeshData }[];
   /** Separately printable snap labels, arranged flat beside one another. */
   snapLabelMeshes?: { text: string; tabKey?: string; mesh: MeshData; textMesh?: MeshData }[];

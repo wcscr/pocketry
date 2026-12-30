@@ -76,3 +76,38 @@ describe("Recessed border", () => {
     await expect(build()).rejects.toThrow(/raised surface/);
   });
 });
+
+it("seats the inset skirt below the finish without crossing the bin or its color masks", async () => {
+  const { withKernel } = await import("@/lib/manifold/runtime");
+  const { buildBin } = await import("./bin");
+  const { buildInsetLid } = await import("./inset-lid");
+  const { extractPrintableMeshData } = await import("@/lib/mesh/mesh-data");
+  const doc = recessedExample();
+  doc.cutouts = [];
+  doc.spec = parseBinSpec({ ...doc.spec, lip: "none", flatBottom: true,
+    recessedBorder: { ...doc.spec.recessedBorder!, edgeWidthMm: 4, depthMm: 5,
+      lid: { headroomMm: 29, clearanceMm: 0.35 } } });
+  const result = await getHandler()(prepareModelExport(doc, "3mf-multicolor").buildRequest, context());
+  const parts = Object.values(result.value.materialMeshes!);
+  for (const part of parts) expect(nonManifoldEdgeCount(part)).toBe(0);
+  expect(parts.reduce((total, part) => total + printableMeshVolume(part), 0))
+    .toBeCloseTo(printableMeshVolume(result.value.mesh), 1);
+  const sheet = await getSurfaceFitCheckHandler()({ spec: doc.spec, layout: doc, quality: EXPORT_QUALITY,
+    thicknessMm: 0.6, style: "full" }, context());
+  expect(sheet.value.pieceCount).toBe(2);
+  await withKernel(kernel => {
+    const bin = buildBin(kernel, doc.spec, EXPORT_QUALITY).solid;
+    const { arena } = kernel;
+    const rim = arena.track(bin.slice(27.99));
+    const widths = rim.toPolygons().map(r => Math.max(...r.map(([x]) => x))).sort((a,b) => b-a);
+    expect(widths.map(x => Math.round(x * 100) / 100)).toEqual([41.75, 37.75, 32.75]);
+    for (const strip of [true, false]) {
+      const lid = buildInsetLid(kernel, doc.spec, strip);
+      expect(nonManifoldEdgeCount(extractPrintableMeshData(kernel, lid))).toBe(0);
+      expect(lid.boundingBox().max[2]).toBeCloseTo(36);
+      const placed = arena.track(arena.track(lid.rotate([180, 0, 0])).translate([0, 0, 59]));
+      expect(arena.track(placed.intersect(bin)).volume()).toBeCloseTo(0, 5);
+      expect(arena.track(arena.track(placed.translate([0, 0, -0.1])).intersect(bin)).volume()).toBeGreaterThan(1);
+    }
+  });
+});

@@ -1,3 +1,6 @@
+import type { BinLayout, BuildQuality } from "./bin";
+import { artworkFloor } from "./artwork-floor";
+import { artworkOutline } from "@shared/gridfinity/artwork";
 import type { CrossSection, Manifold } from "manifold-3d";
 import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
 import sans from "three/examples/fonts/droid/droid_sans_regular.typeface.json";
@@ -85,6 +88,14 @@ export function placeSurfaceTextOnTab(spec: BinSpec, label: SurfaceText, targetK
 
 /** Same outlines serve the layout and Manifold extrusion; never silently replace glyphs. */
 function wordingOutline(label: SurfaceText): { outline: Outline; leadingSpaceMm: number } {
+  if (label.artwork) {
+    const source = artworkOutline(label.artwork.data);
+    const bounds = outlineBounds(source)!;
+    const k = label.widthMm! / (bounds.maxX - bounds.minX);
+    if (!Number.isFinite(k) || (bounds.maxY - bounds.minY) * k > 672) throw new Error("Invalid logo dimensions.");
+    const scale = (ring: Ring) => ring.map(p => ({x:(p.x-bounds.minX)*k,y:(p.y-bounds.minY)*k}));
+    return { outline:normalizeOutline(source.map(s => ({outer:scale(s.outer),holes:s.holes.map(scale)}))), leadingSpaceMm:0 };
+  }
   if (label.symbol && !label.text.trim()) return { outline: [], leadingSpaceMm: 0 };
   const selectedFont = label.font;
   const font = typeof selectedFont === "string" ? fonts[selectedFont] : loader.parse({
@@ -151,7 +162,7 @@ export function surfaceTextOutline(label: SurfaceText): Outline {
   return outline.map(shape => ({ outer: transform(shape.outer), holes: shape.holes.map(transform) }));
 }
 
-export interface SurfaceTextPart { label: SurfaceText; solid: Manifold; z: number }
+export interface SurfaceTextPart { label: SurfaceText; solid: Manifold; z: number; remainingMm?: number }
 
 /** Code for a label that cannot be built where it is; the rest of the bin still builds. */
 export const SURFACE_TEXT_ISSUE_CODE = "surface-text-placement";
@@ -166,12 +177,12 @@ export const SURFACE_TEXT_ISSUE_CODES: ReadonlySet<string> = new Set([SURFACE_TE
  * instead of failing the whole build: the preview keeps showing the bin, and
  * export stays blocked because error issues block every printable export.
  */
-export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold): { parts: SurfaceTextPart[]; issues: ValidationIssue[] } {
+export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold, layout?: BinLayout | null, quality?: BuildQuality): { parts: SurfaceTextPart[]; issues: ValidationIssue[] } {
   const { arena, CrossSection } = kernel;
   const supports = new Map<number, ReturnType<typeof body.slice>>();
   const labels = spec.surfaceTexts;
   const tabsAvailable = !labels.some(label => surfaceTextSurface(spec, label) === "label-tab") || labelTabSurfaces(spec).length > 0;
-  const occupied: { label: SurfaceText; solid: Manifold; section: CrossSection; z: number }[] = [];
+  const occupied: { label: SurfaceText; solid: Manifold; cap: Manifold; z: number }[] = [];
   const parts: SurfaceTextPart[] = [];
   const issues: ValidationIssue[] = [];
   const report = (label: SurfaceText, message: string) => {
@@ -179,9 +190,9 @@ export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold)
   };
   const needsTab: SurfaceText[] = [];
   for (const label of labels) {
-    const z = surfaceTextZ(spec, label);
+    let z = surfaceTextZ(spec, label);
     const onTab = surfaceTextSurface(spec, label) === "label-tab";
-    if (onTab && !tabsAvailable) {
+    if (onTab && !label.pocket && !tabsAvailable) {
       needsTab.push(label);
       continue;
     }
@@ -190,36 +201,79 @@ export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold)
       continue;
     }
     try {
-      let support = supports.get(z);
-      if (!support) {
-        support = arena.track(body.slice(z - 0.00001));
-        supports.set(z, support);
-      }
-      const rings = surfaceTextOutline(label).flatMap(shape => [shape.outer, ...shape.holes]);
+      if (label.pocket && !quality) throw new Error("Rebuild the pocket before placing artwork.");
+      const seat = label.pocket && quality ? artworkFloor(kernel, spec, layout ?? null, quality, label, body) : null;
+      if (seat) z = seat.z;
+      const work = seat?.body ?? body;
+      const level = seat ? 0 : z;
+      const local = seat ? { ...label, position: {x:0,y:0} } : label;
+      const rings = surfaceTextOutline(local).flatMap(shape => [shape.outer, ...shape.holes]);
       const section = arena.track(new CrossSection(rings.map(ring => ring.map(p => [p.x, p.y] as [number, number])), "NonZero"));
-      const unsupported = arena.track(section.subtract(support));
-      if (unsupported.area() > 0.001) {
-        report(label, onTab
-          ? `Text “${surfaceTextName(label)}” must fit on a label tab, clear of openings. Move it onto a tab in Layout or reduce its size.`
+      let support = seat ? undefined : supports.get(z);
+      if (!support) {
+        support = arena.track(work.slice(level - 0.00001));
+        if (!seat) supports.set(z, support);
+      }
+      const exposed = seat || label.style === "deboss" || label.artwork
+        ? arena.track(support.subtract(arena.track(work.slice(level+0.00001)))) : support;
+      const usable = seat ? arena.track(exposed.intersect(seat.area)) : exposed;
+      if (arena.track(section.subtract(usable)).area() > 0.001) {
+        report(label, seat ? "Artwork must fit on the selected pocket floor. Recenter, resize or move it."
+          : onTab ? `Text “${surfaceTextName(label)}” must fit on a label tab, clear of openings. Move it onto a tab in Layout or reduce its size.`
           : `Text “${surfaceTextName(label)}” must fit on the flat surface, clear of pockets and openings. Move it or reduce its size.`);
+        // Offer only a shape that fits at this anchor. Shrinking cannot
+        // repair a position over an opening, so allow retargeting instead.
+        if (!onTab && !label.symbol) {
+          const size = label.widthMm ?? label.sizeMm;
+          for (let k = 0.95; k * size >= (label.artwork ? 0.2 : 2); k *= 0.85) {
+            const [x,y] = [local.position.x,local.position.y];
+            const candidate = arena.track(arena.track(section.scale(k)).translate([x*(1-k),y*(1-k)]));
+            if (arena.track(candidate.subtract(usable)).area() <= 0.00001) {
+              issues[issues.length-1].artworkFitScale = k;
+              break;
+            }
+          }
+        }
         continue;
       }
-      const inset = label.style === "inset";
-      const prism = arena.track(arena.track(section.extrude(label.heightMm)).translate([0, 0, inset ? z - label.heightMm : z]));
+      const inset = label.style === "inset", deboss = label.style === "deboss";
+      const down = inset || deboss;
+      const extrude = (height:number, base:number) => arena.track(arena.track(section.extrude(height)).translate([0,0,base]));
+      const localPrism = extrude(label.heightMm, level - (down ? label.heightMm : 0));
+      const prism = seat ? seat.world(localPrism) : localPrism;
       const bodyOverlap = arena.track(prism.intersect(body));
-      if (inset && prism.volume() - bodyOverlap.volume() > 0.001) {
-        report(label, `Inset text “${surfaceTextName(label)}” exceeds the material below it. Reduce the inset depth or move it.`);
+      if (down && prism.volume() - bodyOverlap.volume() > 0.00001) {
+        report(label, deboss ? "Engraving breaks through the surface. Reduce the depth or move it."
+          : `Inset text “${surfaceTextName(label)}” exceeds the material below it. Reduce the inset depth or move it.`);
         continue;
       }
-      if ((!inset && bodyOverlap.volume() > 0.001) ||
+      const warning = (code:string, message:string, remainingMm?:number) =>
+        issues.push({code, message, severity:"warning", surfaceTextIds:[label.id], remainingMm});
+      let remainingMm: number | undefined;
+      if (deboss) {
+        // Find the first void anywhere below the ink, including screw and magnet holes.
+        const bottom = work.boundingBox().min[2] - 1;
+        const voids = arena.track(extrude(level-bottom-0.0001,bottom).subtract(work));
+        const left = level - voids.boundingBox().max[2] - label.heightMm;
+        if (!Number.isFinite(left) || left <= 0.00001) {
+          report(label, "Engraving breaks through the surface. Reduce the depth or move it.");
+          continue;
+        }
+        remainingMm = left;
+        if (left < 1.2 - 0.00001) warning("artwork-thin-floor",
+          `“${surfaceTextName(label)}” leaves only ${left.toFixed(2)} mm below the engraving. Aim for 1.2 mm.`, left);
+      } else if (seat && !inset) {
+        warning("artwork-seating", `“${surfaceTextName(label)}” rises ${label.heightMm} mm above the pocket floor and may interfere with seating. Choose Deboss or Inset for a flat seat.`);
+      }
+      if ((!down && bodyOverlap.volume() > 0.001) ||
           occupied.some(other => arena.track(prism.intersect(other.solid)).volume() > 0.001 ||
-            ((inset || other.label.style === "inset") && Math.abs(z - other.z) < 1e-5 &&
-              arena.track(section.intersect(other.section)).area() > 0.001))) {
+            ((down || other.label.style === "inset" || other.label.style === "deboss") && Math.abs(z - other.z) < 1e-5 &&
+              arena.track((seat ? seat.world(extrude(0.01,0)) : extrude(0.01,z)).intersect(other.cap)).volume() > 0.00001))) {
         report(label, `Text “${surfaceTextName(label)}” overlaps another label or the bin walls. Move it or reduce its size.`);
         continue;
       }
       // Match the actual cap of a rotated/slanted tab to avoid a seam.
-      const solid = inset ? bodyOverlap : onTab
+      const solid = down ? bodyOverlap : onTab
         ? arena.track(arena.track(arena.track(section.extrude(label.heightMm + 0.001)).translate([0, 0, z - 0.001])).subtract(body))
         : prism;
       if (solid.status() !== "NoError" || solid.isEmpty()) {
@@ -228,8 +282,8 @@ export function buildSurfaceTexts(kernel: Kernel, spec: BinSpec, body: Manifold)
       }
       const printabilityIssue = surfaceTextPrintabilityIssue(label, section);
       if (printabilityIssue) issues.push(printabilityIssue);
-      occupied.push({ label, solid, section, z });
-      parts.push({ label, solid, z });
+      occupied.push({ label, solid, cap: seat ? seat.world(extrude(0.01,0)) : extrude(0.01,z), z });
+      parts.push({ label, solid, z, remainingMm });
     } catch (cause) {
       // Unsupported glyphs and empty wording throw from the outline builder.
       report(label, cause instanceof Error ? cause.message : `Could not build text “${surfaceTextName(label)}”.`);

@@ -150,7 +150,7 @@ export function createBinWorkerHandlers(
         const errors = validateLayout(spec, layout.cutouts, layout.shapesById, layout.fingerHoles).filter(issue => issue.severity === "error");
         if (errors.length) throw new Error(errors.map(issue => issue.message).join("\n"));
       }
-      const { solid, bodySolid: binSolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
+      const { solid, bodySolid: binSolid, textParts, artworkMetrics, snapLabelParts, installedSnapLabels, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
         kernel,
         spec,
         layout,
@@ -309,6 +309,7 @@ export function createBinWorkerHandlers(
           buildMs: performance.now() - started,
         },
         cutoutReports,
+        ...(artworkMetrics.length ? { artworkMetrics } : {}),
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];

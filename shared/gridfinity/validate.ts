@@ -82,6 +82,8 @@ export interface ValidationIssue {
   fingerHoleIds?: string[];
   /** Surface label(s) the issue is about, including symbol-only labels. */
   surfaceTextIds?: string[];
+  remainingMm?: number;
+  artworkFitScale?: number;
   /** A separately printable label and the control that can fix its issue. */
   snapLabel?: { index: number; control: "wording" | "socket" | "face" };
 }
@@ -587,7 +589,7 @@ function validateAgainstBin(spec: BinSpec, p: PlacedCutout): ValidationIssue[] {
     issues.push({ code: "border-overlap", severity: "warning", cutoutIds: [cutout.id],
       message: `“${label}” opens into the recessed border. Check tool support or move the pocket inward.` });
   }
-  if (wallMargin < 0) {
+  if (wallMargin < (border?.edge ?? D_WALL) - D_WALL) {
     issues.push({
       code: "wall-breach",
       severity: hasRigidPocket(cutout) ? "warning" : "error",
@@ -601,7 +603,7 @@ function validateAgainstBin(spec: BinSpec, p: PlacedCutout): ValidationIssue[] {
       cutoutIds: [cutout.id],
       message: `“${label}” is legal at depth but fouls the stacking lip's ${STACKING_LIP_DEPTH} mm overhang at the rim.`,
     });
-  } else if (wallMargin < D_DIV) {
+  } else if (wallMargin < D_DIV + ((border?.edge ?? D_WALL) - D_WALL)) {
     issues.push({
       code: "thin-material",
       severity: "warning",
@@ -738,7 +740,7 @@ function validateFingerHoleAgainstBin(
       ? ringSignedClearance(ring, interiorBoundary)
       : Math.min(...ring.map((point) => signedDistanceToInterior(point, spec)))) -
     topAllowanceMm;
-  if (wallMargin < 0) {
+  if (wallMargin < (recessedBorder(spec)?.edge ?? D_WALL) - D_WALL) {
     issues.push({
       code: "finger-hole-wall-breach",
       severity: "error",

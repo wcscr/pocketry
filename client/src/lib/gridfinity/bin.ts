@@ -209,7 +209,9 @@ export function buildBinParts(
         spec.gridPitch === "full" ? holeOptionsFromSpec(spec) : undefined,
       );
   const closes = wallSlantCloses(spec);
-  let wall = closes ? closingWallPart(kernel, spec, quality) : buildWallRing(kernel, spec, segments);
+  const edge = recessedBorder(spec)?.edge ?? D_WALL;
+  const wallSpec = edge > D_WALL ? { ...spec, fill: "none" as const, wallThicknessMm: edge } : spec;
+  let wall = closes ? closingWallPart(kernel, spec, quality) : buildWallRing(kernel, wallSpec, segments);
   const lip = spec.lip === "standard"
     ? buildStackingLip(kernel, spec, segments, quality.filletProfileStepMm)
     : null;
@@ -340,6 +342,7 @@ export function buildBinWithCutouts(
   /** Original bin and individual labels for multipart 3MF exports. */
   bodySolid: Manifold;
   textParts: SurfaceTextPart[];
+  artworkMetrics: { id: string; z: number; remainingMm?: number }[];
   snapLabelParts: SnapLabelPart[];
   installedSnapLabels: ReturnType<typeof buildSnapLabels>["installed"];
   cutoutReports: CutoutBuildReport[];
@@ -422,9 +425,13 @@ export function buildBinWithCutouts(
   }
 
   // Inset text replaces original material before any floor, tab, or rim color is clipped.
+  const { parts: marks, issues: textIssues } = spec.surfaceTexts.length
+    ? buildSurfaceTexts(kernel, spec, solid, layout, quality) : { parts: [], issues: [] };
+  const engravings = marks.filter(part => part.label.style === "deboss");
+  if (engravings.length) solid = arena.track(Manifold.difference([solid, ...engravings.map(p => p.solid)]));
   const unletteredBody = solid;
-  const { parts: textParts, issues: textIssues } = spec.surfaceTexts.length
-    ? buildSurfaceTexts(kernel, spec, unletteredBody) : { parts: [], issues: [] };
+  const artworkMetrics = marks.map(({ label, z, remainingMm }) => ({ id: label.id, z, remainingMm }));
+  const textParts = marks.filter(part => part.label.style !== "deboss");
   validationIssues.push(...textIssues);
   // Expanded labels must clear the printed bin, including raised fixed lettering.
   // Inset lettering fills existing material and leaves the same exterior.
@@ -529,7 +536,10 @@ export function buildBinWithCutouts(
     const floorZ = BASE_HEIGHT + border.lowerFill;
     const topZ = floorZ + border.depth;
     if (floorLayer) {
-      const interior = footprintInteriorSection(kernel, spec, quality.circularSegments);
+      const interior = border.flush
+        ? arena.track(footprintOuterSection(kernel, spec, quality.circularSegments)
+          .subtract(buildWallSection(kernel, spec, quality.circularSegments, border.edge)))
+        : footprintInteriorSection(kernel, spec, quality.circularSegments);
       let floor = arena.track(interior.subtract(raised));
       const matches = new Set(layout?.cutouts.filter(c => c.matchBorderDepth).map(c => c.id));
       for (const group of builtCutouts?.cutterGroups ?? []) {
@@ -593,7 +603,7 @@ export function buildBinWithCutouts(
 
   const bodySolid = solid;
   if (layout) validationIssues.push(...validateInsertionPaths(kernel, printedBody, insertionPaths, layout.cutouts, layout.shapesById, raisedParts));
-  return { parts: base.parts, solid: printedBody, bodySolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
+  return { parts: base.parts, solid: printedBody, bodySolid, textParts, artworkMetrics, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
 }
 
 /**

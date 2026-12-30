@@ -1,4 +1,5 @@
 import { binGeometryMock, experimentalSettings, selectPocket, flushHydration, openSettingsSection, renderPage, clickBinHistory } from "./bin-designer.test-support";
+import { surfaceTextSchema } from "@shared/gridfinity/surface-text";
 import { downloadBlob } from "@/lib/download";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
@@ -69,18 +70,24 @@ it.each([false, true])("asks before saving separate surface pieces and honors co
   } finally { confirm.mockRestore(); unmount(); }
 });
 
-it("offers the border only with experimental features and keeps a saved one while they are off", async () => {
+it.each([false, true])("lists a saved border and gates its controls (with artwork %s)", async withArtwork => {
   const project = recessedExample();
+  if (withArtwork) project.spec.surfaceTexts = [surfaceTextSchema.parse({
+    id: "mark", text: "P", style: "deboss", position: { x: 0, y: 0 },
+  })];
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(project);
   const { container, unmount } = renderPage({ experimental: false });
   try {
     await flushHydration();
+    const notice = () => container.querySelector('[data-testid="experimental-design-notice"]');
+    expect(notice()?.textContent).toContain(withArtwork ? "recessed border, artwork." : "recessed border.");
     openSettingsSection(container, "construction");
     expect(container.querySelector("#recessed-border")).toBeNull();
     expect(container.querySelector('[aria-label="Visible border width in millimeters"]')).toBeNull();
     expect(container.textContent).toContain("Saved recessed border: 5 mm wide, 8 mm deep.");
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].recessedBorder).toEqual(project.spec.recessedBorder);
     act(() => experimentalSettings.setEnabled(true));
+    expect(notice()).toBeNull();
     expect(container.querySelector("#recessed-border")).not.toBeNull();
     expect(container.textContent).not.toContain("Saved recessed border");
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].recessedBorder).toEqual(project.spec.recessedBorder);

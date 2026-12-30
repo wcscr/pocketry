@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+## 1.51.0 — 2026-12-30
+
+- Open the [HORL 3 sharpener organizer V2](samples/horl-3/) as an editable sample. Try the flush edge band and export a separate slip-fit lid or fit strip with experimental features enabled.
+- **Experimental:** place text and SVG logos on pocket floors, engrave artwork, choose individual colors and reuse saved logos. Saved artwork stays visible and exportable with Experimental off.
+- Save intentional overlaps with a project or hide warnings in your browser. New overlap pairs and blocking errors stay visible.
+- Pan and fit the 3D view with the same controls as Layout. Save traced pocket outlines as SVG for reuse.
+
 ## 1.50.0 — 2026-12-25
 
 - **Experimental:** give a solid bin a **Recessed border**, a channel around the storage area. Set its width and depth, extend pockets into it to leave raised tool holders, and color the raised tops and channel floor separately. Enable experimental features in **App settings** to use it.

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Copy, CopyPlus, Group, Ungroup, Link2, Pencil, Settings2, Trash2, Unlink } from "lucide-react";
 import { expandGroupSelection } from "@shared/gridfinity/object-groups";
 import { pocketName } from "@shared/gridfinity/cutout";
+import { isExperimentalArtwork } from "@/lib/project/experimental-features";
 import { surfaceTextName } from "@shared/gridfinity/surface-text";
 import { reviseTracedShape } from "@/lib/gridfinity/contour-edit";
 import { getRing, removeRing } from "@/lib/geometry/outline";
@@ -49,7 +50,8 @@ export function BinObjectMenuProvider({ children, onProperties }: {
     : target?.kind === "finger" ? "finger access" : "surface text";
   const owner = target?.kind === "hole" ? bin.cutouts.find(c => c.id === target.id) : null;
   const ownerShape = owner ? shapes.find(shape => shape.id === owner.shapeId) : null;
-  const exists = !!target && labels.has(target.id) && (target.kind !== "hole" || owner?.shapeId === target.shapeId && !!ownerShape && !!getRing(ownerShape.outlineMm, target.ref));
+  const locked = !enabled && target?.kind === "text" && bin.spec.surfaceTexts.some(label => label.id === target.id && isExperimentalArtwork(label));
+  const exists = !locked && !!target && labels.has(target.id) && (target.kind !== "hole" || owner?.shapeId === target.shapeId && !!ownerShape && !!getRing(ownerShape.outlineMm, target.ref));
   const refs = scope.filter(ref => (ref.kind === "pocket" ? bin.cutouts : bin.fingerHoles).some(item => item.id === ref.id));
   const selected = [...bin.cutouts, ...bin.fingerHoles].filter(item => refs.some(ref => ref.id === item.id));
   const title = target?.kind === "hole" ? `Hole ${target.ref.ringIndex + 1} · ${labels.get(target.id) ?? "Pocket"}` : refs.length > 1 ? `${refs.length} selected objects` : target ? labels.get(target.id) ?? "Object" : "Object";
@@ -60,6 +62,7 @@ export function BinObjectMenuProvider({ children, onProperties }: {
     if (bin.editorMode !== "placement" || !labels.has(next.id)) return false;
     focusBefore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (next.kind === "text") {
+      if (!enabled && bin.spec.surfaceTexts.some(label => label.id === next.id && isExperimentalArtwork(label))) return false;
       bin.dispatch({ type: "SELECT_SURFACE_TEXT", id: next.id }); setScope([]);
     } else {
       const ref: ObjectRef = next.kind === "hole" ? { kind: "pocket", id: next.id } : next;

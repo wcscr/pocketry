@@ -1,3 +1,5 @@
+import { roundedRectPolygon } from "@/lib/gridfinity/profiles";
+import { BASE_TOP_RADIUS } from "@shared/gridfinity/standard";
 import { recessedBorder } from "@shared/gridfinity/recessed-border";
 import { dividerStripRings } from "@shared/gridfinity/compartments";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
@@ -6,6 +8,7 @@ import { useBinObjectContextMenu, type BinContextTarget } from "./object-context
 import { contextMenuPoint, usesNativeEditingMenu } from "@/components/ui/pointer-context-menu";
 import { binWidthMm, binLengthMm } from "@shared/gridfinity/bin-size";
 import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
+import { CanvasNavigationButtons } from "./canvas-navigation-buttons";
 import { SelectionToolButtons } from "./selection-tool-buttons";
 import { SurfaceTextLayer } from "./surface-text-layer";
 import { SnapLabelLayoutLayer, type SnapLabelLayoutSelection } from "./snap-label-layout-layer";
@@ -22,8 +25,6 @@ import { resolvePocketDepth } from "@shared/gridfinity/cutout";
 import {
   Ruler,
   Move3D,
-  Hand,
-  Maximize2,
   Spline,
   X,
 } from "lucide-react";
@@ -71,6 +72,7 @@ import {
   type RingRef,
 } from "@shared/geometry/types";
 import { pointInRing } from "@shared/geometry/rings";
+import { isHiddenWarning } from "./use-hidden-warnings";
 import { validateLayout, type IssueSeverity } from "@shared/gridfinity/validate";
 import { canHandleCanvasShortcut } from "@/lib/canvas-keyboard";
 import {
@@ -257,7 +259,8 @@ function nearestContourEdge(
   return best;
 }
 
-export function LayoutCanvas({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest = 0, invalidSurfaceTextIds, snapLabelSelection }: {
+export function LayoutCanvas({ hiddenWarnings, emptyActions, onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest = 0, invalidSurfaceTextIds, snapLabelSelection }: {
+  hiddenWarnings?: ReadonlySet<string>;
   emptyActions?: React.ReactNode;
   /** Called on a pocket tap or the explicit edit action, after any drag ends. */
   onEditPocket?: () => void;
@@ -271,13 +274,13 @@ export function LayoutCanvas({ emptyActions, onEditPocket, onSelectSurfaceText, 
 } = {}): JSX.Element {
   return (
     <CanvasViewport>
-      <LayoutStage emptyActions={emptyActions} onEditPocket={onEditPocket} onSelectSurfaceText={onSelectSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
+      <LayoutStage hiddenWarnings={hiddenWarnings} emptyActions={emptyActions} onEditPocket={onEditPocket} onSelectSurfaceText={onSelectSurfaceText} edgeBandColor={edgeBandColor} textPositionRequest={textPositionRequest}
         invalidSurfaceTextIds={invalidSurfaceTextIds} snapLabelSelection={snapLabelSelection} />
     </CanvasViewport>
   );
 }
 
-function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest, invalidSurfaceTextIds, snapLabelSelection }: { emptyActions?: React.ReactNode; onEditPocket?: () => void; onSelectSurfaceText?: (id: string, inline?: boolean) => void; edgeBandColor?: string; textPositionRequest: number; invalidSurfaceTextIds?: ReadonlySet<string>; snapLabelSelection?: SnapLabelLayoutSelection }): JSX.Element {
+function LayoutStage({ hiddenWarnings, emptyActions, onEditPocket, onSelectSurfaceText, edgeBandColor, textPositionRequest, invalidSurfaceTextIds, snapLabelSelection }: { hiddenWarnings?: ReadonlySet<string>; emptyActions?: React.ReactNode; onEditPocket?: () => void; onSelectSurfaceText?: (id: string, inline?: boolean) => void; edgeBandColor?: string; textPositionRequest: number; invalidSurfaceTextIds?: ReadonlySet<string>; snapLabelSelection?: SnapLabelLayoutSelection }): JSX.Element {
   const openObjectMenu = useBinObjectContextMenu();
   const toolbar = useObjectToolbar();
   const inspector = useSelectionInspector();
@@ -472,8 +475,9 @@ function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBand
   }, [layoutFit, containerSize.width, containerSize.height, viewport.fitToRect, currentLayoutRect]);
 
   const layoutIssues = useMemo(
-    () => validateLayout(spec, cutouts, shapesById, fingerHoles),
-    [spec, cutouts, shapesById, fingerHoles],
+    () => validateLayout(spec, cutouts, shapesById, fingerHoles)
+      .filter(issue => !hiddenWarnings || !isHiddenWarning(issue, hiddenWarnings)),
+    [spec, cutouts, shapesById, fingerHoles, hiddenWarnings],
   );
   const overlappingCutouts = useMemo(
     () => new Set(layoutIssues
@@ -1706,7 +1710,13 @@ function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBand
   const topFootprint = useMemo(() => spec.wallSlant && spec.wallSlant.angleDeg !== 0
     ? wallSlantOutlineMm(spec, outerFootprint, wallSlantHeightMm(spec))
     : null, [outerFootprint, spec.wallSlant, topOffset.x, topOffset.y]);
-  const interiorFootprint = useMemo(() => footprintInteriorRingMm(spec), [spec]);
+  const edgeInset = border?.flush ? border.edge : 0;
+  const interiorFootprint = useMemo(() => {
+    const w = widthMm - 2 * edgeInset, l = lengthMm - 2 * edgeInset;
+    if (!edgeInset || w <= 0 || l <= 0) return footprintInteriorRingMm(spec);
+    return roundedRectPolygon(w, l, Math.min(BASE_TOP_RADIUS, w / 2, l / 2), 64)
+      .map(([x, y]) => ({ x, y }));
+  }, [spec, edgeInset, widthMm, lengthMm]);
   const footprintCells = useMemo(() => occupiedCells(spec), [spec]);
   const footprintEditorCells = useMemo(
     () => editableFootprintCells(spec, footprintCells),
@@ -2293,10 +2303,9 @@ function LayoutStage({ emptyActions, onEditPocket, onSelectSurfaceText, edgeBand
         className="absolute right-3 top-16 md:top-12 [@media(pointer:coarse)]:top-16 z-30 flex max-h-[calc(100%-5rem)] flex-col overflow-y-auto rounded-md md:max-h-[calc(100%-4rem)] [@media(pointer:coarse)]:max-h-[calc(100%-5rem)] [&>button]:shrink-0 border bg-background/90 shadow-sm backdrop-blur"
         data-testid="layout-tool-toolbar"
       >
-        <Button variant="ghost" size="icon" className={cn("h-11 w-11 rounded-none border-b md:h-9 md:w-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11", panActive && "bg-accent text-accent-foreground ring-1 ring-inset ring-primary/40")} aria-label="Pan layout" aria-pressed={panActive}
-          onClick={() => { setPanActive(active => !active); setRulerActive(false); }}><Hand className="h-4 w-4" /></Button>
-        <Button variant="ghost" size="icon" className="h-11 w-11 rounded-none border-b md:h-9 md:w-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11" aria-label="Fit layout to screen"
-          onClick={fitLayout}><Maximize2 className="h-4 w-4" /></Button>
+        <CanvasNavigationButtons panLabel="Pan layout" panning={panActive}
+          onPan={() => { setPanActive(active => !active); setRulerActive(false); }}
+          fitLabel="Fit layout to screen" onFit={fitLayout} />
         {rulerButton}
         {!inspector && !isMobile && <Button variant="ghost" size="icon"
           className={cn("h-11 w-11 rounded-none border-t md:h-9 md:w-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11", objectControlsOpen && !rulerActive && !panActive && "bg-accent text-accent-foreground")}

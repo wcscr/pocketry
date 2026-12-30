@@ -1,3 +1,4 @@
+import { artworkSchema } from "./artwork";
 import { z } from "zod";
 import { localFontSchema } from "./local-font";
 import { hardwareSymbol, hardwareSymbolIdSchema } from "./hardware-symbols";
@@ -32,6 +33,11 @@ const surfaceTextFields = z.object({
     .refine(value => !/[\u0000-\u001f\u007f]/.test(value), "Use a single line of text."),
   ...surfaceTextSymbolFields,
   position: surfaceTextPositionSchema,
+  /** Position is the bin-space projection of the anchor. The Z coordinate follows the selected floor. */
+  pocket: z.object({ id: z.string().min(1).max(100), section: z.union([z.literal(0), z.literal(1)]), upright: z.boolean() }).strict().optional(),
+  artwork: artworkSchema.optional(),
+  widthMm: z.number().min(0.2).max(672).optional(),
+  ink: z.union([z.literal("surface"), textColorSchema]).optional(),
   /** Absent uses solid fill when available; hollow bins always use label tabs. */
   surface: z.enum(["bin", "label-tab"]).optional(),
   /** Retain a removed shelf's identity until it returns or the user moves the label. */
@@ -44,13 +50,15 @@ const surfaceTextFields = z.object({
   /** Font em size; glyph height depends on the characters. */
   sizeMm: z.number().finite().min(2).max(40).default(6),
   /** Omitted for existing raised lettering. */
-  style: z.enum(["inset", "raised"]).optional(),
-  /** Height above the surface for raised text, depth below it for inset text. */
+  style: z.enum(["inset", "raised", "deboss"]).optional(),
+  /** Height above the surface for raised text, depth below it for inset or engraved artwork. */
   heightMm: z.number().finite().min(0.2).max(5).default(0.5),
   rotationDeg: z.number().finite().min(-180).max(180).default(0),
 }).strict();
 
-const hasContent = (label: z.infer<typeof surfaceTextFields>) => !!label.symbol || label.text.trim().length > 0;
+const hasContent = (label: z.infer<typeof surfaceTextFields>) => label.artwork
+  ? !!label.widthMm && !label.symbol && !label.text
+  : label.widthMm === undefined && (!!label.symbol || label.text.trim().length > 0);
 const contentError = { message: "Enter some text or choose a symbol.", path: ["text"] };
 export const surfaceTextSchema = surfaceTextFields.refine(hasContent, contentError);
 /** Older projects stored color per label; BinSpec migrates it to the shared text color. */
@@ -64,7 +72,7 @@ export function surfaceTextSurface(spec: { fill: "none" | "solid" }, label?: Pic
 }
 
 export function surfaceTextRaisedHeight(label: SurfaceText): number {
-  return label.style === "inset" ? 0 : label.heightMm;
+  return label.style === "inset" || label.style === "deboss" ? 0 : label.heightMm;
 }
 
 /** Retain the original spacing for labels without an explicit gap. */
@@ -74,7 +82,7 @@ export function surfaceTextSymbolGap(label: SurfaceText): number {
 
 /** Prefer a custom name, then wording, then the symbol name for symbol-only labels. */
 export function surfaceTextName(label: SurfaceText): string {
-  return label.name ?? (label.text.trim() ? label.text : label.symbol ? hardwareSymbol(label.symbol).name : label.text);
+  return label.name ?? label.artwork?.name ?? (label.text.trim() ? label.text : label.symbol ? hardwareSymbol(label.symbol).name : label.text);
 }
 
 /** Keep rotations continuous across the pointer-angle seam and inside the saved range. */

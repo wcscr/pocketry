@@ -817,7 +817,7 @@ export function renderProjectLayoutSvg(
     bodyLines.push(`  <g id="labels">`);
     for (const label of spec.surfaceTexts) {
       const hasError = errorLabelIds.has(label.id);
-      const printedText = label.text.trim()
+      const printedText = label.artwork ? label.artwork.name : label.text.trim()
         ? label.text
         : label.symbol
           ? hardwareSymbol(label.symbol).name

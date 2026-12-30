@@ -1,0 +1,221 @@
+{
+  "date": "2026-12-29",
+  "editor": "1.49.6",
+  "workflow": "public-roundtrip",
+  "designs": [
+    {
+      "path": "horl-3/horl-3.pocketry.json",
+      "sha256": "95365526451f1feb8d43ff3604ac3c846948fbe3bfe92b5bd206dee38f243038",
+      "controls": "half, flat base, solid, flush edge band, recessed border, inset lid, stepped discs, pocket-floor engraving, SVG logos, raised Helvetiker, intentional overlaps",
+      "stlMm": [
+        293.5,
+        104.5,
+        39
+      ],
+      "status": "unverified",
+      "check": "horl-3-v2",
+      "editor": "1.51.0",
+      "workflow": "local-candidate"
+    },
+    {
+      "path": "bessey-gerber/bessey-gerber.pocketry.json",
+      "sha256": "b94c75f249eb33d22e56b37a9eead03caeb9f4e609d5d46090d1365b8d254433",
+      "controls": "half, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [146.5, 125.5, 35.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "bessey-gerber/bessey-utility-knife.pocketry.json",
+      "sha256": "3d91e5d9fcc5bfb4cfe7a0bd5639bee15bf2c5497c94d29a1c015da6f3b9ffed",
+      "controls": "half, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, colorPocketFloors, colorStackingRim",
+      "stlMm": [62.5, 125.5, 35.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "bessey-gerber/gerber-multitool.pocketry.json",
+      "sha256": "4bbfa3f77c4adfbd149df44563c235293698fabc838c8ec589b72d2b9533270b",
+      "controls": "half, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, colorPocketFloors, colorStackingRim",
+      "stlMm": [62.5, 125.5, 35.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "caliper-storage/caliper-storage.pocketry.json",
+      "sha256": "e5a570a11eb324577d68ff649362e28e80d1e1565fdccbf456ed4076f7fbbd4f",
+      "controls": "full, rectangle, solid, standard lip, basic, outline, bottomFilletMm, topFilletMm, access, colorPocketFloors, colorStackingRim",
+      "stlMm": [251.5, 125.5, 28.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "craftsman-hex-key-sets/craftsman-hex-key-sets.pocketry.json",
+      "sha256": "6de851c6150b61ea72f12b58c6706e71e993c73f1615d4ed1660d4dd20baa093",
+      "controls": "half, rectangle, solid, none lip, outline, bottomFilletMm, topFilletMm, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [125.5, 104.5, 32.275],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "craftsman-tape-measure/craftsman-tape-measure.pocketry.json",
+      "sha256": "3e752abac3288365f6260b811c5f444186805a4d6fec774ec1b611e25b744382",
+      "controls": "half, rectangle, solid, standard lip, outline, mirrored, bottomFilletMm, topFilletMm, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [104.5, 104.5, 35.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "dewalt-right-angle-tools/dewalt-right-angle-tools.pocketry.json",
+      "sha256": "870c2903891ca4d7cb5d1e091b5cdad0daff9aea6c273822c7b44f2b9c2f1097",
+      "controls": "full, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, sans-bold, colorPocketFloors, colorStackingRim",
+      "stlMm": [125.5, 209.5, 42.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "klein-voltage-tester/klein-voltage-tester.pocketry.json",
+      "sha256": "aa72cdc0e9e79d089df34374ed15abc353069d1a026befa854fbb1a36f0ca3ac",
+      "controls": "full, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, colorPocketFloors, colorStackingRim",
+      "stlMm": [41.5, 167.5, 31.551],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "mini-socket-set/mini-socket-set.pocketry.json",
+      "sha256": "4d2c9feb2b3952ccc46d7c6e31350ddbd7e89983332147c44b700b1d2d8a59fa",
+      "controls": "full, rectangle, solid, standard lip, basic, colorPocketFloors, colorStackingRim",
+      "stlMm": [167.5, 125.5, 21.051],
+      "status": "pass",
+      "check": "mini-socket-set"
+    },
+    {
+      "path": "mouldline-remover/mouldline-remover.pocketry.json",
+      "sha256": "045af0bc28f20a3e56bc76f6f84f9a5be620bd3c248ecfe9946b3cf8dfda7b15",
+      "controls": "full, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [41.5, 167.5, 28.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "plain-bin/plain-bin.pocketry.json",
+      "sha256": "42079a23d3a5562d656b118ae19da58f284e94cc483a1067dd4e4c8b1a146de7",
+      "controls": "full, rectangle, none, standard lip",
+      "stlMm": [83.5, 125.5, 31.551],
+      "status": "pass",
+      "check": "plain-bin"
+    },
+    {
+      "path": "ryobi-cutter/ryobi-cutter.pocketry.json",
+      "sha256": "60add2c4964e05a872dc011495c74f5e471324f9e50dcbd484d0d67663728c10",
+      "controls": "full, custom, solid, standard lip, outline, split, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [251.5, 125.5, 66.561],
+      "status": "gap",
+      "check": "source-outline, split"
+    },
+    {
+      "path": "six-compartment-bin/six-compartment-bin.pocketry.json",
+      "sha256": "213dfeaeb622f003a152a1ff69f4f8e860969cda76faa078da3eb2443705132d",
+      "controls": "full, rectangle, none, standard lip, compartments, tabs, helvetiker-bold",
+      "stlMm": [83.5, 125.5, 31.551],
+      "status": "pass",
+      "check": "six-compartment-bin"
+    },
+    {
+      "path": "stapler/stapler.pocketry.json",
+      "sha256": "edcf8ccdeb33c35eccb88f4ff163c3b194a5aa81c1848b1b48365be3bd4fa735",
+      "controls": "full, rectangle, solid, standard lip, outline, split, bottomFilletMm, topFilletMm, access, colorPocketFloors, colorStackingRim",
+      "stlMm": [209.5, 83.5, 52.551],
+      "status": "gap",
+      "check": "source-outline, split"
+    },
+    {
+      "path": "ultim8-accessory-bin/ultim8-accessory-bin.pocketry.json",
+      "sha256": "89ad82f9050b6a464f4ecbe2dedfa4583d37369039f3d0be8859415e8d06257b",
+      "controls": "half, rectangle, solid, standard lip, basic, bottomFilletMm, topFilletMm, access, sans-bold, colorPocketFloors, colorStackingRim",
+      "stlMm": [293.5, 251.5, 45.551],
+      "status": "pass",
+      "check": "ultim8-accessory-bin"
+    },
+    {
+      "path": "wiha-40mm-drivers/rev-1/wiha-40mm-drivers.pocketry.json",
+      "sha256": "980d74628713890bda76116947a2e19809dca6acaedc423f3c46103de8b35fad",
+      "controls": "half, rectangle, solid, standard lip, outline, split, designLink, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [83.5, 146.5, 24.551],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wiha-40mm-drivers/wiha-40mm-drivers.pocketry.json",
+      "sha256": "f0477eaf79bd115ef8db477a8df6df0ed89c8947e7ad81816abe402a76220517",
+      "controls": "half, rectangle, solid, standard lip, outline, split, designLink, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [83.5, 146.5, 24.551],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wiha-50mm-drivers/rev-1/wiha-50mm-drivers.pocketry.json",
+      "sha256": "bb85eede0a5358b910fb99759689954b05c581e153e3ca2bb45dc45abdecf869",
+      "controls": "full, rectangle, solid, standard lip, outline, split, designLink, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [41.5, 167.5, 24.551],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wiha-50mm-drivers/wiha-50mm-drivers.pocketry.json",
+      "sha256": "ca732ed61fb39efac349ed3cce5d48d39db865925388137d5cdfea0b51b6811c",
+      "controls": "full, rectangle, solid, standard lip, outline, split, designLink, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [41.5, 167.5, 24.551],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wiha-60mm-drivers/rev-1/wiha-60mm-drivers.pocketry.json",
+      "sha256": "3698bd540981a105bcfcc1004558cac31d90b5b5059a66a43ffdb4b4f0aa00d9",
+      "controls": "full, rectangle, solid, standard lip, outline, split, designLink, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [41.5, 209.5, 24.551],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wiha-60mm-drivers/wiha-60mm-drivers.pocketry.json",
+      "sha256": "5c2c761b1e17459f924de600cf6b8659e239ccf80beb17f2dde9c0eeb0eae76a",
+      "controls": "full, rectangle, solid, standard lip, outline, split, designLink, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [41.5, 209.5, 24.551],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wiha-drivers/rev-1/wiha-drivers.pocketry.json",
+      "sha256": "ebdf3ba1c817fcbee5c001326d63a8e4d3ca0e7c138f911badeca90e210d4cd3",
+      "controls": "full, rectangle, solid, standard lip, outline, split, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [125.5, 293.5, 28.051],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wiha-drivers/wiha-drivers.pocketry.json",
+      "sha256": "31e015fe8e17f43415f01d463c90e341ecd62fa1240720427edb3ce8fe3ba89e",
+      "controls": "full, rectangle, solid, standard lip, outline, split, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",
+      "stlMm": [125.5, 293.5, 28.051],
+      "status": "gap",
+      "check": "source-outline, split, wiha-source"
+    },
+    {
+      "path": "wire-strippers/wire-strippers.pocketry.json",
+      "sha256": "9fed1a16fdaaa323a577685dd2959de77ebfc249f3ded051593cc529b15ac254",
+      "controls": "full, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, sans-bold, colorPocketFloors, colorStackingRim",
+      "stlMm": [251.5, 83.5, 28.051],
+      "status": "gap",
+      "check": "source-outline"
+    },
+    {
+      "path": "wolfbox-mf70-airduster-kit/wolfbox-mf70-airduster-kit.pocketry.json",
+      "sha256": "e1fc4c5f842009b376987ae9b88140aff050f25b59fb41e5944ec13be8eeb073",
+      "controls": "full, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, colorPocketFloors, colorStackingRim",
+      "stlMm": [167.5, 167.5, 49.051],
+      "status": "gap",
+      "check": "source-outline"
+    }
+  ]
+}

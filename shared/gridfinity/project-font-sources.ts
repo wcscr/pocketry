@@ -1,3 +1,4 @@
+import { artworkSchema, type Artwork } from "./artwork";
 import { z } from "zod";
 import { localFontSourceSchema, type LocalFontSource } from "./local-font";
 import type { ProjectDoc } from "./project";
@@ -20,9 +21,10 @@ const sourceTableSchema = z.record(z.string().regex(/^font-\d+$/), localFontSour
 
 /** Visit only the three schema-owned locations that retain bin specs. Unknown
  * fields remain intact so the ordinary strict schemas can reject them. */
-function mapSources(project: Record<string, unknown>, source: (value: unknown) => unknown): Record<string, unknown> {
+function mapSources(project: Record<string, unknown>, source: (value: unknown) => unknown, art: (value: unknown) => unknown): Record<string, unknown> {
   const spec = (value: unknown): unknown => !record(value) || !Array.isArray(value.surfaceTexts) ? value : {
     ...value, surfaceTexts: value.surfaceTexts.map(label => {
+      if (record(label) && label.artwork !== undefined) return { ...label, artwork: art(label.artwork) };
       if (!record(label) || !record(label.font) || label.font.kind !== "local" || label.font.source === undefined) return label;
       return { ...label, font: { ...label.font, source: source(label.font.source) } };
     }),
@@ -44,6 +46,8 @@ function mapSources(project: Record<string, unknown>, source: (value: unknown) =
 export function serializeProjectDoc(project: ProjectDoc): Record<string, unknown> {
   const byData = new Map<string, Map<number, string>>();
   const fontSources: Record<string, LocalFontSource> = {};
+  const artworkSources: Record<string, Artwork> = {};
+  const ids = new Map<string,string>();
   let count = 0;
   const compact = mapSources(project, value => {
     const source = value as LocalFontSource;
@@ -56,17 +60,25 @@ export function serializeProjectDoc(project: ProjectDoc): Record<string, unknown
       fontSources[ref] = source;
     }
     return { ref };
+  }, value => {
+    const key = JSON.stringify(value);
+    const ref = ids.get(key) ?? "art-" + (ids.size + 1);
+    ids.set(key, ref);
+    artworkSources[ref] = value as Artwork;
+    return { ref };
   });
-  return count ? { ...compact, fontSources } : compact;
+  return { ...compact, ...(count ? {fontSources} : {}), ...(ids.size ? {artworkSources} : {}) };
 }
 
 /** Resolve only validated references, then let the normal project parser
  * validate all restored labels, history entries, and transform origins. */
 export function expandProjectFontSources(input: unknown): unknown {
-  if (!record(input) || !("fontSources" in input)) return input;
-  const sources = sourceTableSchema.safeParse(input.fontSources);
+  if (!record(input) || !("fontSources" in input || "artworkSources" in input)) return input;
+  const artwork = z.record(z.string().regex(/^art-\d+$/), artworkSchema).safeParse("artworkSources" in input ? input.artworkSources : {});
+  if (!artwork.success) return null;
+  const sources = sourceTableSchema.safeParse("fontSources" in input ? input.fontSources : {});
   if (!sources.success) return null;
-  const { fontSources: _sources, ...project } = input;
+  const { fontSources: _sources, artworkSources: _artwork, ...project } = input;
   let valid = true;
   const expanded = mapSources(project, value => {
     if (!record(value) || !("ref" in value)) return value;
@@ -75,6 +87,11 @@ export function expandProjectFontSources(input: unknown): unknown {
       valid = false; return value;
     }
     return sources.data[reference.data.ref];
+  }, value => {
+    if (!record(value) || !("ref" in value)) return value;
+    if (Object.keys(value).length !== 1 || typeof value.ref !== "string" ||
+        !Object.hasOwn(artwork.data, value.ref)) { valid = false; return value; }
+    return artwork.data[value.ref];
   });
   return valid ? expanded : null;
 }

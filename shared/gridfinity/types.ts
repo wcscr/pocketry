@@ -143,6 +143,12 @@ export const binSpecSchema = z
       widthMm: z.number().min(0.2).max(335),
       depthMm: z.number().min(0.1).max(300),
       fullDepth: z.boolean(),
+      /** Optional flush edge and a separate floor-seated cover. */
+      edgeWidthMm: z.number().min(D_WALL).max(20).optional(),
+      lid: z.object({
+        headroomMm: z.number().min(2).max(150),
+        clearanceMm: z.number().min(0.15).max(1),
+      }).strict().optional(),
     }).strict().optional(),
     /** Interior floor-to-wall radius, retained while solid; zero leaves sharp edges. */
     bottomFilletRadiusMm: z.number().min(0).max(50).default(0),

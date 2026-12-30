@@ -3,12 +3,13 @@ import { useBinObjectContextMenu } from "./object-context-menu";
 import { SurfaceTextTransformScene, type SurfaceTextEditor } from "./surface-text-transform-scene";
 import { SurfaceTextMesh } from "./surface-text-mesh";
 import { useExperimentalFeatures } from "@/state/experimental-features";
+import { CanvasNavigationButtons } from "./canvas-navigation-buttons";
 import { SelectionToolButtons } from "./selection-tool-buttons";
 import { useSelectionInspector } from "./selection-inspector-context";
 import { useObjectToolbar } from "./object-toolbar-context";
 import { Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Hand, LoaderCircle, Move3D, Rotate3d, Ruler, X } from "lucide-react";
+import { LoaderCircle, Move3D, Ruler, X } from "lucide-react";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BufferGeometry, PerspectiveCamera } from "three";
 import { MOUSE, Quaternion, TOUCH, Vector3, Vector4 } from "three";
@@ -89,7 +90,7 @@ export interface BinViewportProps {
   installedSnapLabelGeometry?: BufferGeometry | null;
   installedSnapLabelTextGeometry?: BufferGeometry | null;
   /** Separate raised labels sharing the project text color. */
-  textGeometries?: { label: SurfaceText; geometry: BufferGeometry }[];
+  textGeometries?: { color?:string; label: SurfaceText; geometry: BufferGeometry }[];
   textColor?: string;
   surfaceTextEditor?: SurfaceTextEditor;
   selectedSurfaceTextId?: string | null;
@@ -119,9 +120,8 @@ export interface BinViewportProps {
   onPositionText?: () => void;
   /** Outer bin dimensions; the camera re-fits when these change. */
   fitSize: FitSize;
-  /** Session-only signals, independent of geometry and undo history. */
+  /** Reframe the camera when a different project opens. */
   projectVisit?: symbol;
-  fitRequest?: number;
   /** Placed tool outlines in bin-frame XY millimetres. */
   measurementOutlines?: readonly Outline[];
   /** Open split boundaries in the same bin-frame XY millimetres. */
@@ -364,7 +364,6 @@ export function BinViewport({
   onPositionText,
   fitSize,
   projectVisit,
-  fitRequest,
   measurementOutlines = EMPTY_MEASUREMENT_OUTLINES,
   measurementSplitBoundaries = EMPTY_MEASUREMENT_PATHS,
   measurementPlaneZMm = fitSize.heightMm,
@@ -379,6 +378,9 @@ export function BinViewport({
   const isMobile = useIsMobile();
   const hasTouchInput = useHasTouchInput();
   const touchControls = isMobile || hasTouchInput;
+  const [fitRequest, setFitRequest] = useState(0);
+  const fitToScreen = () => setFitRequest(request => request + 1);
+  const fitLabel = "Fit 3D view to screen";
   const [panActive, setPanActive] = useState(false);
   const [rulerFeedback, setRulerFeedback] = useState<{ screen: Point; snapped: boolean } | null>(null);
   const laidOut = containerSize.width > 0 && containerSize.height > 0;
@@ -386,6 +388,8 @@ export function BinViewport({
   const [mounted, setMounted] = useState(false);
   useEffect(() => { if (laidOut) setMounted(true); }, [laidOut]);
   const [rulerActive, setRulerActive] = useState(false);
+  const togglePan = () => { setPanActive(value => !value); setRulerActive(false); };
+  const editing = !rulerActive && !panActive;
   const openObjectMenu = useBinObjectContextMenu();
   const inspector = useSelectionInspector();
   const toolbar = useObjectToolbar();
@@ -418,7 +422,12 @@ export function BinViewport({
   const displayedObjects = dragPreview ? applyObjectEdits(selectedObjects, dragPreview) : selectedObjects;
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (!pocketEditor || !canHandleCanvasShortcut(event) || event.altKey) return;
+      if (!canHandleCanvasShortcut(event) || event.altKey) return;
+      if (panActive) {
+        if (event.key === "Escape") { setPanActive(false); event.preventDefault(); }
+        return;
+      }
+      if (!pocketEditor) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
         event.preventDefault(); pocketEditor.onSelectionChange?.(objects.map(objectRef)); return;
       }
@@ -445,7 +454,7 @@ export function BinViewport({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [pocketEditor, objects, inspector?.setTool, experimentalEnabled, surfaceTextEditor, selectedObjects, rulerActive, pivot]);
+  }, [pocketEditor, objects, inspector?.setTool, experimentalEnabled, surfaceTextEditor, selectedObjects, rulerActive, panActive, pivot]);
   const [measurementPoints, setMeasurementPoints] = useState<Point[]>([]);
   const showBusy = useDelayedBusy(building);
   const measuredDistanceMm = useMemo(
@@ -490,7 +499,7 @@ export function BinViewport({
         isMobile ? "h-11 w-11 shrink-0" : "h-9 w-9 rounded-none [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
         rulerActive && "bg-accent text-accent-foreground",
       )}
-      disabled={measurementOutlines.length === 0}
+      disabled={panActive || measurementOutlines.length === 0}
       aria-label={rulerActive ? "Stop measuring" : "Measure between contours"}
       aria-pressed={rulerActive}
       title={
@@ -560,9 +569,9 @@ export function BinViewport({
           return <group key={part.label.id} position={[display.position.x, display.position.y, 0]}
             rotation={[0, 0, (display.rotationDeg - part.label.rotationDeg) * Math.PI / 180]}>
           <group position={[-part.label.position.x, -part.label.position.y, 0]}>
-          <SurfaceTextMesh key={part.label.id} {...part} color={textColor} selected={selectedSurfaceTextId === part.label.id}
-            onContextMenu={!rulerActive && !dragPreview && !textPreview && openObjectMenu ? (id, point) => openObjectMenu({ kind: "text", id }, point) : undefined}
-            onSelect={!rulerActive && !dragPreview && !textPreview && onSelectSurfaceText ? id => {
+          <SurfaceTextMesh key={part.label.id} {...part} color={part.color ?? textColor} selected={selectedSurfaceTextId === part.label.id}
+            onContextMenu={editing && !dragPreview && !textPreview && openObjectMenu ? (id, point) => openObjectMenu({ kind: "text", id }, point) : undefined}
+            onSelect={editing && !dragPreview && !textPreview && onSelectSurfaceText ? id => {
               setObjectControlsOpen(false);
               inspector?.setTool("properties");
               onSelectSurfaceText(id);
@@ -584,15 +593,15 @@ export function BinViewport({
             />
           </mesh>
         ) : null}
-        {pocketEditor && <PocketSelectionPlane editor={{ ...pocketEditor, onContextMenu: openObjectMenu ?? undefined }} width={fitSize.widthMm} length={fitSize.lengthMm} disabled={rulerActive || !!dragPreview || !!textPreview} />}
+        {pocketEditor && <PocketSelectionPlane editor={{ ...pocketEditor, onContextMenu: openObjectMenu ?? undefined }} width={fitSize.widthMm} length={fitSize.lengthMm} disabled={!editing || !!dragPreview || !!textPreview} />}
         {pocketEditor && !rulerActive && displayedObjects.filter(object => showPocketOutlines || object.kind !== "pocket")
           .map(object => <ObjectTransformWire key={objectKey(objectRef(object))} object={object} spec={pocketEditor.spec} />)}
-        {selectedObjects.length > 0 && pocketEditor && (inspector ? (inspector.tool === "translate" || inspector.tool === "rotate") : objectControlsOpen) && !rulerActive && <SelectionTransformScene
+        {selectedObjects.length > 0 && pocketEditor && (inspector ? (inspector.tool === "translate" || inspector.tool === "rotate") : objectControlsOpen) && editing && <SelectionTransformScene
           key={`${selectionKey}-${transformMode}`} objects={selectedObjects} allObjects={objects} spec={pocketEditor.spec} mode={transformMode} snap={snapTransform} pivot={pivot}
           touchTargets={touchControls} viewportHeight={containerSize.height}
           onPreview={setDragPreview} onLimit={setTransformLimited}
           onCommit={edits => commitEditorObjects(pocketEditor, edits, `${transformMode === "translate" ? "Move" : "Rotate"} ${selectedObjects.length} objects in 3D`, transformMode)} />}
-        {surfaceTextEditor && (inspector ? inspector.tool === "translate" || inspector.tool === "rotate" : objectControlsOpen) && !rulerActive &&
+        {surfaceTextEditor && (inspector ? inspector.tool === "translate" || inspector.tool === "rotate" : objectControlsOpen) && editing &&
           <SurfaceTextTransformScene key={`${surfaceTextEditor.label.id}-${surfaceTextEditor.tool ?? transformMode}`} editor={surfaceTextEditor} mode={surfaceTextEditor.tool ?? transformMode} snap={surfaceTextEditor.snap ?? snapTransform} onPreview={setTextPreview} touchTargets={touchControls} viewportHeight={containerSize.height} />}
         <PlanarRulerScene
           active={rulerActive}
@@ -633,15 +642,12 @@ export function BinViewport({
         className={cn("absolute right-3 z-30 flex flex-col overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur", touchControls ? "top-16" : "top-12")}
         data-testid="bin-3d-tool-toolbar"
       >
-        {touchControls && <Button variant="ghost" size="icon" className="h-11 w-11 rounded-none border-b"
-          aria-label={panActive ? "Switch to orbit" : "Switch to pan"} aria-pressed={panActive}
-          disabled={rulerActive} onClick={() => setPanActive(value => !value)}>
-          {panActive ? <Hand className="h-5 w-5" /> : <Rotate3d className="h-5 w-5" />}
-        </Button>}
+        <CanvasNavigationButtons panLabel="Pan 3D view" panning={panActive} onPan={togglePan}
+          fitLabel={fitLabel} onFit={fitToScreen} fitTestId="button-fit-3d" />
         {rulerButton}
         {pocketEditor && !inspector && !isMobile && <Button variant="ghost" size="icon"
-          className={cn("h-9 w-9 rounded-none border-t [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11", objectControlsOpen && !rulerActive && "bg-accent text-accent-foreground")}
-          aria-label="Object controls" title="Move, rotate and arrange objects" aria-expanded={objectControlsOpen && !rulerActive}
+          className={cn("h-9 w-9 rounded-none border-t [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11", objectControlsOpen && editing && "bg-accent text-accent-foreground")}
+          aria-label="Object controls" title="Move, rotate and arrange objects" disabled={panActive} aria-expanded={objectControlsOpen && editing}
           onClick={() => { setObjectControlsOpen(open => !open || rulerActive); setRulerActive(false); }}><Move3D className="h-4 w-4" /></Button>}
         {measurementPoints.length > 0 ? (
           <Button
@@ -657,17 +663,18 @@ export function BinViewport({
           </Button>
         ) : null}
       </div>}
-      {(inspector || toolbar) && <SelectionToolButtons count={selectedObjects.length + (surfaceTextEditor ? 1 : 0)} inactive={rulerActive} onActivate={() => setRulerActive(false)} ruler={rulerButton}
+      {(inspector || toolbar) && <SelectionToolButtons count={selectedObjects.length + (surfaceTextEditor ? 1 : 0)} inactive={rulerActive} panning={panActive} onActivate={() => { setPanActive(false); setRulerActive(false); }} ruler={rulerButton}
         navigation={[
-          { label: panActive ? "Switch to orbit" : "Switch to pan", disabled: rulerActive, onSelect: () => setPanActive(value => !value) },
+          { label: panActive ? "Stop panning" : "Pan 3D view", onSelect: togglePan },
+          { label: fitLabel, onSelect: fitToScreen, testId: "button-fit-3d" },
           ...(measurementPoints.length ? [{ label: "Clear measurement", testId: "button-clear-3d-measurement", onSelect: () => setMeasurementPoints([]) }] : []),
         ]} />}
 
-      {pocketEditor && !surfaceTextEditor && (objectControlsOpen || !!inspector && selectedObjects.length > 0) && !rulerActive && <ObjectTransformPanel editor={pocketEditor} objects={objects} selected={selectedObjects} displayed={displayedObjects}
+      {pocketEditor && !surfaceTextEditor && (objectControlsOpen || !!inspector && selectedObjects.length > 0) && !rulerActive && <ObjectTransformPanel disabled={panActive} editor={pocketEditor} objects={objects} selected={selectedObjects} displayed={displayedObjects}
         mode={transformMode} modeRequest={modeRequest} setMode={mode => { setRulerActive(false); setTransformMode(mode); }} snap={snapTransform} setSnap={setSnapTransform}
         pivot={pivot} setPivot={setPivot} limited={transformLimited} onClose={() => { setObjectControlsOpen(false); toolbar?.setTool("properties"); }} />}
 
-      {surfaceTextEditor && objectControlsOpen && !inspector && !isMobile && !rulerActive && <div className="property-surface property-floating absolute left-3 top-16 z-20 w-64 rounded-xl border bg-background p-3 text-xs shadow-lg md:top-12" data-property-tone="cyan" data-testid="text-3d-controls">
+      {surfaceTextEditor && objectControlsOpen && !inspector && !isMobile && editing && <div className="property-surface property-floating absolute left-3 top-16 z-20 w-64 rounded-xl border bg-background p-3 text-xs shadow-lg md:top-12" data-property-tone="cyan" data-testid="text-3d-controls">
         <div className="flex items-center justify-between"><span className="font-medium">Object controls</span><Button size="icon" variant="ghost" className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label="Close object controls" onClick={() => setObjectControlsOpen(false)}><X className="h-4 w-4" /></Button></div>
         <div className="flex gap-2">{(["translate", "rotate"] as const).map(mode => <Button key={mode} size="sm" variant={(surfaceTextEditor.tool ?? transformMode) === mode ? "secondary" : "ghost"} aria-pressed={(surfaceTextEditor.tool ?? transformMode) === mode} onClick={() => { setTransformMode(mode); surfaceTextEditor.onToolChange?.(mode); }}>{mode === "translate" ? "Move" : "Rotate"}</Button>)}
           <Button size="sm" variant={(surfaceTextEditor.snap ?? snapTransform) ? "secondary" : "ghost"} aria-pressed={surfaceTextEditor.snap ?? snapTransform} onClick={() => { setSnapTransform(value => !value); surfaceTextEditor.onSnapChange?.(!surfaceTextEditor.snap); }}>Snap</Button></div>

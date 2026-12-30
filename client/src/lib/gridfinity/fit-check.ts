@@ -25,6 +25,7 @@ import {
   buildFingerHoleCutters,
   budgetOutline,
 } from "./cutouts";
+import { buildWallSection } from "./wall";
 import { recessedBorder } from "@shared/gridfinity/recessed-border";
 import { raisedSection, footprintOuterSection } from "./footprint-section";
 import { roundedRectPolygon } from "./profiles";
@@ -199,7 +200,10 @@ export function buildSurfaceFitCheckSolid(
   const border = recessedBorder(spec);
   if (style === "full" && border) {
     const raised = raisedSection(kernel, spec, segments);
-    const band = arena.track(section.subtract(raised));
+    const opening = border.flush
+      ? arena.track(section.subtract(buildWallSection(kernel, spec, segments, border.edge)))
+      : section;
+    const band = arena.track(opening.subtract(raised));
     const channel = arena.track(arena.track(band.extrude(border.depth + 1))
       .translate([0, 0, surfaceZ - border.depth]));
     plate = arena.track(plate.subtract(channel));

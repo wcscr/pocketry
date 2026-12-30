@@ -1,6 +1,7 @@
 import { activeSnapLabelSettings, SNAP_LABEL_MAX_COUNT } from "@shared/gridfinity/snap-label";
 import { useExperimentalFeatures } from "@/state/experimental-features";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ArtworkLibrary } from "./artwork-library";
 import { SvgPocketDialog } from "./svg-pocket-dialog";
 import { BasicPocketDialog } from "./basic-pocket-dialog";
 import { HollowPocketDialog } from "./hollow-pocket";
@@ -32,6 +33,8 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
   const addFingerAccess = useAddFingerAccess(onStart);
   const hasTouch = useHasTouchInput();
   const keyboardChoice = useRef(false);
+  const [logoOpen, setLogoOpen] = useState(false);
+  useEffect(() => { if (!experimentalEnabled) setLogoOpen(false); }, [experimentalEnabled]);
   const [svgOpen, setSvgOpen] = useState(false);
   const [needsSolid, setNeedsSolid] = useState(false);
   const [dimensionKind, setDimensionKind] = useState<BasicPocketShape | null>(null);
@@ -80,12 +83,17 @@ export function AddPocketMenu({ label = "Add pocket", className, onStart, testId
         <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" onSelect={addFingerAccess}>
           <CircleDot className="mr-2 h-4 w-4" />Finger access
         </DropdownMenuItem>
-        <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" disabled={atTextLimit} onSelect={addSurfaceText}>
+        <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" disabled={atTextLimit} onSelect={() => addSurfaceText()}>
           <Type className="mr-2 h-4 w-4" />Surface text
         </DropdownMenuItem>
+        {experimentalEnabled && spec.fill === "solid" && <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" disabled={atTextLimit} onSelect={() => setLogoOpen(true)}>
+          <Upload className="mr-2 h-4 w-4" />SVG logo
+        </DropdownMenuItem>}
       </>}
     </DropdownMenuContent>
   </DropdownMenu>
+    {experimentalEnabled && logoOpen && <ArtworkLibrary onClose={() => setLogoOpen(false)}
+      onPlace={(artwork, widthMm) => addSurfaceText({ artwork, widthMm })} />}
     {needsSolid && <HollowPocketDialog onClose={() => setNeedsSolid(false)} />}
     {svgOpen && <SvgPocketDialog onClose={() => { setSvgOpen(false); if (isMobile) setPanelOpen(false); }} />}
     {dimensionKind && <BasicPocketDialog key={dimensionKind} kind={dimensionKind}

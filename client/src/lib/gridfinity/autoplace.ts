@@ -54,7 +54,7 @@ export function linkedPocketCopyPosition(spec: BinSpec, source: CutoutPlacement,
     ...fingerHoles.map(h => existingBounds([], shapes, [h], spec)),
   ].filter((bounds): bounds is Bounds => bounds !== null);
   for (const label of spec.surfaceTexts) {
-    if (surfaceTextSurface(spec, label) !== "bin") continue;
+    if (label.pocket || surfaceTextSurface(spec, label) !== "bin") continue;
     try {
       const bounds = outlineBounds(surfaceTextOutline(label));
       if (!bounds) return null;
@@ -64,7 +64,7 @@ export function linkedPocketCopyPosition(spec: BinSpec, source: CutoutPlacement,
       return null;
     }
   }
-  const inset = placementInsetMm(spec.lip, recessedBorder(spec)?.width);
+  const inset = placementInsetMm(spec.lip, recessedBorder(spec)?.allowance);
   const halfW = binWidthMm(spec) / 2 - inset, halfH = binLengthMm(spec) / 2 - inset;
   const minX = -halfW - local.minX, maxX = halfW - local.maxX;
   const minY = -halfH - local.minY, maxY = halfH - local.maxY;
@@ -302,7 +302,7 @@ export function autoPlaceFresh(
   if (shapes.length === 0) {
     return { cutouts: [], gridX: 1, gridY: 1, overflow: false };
   }
-  const inset = placementInsetMm(lip, spec && recessedBorder(spec)?.width);
+  const inset = placementInsetMm(lip, spec && recessedBorder(spec)?.allowance);
   const byId = new Map(shapes.map((shape) => [shape.id, shape]));
 
   for (const grid of gridCandidates(gridPitch)) {
@@ -406,7 +406,7 @@ export function autoPlaceIncremental(
   const occupied = existingBounds(options.existing, options.shapesById, [], options.spec);
   if (!occupied) {
     if (options.keepBinSize || options.spec?.arbitrarySizeMm) {
-      const interior = interiorMm(options.spec ?? options, placementInsetMm(options.lip, options.spec && recessedBorder(options.spec)?.width), options.gridPitch);
+      const interior = interiorMm(options.spec ?? options, placementInsetMm(options.lip, options.spec && recessedBorder(options.spec)?.allowance), options.gridPitch);
       const block = packShapes(shapes, interior.widthMm, options.placements ?? {});
       const byId = new Map(shapes.map((shape) => [shape.id, shape]));
       return { cutouts: block.items.map((item) => toPlacement(item, byId, 0, 0)),
@@ -429,7 +429,7 @@ export function autoPlaceIncremental(
     };
   }
 
-  const inset = placementInsetMm(options.lip, options.spec && recessedBorder(options.spec)?.width);
+  const inset = placementInsetMm(options.lip, options.spec && recessedBorder(options.spec)?.allowance);
   const byId = new Map(shapes.map((shape) => [shape.id, shape]));
 
   for (const grid of (options.keepBinSize || options.spec?.arbitrarySizeMm) ? [options.spec ?? options] : gridCandidates(options.gridPitch, options.gridX, options.gridY)) {
@@ -511,7 +511,7 @@ export function fitLayoutToPlacements(
   }
 
   // Cutter bounds already include each pocket's clearance and top round.
-  const inset = placementInsetMm(lip, recessedBorder(spec)?.width);
+  const inset = placementInsetMm(lip, recessedBorder(spec)?.allowance);
   const centreX = (bounds.minX + bounds.maxX) / 2;
   const centreY = (bounds.minY + bounds.maxY) / 2;
   const halfWNeeded = (bounds.maxX - bounds.minX) / 2 + inset;
@@ -717,7 +717,7 @@ export function fitRectangularBinToPlacements(
     const bounds = existingBounds(cutouts, shapesById, fingerHoles, spec);
     if (!bounds) return { cutouts: [...cutouts], fingerHoles: [...fingerHoles], gridX: spec.gridX, gridY: spec.gridY, footprint: { kind: "rectangle" } };
     const x = (bounds.minX + bounds.maxX) / 2, y = (bounds.minY + bounds.maxY) / 2;
-    const inset = placementInsetMm(spec.lip, recessedBorder(spec)?.width);
+    const inset = placementInsetMm(spec.lip, recessedBorder(spec)?.allowance);
     const size = { width: Math.min(671.5, Math.max(10, bounds.maxX - bounds.minX + 2 * inset)), length: Math.min(671.5, Math.max(10, bounds.maxY - bounds.minY + 2 * inset)) };
     return { cutouts: cutouts.map(c => ({ ...c, position: { x: c.position.x - x, y: c.position.y - y } })),
       fingerHoles: fingerHoles.map(h => ({ ...h, center: { x: h.center.x - x, y: h.center.y - y } })),
@@ -794,7 +794,7 @@ export function autoArrangeLayout(
       item.heightMm +
       2 * pocketLayoutAllowanceMm(item.cutout),
   })));
-  const inset = placementInsetMm(lip, baseSpec && recessedBorder(baseSpec)?.width);
+  const inset = placementInsetMm(lip, baseSpec && recessedBorder(baseSpec)?.allowance);
   const fixedHoleBounds = existingBounds([], shapesById, fingerHoles);
   const containsFixedHoles = (widthMm: number, heightMm: number): boolean =>
     !fixedHoleBounds ||
