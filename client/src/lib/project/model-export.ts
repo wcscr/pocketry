@@ -74,7 +74,7 @@ export function prepareModelExport(exportProjectDoc: ProjectDoc, format: ModelFo
     const textObjects: ThreeMfObject[] = (result.textMeshes ?? []).map(part => ({
       name: part.label.name ?? `Text: ${surfaceTextName(part.label)}`,
       mesh: part.mesh,
-      material: { name: "Text", displayColor: (multicolor ? artworkColor(part.label,exportProjectDoc.spec,materials,edgeBandColor) : binColor) as `#${string}` },
+      material: { name: "Text", displayColor: (multicolor ? artworkColor(part.label, exportProjectDoc.spec, materials, edgeBandColor, exportProjectDoc.cutouts) : binColor) as `#${string}` },
     }));
     if (multicolor) {
       if (!result.materialMeshes && (includePocketFloors || includeStackingRim || includeLabelBackground)) {

@@ -205,7 +205,7 @@ function TextEditor({ label, index, onChange, onRemove, remainingMm }: {
       key:"seat-"+i+"-"+section, p, section, name:(p.name || "Pocket "+(i+1))+(p.split ? (section?" · B":" · A"):"")
     })));
   const seat=seats.find(s=>s.p.id===label.pocket?.id && s.section===label.pocket.section);
-  const actualColor=artworkColor(label,spec,materials,materials.colorStackingRim?materials.stackingRimColor:materials.binColor);
+  const actualColor=artworkColor(label, spec, materials, materials.colorStackingRim?materials.stackingRimColor:materials.binColor, cutouts);
   const { draft, error, change, commit, changeSymbol } = useSurfaceTextWording(label);
   const move = useLabelLocation();
   const numeric = (key: SurfaceTextNumberKey,
@@ -294,7 +294,7 @@ function TextEditor({ label, index, onChange, onRemove, remainingMm }: {
           </Select>
           {label.ink && label.ink!=="surface" && <input type="color" aria-label="Custom artwork color" value={label.ink} onChange={e=>onChange({ink:e.target.value})}/>}
         </div>
-        {label.style==="inset" && actualColor.toLowerCase()===artworkColor({...label,ink:"surface"},spec,materials,actualColor).toLowerCase() &&
+        {label.style==="inset" && actualColor.toLowerCase()===artworkColor({...label, ink:"surface"}, spec, materials, actualColor, cutouts).toLowerCase() &&
           <p className="text-xs text-muted-foreground">This flush inset matches the surface and may be invisible.</p>}
       </>}
       {label.pocket && (label.style??"raised")==="raised" && <div className="space-y-1 text-xs">

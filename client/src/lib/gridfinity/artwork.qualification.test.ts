@@ -1,3 +1,7 @@
+import { placeSurfaceTextOnSurface, surfaceTextObstacles } from "./surface-text-placement";
+import { binReducer, commitBinDoc, INITIAL_BIN_STATE } from "@/state/bin-reducer";
+import { artworkColor } from "@shared/gridfinity/artwork";
+import { DEFAULT_BIN_MATERIALS, type BinMaterials } from "@shared/gridfinity/materials";
 import { seatCenter } from "./artwork-placement";
 import { unzipSync, strFromU8 } from "fflate";
 import { describe, expect, it } from "vitest";
@@ -198,4 +202,79 @@ it("preserves custom, surface and shared colors after reopening, including named
       expect(xml.includes("000000")).toBe(true);
     }
   }
+});
+
+it.each(["standard", "none"] as const)("places fresh text and logos clear of a recessed border with lip %s", async lip => {
+  const doc = fixture(false, false, "raised");
+  doc.cutouts = [];
+  doc.shapes = [];
+  doc.spec = parseBinSpec({
+    gridX: 2, gridY: 2, heightUnits: 4, fill: "solid", fillHeightPercent: 100, lip,
+    recessedBorder: { enabled: true, depthMm: 5, widthMm: 5, fullDepth: false, edgeWidthMm: 3 },
+  });
+  for (const content of [{ text: "Text" }, { text: "", artwork: logo, widthMm: 10 }]) {
+    doc.spec.surfaceTexts = [];
+    const fresh = surfaceTextSchema.parse({ id: "mark", font: "helvetiker", position: { x: 0, y: 0 }, ...content });
+    const mark = placeSurfaceTextOnSurface(doc.spec, fresh, surfaceTextObstacles(doc.spec, [], [], []));
+    expect(mark).not.toBe(fresh);
+    doc.spec.surfaceTexts = [mark];
+    const model = prepareModelExport(doc, "stl");
+    const { value } = await getHandler()(model.buildRequest, context());
+    expect(value.textMeshes).toHaveLength(1);
+    expect(model.serialize(value).byteLength).toBeGreaterThan(84);
+  }
+});
+
+it("keeps an engraving on the original depth section when a stepped pocket is mirrored", async () => {
+  const doc = fixture(true, false, "deboss");
+  const host = doc.cutouts[0], mark = doc.spec.surfaceTexts[0];
+  host.split = {
+    boundary: [{ x: 0, y: -15 }, { x: 0, y: 15 }],
+    depths: [{ mode: "mm", value: 8 }, { mode: "mm", value: 5 }],
+  };
+  mark.position = seatCenter(host, 0, doc.shapes);
+  const start = commitBinDoc(INITIAL_BIN_STATE, { spec: doc.spec, cutouts: [host], fingerHoles: [] }, "Start");
+  const next = binReducer(start, { type: "UPDATE_CUTOUT", id: host.id, patch: { mirrored: true } });
+  expect(next.cutouts[0].mirrored).toBe(true);
+  expect(next.spec.surfaceTexts[0].position).toEqual(seatCenter(next.cutouts[0], 0, doc.shapes));
+  const model = prepareModelExport({ ...doc, cutouts: next.cutouts, spec: next.spec }, "stl");
+  const { value } = await getHandler()(model.buildRequest, context());
+  expect(value.artworkMetrics?.[0].z).toBeCloseTo(20);
+});
+
+it("uses the active channel color for matched lettering in preview and 3MF, restoring ordinary colors when paused", async () => {
+  const doc = fixture(true, false, "raised");
+  const { shape, cutout } = createBasicPocket("rectangle", { x: -36, y: -12 }, { x: 36, y: 12 }, "channel")!;
+  doc.shapes = [shape];
+  doc.cutouts = [{ ...cutout, matchBorderDepth: true, depth: { mode: "mm", value: 8 } }];
+  doc.spec.recessedBorder = { enabled: true, depthMm: 8, widthMm: 5, fullDepth: false };
+  const mark = doc.spec.surfaceTexts[0];
+  mark.pocket!.id = cutout.id;
+  mark.ink = "surface";
+  const materials: BinMaterials = {
+    ...DEFAULT_BIN_MATERIALS, colorStackingRim: false, colorPocketFloors: true,
+    binColor: "#222222", pocketFloorColor: "#AA0000", recessFloorColor: "#00AA00",
+  };
+  doc.materials = materials;
+  const color = () => artworkColor(mark, doc.spec, materials, materials.binColor, doc.cutouts);
+  expect(color()).toBe("#00AA00");
+  const model = prepareModelExport(doc, "3mf-multicolor");
+  const { value } = await getHandler()(model.buildRequest, context());
+  const xml = strFromU8(unzipSync(model.serialize(value))["3D/3dmodel.model"]);
+  expect(xml).toContain("#00AA00");
+  expect(xml).not.toContain("#AA0000");
+  const floor = xml.match(/name="[^"]*recessed floor"[^>]*pindex="(\d+)"/);
+  expect(floor).toBeTruthy();
+  expect(xml.match(/name="Text: P"[^>]*pindex="(\d+)"/)?.[1]).toBe(floor![1]);
+  doc.cutouts[0].matchBorderDepth = false;
+  expect(color()).toBe("#AA0000");
+  doc.cutouts[0].matchBorderDepth = true;
+  doc.spec.recessedBorder.enabled = false;
+  expect(color()).toBe("#AA0000");
+  materials.colorPocketFloors = false;
+  expect(color()).toBe("#222222");
+  doc.spec.recessedBorder.enabled = true;
+  expect(color()).toBe("#00AA00");
+  mark.ink = "#123456";
+  expect(color()).toBe("#123456");
 });

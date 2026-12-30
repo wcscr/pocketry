@@ -1,18 +1,14 @@
 import type { BinDoc } from "@shared/gridfinity/history";
-import type { CutoutPlacement } from "@shared/gridfinity/cutout";
+import { transformPointPlacement, untransformPointPlacement, type CutoutPlacement } from "@shared/gridfinity/cutout";
 import { normalizeSurfaceTextRotation, type SurfaceText } from "@shared/gridfinity/surface-text";
 
 /** Mark offsets rotate with their host, while the heading can be pinned to
  * the bin. Mirroring the object must never reverse the actual glyphs. */
 function move(label: SurfaceText, from: CutoutPlacement, to: CutoutPlacement): SurfaceText {
   const delta = to.rotationDeg - from.rotationDeg;
-  const a = (delta * Math.PI) / 180;
-  const x = label.position.x - from.position.x,
-    y = label.position.y - from.position.y;
-  const position = {
-    x: to.position.x + x * Math.cos(a) - y * Math.sin(a),
-    y: to.position.y + x * Math.sin(a) + y * Math.cos(a),
-  };
+  // Reflect the anchor in the pocket's local frame, never the lettering.
+  const local = untransformPointPlacement(label.position, from);
+  const position = transformPointPlacement(local, to);
   return {
     ...label,
     position,
@@ -34,7 +30,8 @@ export function followPocketArtwork(before: BinDoc, after: BinDoc): BinDoc {
       !previous ||
       previous.position.x !== label.position.x ||
       previous.position.y !== label.position.y ||
-      (from.position.x === to.position.x && from.position.y === to.position.y && from.rotationDeg === to.rotationDeg)
+      (from.position.x === to.position.x && from.position.y === to.position.y && from.rotationDeg === to.rotationDeg
+        && from.mirrored === to.mirrored)
     )
       return label;
     return move(label, from, to);

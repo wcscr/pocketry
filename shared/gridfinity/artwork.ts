@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { Outline } from "../geometry/types";
+import type { CutoutPlacement } from "./cutout";
+import { canMatchBorder, recessedBorder } from "./recessed-border";
 import type { BinSpec } from "./types";
 import type { BinMaterials } from "./materials";
 import type { SurfaceText } from "./surface-text";
@@ -48,9 +50,18 @@ export const artworkSchema = z
   .strict();
 export type Artwork = z.infer<typeof artworkSchema>;
 
-export function artworkColor(label: SurfaceText, spec: BinSpec, m: BinMaterials, fallback: string): string {
+/** Matched floors share the channel material only while the link is active. */
+export function artworkColor(
+  label: SurfaceText, spec: BinSpec, m: BinMaterials, fallback: string, cutouts: readonly CutoutPlacement[],
+): string {
   if (label.ink !== "surface") return label.ink ?? spec.textColor ?? fallback;
-  if (label.pocket) return m.colorPocketFloors ? m.pocketFloorColor : m.binColor;
+  if (label.pocket) {
+    const host = cutouts.find(c => c.id === label.pocket?.id);
+    if (host?.matchBorderDepth && canMatchBorder(host) && recessedBorder(spec) && m.recessFloorColor) {
+      return m.recessFloorColor;
+    }
+    return m.colorPocketFloors ? m.pocketFloorColor : m.binColor;
+  }
   if (label.surface === "label-tab") return m.labelBackgroundColor ?? m.binColor;
   if (spec.recessedBorder?.enabled) return m.raisedTopColor ?? (m.colorStackingRim ? m.stackingRimColor : m.binColor);
   return m.binColor;

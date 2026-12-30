@@ -218,7 +218,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
         strokeWidth={invalidIds?.has(label.id) ? 1.5 : 1} strokeDasharray={invalidIds?.has(label.id) ? undefined : "3 3"} vectorEffect="non-scaling-stroke"
         pointerEvents={interactive ? "all" : "none"} data-testid={`surface-text-hit-${label.id}`}
         data-invalid={invalidIds?.has(label.id) || undefined} />}
-      <path d={d} fillRule="nonzero" fill={label.style === "deboss" ? "currentColor" : artworkColor(label,spec,materials,edgeBandColor)}
+      <path d={d} fillRule="nonzero" fill={label.style === "deboss" ? "currentColor" : artworkColor(label, spec, materials, edgeBandColor, cutouts)}
         stroke="currentColor" strokeOpacity={0.35} strokeWidth={0.6} vectorEffect="non-scaling-stroke"
         pointerEvents="none" data-testid={`surface-text-${label.id}`} />
       {interactive && !locked(label) && selectedId === label.id && !editingId && stem && handle && <>

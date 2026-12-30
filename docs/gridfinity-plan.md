@@ -53,6 +53,10 @@ the border give a support warning. Wall and pocket checks still apply.
 Move pockets manually while a connection pauses automatic arrangement and
 **Fit bin to contents**.
 
+A collapsed pocket blocks 3D export even when all overlaps are intentional.
+Choose **Edit pocket** and reduce **Outline corner rounding** or increase
+clearance until the pocket reappears.
+
 In **Materials & Colors**, raised tops follow the rim and the channel and
 matched cuts follow pocket floors. Each accepts a custom color. **Full surface**
 fit tests include the channel and warn when the sheet separates into pieces.
@@ -77,8 +81,10 @@ Select the pocket or its split section, then choose **Add → Surface text**
 or **Add → SVG logo**. The Surface selector also moves a mark to another
 floor or the bin top. A new pocket mark defaults to a 0.6 mm engraving.
 The floor must be planar. Curved bottoms and through cuts have no seat.
-Moving the pocket moves the mark. **Keep upright** holds the angle in
-bin coordinates. Recenter on a new section or move the mark in Layout.
+The editor places new top marks inside the recessed border when space
+allows. Moving or mirroring a pocket moves the mark with its floor and
+keeps the lettering readable. **Keep upright** holds the angle in bin
+coordinates. Recenter on a new section or move the mark in Layout.
 
 - **Raised** adds height. On a floor this can reduce seating depth.
 - **Deboss** removes material. The thinnest remaining section includes voids
@@ -88,7 +94,9 @@ bin coordinates. Recenter on a new section or move the mark in Layout.
   color and multicolor 3MF. A single-color STL loses the contrast.
 
 **Materials & Colors → Text color** is the default. A raised or inset mark
-can instead match the selected surface or use a custom color. Use closed
+can instead match the selected surface or use a custom color. **Match surface**
+uses the recessed floor color on a matched pocket and returns to the normal
+pocket floor color while the border is disabled. Use closed
 paths for a one-color SVG. Turn strokes and wording into outlines before
 importing, or keep the wording editable with the text tool.
 Each placed SVG travels in the project. **Save to artwork library** makes

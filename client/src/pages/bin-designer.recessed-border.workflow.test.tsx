@@ -108,3 +108,24 @@ it.each(["raisedTopColor", "recessFloorColor"] as const)("offers both color 3MF 
     }
   } finally { unmount(); }
 });
+
+it("counts only the channel and body colors for a matched floor and its mark", async () => {
+  const doc = recessedExample();
+  doc.shapes = doc.shapes.slice(0, 1);
+  doc.cutouts = doc.cutouts.slice(0, 1);
+  doc.materials = { ...doc.materials!, colorStackingRim: false, colorPocketFloors: true,
+    binColor: "#222222", pocketFloorColor: "#AA0000", recessFloorColor: "#00AA00" };
+  doc.spec.surfaceTexts = [surfaceTextSchema.parse({
+    id: "matched", text: "P", position: { x: 0, y: -4 }, style: "raised", ink: "surface",
+    pocket: { id: doc.cutouts[0].id, section: 0, upright: false },
+  })];
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(doc);
+  const { container, unmount } = renderPage();
+  await flushHydration();
+  const colorSummary = () => container.querySelector("#bin-settings-materials")?.textContent;
+  expect(colorSummary()).toContain("2 colors");
+  openSettingsSection(container, "construction");
+  act(() => container.querySelector<HTMLButtonElement>("#recessed-border")!.click());
+  expect(colorSummary()).toContain("2 colors");
+  unmount();
+});

@@ -16,6 +16,7 @@ import type {
 import {
   FINGER_HOLE_PREVIEW_CHORD_TOLERANCE_MM,
   FINGER_HOLE_EXPORT_CHORD_TOLERANCE_MM,
+  pocketName,
 } from "@shared/gridfinity/cutout";
 import {
   BASE_HEIGHT,
@@ -370,6 +371,20 @@ export function buildBinWithCutouts(
       floorInserts = builtCutouts.floorInserts;
       floorRegions = builtCutouts.floorRegions ?? floorInserts;
       reports = builtCutouts.reports;
+      // A valid solid can still be missing a requested cut. Keep it in validation
+      // until the outline is repaired, independently of overlap preferences.
+      for (const report of reports) {
+        if (!report.emptied) continue;
+        const cutout = layout.cutouts.find(c => c.id === report.id);
+        const shape = cutout && layout.shapesById.get(cutout.shapeId);
+        if (!cutout || !shape) continue; // Missing sources have their own validation.
+        validationIssues.push({
+          code: "cutout-collapsed",
+          severity: "error",
+          cutoutIds: [report.id],
+          message: `“${pocketName(cutout, shape)}” collapsed. Reduce outline corner rounding or increase clearance.`,
+        });
+      }
       insertionPaths = builtCutouts.insertionPaths ?? [];
     }
     const allCutters = [

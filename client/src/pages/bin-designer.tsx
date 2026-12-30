@@ -705,7 +705,6 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     builtSpec,
     stats,
     statsAreStale,
-    cutoutReports,
     validationIssues: solidIssues = [],
     previewIsDraft,
     building,
@@ -730,6 +729,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   // duplicate layout warnings without weakening the worker's export checks.
   const issues = distinctIssues(mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
     (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
+    && (issue.code !== "cutout-collapsed" || cutouts.some(c => issue.cutoutIds?.includes(c.id)))
     && (activeSnap !== undefined || (issue.code !== SNAP_LABEL_SOCKET_ISSUE_CODE && issue.code !== SNAP_LABEL_PART_ISSUE_CODE))
     && (!issue.snapLabel || issue.snapLabel.index < (activeSnap?.labels.length ?? 0)))).map(issue =>
       issue.code === "cutouts-require-solid-fill" ? { ...issue,
@@ -776,24 +776,6 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       bottomZMm: -pegBottomExtensionMm(builtSpec ?? committedSpec),
     };
   }, [builtDimensions, builtSpec, committedSpec]);
-
-  // Surface collapsed cutouts once per occurrence, not once per rebuild.
-  const emptiedSeenRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    for (const report of cutoutReports) {
-      if (report.emptied && !emptiedSeenRef.current.has(report.id)) {
-        emptiedSeenRef.current.add(report.id);
-        const cutout = cutouts.find((c) => c.id === report.id);
-        const shape = layout.shapes.find((s) => s.id === cutout?.shapeId);
-        toast({
-          title: "Pocket vanished",
-          description: `“${cutout ? pocketName(cutout, shape) : "A pocket"}” collapsed under its clearance/corner settings — increase clearance toward zero or reduce outline corner rounding.`,
-          variant: "destructive",
-        });
-      }
-      if (!report.emptied) emptiedSeenRef.current.delete(report.id);
-    }
-  }, [cutoutReports, cutouts, layout.shapes, toast]);
 
   const connected = useMemo(() => hasBorderConnection(spec, cutouts,
     new Map(library.shapes.map(shape => [shape.id, shape]))), [spec, cutouts, library.shapes]);
@@ -1798,7 +1780,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
               labelBackgroundColor={labelBackgroundColor ?? binColor}
               installedSnapLabelGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelGeometry : null}
               installedSnapLabelTextGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelTextGeometry : null}
-              textGeometries={textGeometries?.map(part => ({ ...part, color: artworkColor(part.label,spec,materials,edgeBandColor) }))}
+              textGeometries={textGeometries?.map(part => ({ ...part, color: artworkColor(part.label, spec, materials, edgeBandColor, cutouts) }))}
               selectedSurfaceTextId={bin.selectedSurfaceTextId}
               onSelectSurfaceText={editSurfaceText}
               surfaceTextEditor={editableText ? {

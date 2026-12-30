@@ -623,7 +623,11 @@ export function BinControlsPanel({
   const connected = useMemo(() => hasBorderConnection(spec, cutouts, shapesById), [spec, cutouts, shapesById]);
   const { raisedTopColor, recessFloorColor } = bin.materials;
   const accents = border ? [raisedTopColor, recessFloorColor].filter((color): color is string => !!color) : [];
-  const hasColorablePocket = !!border || cutouts.some(hasColorablePocketSurfaces);
+  // A custom channel replaces the regular floor material in matched cuts.
+  // Full interior coloring can still leave the ordinary color on their walls.
+  const hasColorablePocket = (border && !recessFloorColor) || cutouts.some(c =>
+    hasColorablePocketSurfaces(c) && !(border && recessFloorColor && c.matchBorderDepth
+      && canMatchBorder(c) && c.colorCoverage !== "interior"));
   const hasSelectedFloorColor = colorPocketFloors && (spec.fill === "none" || hasColorablePocket);
   const floorColorLabel = spec.fill === "none" ? "Bin floor" : cutouts.some(c => c.role !== "hole" && c.colorCoverage === "interior") ? "Pocket interiors" : "Pocket floors";
   const hasSelectedRimColor = colorStackingRim;
@@ -653,7 +657,7 @@ export function BinControlsPanel({
     accents.length > 0 || hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || coloredMarks.length > 0;
   const activeColorCount =
     new Set([binColor, ...accents, ...(hasSelectedLabelColor ? [labelBackgroundColor!] : []), ...(hasSelectedFloorColor ? [pocketFloorColor] : []),
-      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...coloredMarks.map(l=>artworkColor(l,spec,bin.materials,edgeBandColor)), ...(snap?.labels.some(Boolean) ? [spec.textColor ?? edgeBandColor] : [])]
+      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...coloredMarks.map(l=>artworkColor(l, spec, bin.materials, edgeBandColor, cutouts)), ...(snap?.labels.some(Boolean) ? [spec.textColor ?? edgeBandColor] : [])]
       .map(color => color.toLowerCase())).size;
 
   const patchSpec = (

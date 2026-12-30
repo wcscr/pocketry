@@ -67,3 +67,23 @@ it("guards direct artwork edits and still allows ordinary lettering and history 
   expect(before.spec.surfaceTexts).toEqual([]);
   expect(binReducer(before, { type: "REDO" }).spec).toEqual(start.spec);
 });
+
+it("mirrors the local anchor of a rotated pocket without flipping either lettering angle", () => {
+  const { cutout } = createBasicPocket("rectangle", { x: -15, y: -10 }, { x: 15, y: 10 }, "rotated")!;
+  const host = { ...cutout, position: { x: 4, y: 3 }, rotationDeg: 90 };
+  const marks = [false, true].map(upright => surfaceTextSchema.parse({
+    id: String(upright), text: "P", position: { x: 2, y: 10 }, rotationDeg: 15,
+    pocket: { id: host.id, section: 0, upright },
+  }));
+  const spec = parseBinSpec({ ...INITIAL_BIN_STATE.spec, fill: "solid", surfaceTexts: marks });
+  const start = commitBinDoc(INITIAL_BIN_STATE, { spec, cutouts: [host], fingerHoles: [] }, "Start");
+  const next = binReducer(start, { type: "UPDATE_CUTOUT", id: host.id, patch: { mirrored: true } });
+  for (const mark of next.spec.surfaceTexts) {
+    expect(mark.position.x).toBeCloseTo(2);
+    expect(mark.position.y).toBeCloseTo(-4);
+    expect(mark.rotationDeg).toBe(15);
+  }
+  const undone = binReducer(next, { type: "UNDO" });
+  expect(undone.spec.surfaceTexts).toEqual(marks);
+  expect(binReducer(undone, { type: "REDO" }).spec.surfaceTexts).toEqual(next.spec.surfaceTexts);
+});

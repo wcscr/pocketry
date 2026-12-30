@@ -608,3 +608,40 @@ describe("BinDesignerPage", () => {
     }
   });
 });
+
+it("keeps collapsed pockets actionable when overlaps are hidden or reopened as intentional", async () => {
+  const shapes = ["a", "b", "c"].map(id => rectangularShape(id, "Pocket " + id));
+  const project = {
+    ...EMPTY_PROJECT, shapes, spec: parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, fill: "solid" }),
+    cutouts: shapes.map(({ id }, i) => parseCutoutPlacement({ id, shapeId: id, position: { x: i * 5, y: 0 } })),
+  };
+  binGeometryMock.validationIssues = [
+    { code: "cutout-collapsed", severity: "error", cutoutIds: ["b"], message: "Pocket b collapsed" },
+  ];
+  const checkExport = (host: HTMLElement, blocked: boolean) => {
+    openSettingsSection(host, "export");
+    expect(host.querySelector<HTMLButtonElement>('[data-testid="button-export-stl"]')!.disabled).toBe(blocked);
+    const errors = host.querySelector('[data-testid="export-blocked-reasons"]');
+    if (blocked) {
+      expect(errors?.textContent).toContain("Pocket b collapsed");
+      expect(errors?.textContent).toContain("Edit pocket");
+    } else expect(errors).toBeNull();
+  };
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(project);
+  const first = renderPage({ experimental: false });
+  await flushHydration();
+  React.act(() => first.container.querySelector<HTMLButtonElement>('[aria-controls="canvas-warning-list"]')!.click());
+  React.act(() => first.container.querySelector<HTMLButtonElement>('[aria-label="Hide all current pocket overlaps"]')!.click());
+  checkExport(first.container, true);
+  first.unmount();
+  sessionStorage.clear();
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...project, intentionalOverlaps: [["a", "b"], ["a", "c"], ["b", "c"]] });
+  const reopened = renderPage({ experimental: false });
+  await flushHydration();
+  checkExport(reopened.container, true);
+  // Opening the reported pocket renders the next (repaired) worker result.
+  binGeometryMock.validationIssues = [];
+  React.act(() => reopened.container.querySelector<HTMLButtonElement>('[data-testid="export-blocked-reasons"] button')!.click());
+  checkExport(reopened.container, false);
+  reopened.unmount();
+});
