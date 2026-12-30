@@ -44,6 +44,32 @@ edit and save the copy through the usual controls.
 the library URL can fetch the whole library JSON and all its projects. To share
 only one design, export and host a standalone project file instead.
 
+## Printables model listings
+
+For a bundled sample, append `#printables=` and its slug to the Printables
+app launch URL. For example, these links select the same editable copy.
+
+```text
+https://www.printables.com/app/kR9b4Zp-pocketry-gridfinity-bins-from-tool-photos/open#printables=wolfbox-mf70-airduster-kit
+https://pocketry.xyz/bin?sample=pocketry-sample-wolfbox-mf70-airduster-kit
+```
+
+Use the part of the sample ID after `pocketry-sample-`. The fragment accepts
+only lowercase letters, digits and single separating hyphens. Omit the design
+by ending the launch link with `#printables`. Keep direct links as a fallback.
+The Printables redirect preserved fragments in Chrome during testing, but
+this behavior could change. Test a listing before updating others.
+
+For the app's own **Open app** button, set the registered **App URL** to
+`https://pocketry.xyz/?from=printables`. The button can hide the referrer.
+Keep the registered URL free of fragments so model links can supply their own.
+
+Pocketry recognizes these launch tags or a Printables referrer for the current
+page. After a successful bin or fixture download or 3MF transfer to Prusa, it
+offers a link to rate Pocketry in the existing confirmation. It remembers only
+that it showed the link in this browser and skips it if local storage is blocked.
+The reminder sends no data to Printables unless the visitor follows the link.
+
 ## Enable Drive links on the deployed site
 
 Enable the Google Drive API in your Google Cloud project and create a standard

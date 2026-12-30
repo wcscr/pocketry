@@ -16,6 +16,7 @@ import { SelectionLinkControls } from "@/components/gridfinity/linked-design-con
 import { ObjectGroupControls } from "@/components/gridfinity/object-group-controls";
 import { retainTransformOrigins } from "@shared/gridfinity/transform-origins";
 import { useExperimentalFeatures } from "@/state/experimental-features";
+import { modelExportNotice } from "@/components/gridfinity/printables-rating";
 import { ToastAction } from "@/components/ui/toast";
 import { usePocketGeometry } from "@/hooks/use-pocket-geometry";
 import { Box, History, Redo2, Undo2 } from "lucide-react";
@@ -1377,10 +1378,9 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         const model = prepareModelExport(exportProjectDoc, format);
         const baseName = exportBaseName(exportProjectDoc.spec, currentProjectName, model.variant);
         downloadBlob(await buildModel(model), `${baseName}.${model.extension}`);
-        toast({
-          title: "Saved",
-          description: `Exported ${exportProjectDoc.spec.pegBottom ? "fixture" : "bin"} ${model.label} as ${model.displayFormat}.`,
-        });
+        toast(modelExportNotice(
+          `Exported ${exportProjectDoc.spec.pegBottom ? "fixture" : "bin"} ${model.label} as ${model.displayFormat}.`,
+        ));
       } catch (cause) {
         if (!(cause instanceof WorkerCancelledError)) {
           toast({

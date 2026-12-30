@@ -6,6 +6,7 @@ import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { parseCutoutPlacement } from "@shared/gridfinity/cutout";
 import { downloadBlob } from "@/lib/download";
+import { preparePrintablesEntry } from "@/lib/printables";
 import { uploadToPrusa } from "@/lib/export/prusa-import";
 import { loadProjectDoc } from "@/lib/project/persist";
 
@@ -40,6 +41,27 @@ afterEach(() => {
   vi.restoreAllMocks();
   upload.mockReset();
   window.history.replaceState(null, "", originalUrl);
+});
+
+it("offers a Printables rating only after a successful transfer and once across exports", async () => {
+  window.history.replaceState(null, "", "/bin?from=printables");
+  preparePrintablesEntry();
+  binGeometryMock.buildOnce.mockResolvedValue({ mesh, materialMeshes: { body: mesh, stackingRim: mesh } });
+  const launch = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  upload.mockRejectedValueOnce(new Error("Transfer failed")).mockResolvedValue(web);
+  const { container } = renderPage();
+  await flushHydration();
+  openSettingsSection(container, "export");
+  const rating = () => document.querySelector('a[href$="/comments"]');
+  for (const [attempt, show] of [false, true, false].entries()) {
+    await click("Print with EasyPrint");
+    expect(rating()).toBeNull();
+    await click("Upload and open");
+    expect(upload).toHaveBeenCalledTimes(attempt + 1);
+    expect(rating() !== null).toBe(show);
+    await click("Close");
+  }
+  expect(launch).toHaveBeenCalledTimes(2);
 });
 
 it.each([
