@@ -246,6 +246,15 @@ describe("public Pocketry guides", () => {
     }
   });
 
+  it("links the HORL 3 render to the editable V2 sample and describes the separate lid", () => {
+    const page = parseHtml(built.get("samples/horl-3/index.html")!);
+    expect(sampleIndex().querySelector("#horl-3 .size")?.textContent).toContain("unprinted");
+    expect(page.querySelector("figcaption")?.textContent).toContain("3D render");
+    expect(page.querySelector("main")?.textContent).toContain("optional lid separately");
+    expect(page.querySelector(".open-sample")?.getAttribute("href")).toBe("/bin?sample=pocketry-sample-horl-3");
+    expect(built.get("sitemap.xml")).toContain("https://pocketry.xyz/samples/horl-3/");
+  });
+
   it("links the ULTIM8™ organizer to the same manufacturer page on GitHub and in the catalog", () => {
     const url = "https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order";
     const slug = "ultim8-accessory-bin";

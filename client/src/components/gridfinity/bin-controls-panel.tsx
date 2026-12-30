@@ -1,3 +1,9 @@
+import { isExperimentalArtwork } from "@/lib/project/experimental-features";
+import { artworkColor } from "@shared/gridfinity/artwork";
+import { surfaceTextName } from "@shared/gridfinity/surface-text";
+import { InsetLidControls } from "./inset-lid-controls";
+import { DEFAULT_INSET_LID, DEFAULT_RECESSED_BORDER, canMatchBorder, recessedBorder, borderError } from "@shared/gridfinity/recessed-border";
+import { hasBorderConnection } from "@shared/gridfinity/validate";
 import { simplePocketSize } from "@/lib/gridfinity/basic-shape";
 import { clearanceSummary } from "@/lib/gridfinity/clearance-summary";
 import { useMobileObjectTools } from "./mobile-object-tools-context";
@@ -84,7 +90,7 @@ import { useLocation, useSearch } from "wouter";
 import { useLocationProperty } from "wouter/use-browser-location";
 import { LinkedDesignControls } from "./linked-design-controls";
 import { AddPocketMenu } from "./add-pocket-menu";
-import { labelIssueActions } from "./label-recovery";
+import { ArtworkFix, labelIssueActions } from "./label-recovery";
 import { AddFingerAccessButton } from "./add-finger-access-button";
 import { binWorkflowSections } from "./bin-workflow";
 import { PropertySurface } from "@/components/layout/property-surface";
@@ -94,6 +100,8 @@ import { projectActivityLabel, projectActionLabel, type FolderStatus } from "@/s
 import { usePanelState, useProjectStatusHost } from "@/components/layout/panel-context";
 import { Ultim8Link } from "@/components/ui/ultim8-link";
 import { FillHeightControl } from "./fill-height-control";
+import { pocketSourceSvg } from "@/lib/gridfinity/pocket-source";
+import { downloadBlob } from "@/lib/download";
 import { SurfaceTextControls, SurfaceTextProperties } from "./surface-text-controls";
 import { Type } from "lucide-react";
 
@@ -236,6 +244,7 @@ export type FitTestRequest =
   | { kind: "template"; shape: TracedShape; cutout: CutoutPlacement; thicknessMm: number };
 
 export interface BinControlsPanelProps {
+  remainingMm?: number;
   /** Session UI state survives both inspector navigation and responsive remounts. */
   constructionGroups: ConstructionDisclosureState;
   onConstructionGroupChange: (group: ConstructionGroupId, open: boolean) => void;
@@ -269,7 +278,7 @@ export interface BinControlsPanelProps {
   building: boolean;
   previewIsDraft?: boolean;
   exporting: boolean;
-  onExport: (format: ThreeMfFormat | "stl") => void;
+  onExport: (format: ThreeMfFormat | "stl", omitArtworkIds?:readonly string[]) => void;
   buildSlicerModel: (format: "3mf" | "3mf-prusa-transfer") => Promise<Blob>;
   buildFitModel: (request: FitTestRequest) => Promise<Blob>;
   onExportSnapLabels: () => void;
@@ -337,6 +346,7 @@ export interface BinControlsPanelProps {
  * hook.
  */
 export function BinControlsPanel({
+  remainingMm,
   constructionGroups,
   onConstructionGroupChange,
   showInstalledSnapLabels,
@@ -577,7 +587,7 @@ export function BinControlsPanel({
   const expandedFace = snap && activeSnapLabelFace(snap);
   const fixedTextCount = spec.surfaceTexts.length;
   const snapLabelTabs = snap && experimentalEnabled ? labelTabSurfaces(spec) : [];
-  const showNoCutoutsWarning = spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
+  const showNoCutoutsWarning = !spec.recessedBorder?.enabled && spec.fill === "solid" && cutouts.length === 0 && fingerHoles.length === 0;
   const [fitCheckDepthMm, setFitCheckDepthMm] = useState(0.6);
   const [surfaceFitCheckThicknessMm, setSurfaceFitCheckThicknessMm] = useState(
     SURFACE_FIT_CHECK_DEFAULT_THICKNESS_MM,
@@ -601,7 +611,23 @@ export function BinControlsPanel({
     confirmLabel: string;
     onConfirm: () => void;
   } | null>(null);
-  const hasColorablePocket = cutouts.some(hasColorablePocketSurfaces);
+  const settings: NonNullable<BinSpecInput["recessedBorder"]> = spec.recessedBorder ?? DEFAULT_RECESSED_BORDER;
+  const border = recessedBorder(spec);
+  const savedExperimentalFeatures = experimentalEnabled ? [] : [
+    border && "recessed border",
+    spec.surfaceTexts.some(isExperimentalArtwork) && "artwork",
+    spec.wallSlant !== null && "slanted walls",
+    (cutouts.some(c => c.designLink) || fingerHoles.some(h => h.designLink)) && "linked designs",
+    (cutouts.some(c => c.placementGroup) || fingerHoles.some(h => h.placementGroup)) && "grouped objects",
+  ].filter(Boolean);
+  const connected = useMemo(() => hasBorderConnection(spec, cutouts, shapesById), [spec, cutouts, shapesById]);
+  const { raisedTopColor, recessFloorColor } = bin.materials;
+  const accents = border ? [raisedTopColor, recessFloorColor].filter((color): color is string => !!color) : [];
+  // A custom channel replaces the regular floor material in matched cuts.
+  // Full interior coloring can still leave the ordinary color on their walls.
+  const hasColorablePocket = (border && !recessFloorColor) || cutouts.some(c =>
+    hasColorablePocketSurfaces(c) && !(border && recessFloorColor && c.matchBorderDepth
+      && canMatchBorder(c) && c.colorCoverage !== "interior"));
   const hasSelectedFloorColor = colorPocketFloors && (spec.fill === "none" || hasColorablePocket);
   const floorColorLabel = spec.fill === "none" ? "Bin floor" : cutouts.some(c => c.role !== "hole" && c.colorCoverage === "interior") ? "Pocket interiors" : "Pocket floors";
   const hasSelectedRimColor = colorStackingRim;
@@ -612,20 +638,26 @@ export function BinControlsPanel({
     { id: "input-bin-color", label: isJig ? "Fixture body" : "Bin body", color: binColor },
     { id: "input-pocket-floor-color", label: floorColorLabel, color: pocketFloorColor },
     { id: "input-stacking-rim-color", label: rimColorLabel, color: stackingRimColor },
+    ...(border ? [
+      { id: "input-raised-top-color", label: "Raised tops", color: raisedTopColor ?? edgeBandColor },
+      { id: "input-recess-floor-color", label: "Recessed floor", color: recessFloorColor ?? (colorPocketFloors ? pocketFloorColor : binColor) },
+    ] : []),
     { id: "input-label-background-color", label: "Label background", color: labelBackgroundColor ?? binColor },
     { id: "input-text-color", label: "Text", color: spec.textColor ?? edgeBandColor },
   ];
   const hasMaterialEdits = Object.entries({
+    raisedTopColor, recessFloorColor,
     binColor, pocketFloorColor, stackingRimColor, colorPocketFloors, colorStackingRim, colorDividerTops, colorSubBinLabelFrontEdges,
     pocketFloorThicknessMm, stackingRimThicknessMm, borderWidthMm, labelBackgroundColor, labelBackgroundThicknessMm,
   }).some(([key, value]) => value !== DEFAULT_BIN_MATERIALS[key as keyof typeof DEFAULT_BIN_MATERIALS]);
   const textLabelCount = fixedTextCount + (experimentalEnabled && !isJig ? snap?.labels.length ?? 0 : 0);
-  const hasVisibleTextColor = fixedTextCount > 0 || (snap?.labels.some(Boolean) ?? false);
+  const coloredMarks = spec.surfaceTexts.filter(label => label.style !== "deboss");
+  const invalidMarks = spec.surfaceTexts.filter(l => binExportErrors.some(i => i.surfaceTextIds?.includes(l.id)));
   const hasSelectedMulticolor =
-    hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || fixedTextCount > 0;
+    accents.length > 0 || hasSelectedFloorColor || hasSelectedRimColor || hasSelectedLabelColor || coloredMarks.length > 0;
   const activeColorCount =
-    new Set([binColor, ...(hasSelectedLabelColor ? [labelBackgroundColor!] : []), ...(hasSelectedFloorColor ? [pocketFloorColor] : []),
-      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...(hasVisibleTextColor ? [spec.textColor ?? edgeBandColor] : [])]
+    new Set([binColor, ...accents, ...(hasSelectedLabelColor ? [labelBackgroundColor!] : []), ...(hasSelectedFloorColor ? [pocketFloorColor] : []),
+      ...(hasSelectedRimColor ? [stackingRimColor] : []), ...coloredMarks.map(l=>artworkColor(l, spec, bin.materials, edgeBandColor, cutouts)), ...(snap?.labels.some(Boolean) ? [spec.textColor ?? edgeBandColor] : [])]
       .map(color => color.toLowerCase())).size;
 
   const patchSpec = (
@@ -633,6 +665,9 @@ export function BinControlsPanel({
     transient = false,
     historyLabel?: string,
   ) => dispatch({ type: "PATCH_SPEC", patch, transient, historyLabel });
+
+  const setBorder = (patch: Partial<typeof settings>) =>
+    patchSpec({ recessedBorder: { ...settings, ...patch } });
 
   const patchSnap = (patch: Partial<SnapLabelSettings>, transient = false) => {
     if (!spec.labelTab) return;
@@ -645,6 +680,7 @@ export function BinControlsPanel({
     {items.map(issue => <li key={issueKey(issue)} className="space-y-1">
       <IssueButton issue={issue} objects={issueObjects?.(issue)} context={context} onReveal={onRevealIssue} holeIds={holeIds} />
       {context === "export" && labelIssueActions(issue)}
+      {experimentalEnabled && (issue.artworkFitScale || issue.remainingMm !== undefined) && <ArtworkFix issue={issue}/>}
     </li>)}
   </ul> : null;
   const selectedIssues = issues.filter(issue => issue.severity === "error" && issue.code !== "pocket-depth-needed" && (
@@ -730,7 +766,7 @@ export function BinControlsPanel({
   const updatePocketDepth = (depth: DepthSpec, transient = false) => {
     if (!selectedCutout || !selectedShape) return;
     dispatch({ type: "UPDATE_CUTOUT", id: selectedCutout.id,
-      patch: pocketDepthChangePatch(spec, selectedShape, selectedCutout, depth, selectedPocketSection),
+      patch: { ...pocketDepthChangePatch(spec, selectedShape, selectedCutout, depth, selectedPocketSection), matchBorderDepth: undefined },
       transient, historyLabel: selectedCutout.split ? "Change section depth" : selectedCutout.role === "hole" ? "Change kept depth" : "Change pocket depth" });
   };
   const selectedShape = selectedCutout
@@ -1194,6 +1230,11 @@ export function BinControlsPanel({
                   {editorMode === "contour" ? "Done" : "Edit contour"}
                 </Button>
               </div>
+              <Button size="sm" variant="link" type="button"
+                className="h-auto px-0 text-xs" title="Original outline before placement, clearance and rounding"
+                onClick={() => downloadBlob(new Blob([pocketSourceSvg(selectedShape)], { type: "image/svg+xml" }), "pocket-outline.svg")}>
+                Save source outline SVG
+              </Button>
               {issueList(selectedIssues, "panel")}
 
 
@@ -1226,8 +1267,13 @@ export function BinControlsPanel({
                 <section className="space-y-2 pb-2" aria-label={selectedCutout.role === "hole" ? "Hole depth" : "Pocket depth"} key={`${selectedCutout.id}-${selectedPocketSection}-${!!selectedCutout.split}`}>
                   <div className="flex items-center gap-2">
                     <Select
-                      value={depthCutout!.depth.mode}
+                      value={selectedCutout.matchBorderDepth ? "border" : depthCutout!.depth.mode}
                       onValueChange={(mode) => {
+                        if (mode === "border" && border?.depth) {
+                          dispatch({ type: "UPDATE_CUTOUT", id: selectedCutout.id, historyLabel: "Match border depth",
+                            patch: { matchBorderDepth: true, depth: { mode: "mm", value: border.depth } } });
+                          return;
+                        }
                         const resolved = resolvePlacedPocketDepth(spec, depthCutout!.depth, depthShape!, depthCutout!);
                         const depth =
                           mode === "through"
@@ -1243,12 +1289,16 @@ export function BinControlsPanel({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="remaining">{selectedCutout.role === "hole" ? "Set bottom height" : "Keep floor thickness"}</SelectItem>
+                        {((experimentalEnabled && border) || selectedCutout.matchBorderDepth) && canMatchBorder(selectedCutout) &&
+                          <SelectItem value="border" disabled={!border?.depth}>{border ? "Match border depth" : "Match paused"}</SelectItem>}
                         <SelectItem value="mm">{selectedCutout.role === "hole" ? "Fixed kept depth" : "Fixed depth"}</SelectItem>
                         <SelectItem value="through" disabled={!!throughDisabledReason}>{selectedCutout.role === "hole" ? hasRigidPocket(selectedCutout) ? "Keep original depth" : "Keep full depth" : "Through"}</SelectItem>
                       </SelectContent>
                     </Select>
                     {selectedCutout.role !== "hole" && hasSmoothBase(spec) && depthCutout!.depth.mode === "remaining" && <HelpHint label="remaining floor thickness">Measured from the flat slab underside above any peg roots. A 2 mm floor lets pockets extend into the former base area.</HelpHint>}
-                    {depthCutout!.depth.mode === "mm" && (
+                    {selectedCutout.matchBorderDepth && depthCutout!.depth.mode === "mm" &&
+                      <span className="text-xs tabular-nums">{Number(depthCutout!.depth.value.toFixed(3))} mm</span>}
+                    {!selectedCutout.matchBorderDepth && depthCutout!.depth.mode === "mm" && (
                       <DraftNumberInput
                         className="h-9 w-20 text-base font-semibold"
                         aria-label={selectedCutout.role === "hole" ? "Hole kept depth in millimeters" : "Pocket cut depth in millimeters"}
@@ -1266,6 +1316,10 @@ export function BinControlsPanel({
                     )}
                   </div>
 
+                  {experimentalEnabled && border && !selectedCutout.role && !canMatchBorder(selectedCutout) &&
+                    <p className="text-xs text-muted-foreground">Match border depth needs one flat, upright pocket cut from the fill surface.</p>}
+                  {selectedCutout.matchBorderDepth && selectedCutout.bottomFilletMm > 0 &&
+                    <p className="text-xs text-muted-foreground">Matching flattens the bottom edge. Choose Fixed depth to restore the saved fillet.</p>}
                   {!refinedActive && selectedCutout.role !== "hole" && depthCutout!.depth.mode === "through"
                     && !hasRigidPocket(selectedCutout) && !selectedCutout.profileBottom &&
                     <p role="status" className="text-xs text-muted-foreground">{THROUGH_MAGNET_HINT}</p>}
@@ -1293,7 +1347,9 @@ export function BinControlsPanel({
                 </summary>
                 <div className="space-y-3 pt-2" key={selectedCutout.id}>
                   {pocketTopRounding}
-                  <MmSlider
+                  {selectedCutout.matchBorderDepth
+                    ? <p className="text-xs text-muted-foreground">The matched floor stays flat at the border.</p>
+                    : <MmSlider
                     label="Bottom edge fillet"
                     value={selectedCutout.bottomFilletMm}
                     min={0}
@@ -1310,7 +1366,7 @@ export function BinControlsPanel({
                     }
                     hintAsTooltip
                     hint={selectedCutout.role === "hole" ? "Narrows the kept volume near its bottom; the transition ends one radius above the bottom." : "Rounds the wall into the floor; the transition ends one radius above the floor."}
-                  />
+                  />}
                   <MmSlider
                     label="Outline corner rounding"
                     value={selectedCutout.cornerRoundMm}
@@ -1698,12 +1754,8 @@ export function BinControlsPanel({
   return (
     <PanelSectionFilterContext.Provider value={!inspector && exportOnly ? "bin-settings-export" : null}>
     <div className="flex h-full flex-col">
-      {!experimentalEnabled && (spec.wallSlant !== null || cutouts.some(c => c.designLink || c.placementGroup) || fingerHoles.some(h => h.designLink || h.placementGroup)) && <div className="shrink-0 border-b bg-amber-50/60 px-3 py-2 text-xs dark:bg-amber-950/20" data-testid="experimental-design-notice">
-        <p>Saved experimental features: {[
-          spec.wallSlant !== null && "slanted walls",
-          (cutouts.some(c => c.designLink) || fingerHoles.some(h => h.designLink)) && "linked designs",
-          (cutouts.some(c => c.placementGroup) || fingerHoles.some(h => h.placementGroup)) && "grouped objects",
-        ].filter(Boolean).join(", ")}. Preserved in previews and exports.</p>
+      {savedExperimentalFeatures.length > 0 && <div className="shrink-0 border-b bg-amber-50/60 px-3 py-2 text-xs dark:bg-amber-950/20" data-testid="experimental-design-notice">
+        <p>Saved experimental features: {savedExperimentalFeatures.join(", ")}. Preserved in previews and exports.</p>
         <Button size="sm" variant="link" className="min-h-11 whitespace-normal px-0 text-xs" onClick={() => setExperimentalEnabled(true)}>Enable experimental features</Button>
       </div>}
       {inspector ? <div className="shrink-0 border-b py-3 pl-3 pr-9">
@@ -1893,7 +1945,7 @@ export function BinControlsPanel({
               variant="outline"
               size="sm"
               className="w-full"
-              data-testid="button-fit-bin"
+              data-testid="button-fit-bin" disabled={connected} title={connected ? "Fit would move cuts away from the recessed border." : undefined}
               onClick={() => fitLayout(cutouts)}
             >
               Fit {bodyNoun} to contents
@@ -1958,6 +2010,53 @@ export function BinControlsPanel({
             <p className="text-xs text-muted-foreground">{spec.fill === "solid" ? "Solid material supports pockets and cutouts." : "An open interior with optional dividers and scoops."}</p>
           {spec.fill === "solid" && (
             <div className="space-y-2">
+              {experimentalEnabled && <FeatureSwitch id="recessed-border" label="Recessed border (experimental)"
+                description="Lower the fill around the storage area. Extend a pocket into the border and choose Match border depth for a level join."
+                checked={settings.enabled} onChange={enabled => setBorder({ enabled })} />}
+              {!experimentalEnabled && settings.enabled && <p className="text-xs text-muted-foreground">Saved recessed border: {settings.widthMm} mm wide, {settings.fullDepth ? "full depth" : `${settings.depthMm} mm deep`}. Enable experimental features in App settings to edit it.</p>}
+              {experimentalEnabled && border && <div className="space-y-2 rounded-md border bg-background/60 p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <SettingLabel label="Visible width" hint="Measured from the opening seen from above. A stacking lip makes the physical channel wider." />
+                  <div className="flex items-center gap-1 text-xs">
+                    <DraftNumberInput aria-label="Visible border width in millimeters" className="h-8 w-20 text-right"
+                      min={0.2} max={335} step={0.1} value={settings.widthMm}
+                      onValueChange={widthMm => setBorder({ widthMm })} /> mm
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <SettingLabel label="Depth" hint="Measured down from the fill surface. Matched pockets follow the effective depth." />
+                  <div className="flex items-center gap-1 text-xs">
+                    <DraftNumberInput aria-label="Border depth in millimeters" className="h-8 w-20 text-right"
+                      min={0.1} max={300} step={0.1} disabled={settings.fullDepth}
+                      value={settings.fullDepth ? Number(border.depth.toFixed(3)) : settings.depthMm}
+                      onValueChange={depthMm => setBorder({ depthMm })} /> mm
+                  </div>
+                </div>
+                {spec.footprint.kind === "rectangle" && !spec.wallSlant?.angleDeg && <>
+                  <FeatureSwitch label="Flush edge band" description="Level the rim with the storage surface. Turning on sets fill to 100% and removes the stacking lip. Undo restores those settings."
+                    checked={border.flush} onChange={enabled => enabled
+                      ? patchSpec({ lip: "none", fillHeightPercent: 100, recessedBorder: { ...settings, edgeWidthMm: settings.edgeWidthMm ?? 4 } })
+                      : setBorder({ edgeWidthMm: undefined })} />
+                  {border.flush && <>
+                    <div className="flex items-center justify-between gap-2">
+                      <SettingLabel label="Edge width" hint="Physical width outside the channel. Set the decorative stripe separately with Color width in Materials." />
+                      <div className="flex items-center gap-1 text-xs">
+                        <DraftNumberInput aria-label="Edge width in millimeters" className="h-8 w-20 text-right"
+                          min={D_WALL} max={20} step={0.05} value={border.edge}
+                          onValueChange={edgeWidthMm => setBorder({ edgeWidthMm })} /> mm
+                      </div>
+                    </div>
+                    <FeatureSwitch label="Inset lid" description="Export a removable cover with a guide that rests on the channel floor. A 0.6 mm gap above the rim protects its finish."
+                      checked={!!settings.lid} onChange={enabled => setBorder({ lid: enabled ? DEFAULT_INSET_LID : undefined })} />
+                    {settings.lid && <InsetLidControls spec={spec} change={lid => setBorder({ lid })} />}
+                  </>}
+                </>}
+                <FeatureSwitch label="Full depth" description="Recess to the top of the base as fill height changes."
+                  checked={settings.fullDepth} onChange={fullDepth => setBorder({ fullDepth })} />
+                {borderError(spec) ? <p role="alert" className="text-xs text-destructive">{borderError(spec)}</p>
+                  : !settings.fullDepth && border.depth < settings.depthMm &&
+                  <p role="status" className="text-xs text-muted-foreground">Limited to {Number(border.depth.toFixed(3))} mm by the available fill.</p>}
+              </div>}
               <FillHeightControl
                 value={spec.fillHeightPercent}
                 onChange={(fillHeightPercent, transient) => patchSpec({ fillHeightPercent }, transient)}
@@ -2442,10 +2541,11 @@ export function BinControlsPanel({
           {pocketList}
           <div className="flex flex-wrap gap-1">
             <AddPocketMenu className={pocketActionClass} />
-            <Button variant="outline" size="sm" className={pocketActionClass} onClick={onAutoArrange} disabled={cutouts.length === 0 || [...cutouts, ...fingerHoles].some(object => object.placementGroup)} title={[...cutouts, ...fingerHoles].some(object => object.placementGroup) ? "Ungroup objects before auto-arranging" : undefined} data-testid="button-auto-arrange">
+            <Button variant="outline" size="sm" className={pocketActionClass} onClick={onAutoArrange} disabled={connected || cutouts.length === 0 || [...cutouts, ...fingerHoles].some(object => object.placementGroup)} title={[...cutouts, ...fingerHoles].some(object => object.placementGroup) ? "Ungroup objects before auto-arranging" : undefined} data-testid="button-auto-arrange">
               <LayoutGrid className="h-4 w-4" />Arrange &amp; rotate
             </Button>
           </div>
+          {connected && <p role="status" className="text-xs text-muted-foreground">Auto-arrange and Fit are paused while a pocket opens into the recessed border. Move pockets manually.</p>}
           {!inspector && !selectedCutout && (
             <p className="rounded-md border border-dashed px-3 py-4 text-xs text-muted-foreground" id="pocket-properties" data-testid="pocket-selection-help">
               {cutouts.length === 0
@@ -2477,9 +2577,11 @@ export function BinControlsPanel({
         </PanelSection>
 
         <PanelSection key={fixedTextCount ? "text" : "text-empty"} id="bin-settings-text" title="Surface text" icon={Type} tone="cyan"
-          hint="Add text to label tabs or solid fill. Hollow bins require label tabs. Drag text in Layout, clear of openings. Double-click a label to edit its text. You can position text even when the 3D preview cannot build."
+          hint={experimentalEnabled
+            ? "Add text or SVG logos to the bin top or a pocket floor. Hollow bins require label tabs. Drag text in Layout. Double-click a label to edit its text."
+            : "Add text or symbols to a solid bin or label tab. Drag text in Layout, clear of openings. Double-click a label to edit its text."}
           summary={`${textLabelCount} label${textLabelCount === 1 ? "" : "s"}`} defaultOpen={textLabelCount > 0} className="scroll-mt-16">
-          <SurfaceTextControls onPositionText={onPositionText} />
+          <SurfaceTextControls remainingMm={remainingMm} onPositionText={onPositionText} />
           {snap && experimentalEnabled && !isJig && <div id="snap-label-text-editor" tabIndex={-1} role="group"
             aria-label="Snap-in label text" className="space-y-2 border-t pt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <div className="text-xs font-medium">Snap-in labels</div>
@@ -2550,9 +2652,26 @@ export function BinControlsPanel({
               </div>
             </>}
           </div>
+          {border && ([
+            ["raisedTopColor", "Raised tops", "rim", edgeBandColor],
+            ["recessFloorColor", "Recessed floor", "pocket floors", colorPocketFloors ? pocketFloorColor : binColor],
+          ] as const).map(([key, label, parent, fallback]) =>
+            <div key={key} className="rounded-md border bg-background/60 px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <SettingLabel label={label} hint={key === "raisedTopColor"
+                  ? "Color the top of the raised storage surface. Uses the rim color thickness."
+                  : "Color the channel and matched pocket floors. Uses the pocket floor color thickness."} />
+                <MaterialColorSwatch id={key === "raisedTopColor" ? "input-raised-top-color" : "input-recess-floor-color"} sources={materialColors} label={label}
+                  value={bin.materials[key] ?? fallback}
+                  onChange={color => dispatch({ type: "PATCH_MATERIALS", patch: { [key]: color } })} />
+              </div>
+              {bin.materials[key] ? <Button variant="link" size="sm" className="h-auto p-0 text-xs"
+                onClick={() => dispatch({ type: "PATCH_MATERIALS", patch: { [key]: undefined } })}>Match {parent}</Button>
+                : <p className="text-xs text-muted-foreground">Matches {parent}</p>}
+            </div>)}
           <div className="space-y-2 rounded-md border bg-background/60 px-2.5 py-2" data-testid="view-color-row-text">
             <div className="flex items-center justify-between gap-3">
-              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Applies to surface text and snap-in lettering in the preview and color 3MF. By default, text matches the edge band." />
+              <SettingLabel label="Text color" htmlFor="input-text-color" hint="Shared by raised and inset text, logos and snap-in lettering. Select an item to override its color. By default, text matches the edge band." />
               <MaterialColorSwatch id="input-text-color" sources={materialColors} label="Text" value={spec.textColor ?? edgeBandColor}
                 onChange={textColor => dispatch({ type: "PATCH_SPEC", patch: { textColor }, historyLabel: "Change text color" })} />
             </div>
@@ -2801,6 +2920,7 @@ export function BinControlsPanel({
               </p>
             )}
           </div>
+          {fixedTextCount>0 && <p className="text-xs text-muted-foreground">Fit checks omit surface artwork. Check seating and engraving in the full model. Flush insets need a multicolor export for contrast.</p>}
           {showNoCutoutsWarning ? (
             <div
               className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-100"
@@ -2820,6 +2940,14 @@ export function BinControlsPanel({
             <p className="font-medium">{binExportErrors.length} {binExportErrors.length === 1 ? "problem blocks" : "problems block"} 3D export</p>
             <p>Fix these problems before exporting the {bodyNoun} or a fit test.</p>
             {issueList(binExportErrors, "export")}
+            {!hasNonTextErrors && invalidMarks.length>0 && <>
+              <p>Omit for this download only — {invalidMarks.map(surfaceTextName).join(", ")}</p>
+              <div className="flex flex-wrap gap-2">
+                {(["stl","3mf-prusa"] as const).map(format => <Button key={format} variant="outline" size="sm" disabled={exporting}
+                  onClick={() => onExport(format,invalidMarks.map(mark => mark.id))}>
+                  {format==="stl"?"STL":"3MF"} without flagged artwork</Button>)}
+              </div>
+            </>}
           </div>}
 
           <Button
@@ -3098,6 +3226,8 @@ export function BinControlsPanel({
         hasText={!!fixedTextCount} floorWarning={hasFloorMaterialWarning} disabled={exporting || hasErrors}
         onClose={() => setThreeMfDialogOpen(false)} onExport={onExport}
         parts={hasSelectedMulticolor ? new Intl.ListFormat("en").format([
+          border && (raisedTopColor || hasSelectedRimColor) ? "raised tops" : null,
+          border && (recessFloorColor || hasSelectedFloorColor) ? "recessed floor" : null,
           hasSelectedFloorColor ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)` : null,
           hasSelectedRimColor
             ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
@@ -3126,7 +3256,7 @@ export function BinControlsPanel({
           <Button size="sm" className="gap-1.5" onClick={() => inspector.showSection("bin-settings-export")}><Download className="h-4 w-4" />Export</Button>
         </div>
       </div>, inspector.projectHeader)}
-      {inspector?.properties && createPortal(<SurfaceTextProperties />, inspector.properties)}
+      {inspector?.properties && createPortal(<SurfaceTextProperties remainingMm={remainingMm} />, inspector.properties)}
       {inspector?.properties && (selection.length === 1 || groupForSelection({ cutouts, fingerHoles }, selection)) && createPortal(<>{pocketProperties}{fingerProperties}</>, inspector.properties)}
     </PanelSectionFilterContext.Provider>
   );

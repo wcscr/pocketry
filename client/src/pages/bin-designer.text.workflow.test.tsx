@@ -876,6 +876,7 @@ it.each([false, true])("offers surface text in the Original Layout toolbar by de
     const textOption = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Surface text");
     openAdd();
     expect(textOption()).toBeDefined();
+    expect(document.querySelector('[role="menu"]')!.textContent).not.toContain("SVG logo");
     expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].some(item => item.textContent === "Finger access")).toBe(true);
     React.act(() => document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     openAdd();
@@ -1021,5 +1022,111 @@ it('surface text context actions stay independent, obey bounds, and undo normall
     expect(spec.surfaceTexts).toHaveLength(2); expect(spec.surfaceTexts[1].name).toBe('Jig (copy)');
     expect(parseProjectDoc({ ...EMPTY_PROJECT, spec })).not.toBeNull();
     clickBinHistory(container, 'undo'); expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts).toEqual([label]);
+  } finally { unmount(); }
+});
+
+it("adds editable engraving on the selected floor and undoes it without changing the seat", async () => {
+  const pocket = createBasicPocket("rectangle", { x: -18, y: -15 }, { x: 18, y: 10 }, "engraved")!;
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT,
+    spec: parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "solid" }), shapes: [pocket.shape], cutouts: [pocket.cutout] });
+  const { container, unmount } = renderPage();
+  const current = () => vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts;
+  try {
+    await flushHydration();
+    openSettingsSection(container, "tool-cutouts");
+    selectPocket(container, pocket.cutout.id);
+    openSettingsSection(container, "text");
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());
+    expect(current()).toMatchObject([{ text: "Text", style: "deboss", heightMm: 0.6,
+      pocket: { id: pocket.cutout.id, section: 0, upright: false } }]);
+    expect(container.textContent).toContain("Keep upright");
+    clickBinHistory(container, "undo");
+    expect(current()).toHaveLength(0);
+  } finally {
+    unmount();
+  }
+});
+
+it("keeps selected-pocket text on the bin and hides experimental artwork choices by default", async () => {
+  const pocket = createBasicPocket("rectangle", { x: -18, y: -15 }, { x: 18, y: 10 }, "seat")!;
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT,
+    spec: parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "solid" }), shapes: [pocket.shape], cutouts: [pocket.cutout] });
+  const { container, unmount } = renderPage({ experimental: false });
+  try {
+    await flushHydration();
+    openSettingsSection(container, "tool-cutouts");
+    selectPocket(container, pocket.cutout.id);
+    openSettingsSection(container, "text");
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-add-surface-text"]')!.click());
+    const [label] = vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts;
+    expect(label.pocket).toBeUndefined();
+    expect(label.style).not.toBe("deboss");
+    expect(container.textContent).not.toContain("Import SVG or use library");
+    expect(container.querySelector('[data-testid="surface-text-editor"]')?.textContent).not.toContain("Color");
+    for (const [name, expected] of [["Text surface", ["Bin surface", "Label tabs"]], ["Surface text lettering", ["Raised", "Inset"]]] as const) {
+      React.act(() => container.querySelector(`[aria-label="${name}"]`)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      expect(options.map(option => option.textContent)).toEqual(expected);
+      React.act(() => options[0].click());
+    }
+    React.act(() => experimentalSettings.setEnabled(true));
+    expect(container.textContent).toContain("Import SVG or use library");
+    expect(container.querySelector('[data-testid="surface-text-editor"]')?.textContent).toContain("Color");
+  } finally { unmount(); }
+});
+
+it("preserves saved engraving, requires opt-in to edit it, and locks it again when disabled", async () => {
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "solid", surfaceTexts: [
+    { id: "etched", text: "Mark", style: "deboss", position: { x: 0, y: 0 } },
+  ] });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  const { container, unmount } = renderPage({ experimental: false });
+  const editor = () => container.querySelector('[data-testid="surface-text-editor"]');
+  try {
+    await flushHydration();
+    expect(experimentalSettings.enabled).toBe(false);
+    expect(container.querySelector('[data-testid="experimental-design-notice"]')?.textContent).toContain("artwork");
+    openSettingsSection(container, "text");
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-surface-text-etched"]')!.click());
+    expect(editor()).toBeNull();
+    expect(container.querySelector('[data-testid="commit-text-move"]')).toBeNull();
+    React.act(() => [...container.querySelectorAll("button")].find(b => b.textContent === "Enable experimental features to edit artwork")!.click());
+    expect(editor()?.textContent).toContain("Engraving depth");
+    React.act(() => experimentalSettings.setEnabled(false));
+    expect(editor()).toBeNull();
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
+    const hit = container.querySelector('[data-testid="surface-text-hit-etched"]')!;
+    React.act(() => hit.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, button: 0 })));
+    expect(container.querySelector('[aria-label="Edit surface text"]')).toBeNull();
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts).toEqual(spec.surfaceTexts);
+  } finally { unmount(); }
+});
+
+it("retains an embedded logo in the backup while the library and logo editor are gated", async () => {
+  const shape = rectangularShape("source", "Emblem");
+  const spec = parseBinSpec({ ...EMPTY_PROJECT.spec, fill: "solid", surfaceTexts: [
+    { id: "logo", text: "", position: { x: 0, y: 0 }, widthMm: 5,
+      artwork: { name: "Emblem", data: JSON.stringify(shape.outlineMm) } },
+  ] });
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({ ...EMPTY_PROJECT, spec });
+  const { container, unmount } = renderPage({ experimental: false });
+  try {
+    await flushHydration();
+    openSettingsSection(container, "text");
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-select-surface-text-logo"]')!.click());
+    expect(container.textContent).toContain("Saved artwork is read-only");
+    expect(container.textContent).not.toContain("Replace logo");
+    React.act(() => experimentalSettings.setEnabled(true));
+    expect(container.textContent).toContain("Replace logo");
+    React.act(() => experimentalSettings.setEnabled(false));
+    openSettingsSection(container, "export");
+    React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-export-current-project-backup"]')!.click());
+    const [blob] = vi.mocked(downloadBlob).mock.lastCall!;
+    const json = await new Promise<string>(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blob);
+    });
+    expect(parseProjectDoc(JSON.parse(json))?.spec.surfaceTexts).toEqual(spec.surfaceTexts);
   } finally { unmount(); }
 });

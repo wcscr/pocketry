@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { Plugin } from "vite";
 import { binLengthMm, binWidthMm } from "../shared/gridfinity/bin-size";
 import { binHeightMm, standardCellSpan } from "../shared/gridfinity/standard";
-import { parseBinSpec } from "../shared/gridfinity/types";
+import { parseProjectDoc } from "../shared/gridfinity/project";
 
 const site = "https://pocketry.xyz";
 const repository = "https://github.com/wcscr/pocketry";
@@ -36,6 +36,8 @@ interface SampleDescription {
   preview?: string;
   /** Tutorial examples have model renders and suggested contents instead of print photos. */
   compartmentGuide?: boolean;
+  /** Mark a rendered sample independently of the compartment tutorial. */
+  unprintedRender?: boolean;
   detailPhotos?: SamplePhoto[];
 }
 
@@ -64,7 +66,7 @@ const mm = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function loadEntries(root: string): CatalogEntry[] {
   const read = (file: string): unknown => JSON.parse(readFileSync(resolve(root, "samples", file), "utf8"));
-  const { projects } = read("pocketry-sample-library.json") as { projects: { id: string; name: string; doc: { spec: unknown } }[] };
+  const { projects } = read("pocketry-sample-library.json") as { projects: { id: string; name: string; doc: unknown }[] };
   const { samples } = read("source-files.json") as { samples: (SampleFiles & {
     directory: string; variants?: SampleFiles[];
   })[] };
@@ -86,7 +88,10 @@ function loadEntries(root: string): CatalogEntry[] {
     }
     files.delete(slug);
     descriptions.delete(slug);
-    const spec = parseBinSpec(doc.spec);
+    // The portable file can refer to artwork or font data outside the spec.
+    const project = parseProjectDoc(doc);
+    if (!project) throw new Error(`Invalid sample project: ${slug}`);
+    const { spec } = project;
     const binType = spec.pegBottom ? "ULTIM8-compatible fixture" : spec.flatBottom ? "Flat-bottom bin" : "Gridfinity bin";
     const footprint = spec.footprint.kind === "custom" ? "custom footprint" : `${spec.footprint.kind} footprint`;
     const size = spec.footprint.kind === "custom" || spec.arbitrarySizeMm
@@ -169,7 +174,7 @@ function sampleIndex(entries: CatalogEntry[]): string {
     return `<li id="${entry.slug}" data-keywords="${escape(keywords.join(" "))}">
       <h3><a href="${href}">${thumbnail}${escape(entry.name)}</a></h3>
       <div class="card-meta">
-        <p class="size">${escape(entry.size)}${entry.compartmentGuide ? " · Render, unprinted" : ""}</p>
+        <p class="size">${escape(entry.size)}${entry.compartmentGuide || entry.unprintedRender ? " · Render, unprinted" : ""}</p>
         <a class="design-link" href="${href}" aria-label="Design details for ${escape(entry.name)}">Design details</a>
       </div>
       <p>${escape(summary)}</p>
@@ -237,7 +242,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
     throw new Error(`Expected an HTTPS product page for ${entry.slug}`);
   }
   const original = entry.photoRevision;
-  const caption = entry.compartmentGuide ? "3D render · not print-tested" : entry.preview?.endsWith(".svg") ? "Bin layout" : "Printed bin with tools in place";
+  const caption = entry.compartmentGuide || entry.unprintedRender ? "3D render · not print-tested" : entry.preview?.endsWith(".svg") ? "Bin layout" : "Printed bin with tools in place";
   return page(samplePath(entry.slug), `${entry.name} | ${entry.binType}`, entry.description, `
   <div class="hero design">
     <div class="wrap">

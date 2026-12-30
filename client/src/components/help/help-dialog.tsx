@@ -180,13 +180,23 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               footprint and height, <strong>Construction</strong> for the base,
               rim, and solid fill height, and <strong>Materials &amp; Colors</strong>{" "}
               for colors. Switch to <strong>Layout</strong> to drag pockets
-              into place. In 3D, <strong>Fit</strong> recenters the bin after panning or zooming.
+              into place. In 3D and Layout, select the hand to pan. Select it again or press Escape to stop.
+              Use the diagonal arrows above the ruler to fit the
+              view to the screen. On compact mobile toolbars, open <strong>Tools</strong> to find this action.
               For a rectangle, square or circle, choose <strong>Construction → Interior → Solid for pockets</strong>.
               Use <strong>Add</strong> to draw, or choose <strong>Enter dimensions</strong> for an exact size.
               Add finger access where you need room to lift the tool.
               Use <strong>Add pocket → Import SVG pocket</strong> for a closed vector outline.
               Physical SVG units set its size. Specify a width for unitless artwork.
               Inkscape metadata is accepted. Flatten clipping, masks, and filters into closed paths first.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              To make raised tool holders in a solid bin, enable experimental features in
+              <strong> App settings</strong>, then turn on <strong>Recessed border</strong> under
+              <strong> Construction → Interior</strong>. Draw a pocket across
+              the raised area into the border and select <strong>Match border depth</strong> for
+              a level floor. Move connected pockets manually. Choose the two surface colors in
+              <strong> Materials &amp; Colors</strong>.
             </p>
             <p className="mt-1 text-muted-foreground">
               For a standalone bin that needs no Gridfinity baseplate, choose
@@ -216,6 +226,20 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               <strong> Restore to bin surface</strong> or <strong>Choose location</strong> beside any stranded label.
             </p>
             <p className="mt-1 text-muted-foreground">
+              Enable experimental features in <strong>App settings</strong> for SVG logos, pocket floors, debossing and individual colors.
+              Select a pocket before <strong>Add → Surface text</strong> or <strong>Add → SVG logo</strong>
+              {" "}to place a mark on its floor. Use a closed SVG with strokes and lettering converted to paths.
+              You can save a logo from a project to this browser’s artwork library. Each project keeps its own copy.
+              <strong> Keep upright</strong> holds the angle when a pocket rotates.
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              <strong>Raised</strong> can change how a tool sits. <strong>Deboss</strong> cuts an open recess.
+              Leave at least 1.2 mm underneath when possible. <strong>Inset</strong> keeps the surface flush.
+              Choose multicolor 3MF to see the contrast. Fit tests omit artwork.
+              To reuse a traced pocket, choose <strong>Save source outline SVG</strong> in its properties,
+              then <strong>Import SVG pocket</strong> in the next bin. Set depth and clearance again.
+            </p>
+            <p className="mt-1 text-muted-foreground">
               After a pocket’s first 3D tilt, use <strong>Confirm depth and insertion path</strong>
               {" "}to choose <strong>No extra insertion path</strong>, <strong>Vertical drop-in</strong>,
               {" "}or <strong>Follow pocket angle</strong> along an object axis. Edit the choice later
@@ -242,6 +266,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               <strong> Check fit → Inspect inside</strong> for a cross-section.
               Under <strong>Surface fit test</strong>, choose
               <strong> Full surface</strong> or <strong>Tool outlines</strong>.
+              A recessed border can divide the Full surface sheet into separate pieces.
               We recommend a thickness of <strong>0.6–0.8 mm</strong> for fit checks.
               Choose <strong>Save surface fit test STL</strong>.
               Print at <strong>100% scale</strong> and try the openings. Check pocket depth and baseplate fit separately.
@@ -290,8 +315,12 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
           <li className="pl-1">
             <h3 className="font-semibold">Export and print</h3>
             <p className="text-muted-foreground">
-              Open <strong>Export</strong>, fix blocking errors and review warnings.
-              Choose <strong>Save STL</strong> for geometry without colors, or <strong>Save 3MF</strong>.
+              Expand the warning count to hide a warning or choose <strong>Hide all</strong> beside overlapping pockets.
+              New pairs still appear. Use <strong>Hidden warnings</strong> to restore one or <strong>Restore all</strong>.
+              Hiding stays in this browser. Choose <strong>Save as intentional</strong> to share a pocket pair in the editable project.
+              Under <strong>Intentional overlaps</strong>, select a pair or <strong>Unmark all</strong> to bring warnings back.
+              Fix blocking errors before export.
+              In <strong>Export</strong>, choose <strong>Save STL</strong> for geometry without colors, or <strong>Save 3MF</strong>.
             </p>
             <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
               <li><strong>One color</strong> uses the body color.</li>
@@ -316,7 +345,7 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
           </p>
           <p>
             <strong>App settings → Enable experimental features</strong> adds advanced Trace editing,
-            slanted bin walls, snap-in labels, linked pockets and finger access, and grouped objects.
+            slanted bin walls, recessed borders, artwork tools, snap-in labels, linked pockets and finger access, and grouped objects.
             Opening a project keeps your preference. Existing experimental geometry stays visible and exportable.
           </p>
           <nav aria-label="More guides" className="flex flex-wrap gap-x-4 text-foreground [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:underline [&_a]:underline-offset-4">

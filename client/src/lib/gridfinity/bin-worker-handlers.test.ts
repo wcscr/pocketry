@@ -551,3 +551,24 @@ describe("complete surface fit test worker handler", () => {
     expect(Math.min(...zs)).toBeCloseTo(0);
     expect(Math.max(...zs)).toBeCloseTo(1.2);
   });});
+
+it("reports a collapsed pocket as an export blocker until rounding is reduced", async () => {
+  const { shape, cutout } = createBasicPocket("rectangle", { x: -12, y: -3 }, { x: 12, y: 3 }, "sliver")!;
+  const request = (cornerRoundMm: number): BuildBinRequest => ({
+    spec: parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 4, fill: "solid" }),
+    quality: { circularSegments: 24 },
+    layout: {
+      shapes: [shape], fingerHoles: [],
+      cutouts: [{ ...cutout, name: "Fine tip", scaleY: 0.2, cornerRoundMm, topFilletMm: 0, bottomFilletMm: 0 }],
+    },
+  });
+  const build = getHandler();
+  const preview = (await build(request(1), context())).value;
+  expect(preview.validationIssues).toContainEqual({
+    code: "cutout-collapsed", severity: "error", cutoutIds: [cutout.id], message: expect.stringContaining("Fine tip"),
+  });
+  await expect(build({ ...request(1), exportTopology: true }, context())).rejects.toThrow("Fine tip");
+  const fixed = (await build({ ...request(0), exportTopology: true }, context())).value;
+  expect(fixed.cutoutReports).toEqual([{ id: cutout.id, emptied: false }]);
+  expect(fixed.validationIssues?.some(issue => issue.code === "cutout-collapsed")).toBe(false);
+});

@@ -50,7 +50,7 @@ import { ProjectStorageConflictError } from "@/lib/project/storage";
 import { loadSampleLibrary } from "@/lib/project/samples";
 import { AppWelcome } from "@/components/layout/app-welcome";
 
-function renderSampleLink(id: string) {
+function renderSampleLink(id: string, experimental = true) {
   const route = memoryLocation({ path: `/bin?sample=${id}`, record: true });
   const usePath: typeof route.hook = () => {
     const [url, navigate] = route.hook();
@@ -59,7 +59,7 @@ function renderSampleLink(id: string) {
   const useQuery = () => route.hook()[0].split("?")[1] ?? "";
   render(<Router hook={usePath} searchHook={useQuery}><PanelProvider><ShapeLibraryProvider>
     <BinDesignerPage /><AppWelcome />
-  </ShapeLibraryProvider></PanelProvider></Router>);
+  </ShapeLibraryProvider></PanelProvider></Router>, { experimental });
   return route;
 }
 
@@ -93,6 +93,22 @@ describe("BinDesignerPage", () => {
     expect(vi.mocked(useBinGeometry).mock.lastCall![0]).toEqual(sampleDoc.spec);
     expect(route.history).toEqual(["/bin?layout=workflow"]);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("opens the HORL 3 gallery link with portable artwork, saved pairs and the default opt-out", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/project/samples")>("@/lib/project/samples");
+    const library = await actual.loadSampleLibrary();
+    vi.mocked(loadSampleLibrary).mockResolvedValue(library);
+    const id = "pocketry-sample-horl-3";
+    const route = renderSampleLink(id, false);
+    await flushHydration();
+    const doc = vi.mocked(ProjectPersistence.importProjectToLibrary).mock.lastCall![0];
+    expect(doc.name).toBe("HORL 3 sharpener organizer · V2");
+    expect(doc.intentionalOverlaps).toHaveLength(10);
+    expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts.filter(label => label.artwork)).toHaveLength(2);
+    expect(experimentalSettings.enabled).toBe(false);
+    expect(document.querySelector('[data-testid="experimental-design-notice"]')?.textContent).toContain("recessed border, artwork");
+    expect(route.history).toEqual(["/bin"]);
   });
 
   it("does not start a sample import when closing a different source on the same link", async () => {

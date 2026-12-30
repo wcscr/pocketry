@@ -1083,12 +1083,41 @@
         }
       ],
       "source": "Original Pocketry tutorial design. Exported with Pocketry 1.47.2. Preview rendered from the supplied 3MF."
+    },
+    {
+      "directory": "horl-3",
+      "model": {
+        "file": "horl-3.3mf",
+        "sha256": "ffacb454772e014da00c238eaca1b003790c93407678d069905baa64559116aa"
+      },
+      "project": {
+        "file": "horl-3.pocketry.json",
+        "sha256": "95365526451f1feb8d43ff3604ac3c846948fbe3bfe92b5bd206dee38f243038"
+      },
+      "photos": [],
+      "previews": [
+        {
+          "file": "preview.webp",
+          "sha256": "c8b85867b62c6e4dfcacd7c091acdf8b9b708bdaa3f46f7678edbe4b51f8758a"
+        }
+      ],
+      "artwork": [
+        {
+          "file": "twin-bevel.svg",
+          "sha256": "9d14d6d67f52c95fd5c75c4d555c638cda615c07cd21394ade0f8571109a9d15"
+        },
+        {
+          "file": "pocketry-p.svg",
+          "sha256": "5b9986048be776328625f46bc581f2e4418c651749b16a1ed4f0f98e99799645"
+        }
+      ],
+      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base and flush band. The 3MF is a Pocketry 1.51.0 export of the included project. The preview is a render of the flush-band design. V2 and its optional lid have not been print-tested."
     }
   ],
   "library": {
     "file": "pocketry-sample-library.json",
-    "projectCount": 21,
-    "description": "All 21 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "976056f8ed24595359c9c62c1672ca87ca66c22323e0efaf222bb50ca368c514"
+    "projectCount": 22,
+    "description": "All 22 sample project JSONs, included verbatim in Pocketry library-backup format.",
+    "sha256": "db6189b288bc3b091607bd9146cba6e6e83de1f527c77ddfddb06db2d3558a52"
   }
 }

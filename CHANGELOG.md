@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.51.0 — 2026-12-30
+
+- Open the [HORL 3 sharpener organizer V2](samples/horl-3/) as an editable sample. Enable experimental features to add a recessed border, match pocket depths to it, and export a slip-fit lid or fit strip for a flush edge band.
+- **Experimental:** place text and SVG logos on pocket floors, engrave artwork, choose individual colors and reuse saved logos. Saved artwork stays visible and exportable with Experimental off.
+- Save intentional overlaps with a project or hide warnings in your browser. New overlap pairs and blocking errors stay visible.
+- Pan and fit the 3D view with the same controls as Layout. Save traced pocket outlines as SVG for reuse.
+
 ## 1.50.0 — 2026-12-30
 
 - Printables app links can open a specific sample. After exporting a model, visitors from Printables can rate Pocketry in Export, postpone the reminder for 30 days, or dismiss it.

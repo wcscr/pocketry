@@ -34,6 +34,17 @@ import * as ProjectPersistence from "@/lib/project/persist";
 
 describe("BinDesignerPage", () => {
 
+  it("keeps only 3D and Layout in the view switcher", async () => {
+    const { container, unmount } = renderPage();
+    await flushHydration();
+    for (const mode of ["3d", "2d"]) {
+      React.act(() => container.querySelector<HTMLButtonElement>(`[data-testid="view-toggle-${mode}"]`)!.click());
+      const buttons = container.querySelectorAll('[aria-label="View mode"] button');
+      expect(Array.from(buttons, button => button.textContent)).toEqual(["3D", "Layout"]);
+    }
+    unmount();
+  });
+
   it("fits an outlying pocket after arrival, pane resize, and bin width edit", async () => {
     const observers: { target: Element; callback: ResizeObserverCallback; observer: ResizeObserver }[] = [];
     class SizableResizeObserver implements ResizeObserver {

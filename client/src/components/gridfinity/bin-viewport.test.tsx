@@ -162,6 +162,23 @@ function renderViewport(
   return container;
 }
 
+it("puts the fit-to-screen icon above the ruler and forwards repeated requests to the camera", () => {
+  const container = renderViewport(false, 1);
+  const fit = container.querySelector<HTMLButtonElement>('[data-testid="bin-3d-tool-toolbar"] [aria-label="Fit 3D view to screen"]')!;
+  expect(fit.querySelector("svg")).not.toBeNull();
+  expect(fit.textContent).toBe("");
+  expect(fit.nextElementSibling?.getAttribute("data-testid")).toBe("button-3d-ruler");
+  const request = () => {
+    const camera = React.Children.toArray(canvasFailure.children).find(child =>
+      React.isValidElement(child) && child.type === CameraFit) as React.ReactElement<React.ComponentProps<typeof CameraFit>>;
+    return camera.props.fitRequest;
+  };
+  expect(request()).toBe(0);
+  React.act(() => fit.click());
+  React.act(() => fit.click());
+  expect(request()).toBe(2);
+});
+
 it("renders material colors ahead of their shared preview surface", () => {
   const band = new BufferGeometry();
   const floor = new BufferGeometry();
@@ -223,7 +240,8 @@ it("keeps canvas pinch ownership and camera zoom working after a transform point
 });
 
 it.each(["mouse", "pen", "touch"])("switches %s drags from orbit to pan and back", pointerType => {
-  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  experimental.enabled = false;
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: pointerType !== "mouse", addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   const container = renderViewport(false, 1);
   const canvas = document.createElement("canvas");
   container.querySelector('[data-testid="canvas-stub"]')!.append(canvas);
@@ -268,8 +286,12 @@ it.each(["mouse", "pen", "touch"])("switches %s drags from orbit to pan and back
         expect(orbit.target.distanceTo(target)).toBeLessThan(1e-6);
         expect(camera.quaternion.angleTo(orientation)).toBeGreaterThan(0.05);
       }
-      const action = panning ? "Switch to orbit" : "Switch to pan";
-      React.act(() => container.querySelector<HTMLButtonElement>(`[aria-label="${action}"]`)!.click());
+      const pan = container.querySelector<HTMLButtonElement>('[aria-label="Pan 3D view"]')!;
+      expect(pan.nextElementSibling?.getAttribute("aria-label")).toBe("Fit 3D view to screen");
+      expect(pan.querySelector("svg.lucide-hand")).not.toBeNull();
+      expect(pan.getAttribute("aria-pressed")).toBe(String(panning));
+      expect(pan.classList.contains("bg-accent")).toBe(panning);
+      React.act(() => pan.click());
     }
   } finally { orbit.dispose(); }
 });
@@ -406,6 +428,19 @@ it("switches CAD modes without stealing field input and suspends them for the ru
   React.act(() => button("Measure between contours").click());
   expect(container.querySelector('[data-testid="pocket-3d-controls"]')).toBeNull();
   React.act(() => button("Stop measuring").click());
+  expect(container.querySelector('[data-testid="pocket-3d-controls"]')).not.toBeNull();
+  expect(button("Measure between contours").getAttribute("aria-pressed")).toBe("false");
+  input.blur();
+  React.act(() => button("Measure between contours").click());
+  React.act(() => button("Pan 3D view").click());
+  expect(button("Measure between contours").disabled).toBe(true);
+  expect(button("Object controls").disabled).toBe(true);
+  expect(button("Fit 3D view to screen").disabled).toBe(false);
+  React.act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })));
+  expect(editor.onCommit).not.toHaveBeenCalled();
+  React.act(() => button("Pan 3D view").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(button("Pan 3D view").getAttribute("aria-pressed")).toBe("false");
+  expect(button("Measure between contours").disabled).toBe(false);
   expect(container.querySelector('[data-testid="pocket-3d-controls"]')).not.toBeNull();
   expect(button("Measure between contours").getAttribute("aria-pressed")).toBe("false");
   React.act(() => (Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Clear")!).click());

@@ -56,6 +56,17 @@ it.each(["x", "y"] as const)("detects slanted walls along %s in the current desi
   ] } })).toBe(true);
 });
 
+it("detects a recessed border in the current design and saved history, but not a disabled one", () => {
+  const recessedBorder = { enabled: true, widthMm: 5, depthMm: 5, fullDepth: false };
+  const spec = { ...ordinary.spec, recessedBorder };
+  expect(projectUsesExperimentalFeatures({ ...ordinary, spec })).toBe(true);
+  expect(projectUsesExperimentalFeatures({ ...ordinary, history: { index: 1, stack: [
+    { label: "Recessed", doc: { spec, cutouts: [], fingerHoles: [] } },
+    { label: "Removed", doc: { spec: ordinary.spec, cutouts: [], fingerHoles: [] } },
+  ] } })).toBe(true);
+  expect(projectUsesExperimentalFeatures({ ...ordinary, spec: { ...spec, recessedBorder: { ...recessedBorder, enabled: false } } })).toBe(false);
+});
+
 it.each([
   { tilt: { xDeg: 45, yDeg: 0 } },
   { tilt: { xDeg: 0, yDeg: -30 } },
@@ -97,5 +108,20 @@ it.each(["pocket", "finger"] as const)("detects grouped %s objects in the design
   expect(projectUsesExperimentalFeatures({ ...ordinary, ...grouped })).toBe(true);
   expect(projectUsesExperimentalFeatures({ ...ordinary, history: { index: 1, stack: [
     { label: "Grouped", doc: grouped }, { label: "Removed", doc: ordinary },
+  ] } })).toBe(true);
+});
+
+it.each([
+  { style: "deboss" }, { pocket: { id: "pocket", section: 0, upright: false } },
+  { ink: "surface" }, { ink: "#ccbbaa" },
+  { text: "", widthMm: 4, artwork: { name: "Mark", data: JSON.stringify([
+    { outer: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 0, y: 5 }], holes: [] },
+  ]) } },
+])("recognizes experimental artwork in the design and history: %j", fields => {
+  const label = surfaceTextSchema.parse({ id: "mark", text: "Name", position: { x: 0, y: 0 }, ...fields });
+  const doc = { ...ordinary, spec: { ...ordinary.spec, surfaceTexts: [label] } };
+  expect(projectUsesExperimentalFeatures(doc)).toBe(true);
+  expect(projectUsesExperimentalFeatures({ ...ordinary, history: { index: 1, stack: [
+    { label: "Mark", doc }, { label: "Removed", doc: ordinary },
   ] } })).toBe(true);
 });

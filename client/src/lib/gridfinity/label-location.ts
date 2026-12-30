@@ -39,11 +39,11 @@ export function relocateLabel(history: BinHistory, id: string, location: LabelLo
   let next: SurfaceText;
   if (location.surface === "bin") {
     if (spec.fill !== "solid" || (location.restore && labelRecovery(history, id) !== "restore")) return null;
-    const { orphanedTab: _anchor, ...placed } = label;
+    const { orphanedTab: _anchor, pocket: _pocket, ...placed } = label;
     next = { ...placed, surface: "bin" };
   } else {
     if (activeSnapLabelSettings(spec) && surfaceTextSurface(spec, label) !== "label-tab") return null;
-    next = placeSurfaceTextOnTab(spec, location.key ? label : { ...label, surface: "label-tab" }, location.key);
+    next = placeSurfaceTextOnTab(spec, { ...label, pocket:undefined, surface:"label-tab" }, location.key);
   }
   return spec.surfaceTexts.map(item => item.id === id ? next : item);
 }

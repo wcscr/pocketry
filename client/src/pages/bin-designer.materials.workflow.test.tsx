@@ -322,6 +322,72 @@ describe("BinDesignerPage", () => {
     unmount();
   });
 
+  it("hides only reviewed layout and 3D overlaps, remembers them by project and restores the highlights", async () => {
+    const first = rectangularShape("first", "Roller");
+    const second = rectangularShape("second", "Ring");
+    vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
+      ...EMPTY_PROJECT, shapes: [first, second],
+      spec: parseBinSpec({ gridX: 2, gridY: 2, heightUnits: 6, fill: "solid" }),
+      cutouts: [
+        parseCutoutPlacement({ id: "roller", shapeId: first.id, position: { x: -3, y: 0 } }),
+        parseCutoutPlacement({ id: "ring", shapeId: second.id, position: { x: 3, y: 0 } }),
+      ],
+    });
+    const exact = { code: "tilted-pocket-overlap", severity: "warning" as const, cutoutIds: ["base", "foot"], message: "Base intersects foot" };
+    binGeometryMock.validationIssues = [exact, { code: "thin-material", severity: "warning", message: "Thin wall" }];
+    async function open(id: string) {
+      vi.mocked(ProjectPersistence.loadProjectLibrary).mockResolvedValue({
+        activeProjectId: id, projects: [{ id, name: "Example", updatedAt: "2026-09-21T12:00:00.000Z" }],
+      });
+      const page = renderPage();
+      await flushHydration();
+      const panel = page.container.querySelector<HTMLElement>('[data-testid="canvas-warnings"]')!;
+      const click = (selector: string) => React.act(() => panel.querySelector<HTMLButtonElement>(selector)!.click());
+      const toggle = 'button[aria-controls="canvas-warning-list"]';
+      click(toggle);
+      return { ...page, panel, click, toggle };
+    }
+    const a = await open("one");
+    React.act(() => a.container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
+    expect(a.container.textContent).toContain("Orange: overlapping pockets");
+    expect(a.panel.textContent).toContain("Overlapping pockets (2)");
+    expect(a.panel.textContent).not.toContain("Base intersects foot");
+    a.click('#canvas-warning-list button[aria-expanded]');
+    expect(a.panel.textContent).toContain("Base intersects foot");
+    a.click('[aria-label="Hide all current pocket overlaps"]');
+    expect(a.panel.textContent).toContain("1 warning · 2 hidden");
+    expect(a.container.textContent).not.toContain("Orange: overlapping pockets");
+    expect(a.panel.textContent).toContain("Thin wall");
+    a.click('[aria-label="Hide warning: Thin wall"]');
+    a.click(a.toggle);
+    expect(a.panel.textContent).toBe("3 hidden");
+    expect(a.panel.className).not.toContain("animate-warning-attention");
+    expect(a.container.querySelector<HTMLButtonElement>('[data-testid="button-bin-undo"]')!.disabled).toBe(true);
+    a.unmount();
+
+    const b = await open("another");
+    expect(b.panel.textContent).toContain("3 warnings");
+    b.unmount();
+    binGeometryMock.validationIssues = [
+      { ...exact, cutoutIds: ["foot", "base"], message: "Renamed foot" },
+      { ...exact, cutoutIds: ["roller", "base"], message: "New pair" },
+      { code: "thin-material", severity: "error", message: "Thin wall" },
+    ];
+    const again = await open("one");
+    expect(again.panel.textContent).toContain("1 error · 1 warning · 2 hidden");
+    expect(again.panel.textContent).toContain("New pair");
+    expect(again.panel.querySelector('[aria-label="Hide warning: Thin wall"]')).toBeNull();
+    again.click('#canvas-warning-list button[aria-expanded]');
+    again.click('[aria-label="Restore warning: Renamed foot"]');
+    expect(again.panel.textContent).toContain("1 error · 2 warnings · 1 hidden");
+    React.act(() => Array.from(again.panel.querySelectorAll("button")).find(button => button.textContent === "Restore all")!.click());
+    expect(again.panel.textContent).toContain("1 error · 3 warnings");
+    expect(again.panel.textContent).not.toContain("hidden");
+    React.act(() => again.container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
+    expect(again.container.textContent).toContain("Orange: overlapping pockets");
+    again.unmount();
+  });
+
   it.each([false, true])("starts warnings as a compact count and expands the messages on request (mobile: %s)", async (mobile) => {
     vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue({
       ...EMPTY_PROJECT,

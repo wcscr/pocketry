@@ -25,7 +25,9 @@ import {
   buildFingerHoleCutters,
   budgetOutline,
 } from "./cutouts";
-import { footprintOuterSection } from "./footprint-section";
+import { buildWallSection } from "./wall";
+import { recessedBorder } from "@shared/gridfinity/recessed-border";
+import { raisedSection, footprintOuterSection } from "./footprint-section";
 import { roundedRectPolygon } from "./profiles";
 import {
   SURFACE_FIT_CHECK_MAX_THICKNESS_MM,
@@ -194,6 +196,18 @@ export function buildSurfaceFitCheckSolid(
       surfaceZ - thicknessMm,
     ]),
   );
+
+  const border = recessedBorder(spec);
+  if (style === "full" && border) {
+    const raised = raisedSection(kernel, spec, segments);
+    const opening = border.flush
+      ? arena.track(section.subtract(buildWallSection(kernel, spec, segments, border.edge)))
+      : section;
+    const band = arena.track(opening.subtract(raised));
+    const channel = arena.track(arena.track(band.extrude(border.depth + 1))
+      .translate([0, 0, surfaceZ - border.depth]));
+    plate = arena.track(plate.subtract(channel));
+  }
 
   if (cutter) {
     plate = arena.track(plate.subtract(cutter));

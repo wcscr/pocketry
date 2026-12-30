@@ -1,8 +1,11 @@
+import { resolveBorderCutout } from "@shared/gridfinity/recessed-border";
 import type { BasicPocketDraft } from "@/lib/gridfinity/basic-shape";
 import { defaultLabelTabWall } from "@shared/gridfinity/label-tab";
 import { preserveSnapLabelLocations, textsAfterLabelTabEdit } from "@shared/gridfinity/label-tab-surfaces";
 import { rotatePocketVector } from "@shared/gridfinity/pocket-orientation";
 import { pocketInsertionError } from "@shared/gridfinity/pocket-insertion";
+import { isExperimentalArtwork } from "@/lib/project/experimental-features";
+import { followPocketArtwork, copyPocketArtwork } from "./pocket-artwork";
 import { surfaceTextSchema, type SurfaceText } from "@shared/gridfinity/surface-text";
 import { sameJsonData } from "@shared/json-data-equal";
 import { binMaterialsSchema, DEFAULT_BIN_MATERIALS, type BinMaterials } from "@shared/gridfinity/materials";
@@ -296,6 +299,12 @@ function clearancePromptIds(state: BinState, doc: BinDoc): string[] {
   }).map(c => c.id);
 }
 
+function resolveBorderDepths(doc: BinDoc): BinDoc {
+  return doc.cutouts.some(c => c.matchBorderDepth)
+    ? { ...doc, cutouts: doc.cutouts.map(c => resolveBorderCutout(doc.spec, c)) }
+    : doc;
+}
+
 /** Applies a material change: new doc becomes present, redo tail is cut. */
 function commit(
   state: BinState,
@@ -306,8 +315,9 @@ function commit(
 ): BinState {
   const materials = materialPatch ? binMaterialsSchema.parse({ ...state.materials, ...materialPatch }) : state.materials;
   const materialChange = sameJsonData(materials, state.materials) ? undefined : { before: state.materials, after: materials };
-  doc = reconcileFillHeightReferences(state, doc);
+  doc = reconcileFillHeightReferences(state, resolveBorderDepths(doc));
   doc = limitFingerAccessForBinChange(state, doc);
+  doc = followPocketArtwork(state,doc);
   doc = pruneObjectGroups(doc);
   const stack = [
     ...state.history.stack.slice(0, state.history.index + 1),
@@ -347,6 +357,7 @@ function specPatchLabel(patch: Partial<BinSpecInput>): string {
   if ("gridPitch" in patch) return "Change grid pitch";
   if ("lip" in patch) return "Change stacking lip";
   if ("fill" in patch) return "Change solid fill";
+  if ("recessedBorder" in patch) return "Change recessed border";
   if ("compartments" in patch) return "Change compartments";
   if ("wallThicknessMm" in patch) return "Change wall thickness";
   if ("fillHeightPercent" in patch) return "Change fill height";
@@ -371,8 +382,9 @@ function cutoutPatchLabel(patch: Partial<CutoutPlacement>): string {
 
 /** A transient change: present state moves, the history does not. */
 function preview(state: BinState, doc: BinDoc, pendingHistoryLabel: string | null = null): BinState {
-  doc = reconcileFillHeightReferences(state, doc);
+  doc = reconcileFillHeightReferences(state, resolveBorderDepths(doc));
   doc = limitFingerAccessForBinChange(state, doc);
+  doc = followPocketArtwork(state,doc);
   return {
     ...state,
     editError: null,
@@ -493,6 +505,15 @@ export function binReducer(state: BinState, action: BinAction): BinState {
     return { ...state, editError: "Enable experimental features to group or ungroup objects. Your change was not applied." };
   }
   let next = reduceBin(state, action);
+  // Guard direct edits from menus, shortcuts and pending gestures. Restoring a
+  // design or moving a host pocket must still carry its saved artwork with it.
+  if (!state.experimentalEditing && next.spec.surfaceTexts !== state.spec.surfaceTexts &&
+      (action.type === "COMMIT_SURFACE_TEXT_WORDING" || (action.type === "PATCH_SPEC" && action.patch.surfaceTexts)
+        || action.type === "DUPLICATE_CUTOUT" || action.type === "DUPLICATE_SELECTION") &&
+      !sameJsonData(state.spec.surfaceTexts.filter(isExperimentalArtwork), next.spec.surfaceTexts.filter(isExperimentalArtwork))) {
+    return { ...state, editError: "Enable experimental features to edit this artwork. Your change was not applied." };
+  }
+  if (next.spec.surfaceTexts.length>32) return {...state,editError:"The copy would exceed the 32 artwork limit."};
   if (!state.experimentalEditing && !restoring && !(action.type === "UPDATE_OBJECTS" && action.edits.placementOnly) && changesLinkedDesign(state, next)) {
     return { ...state, editError: "Enable experimental features to change a linked design. This change affects linked copies and was not applied." };
   }
@@ -757,7 +778,7 @@ function reduceBin(state: BinState, action: BinAction): BinState {
       return commit(
         state,
         {
-          spec: state.spec,
+          spec: copyPocketArtwork(state, [[source.id, copy]]),
           cutouts: [...state.cutouts, copy],
           fingerHoles: state.fingerHoles,
         },
@@ -826,6 +847,7 @@ function reduceBin(state: BinState, action: BinAction): BinState {
           { ...hole, name, id: action.newId, designLink, placementGroup: undefined, center: { x: hole.center.x + 10, y: hole.center.y - 10 } },
         ] };
       }
+      if (action.kind === "pocket") doc.spec = copyPocketArtwork(state, [[source.id,doc.cutouts.at(-1)!]]);
       return { ...commit(state, doc, "Duplicate linked design", selectionState([{ kind: action.kind, id: action.newId }])), editError: placementMessage };
     }
     case "REPLACE_LAYOUT": {
@@ -903,7 +925,8 @@ function reduceBin(state: BinState, action: BinAction): BinState {
         used.add(id); selection.push({ kind: source.kind, id });
       }
       if (!selection.length) return state;
-      return commit(state, { spec: state.spec, cutouts: [...state.cutouts, ...cutouts], fingerHoles: [...state.fingerHoles, ...fingerHoles] },
+      const copied = copyPocketArtwork(state,cutouts.map(copy => [action.ids.find(pair => pair.id === copy.id)!.source.id, copy]));
+      return commit(state, { spec: copied, cutouts: [...state.cutouts, ...cutouts], fingerHoles: [...state.fingerHoles, ...fingerHoles] },
         `Duplicate ${selection.length} objects`, { selection });
     }
     case "COMMIT_SURFACE_TEXT_WORDING": {

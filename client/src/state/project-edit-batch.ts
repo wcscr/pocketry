@@ -16,6 +16,7 @@ import { sameJsonData } from "@shared/json-data-equal";
 import { retainTransformOrigins } from "@shared/gridfinity/transform-origins";
 import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
 import { pocketDepthChangePatch } from "@shared/gridfinity/pocket-depth-change";
+import { hasBorderConnection } from "@shared/gridfinity/validate";
 import { autoArrangeLayout } from "@/lib/gridfinity/autoplace";
 import {
   clampFingerHoleToBin,
@@ -513,6 +514,9 @@ export async function applyProjectEditBatch(
             throw new Error("Exact-millimeter bins cannot auto-resize via arrange_layout; set keepBinSize: true or update arbitrarySizeMm.");
           }
           const fixed = edit.keepBinSize === true || state.spec.arbitrarySizeMm !== null || state.spec.footprint.kind === "custom";
+          if (hasBorderConnection(state.spec, state.cutouts, shapesById)) {
+            throw new Error("Auto-arrange is paused for pockets connected to the recessed border. Move pockets manually.");
+          }
           const arranged = autoArrangeLayout(
             state.cutouts,
             shapesById,
@@ -553,9 +557,12 @@ export async function applyProjectEditBatch(
           }
           const shape = shapesById.get(existing.shapeId);
           const depthPatch = edit.settings.depth !== undefined
-            ? (shape
-                ? { ...pocketDepthChangePatch(state.spec, shape, existing, edit.settings.depth), depthPending: undefined }
-                : { depth: edit.settings.depth, depthPending: undefined })
+            ? {
+                ...(shape ? pocketDepthChangePatch(state.spec, shape, existing, edit.settings.depth) : { depth: edit.settings.depth }),
+                depthPending: undefined,
+                // An explicit depth replaces even a paused match, just as in the editor.
+                matchBorderDepth: undefined,
+              }
             : {};
           const patch: Partial<CutoutPlacement> = {
             ...(edit.settings.name !== undefined ? { name: edit.settings.name } : {}),

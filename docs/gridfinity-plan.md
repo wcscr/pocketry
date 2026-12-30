@@ -18,7 +18,7 @@ for user-visible changes.
 | Hollow bins | Rows/columns, dividers, scoop bottoms, bottom edge fillets, and tabs on the outer wall or each sub-bin | [Compartments and tabs](bin-compartments.md), [bottom fillets](bottom-edge-fillet.md) |
 | Pockets and access | Independent placement/size/depth, split depths, retained-material holes, finger access, contour editing, and auto-arrange | [Split pockets](split-pockets.md), [placement schema](../shared/gridfinity/cutout.ts) |
 | 3D placement | XYZ rotation/elevation and optional vertical or object-axis insertion clearance | [Rotation](pocket-rotation.md), [insertion paths](pocket-insertion-paths.md) |
-| Labels | Raised text and hardware symbols on filled surfaces or label shelves; hollow-bin labels use shelves | [Hardware symbols and label surfaces](hardware-symbols.md) |
+| Labels | Raised, engraved or flush text and logos on solid tops and planar pocket floors. Hardware symbols and label shelves remain available | [Hardware symbols and label surfaces](hardware-symbols.md) |
 | Materials | Body, floor/interior, rim/top-border, optional divider-top, label-background, and text colors; non-overlapping material parts in multicolor 3MF | [Material schema](../shared/gridfinity/materials.ts), [builder](../client/src/lib/gridfinity/bin.ts) |
 | Fixtures | Wham Bam Systems ULTIM8-compatible pegs, arbitrary dimensions, and 1:1 alignment SVG | [Jig geometry and export](ultim8-peg-bottom.md) |
 | Persistence | Browser-local draft recovery, named projects in browser storage or a connected local folder, undo/redo, and project/library import/export | [Connected folders](library-folder.md), [local automation](local-automation.md), [project storage](../client/src/lib/project/) |
@@ -35,7 +35,81 @@ Fixed depths stay the same below the fill surface as fill height changes. Turn
 the option off to hold pocket floors in place by adjusting their depths. Turning
 it back on restores the original depths. Projects retain their saved setting.
 
-Slanted-wall editing, linked designs, and grouped objects require **App settings
+**Recessed border** is experimental. Enable experimental features in
+**App settings**, then turn it on under **Construction → Interior** for a
+solid bin with upright walls. The default 5 mm width starts at the opening
+visible from above. The inset from the outside is the width plus 2.6 mm
+with a standard lip or 0.95 mm without one. The channel follows the footprint,
+including concave corners. Reduce the width if the raised area disappears.
+Depth starts at 8 mm below the fill surface. A shallow bin limits that cut
+until the fill is tall enough. **Full depth** follows the top of the base.
+
+To leave several raised holders, draw rectangles across the raised surface
+and extend their ends into the channel, clear of the walls. Choose **Match
+border depth** on each connecting pocket for a continuous floor. This holds
+the bottom edge flat. Switching to **Fixed depth** releases the link. Disabling
+the border pauses matching at the last depth. Ordinary pockets that reach
+the border give a support warning. Wall and pocket checks still apply.
+Move pockets manually while a connection pauses automatic arrangement and
+**Fit bin to contents**.
+
+A collapsed pocket blocks 3D export even when all overlaps are intentional.
+Choose **Edit pocket** and reduce **Outline corner rounding** or increase
+clearance until the pocket reappears.
+
+In **Materials & Colors**, raised tops follow the rim and the channel and
+matched cuts follow pocket floors. Each accepts a custom color. **Full surface**
+fit tests include the channel and warn when the sheet separates into pieces.
+The finished bin retains its common base. Check seated depth and stacking
+clearance separately.
+
+On rectangular solid bins, **Flush edge band** sets full fill and removes
+the lip. **Edge width** controls the solid band outside the channel.
+**Inset lid** adds separate downloads for an inverted cover and a fit strip.
+Test the strip first. Check tool height independently. Raising artwork can
+reduce clearance under a lid.
+
+### Text and logos
+
+Raised and inset text, symbols and the shared text color are standard.
+Turn on **App settings → Enable experimental features** to edit SVG logos,
+use the artwork library, place marks on pocket floors, deboss artwork or
+set individual colors. With the setting off, saved experimental marks stay
+visible and exportable. Opening a project leaves the preference unchanged.
+
+Select the pocket or its split section, then choose **Add → Surface text**
+or **Add → SVG logo**. The Surface selector also moves a mark to another
+floor or the bin top. A new pocket mark defaults to a 0.6 mm engraving.
+The floor must be planar. Curved bottoms and through cuts have no seat.
+The editor places new top marks inside the recessed border when space
+allows. Moving or mirroring a pocket moves the mark with its floor and
+keeps the lettering readable. **Keep upright** holds the angle in bin
+coordinates. Recenter on a new section or move the mark in Layout.
+
+- **Raised** adds height. On a floor this can reduce seating depth.
+- **Deboss** removes material. The thinnest remaining section includes voids
+  beneath the lettering. Below 1.2 mm the editor warns. Breakthrough blocks
+  export. A deboss exposes whatever material lies under the cut.
+- **Inset** replaces material flush with the face. Choose a contrasting
+  color and multicolor 3MF. A single-color STL loses the contrast.
+
+**Materials & Colors → Text color** is the default. A raised or inset mark
+can instead match the selected surface or use a custom color. **Match surface**
+uses the recessed floor color on a matched pocket and returns to the normal
+pocket floor color while the border is disabled. Use closed
+paths for a one-color SVG. Turn strokes and wording into outlines before
+importing, or keep the wording editable with the text tool.
+Each placed SVG travels in the project. **Save to artwork library** makes
+a separate browser-local copy. A library edit does not update existing bins.
+Download the project before clearing browser storage.
+
+Invalid marks remain editable. Use the warning to adjust size, position,
+depth or target. An explicit export without flagged artwork affects that
+download only. Fit checks omit artwork. Use the full model to check seating.
+Use **Save source outline SVG** on a traced pocket to reuse its unplaced
+outline at physical size. Set depth, placement and edge options in the new bin.
+
+Slanted walls, recessed borders, linked designs, and grouped objects require **App settings
 → Enable experimental features**. Saved designs remain visible and exportable
 with that preference off. The dedicated `/ultim8` entry exposes fixture controls
 without requiring that opt-in; adding jig pegs from the ordinary bin workflow
@@ -43,8 +117,8 @@ uses the experimental controls. See [the settings dialog](../client/src/componen
 and [bin controls](../client/src/components/gridfinity/bin-controls-panel.tsx).
 
 Baseplate generation is outside Pocketry's scope. SVG/DXF are supported outputs.
-SVG import is limited to closed outlines, as pockets in Bin and as editable
-contours in Trace; DXF is not imported. There is no hosted account
+SVG import is limited to closed outlines, as pockets or logos in Bin and as editable
+contours in Trace. DXF is not imported. There is no hosted account
 system, server project storage, shared online project library, or cross-device
 sync in the current editor.
 
@@ -109,6 +183,21 @@ fill-surface openings, floor limits, and color masks. Split sections, retained
 material, and insertion clearances must use the same geometry in preview,
 validation, and export. Overlapping pocket cuts are generally warnings, while
 invalid geometry and unresolved export blockers prevent printable export.
+
+Expand the canvas warning count to hide individual warnings. **Overlapping pockets**
+groups multiple layout and exact 3D intersections. **Hide all** acknowledges only
+the listed pairs. New pairs, thin walls and border warnings get separate checks.
+Hidden warnings no longer add orange highlights or count toward the Export summary.
+Open **Hidden warnings** to restore a single item or use **Restore all**.
+Hiding is a per-project browser preference, outside undo history and shared files.
+
+**Save as intentional** stores the two pocket placement IDs in the editable
+project. The group action saves all listed overlaps, including a separate option
+for already hidden pairs. Recipients see the pairs under **Intentional overlaps**.
+Select a pair there or use **Unmark all** to enable warnings again. Deleting a
+pocket removes its pairs from the saved design. Renaming a pocket preserves its
+pairs. Both Layout and 3D respect these declarations. Thin material, border
+conflicts, new pairs and errors remain independent. All validation still runs.
 
 ## Persistence and editing guarantees
 

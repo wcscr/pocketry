@@ -1,0 +1,23 @@
+# HORL 3 sharpener organizer · V2
+
+[Open in Pocketry](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3) · [Editable project](horl-3.pocketry.json) · [Two-color bin 3MF](horl-3.3mf)
+
+![Render of the flat-bottom organizer with a gold top, four disc slots and a recessed charcoal channel](preview.webp)
+
+**V2 is a design preview.** The earlier printed organizer had a stacking lip. This revision uses a flush 3 mm band and a 5 × 5 mm channel for an optional slip-fit lid. The render shows the open bin. The V2 bin and lid still need physical testing.
+
+## Check your tools
+
+The roller pocket holds an 89.2 mm roller with both discs attached and 1.5 mm of room at each end. The angle guide stands on its side with the rubber feet facing the discs. Place the 250 × 50 × 4.5 mm leather strop on edge in the long slot.
+
+D and C hold the diamond and ceramic discs. The stepped F and XF slots hold the fine and extra fine discs with their grinding faces toward the guide. Ten deliberate overlaps form the ring, foot and disc reliefs. You can review them under **Intentional overlaps**.
+
+## Edit and print
+
+The flat-bottom bin measures **293.5 × 104.5 mm**, with a 38.5 mm body and 0.5 mm raised details. Check the usable area of your bed, including space for a brim or purge tower. Print a **Full surface** fit check before committing to the full bin. The fit check omits artwork.
+
+Open **App settings → Enable experimental features** to edit the recessed border, lid and artwork. The project includes the [twin-bevel emblem](twin-bevel.svg), [Pocketry P](pocketry-p.svg) and editable lettering. Under **Surface text**, select a logo to save it to the artwork library. Use **Save source outline SVG** on a custom pocket to reuse its contour.
+
+The 3MF contains the bin only. Choose **Construction → Recessed border → Inset lid** for the separate **Fit strip STL** and **Lid STL** downloads. Start with the fit strip. The guide has 0.35 mm clearance per side and the lid has 29 mm inside height above the rim. Check loaded tool height separately. Print the lid with the roof on the bed.
+
+Designed by Will Cobb for Pocketry with AI assistance. This independent organizer is for use with the HORL 3 sharpener. HORL is a trademark of its owner. See [NOTICE](../../NOTICE) for credits and [LICENSE](../../LICENSE) for reuse terms.

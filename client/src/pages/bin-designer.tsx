@@ -1,3 +1,4 @@
+import { hasBorderConnection } from "@shared/gridfinity/validate";
 import { highlightTool } from "@/components/layout/tool-search";
 import { resolveTool } from "@/components/layout/tool-index";
 import { hollowBinSummary } from "@/lib/project/hollow-bin-summary";
@@ -9,6 +10,8 @@ import { DEFAULT_BIN_MATERIALS } from "@shared/gridfinity/materials";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { useLocation } from "wouter";
 import { IMPORT_LIMIT_ERROR, LIBRARY_FILE_MAX_BYTES, PROJECT_FILE_MAX_BYTES, readImportJson, withinImportLimits } from "@shared/gridfinity/import-limits";
+import { isExperimentalArtwork } from "@/lib/project/experimental-features";
+import { artworkColor } from "@shared/gridfinity/artwork";
 import { surfaceTextZ } from "@/lib/gridfinity/surface-text";
 import type { BinMaterials } from "@shared/gridfinity/materials";
 import { hasRigidPocket } from "@shared/gridfinity/rigid-pocket";
@@ -26,6 +29,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PendingPocketDepthPrompt } from "@/components/gridfinity/pocket-depth-question";
 import { PocketClearanceDialog } from "@/components/gridfinity/pocket-clearance-dialog";
+import { isPocketOverlap, livePocketPairs, type PocketPair } from "@shared/gridfinity/intentional-overlaps";
+import { intentionalWarningKeys, isHiddenWarning, useHiddenWarnings } from "@/components/gridfinity/use-hidden-warnings";
 import { CanvasWarnings } from "@/components/gridfinity/canvas-warnings";
 import { labelIssueActions } from "@/components/gridfinity/label-recovery";
 import { GoToInterior } from "@/components/gridfinity/hollow-pocket";
@@ -145,7 +150,6 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   const projectActivity = useProjectActivityActions();
   const [activityVisit, setActivityVisit] = useState(() => Symbol("Bin visit"));
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
-  const [fitRequest, setFitRequest] = useState(0);
   const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(true);
   const { panelOpen, setPanelOpen, requestLibrary, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
@@ -177,6 +181,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     else if (bin.editError?.startsWith("No clear space was found.")) toast({ title: "Linked copy placed on its source", description: bin.editError });
   }, [bin.editError, setExperimentalEnabled, toast]);
   const { spec, cutouts, fingerHoles, viewMode, dispatch } = bin;
+  const editableText = spec.surfaceTexts.find(label => label.id === bin.selectedSurfaceTextId &&
+    (experimentalEnabled || !isExperimentalArtwork(label)));
   const isJig = !!spec.pegBottom;
   const { searchTarget, setSearchTarget, setSearchContext } = usePanelState();
   const pocket = bin.selection.length === 1 && cutouts.some(item => item.id === bin.selectedCutoutId && item.role !== "hole");
@@ -354,6 +360,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   const [projectLibraryError, setProjectLibraryError] = useState<string | null>(null);
   const [draftName, setDraftName] = useState<string | null>(null);
   const [linkedCopyName, setLinkedCopyName] = useState<string | null>(null);
+  const [savedPairs, setSavedPairs] = useState<PocketPair[]>([]);
+  const intentionalOverlaps = useMemo(() => livePocketPairs(savedPairs, committedCutouts), [savedPairs, committedCutouts]);
   const [keepBinSize, setKeepBinSize] = useState(false);
   const fixedBinSize = keepBinSize || !!spec.arbitrarySizeMm;
   const [restoredDestination, setRestoredDestination] = useState<string | null>(null);
@@ -442,6 +450,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       if (doc) {
         setFolderProject(saved.folderDraft ?? null);
         setDraftName(doc.name ?? null);
+        setSavedPairs(doc.intentionalOverlaps ?? []);
         setKeepBinSize(doc.keepBinSize ?? false);
         if (!browsing) library.mergeShapes(doc.shapes, saved.activeProjectId);
         dispatch({
@@ -502,6 +511,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       schemaVersion: PROJECT_SCHEMA_VERSION,
       ...(currentProjectName && !linkedCopyName ? { name: currentProjectName } : {}),
       keepBinSize,
+      ...(intentionalOverlaps.length ? { intentionalOverlaps } : {}),
       materials,
       // A rejected arrival remains in the queue, outside the current project.
       shapes: browsing ? browseDoc?.shapes ?? [] : library.shapes.filter(shape => !library.pendingIds.includes(shape.id)
@@ -510,7 +520,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       history: bin.history,
       transformOrigins: retainTransformOrigins(bin.transformOrigins, bin.history.stack.map(e => e.doc)),
     }),
-    [browsing, browseDoc, library.shapes, library.pendingIds, committedDoc, bin.history, bin.transformOrigins, currentProjectName, linkedCopyName, keepBinSize, materials],
+    [browsing, browseDoc, library.shapes, library.pendingIds, committedDoc, bin.history, bin.transformOrigins, currentProjectName, linkedCopyName, keepBinSize, intentionalOverlaps, materials],
   );
   const browserWorkingDoc = useMemo(() => folderProject && !projectLibrary.activeProjectId
     ? { ...currentProjectDoc, name: undefined } : currentProjectDoc,
@@ -682,9 +692,11 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   const canPreviewInstalledSnapLabels = experimentalEnabled && !isJig && !!activeSnap?.labels.length;
   const {
     geometry,
+    artworkMetrics,
     textGeometries,
     pocketFloorGeometry,
     stackingRimGeometry,
+    raisedTopGeometry, recessFloorGeometry,
     labelBackgroundGeometry,
     installedSnapLabelGeometry,
     installedSnapLabelTextGeometry,
@@ -693,7 +705,6 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     builtSpec,
     stats,
     statsAreStale,
-    cutoutReports,
     validationIssues: solidIssues = [],
     previewIsDraft,
     building,
@@ -718,6 +729,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   // duplicate layout warnings without weakening the worker's export checks.
   const issues = distinctIssues(mergeValidationIssues(layoutIssues, solidIssues.filter(issue =>
     (!issue.surfaceTextIds?.length || issue.surfaceTextIds.some(id => spec.surfaceTexts.some(label => label.id === id)))
+    && (issue.code !== "cutout-collapsed" || cutouts.some(c => issue.cutoutIds?.includes(c.id)))
     && (activeSnap !== undefined || (issue.code !== SNAP_LABEL_SOCKET_ISSUE_CODE && issue.code !== SNAP_LABEL_PART_ISSUE_CODE))
     && (!issue.snapLabel || issue.snapLabel.index < (activeSnap?.labels.length ?? 0)))).map(issue =>
       issue.code === "cutouts-require-solid-fill" ? { ...issue,
@@ -725,6 +737,19 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           + " In Construction, choose Solid for pockets under Interior.",
         cutoutIds: cutouts.filter(pocket => pocket.role !== "hole").map(pocket => pocket.id),
         fingerHoleIds: fingerHoles.map(hole => hole.id) } : issue));
+  // Filter only the editor presentation. Validation and export still receive all blockers.
+  const warningPreferences = useHiddenWarnings(!bin.hydrated ? "" : folderProject
+    ? JSON.stringify([folderProject.connectionId, folderProject.projectId])
+    : destinationKey, activityVisit);
+  const intentionalKeys = useMemo(() => intentionalWarningKeys(intentionalOverlaps), [intentionalOverlaps]);
+  const suppressedKeys = useMemo(() => new Set([...intentionalKeys, ...warningPreferences.keys]), [intentionalKeys, warningPreferences.keys]);
+  const visibleIssues = issues.filter(issue => !isHiddenWarning(issue, suppressedKeys));
+  const hiddenIssues = issues.filter(issue => !isHiddenWarning(issue, intentionalKeys) && isHiddenWarning(issue, warningPreferences.keys));
+  const saveIntentional = (items: readonly ValidationIssue[]) => {
+    const pairs = items.filter(isPocketOverlap).map(issue => issue.cutoutIds);
+    setSavedPairs(livePocketPairs([...intentionalOverlaps, ...pairs], committedCutouts));
+    warningPreferences.forgetPairs(pairs);
+  };
   const issueObjects = (issue: ValidationIssue) => [
     ...cutouts.filter(item => issue.cutoutIds?.includes(item.id)).map(item => pocketName(item, library.shapes.find(shape => shape.id === item.shapeId))),
     ...fingerHoles.flatMap((item, index) => issue.fingerHoleIds?.includes(item.id) ? [item.name ?? `Finger access ${index + 1}`] : []),
@@ -752,24 +777,8 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     };
   }, [builtDimensions, builtSpec, committedSpec]);
 
-  // Surface collapsed cutouts once per occurrence, not once per rebuild.
-  const emptiedSeenRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    for (const report of cutoutReports) {
-      if (report.emptied && !emptiedSeenRef.current.has(report.id)) {
-        emptiedSeenRef.current.add(report.id);
-        const cutout = cutouts.find((c) => c.id === report.id);
-        const shape = layout.shapes.find((s) => s.id === cutout?.shapeId);
-        toast({
-          title: "Pocket vanished",
-          description: `“${cutout ? pocketName(cutout, shape) : "A pocket"}” collapsed under its clearance/corner settings — increase clearance toward zero or reduce outline corner rounding.`,
-          variant: "destructive",
-        });
-      }
-      if (!report.emptied) emptiedSeenRef.current.delete(report.id);
-    }
-  }, [cutoutReports, cutouts, layout.shapes, toast]);
-
+  const connected = useMemo(() => hasBorderConnection(spec, cutouts,
+    new Map(library.shapes.map(shape => [shape.id, shape]))), [spec, cutouts, library.shapes]);
   const handleAutoArrange = useCallback(() => {
     if ([...cutouts, ...fingerHoles].some(object => object.placementGroup)) return;
     const shapesById = new Map(library.shapes.map((shape) => [shape.id, shape]));
@@ -937,6 +946,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     setActivityVisit(Symbol("Opened folder project"));
     setDraftName(null);
     setLinkedCopyName(null);
+    setSavedPairs(draft.intentionalOverlaps ?? []);
     setKeepBinSize(draft.keepBinSize ?? false);
     library.replaceShapes(draft.shapes, true);
     setRestoredDestination(projectDestinationKey(draft, null));
@@ -1010,6 +1020,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         setSaveError(null);
         setDraftName(null);
         setLinkedCopyName(null);
+        setSavedPairs(doc.intentionalOverlaps ?? []);
         setKeepBinSize(doc.keepBinSize ?? false);
         library.replaceShapes(doc.shapes, true);
         setRestoredDestination(projectDestinationKey(doc, opened.library.activeProjectId));
@@ -1061,6 +1072,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       setSaveError(null);
       setDraftName(null);
       setLinkedCopyName(name);
+      setSavedPairs(doc.intentionalOverlaps ?? []);
       setKeepBinSize(doc.keepBinSize ?? false);
       library.replaceShapes(doc.shapes, true);
       setRestoredDestination(projectDestinationKey(doc, null));
@@ -1109,6 +1121,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       setSaveError(null);
       setDraftName(null);
       setLinkedCopyName(null);
+      setSavedPairs([]);
       setKeepBinSize(false);
       library.replaceShapes([], true);
       setRestoredDestination(projectDestinationKey(doc, saved.activeProjectId));
@@ -1261,6 +1274,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
       setSaveError(null);
       setDraftName(opened.project.name);
       setLinkedCopyName(null);
+      setSavedPairs(opened.doc.intentionalOverlaps ?? []);
       setKeepBinSize(opened.doc.keepBinSize ?? false);
       library.replaceShapes(opened.doc.shapes, true);
       setRestoredDestination(projectDestinationKey(opened.doc, opened.library.activeProjectId));
@@ -1364,23 +1378,23 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   }, [browsing, dispatch, inspectorPrototype, viewMode, bin.selection, bin.selectedSurfaceTextId, bin.editorMode, spec.surfaceTexts]);
 
   // Downloads and Prusa transfers use the same print-quality geometry and bytes.
-  const buildModel = useCallback(async (model: ReturnType<typeof prepareModelExport>) => {
-    const bytes = model.serialize(await buildOnce(EXPORT_QUALITY, model.options));
+  const buildModel = useCallback(async (model: ReturnType<typeof prepareModelExport>, omitArtworkIds?: readonly string[]) => {
+    const bytes = model.serialize(await buildOnce(EXPORT_QUALITY, omitArtworkIds ? {...model.options,omitArtworkIds} : model.options));
     return new Blob([bytes], {
       type: model.extension === "3mf" ? "model/3mf" : "application/octet-stream",
     });
   }, [buildOnce]);
 
   const handleExport = useCallback(
-    async (format: ModelFormat) => {
+    async (format: ModelFormat, omitArtworkIds?: readonly string[]) => {
       setExporting(true);
       try {
         const model = prepareModelExport(exportProjectDoc, format);
         const baseName = exportBaseName(exportProjectDoc.spec, currentProjectName, model.variant);
-        downloadBlob(await buildModel(model), `${baseName}.${model.extension}`);
+        downloadBlob(await buildModel(model, omitArtworkIds), `${baseName}.${model.extension}`);
         recordPrintablesExport();
         toast({
-          title: "Saved",
+          title: omitArtworkIds?.length ? "Saved without selected artwork" : "Saved",
           description: `Exported ${exportProjectDoc.spec.pegBottom ? "fixture" : "bin"} ${model.label} as ${model.displayFormat}.`,
         });
       } catch (cause) {
@@ -1422,10 +1436,14 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   // Only local downloads pass a descriptive STL header. The default header
   // keeps the user's tool and project names out of files sent to Prusa.
   const buildFitModel = useCallback(async (request: FitTestRequest, localHeader?: string) => {
-    const { mesh } = request.kind === "surface"
+    const result = request.kind === "surface"
       ? await buildSurfaceFitCheck(request.thicknessMm, EXPORT_QUALITY, request.style)
       : await buildFitCheck(request.shape, request.cutout, request.thicknessMm, EXPORT_QUALITY);
-    return new Blob([writeBinarySTL(mesh, localHeader)], { type: localHeader ? "application/octet-stream" : "model/stl" });
+    if ("pieceCount" in result && typeof result.pieceCount === "number" && result.pieceCount > 1 &&
+        !window.confirm(`This surface fit test prints as ${result.pieceCount} separate pieces. The test omits the bin base. Continue?`)) {
+      throw new WorkerCancelledError();
+    }
+    return new Blob([writeBinarySTL(result.mesh, localHeader)], { type: localHeader ? "application/octet-stream" : "model/stl" });
   }, [buildFitCheck, buildSurfaceFitCheck]);
 
   const handleExportFitCheck = useCallback(
@@ -1595,6 +1613,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
         onExport={() => { setSettingsSectionRequest({ id: "bin-settings-export" }); setPanelOpen(true); }} />} />}
       panel={
         <BinControlsPanel
+          remainingMm={artworkMetrics?.find(item => item.id === bin.selectedSurfaceTextId)?.remainingMm}
           constructionGroups={constructionGroups}
           onConstructionGroupChange={(group, open) => setConstructionGroups(current => ({ ...current, [group]: open }))}
           showInstalledSnapLabels={showInstalledSnapLabels && canPreviewInstalledSnapLabels}
@@ -1606,7 +1625,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           onUltim8EntryComplete={() => navigate("/bin", { replace: true })}
           exportOnly={isMobile && settingsSectionRequest?.id === "bin-settings-export"}
           onShowFitCheck={() => { setSettingsSectionRequest({ id: "bin-settings-fit" }); setPanelOpen(true); }}
-          issues={issues}
+          issues={visibleIssues}
           issueObjects={issueObjects}
           settingsSectionRequest={settingsSectionRequest}
           onNavigateSettings={request => { setSettingsSectionRequest(request); setPanelOpen(true); }}
@@ -1720,16 +1739,24 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           )}
           <div className="relative min-h-0 flex-1">
           <CanvasWarnings
+            intentionalOverlaps={intentionalOverlaps}
+            onMarkIntentional={saveIntentional}
+            onUnmarkIntentional={pair => {
+              warningPreferences.forgetPairs(pair ? [pair] : intentionalOverlaps);
+              setSavedPairs(pair ? intentionalOverlaps.filter(item => item !== pair) : []);
+            }}
+            hiddenIssues={hiddenIssues}
+            preferences={warningPreferences}
             issueActions={labelIssueActions}
             issueObjects={issueObjects}
             panelOpen={!inspectorPrototype && panelOpen}
             holeIds={new Set(bin.cutouts.filter(cutout => cutout.role === "hole").map(cutout => cutout.id))}
-            issues={issues}
+            issues={visibleIssues}
             selectedCutoutId={bin.selectedCutoutId}
             selectedFingerHoleId={bin.selectedFingerHoleId}
             selectedSurfaceTextId={bin.selectedSurfaceTextId}
             onRevealIssue={revealIssue}
-            onAutoArrange={![...cutouts, ...fingerHoles].some(object => object.placementGroup) && cutouts.filter(cutout => cutout.role !== "hole").length > 1 ? handleAutoArrange : undefined}
+            onAutoArrange={!connected && ![...cutouts, ...fingerHoles].some(object => object.placementGroup) && cutouts.filter(cutout => cutout.role !== "hole").length > 1 ? handleAutoArrange : undefined}
             fixedBinSize={fixedBinSize}
           />
           {viewMode === "3d" ? (
@@ -1745,19 +1772,23 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
               }}
               pocketFloorGeometry={pocketFloorGeometry}
               stackingRimGeometry={stackingRimGeometry}
+              raisedTopGeometry={raisedTopGeometry}
+              recessFloorGeometry={recessFloorGeometry}
+              raisedTopColor={materials.raisedTopColor ?? edgeBandColor}
+              recessFloorColor={materials.recessFloorColor ?? (colorPocketFloors ? pocketFloorColor : binColor)}
               labelBackgroundGeometry={labelBackgroundGeometry}
               labelBackgroundColor={labelBackgroundColor ?? binColor}
               installedSnapLabelGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelGeometry : null}
               installedSnapLabelTextGeometry={showInstalledSnapLabels && canPreviewInstalledSnapLabels ? installedSnapLabelTextGeometry : null}
-              textGeometries={textGeometries}
+              textGeometries={textGeometries?.map(part => ({ ...part, color: artworkColor(part.label, spec, materials, edgeBandColor, cutouts) }))}
               selectedSurfaceTextId={bin.selectedSurfaceTextId}
               onSelectSurfaceText={editSurfaceText}
-              surfaceTextEditor={bin.selectedSurfaceTextId && spec.surfaceTexts.some(label => label.id === bin.selectedSurfaceTextId) ? {
+              surfaceTextEditor={editableText ? {
                 tool: bin.textTool, snap: bin.textSnap,
                 onToolChange: tool => dispatch({ type: "SET_TEXT_TOOL", tool }),
                 onSnapChange: snap => dispatch({ type: "SET_TEXT_SNAP", snap }),
-                label: spec.surfaceTexts.find(label => label.id === bin.selectedSurfaceTextId)!,
-                z: surfaceTextZ(spec, spec.surfaceTexts.find(label => label.id === bin.selectedSurfaceTextId)!),
+                label: editableText,
+                z: artworkMetrics?.find(item => item.id === bin.selectedSurfaceTextId)?.z ?? surfaceTextZ(spec, editableText),
                 onCommit: (label, mode) => dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: spec.surfaceTexts.map(item => item.id === label.id ? label : item) }, historyLabel: `${mode === "translate" ? "Move" : "Rotate"} surface text in 3D` }),
               } : undefined}
               textColor={spec.textColor ?? edgeBandColor}
@@ -1777,14 +1808,13 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
               onRetryPreview={retryPreview}
               onPositionText={spec.surfaceTexts.length > 0 ? positionText : undefined}
               fitSize={fitSize}
-              fitRequest={fitRequest}
               projectVisit={activityVisit}
               measurementOutlines={measurementOutlines}
               measurementSplitBoundaries={measurementSplitBoundaries}
               measurementPlaneZMm={builtDimensions.heightToRimMm}
             />
           ) : (
-            <LayoutCanvas emptyActions={<>
+            <LayoutCanvas hiddenWarnings={suppressedKeys} emptyActions={<>
               <Button variant="outline" size="sm" className="h-11 px-2" onClick={() => navigate("/")}>Trace photo</Button>
               <Button variant="outline" size="sm" className="order-last h-11 px-2" onClick={() => {
                 setSettingsSectionRequest({ id: "bin-settings-construction", focusId: "bin-hollow-fill" });
@@ -1795,7 +1825,6 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
               invalidSurfaceTextIds={invalidSurfaceTextIds} />
           )}
           <ViewToggle
-            onFit={() => setFitRequest(request => request + 1)}
             viewMode={viewMode}
             onChange={(mode) => dispatch({ type: "SET_VIEW_MODE", viewMode: mode })}
           />
@@ -1880,11 +1909,9 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
 }
 
 function ViewToggle({
-  onFit,
   viewMode,
   onChange,
 }: {
-  onFit: () => void;
   viewMode: BinViewMode;
   onChange: (mode: BinViewMode) => void;
 }): JSX.Element {
@@ -1911,9 +1938,6 @@ function ViewToggle({
           {label}
         </Button>
       ))}
-      {viewMode === "3d" && <Button variant="ghost" size="sm" data-testid="button-fit-3d"
-        className="h-11 min-w-11 rounded-none border-l px-2 text-xs md:h-7 [@media(pointer:coarse)]:min-h-11"
-        aria-label="Fit bin in 3D view" title="Recenter and fit the bin" onClick={onFit}>Fit</Button>}
     </div>
   );
 }

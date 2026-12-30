@@ -150,7 +150,7 @@ export function createBinWorkerHandlers(
         const errors = validateLayout(spec, layout.cutouts, layout.shapesById, layout.fingerHoles).filter(issue => issue.severity === "error");
         if (errors.length) throw new Error(errors.map(issue => issue.message).join("\n"));
       }
-      const { solid, bodySolid: binSolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
+      const { solid, bodySolid: binSolid, textParts, artworkMetrics, snapLabelParts, installedSnapLabels, materialParts, cutoutReports, validationIssues } = buildBinWithCutouts(
         kernel,
         spec,
         layout,
@@ -159,6 +159,8 @@ export function createBinWorkerHandlers(
           : payload.quality,
         {
           floorInsertThicknessMm: floorMaterialThicknessMm,
+          raisedTopThicknessMm: parseMaterialThickness(payload.raisedTopThicknessMm, "Raised top", MULTICOLOR_RIM_MAX_THICKNESS_MM),
+          recessFloorThicknessMm: parseMaterialThickness(payload.recessFloorThicknessMm, "Recess floor", MULTICOLOR_FLOOR_MAX_THICKNESS_MM),
           labelBackgroundThicknessMm,
           rimInsertThicknessMm: rimMaterialThicknessMm,
           borderWidthMm,
@@ -195,6 +197,8 @@ export function createBinWorkerHandlers(
       const displayedMaterialParts = materialParts
         ? {
             body: displayedPart(materialParts.body),
+            raisedTop: materialParts.raisedTop && displayedPart(materialParts.raisedTop),
+            recessFloor: materialParts.recessFloor && displayedPart(materialParts.recessFloor),
             pocketFloors: materialParts.pocketFloors
               ? displayedPart(materialParts.pocketFloors)
               : null,
@@ -233,6 +237,10 @@ export function createBinWorkerHandlers(
             // disjoint material body to avoid overlay z-fighting there.
             body: extractPart(payload.exportTopology || (spec.fill === "none" && hasCompartments(spec))
               ? displayedMaterialParts.body : displayedPart(binSolid)),
+            ...(displayedMaterialParts.raisedTop && !displayedMaterialParts.raisedTop.isEmpty()
+              ? { raisedTop: extractPart(displayedMaterialParts.raisedTop) } : {}),
+            ...(displayedMaterialParts.recessFloor && !displayedMaterialParts.recessFloor.isEmpty()
+              ? { recessFloor: extractPart(displayedMaterialParts.recessFloor) } : {}),
             ...(displayedMaterialParts.pocketFloors &&
             !displayedMaterialParts.pocketFloors.isEmpty()
               ? {
@@ -301,6 +309,7 @@ export function createBinWorkerHandlers(
           buildMs: performance.now() - started,
         },
         cutoutReports,
+        ...(artworkMetrics.length ? { artworkMetrics } : {}),
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];
@@ -320,6 +329,11 @@ export function createBinWorkerHandlers(
         );
         if (materialMeshes.body.normals) {
           transfer.push(materialMeshes.body.normals.buffer);
+        }
+        for (const part of [materialMeshes.raisedTop, materialMeshes.recessFloor]) {
+          if (!part) continue;
+          transfer.push(part.positions.buffer, part.indices.buffer);
+          if (part.normals) transfer.push(part.normals.buffer);
         }
         if (materialMeshes.pocketFloors) {
           transfer.push(
@@ -438,7 +452,10 @@ export function createBinWorkerHandlers(
       const volumeMm3 = solid.volume();
       const mesh = extractPrintableMeshData(kernel, solid);
       context.progress(0.9);
+      const pieces = payload.style !== "outline" && spec.recessedBorder?.enabled
+        ? solid.decompose().map(piece => arena.track(piece)) : undefined;
       const value: BuildSurfaceFitCheckResult = {
+        ...(pieces && { pieceCount: pieces.filter(piece => piece.volume() > 0).length }),
         mesh,
         stats: {
           triangles: mesh.indices.length / 3,

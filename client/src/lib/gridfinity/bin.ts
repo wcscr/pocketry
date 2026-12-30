@@ -16,6 +16,7 @@ import type {
 import {
   FINGER_HOLE_PREVIEW_CHORD_TOLERANCE_MM,
   FINGER_HOLE_EXPORT_CHORD_TOLERANCE_MM,
+  pocketName,
 } from "@shared/gridfinity/cutout";
 import {
   BASE_HEIGHT,
@@ -98,6 +99,8 @@ export const EXPORT_QUALITY: BuildQuality = {
   filletProfileStepMm: 0.1,
 };
 
+import { raisedSection, footprintInteriorSection } from "./footprint-section";
+import { borderError, recessedBorder } from "@shared/gridfinity/recessed-border";
 import { MULTICOLOR_BORDER_WIDTH_MM } from "@shared/gridfinity/materials";
 export {
   MULTICOLOR_FLOOR_THICKNESS_MM, MULTICOLOR_RIM_THICKNESS_MM,
@@ -191,6 +194,8 @@ export function buildBinParts(
   quality: BuildQuality,
   throughCutters: readonly Manifold[] = [],
 ): BinParts {
+  const error = borderError(spec);
+  if (error) throw new Error(error);
   const { CrossSection, arena } = kernel;
   const segments = quality.circularSegments;
 
@@ -205,7 +210,9 @@ export function buildBinParts(
         spec.gridPitch === "full" ? holeOptionsFromSpec(spec) : undefined,
       );
   const closes = wallSlantCloses(spec);
-  let wall = closes ? closingWallPart(kernel, spec, quality) : buildWallRing(kernel, spec, segments);
+  const edge = recessedBorder(spec)?.edge ?? D_WALL;
+  const wallSpec = edge > D_WALL ? { ...spec, fill: "none" as const, wallThicknessMm: edge } : spec;
+  let wall = closes ? closingWallPart(kernel, spec, quality) : buildWallRing(kernel, wallSpec, segments);
   const lip = spec.lip === "standard"
     ? buildStackingLip(kernel, spec, segments, quality.filletProfileStepMm)
     : null;
@@ -235,9 +242,17 @@ export function buildBinParts(
             ),
           ]),
         );
-    infill = arena.track(
-      arena.track(section.extrude(fillHeight)).translate([0, 0, BASE_HEIGHT]),
-    );
+    const border = recessedBorder(spec);
+    if (border) {
+      const upper = raisedSection(kernel, spec, segments);
+      infill = arena.track(arena.track(upper.extrude(border.depth)).translate([0, 0, BASE_HEIGHT + border.lowerFill]));
+      if (border.lowerFill > 0) {
+        const lower = arena.track(arena.track(section.extrude(border.lowerFill)).translate([0, 0, BASE_HEIGHT]));
+        infill = arena.track(lower.add(infill));
+      }
+    } else {
+      infill = arena.track(arena.track(section.extrude(fillHeight)).translate([0, 0, BASE_HEIGHT]));
+    }
   }
 
   const floorFillet = buildBottomFillet(kernel, spec, segments, quality.filletProfileStepMm);
@@ -276,6 +291,8 @@ export interface BinLayout {
 export interface BinMaterialParts {
   /** Unclipped regions to subtract, avoiding coincident intermediate faces. */
   floorRegions: Manifold[];
+  raisedTop: Manifold | null;
+  recessFloor: Manifold | null;
   /** Main bin with every requested contrasting volume removed. */
   body: Manifold;
   /** Thin printable volumes below pocket floors or the interior floor of a hollow bin. */
@@ -289,6 +306,8 @@ export interface BinMaterialParts {
 export interface BuildBinWithCutoutsOptions {
   /** Enables a printable color layer below pocket floors or a hollow bin's floor. */
   floorInsertThicknessMm?: number;
+  raisedTopThicknessMm?: number;
+  recessFloorThicknessMm?: number;
   /** Enables an independent printable layer beneath exposed label-tab faces. */
   labelBackgroundThicknessMm?: number;
   /** Enables a non-overlapping printable lip crest or flush perimeter border. */
@@ -324,6 +343,7 @@ export function buildBinWithCutouts(
   /** Original bin and individual labels for multipart 3MF exports. */
   bodySolid: Manifold;
   textParts: SurfaceTextPart[];
+  artworkMetrics: { id: string; z: number; remainingMm?: number }[];
   snapLabelParts: SnapLabelPart[];
   installedSnapLabels: ReturnType<typeof buildSnapLabels>["installed"];
   cutoutReports: CutoutBuildReport[];
@@ -351,6 +371,20 @@ export function buildBinWithCutouts(
       floorInserts = builtCutouts.floorInserts;
       floorRegions = builtCutouts.floorRegions ?? floorInserts;
       reports = builtCutouts.reports;
+      // A valid solid can still be missing a requested cut. Keep it in validation
+      // until the outline is repaired, independently of overlap preferences.
+      for (const report of reports) {
+        if (!report.emptied) continue;
+        const cutout = layout.cutouts.find(c => c.id === report.id);
+        const shape = cutout && layout.shapesById.get(cutout.shapeId);
+        if (!cutout || !shape) continue; // Missing sources have their own validation.
+        validationIssues.push({
+          code: "cutout-collapsed",
+          severity: "error",
+          cutoutIds: [report.id],
+          message: `“${pocketName(cutout, shape)}” collapsed. Reduce outline corner rounding or increase clearance.`,
+        });
+      }
       insertionPaths = builtCutouts.insertionPaths ?? [];
     }
     const allCutters = [
@@ -406,9 +440,13 @@ export function buildBinWithCutouts(
   }
 
   // Inset text replaces original material before any floor, tab, or rim color is clipped.
+  const { parts: marks, issues: textIssues } = spec.surfaceTexts.length
+    ? buildSurfaceTexts(kernel, spec, solid, layout, quality) : { parts: [], issues: [] };
+  const engravings = marks.filter(part => part.label.style === "deboss");
+  if (engravings.length) solid = arena.track(Manifold.difference([solid, ...engravings.map(p => p.solid)]));
   const unletteredBody = solid;
-  const { parts: textParts, issues: textIssues } = spec.surfaceTexts.length
-    ? buildSurfaceTexts(kernel, spec, unletteredBody) : { parts: [], issues: [] };
+  const artworkMetrics = marks.map(({ label, z, remainingMm }) => ({ id: label.id, z, remainingMm }));
+  const textParts = marks.filter(part => part.label.style !== "deboss");
   validationIssues.push(...textIssues);
   // Expanded labels must clear the printed bin, including raised fixed lettering.
   // Inset lettering fills existing material and leaves the same exterior.
@@ -501,13 +539,72 @@ export function buildBinWithCutouts(
     if (!clippedRim.isEmpty()) stackingRim = clippedRim;
   }
 
-  const accents = [pocketFloors, stackingRim, labelBackground].filter(
+  // Partition the completed solid, including empty layouts. A matched pocket
+  // contributes its floor, not its entire side lining, to the channel color.
+  let raisedTop: Manifold | null = null;
+  let recessFloor: Manifold | null = null;
+  const border = recessedBorder(spec);
+  const floorLayer = options.recessFloorThicknessMm ?? options.floorInsertThicknessMm;
+  const topLayer = options.raisedTopThicknessMm ?? options.rimInsertThicknessMm;
+  if (border && (floorLayer || topLayer)) {
+    const raised = raisedSection(kernel, spec, quality.circularSegments);
+    const floorZ = BASE_HEIGHT + border.lowerFill;
+    const topZ = floorZ + border.depth;
+    if (floorLayer) {
+      const interior = border.flush
+        ? arena.track(footprintOuterSection(kernel, spec, quality.circularSegments)
+          .subtract(buildWallSection(kernel, spec, quality.circularSegments, border.edge)))
+        : footprintInteriorSection(kernel, spec, quality.circularSegments);
+      let floor = arena.track(interior.subtract(raised));
+      const matches = new Set(layout?.cutouts.filter(c => c.matchBorderDepth).map(c => c.id));
+      for (const group of builtCutouts?.cutterGroups ?? []) {
+        if (!matches.has(group.id)) continue;
+        for (const cutter of group.cutters) {
+          const slice = arena.track(cutter.slice(floorZ + Math.min(0.001, border.depth / 2)));
+          floor = arena.track(floor.add(slice));
+        }
+      }
+      const mask = arena.track(arena.track(floor.extrude(floorLayer)).translate([0, 0, floorZ - floorLayer]));
+      let part = arena.track(mask.intersect(solid));
+      if (labelBackground) part = arena.track(part.subtract(labelBackground));
+      if (!part.isEmpty()) {
+        recessFloor = part;
+        if (pocketFloors) pocketFloors = arena.track(pocketFloors.subtract(mask));
+        if (stackingRim) stackingRim = arena.track(stackingRim.subtract(mask));
+      }
+    }
+    if (topLayer) {
+      const thickness = Math.min(topLayer, border.depth);
+      // Restrict color to the exposed plateau. A shallower tool floor must
+      // not inherit the top color just because it is within the skin depth.
+      let face = raised;
+      for (const group of builtCutouts?.cutterGroups ?? []) {
+        for (const cutter of group.cutters) {
+          if (cutter.boundingBox().min[2] >= topZ - thickness) {
+            const opening = arena.track(cutter.slice(topZ - Math.min(0.001, thickness / 2)));
+            face = arena.track(face.subtract(opening));
+          }
+        }
+      }
+      if (!face.isEmpty()) {
+        const mask = arena.track(arena.track(face.extrude(thickness)).translate([0, 0, topZ - thickness]));
+        let part = arena.track(mask.intersect(solid));
+        if (pocketFloors) part = arena.track(part.subtract(pocketFloors));
+        if (labelBackground) part = arena.track(part.subtract(labelBackground));
+        if (!part.isEmpty()) {
+          raisedTop = part;
+          if (stackingRim) stackingRim = arena.track(stackingRim.subtract(mask));
+        }
+      }
+    }
+  }
+  const accents = [pocketFloors, stackingRim, labelBackground, raisedTop, recessFloor].filter(
     (part): part is Manifold => part !== null,
   );
   if (accents.length > 0) {
     // Unclipped masks avoid coincident intermediate faces where colors meet
     // a custom perimeter; the disjoint accent parts still come from the solid.
-    const bodyCutters = [...floorRegions, ...(stackingRim ? [labelBackground ? rimRegion! : stackingRim] : []),
+    const bodyCutters = [...floorRegions, ...(raisedTop ? [raisedTop] : []), ...(recessFloor ? [recessFloor] : []), ...(stackingRim ? [labelBackground ? rimRegion! : stackingRim] : []),
       ...(labelBackground ? [labelBackgroundRegion!] : [])];
     const body = arena.track(Manifold.difference([solid, ...bodyCutters]));
     if (
@@ -516,12 +613,12 @@ export function buildBinWithCutouts(
     ) {
       throw new Error("buildBinWithCutouts: multi-color material split failed");
     }
-    materialParts = { body, pocketFloors, stackingRim, labelBackground, floorRegions };
+    materialParts = { body, pocketFloors, stackingRim, labelBackground, floorRegions, raisedTop, recessFloor };
   }
 
   const bodySolid = solid;
   if (layout) validationIssues.push(...validateInsertionPaths(kernel, printedBody, insertionPaths, layout.cutouts, layout.shapesById, raisedParts));
-  return { parts: base.parts, solid: printedBody, bodySolid, textParts, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
+  return { parts: base.parts, solid: printedBody, bodySolid, textParts, artworkMetrics, snapLabelParts, installedSnapLabels, materialParts, cutoutReports: reports, validationIssues };
 }
 
 /**

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { isExperimentalArtwork } from "@/lib/project/experimental-features";
 import { normalizeSurfaceTextRotation, surfaceTextName, type SurfaceText } from "@shared/gridfinity/surface-text";
+import { artworkColor } from "@shared/gridfinity/artwork";
 import { binToCanvas } from "@shared/gridfinity/cutout";
 import { useSurfaceTextWording } from "./use-surface-text-wording";
 import { canHandleCanvasShortcut } from "@/lib/canvas-keyboard";
+import { projectArtwork } from "@/lib/gridfinity/artwork-placement";
 import { surfaceTextOutline } from "@/lib/gridfinity/surface-text";
 import { STACKING_RIM_COLOR } from "@/lib/gridfinity/pocket-floor-mesh";
 import { Input } from "@/components/ui/input";
@@ -25,8 +28,9 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
   invalidIds?: ReadonlySet<string>;
   adapter?: LayoutTextAdapter;
 }): JSX.Element {
-  const { spec, selectedSurfaceTextId, dispatch, history, textTool, textSnap } = useBin();
+  const { experimentalEditing, spec, materials, cutouts, selectedSurfaceTextId, dispatch, history, textTool, textSnap } = useBin();
   const textLabels = adapter?.labels ?? spec.surfaceTexts;
+  const locked = (label: SurfaceText) => !experimentalEditing && isExperimentalArtwork(label);
   const selectedId = adapter ? adapter.selectedId : selectedSurfaceTextId;
   const select = (id: string | null) => adapter ? adapter.select(id) : dispatch({ type: "SELECT_SURFACE_TEXT", id });
   const write = (draft: SurfaceText[], id: string, transient: boolean, historyLabel: string) => {
@@ -44,18 +48,19 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
   const toolbar = useObjectToolbar();
   const group = useRef<SVGGElement>(null);
   const editingAllowed = useRef(interactive);
-  editingAllowed.current = interactive;
+  editingAllowed.current = interactive && !textLabels.some(label => label.id === selectedId && locked(label));
   const [editingId, setEditingId] = useState<string | null>(null);
   const drag = useRef<{
     kind: "move" | "rotate"; pointerId: number; id: string; start: DOMPoint; center: { x: number; y: number };
     clientX: number; clientY: number; moved: boolean; original: SurfaceText; labels: SurfaceText[];
   } | null>(null);
   // Undo, project replacement, or another committed edit ends the old gesture.
-  useEffect(() => { drag.current = null; setEditingId(null); }, [history]);
+  useEffect(() => { drag.current = null; setEditingId(null); }, [history, experimentalEditing]);
   useEffect(() => { if (!interactive || editingId !== selectedId) setEditingId(null); }, [interactive, selectedId]);
   const labels = useMemo(() => textLabels.map(label => {
     try {
-      const outline = surfaceTextOutline(label);
+      const host = label.pocket && cutouts.find(c => c.id === label.pocket?.id);
+      const outline = projectArtwork(surfaceTextOutline(label), label.position, host);
       const rings = outline.flatMap(shape => [shape.outer, ...shape.holes]).map(ring => ring.map(p => binToCanvas(p, spec)));
       const d = rings.map(ring => ring.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" ") + "Z").join(" ");
       const points = rings.flat();
@@ -76,7 +81,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
       const bounds = adapter ? { minX: center.x - 2, maxX: center.x + 2, minY: center.y - 2, maxY: center.y + 2 } : null;
       return { label, d: "", bounds, center, stem: null, handle: null };
     }
-  }), [textLabels, spec, inverseScale, adapter]);
+  }), [textLabels, spec, inverseScale, adapter, cutouts]);
   const commit = () => {
     const active = drag.current;
     drag.current = null;
@@ -98,7 +103,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
     const key = (event: KeyboardEvent) => {
       if (!interactive || editingId || !canHandleCanvasShortcut(event) || event.altKey || event.ctrlKey || event.metaKey) return;
       const label = textLabels.find(item => item.id === selectedId);
-      if (!label) return;
+      if (!label || (locked(label) && event.key !== "Escape")) return;
       if (["w", "e"].includes(event.key.toLowerCase())) {
         const tool = event.key.toLowerCase() === "w" ? "translate" : "rotate";
         event.preventDefault(); dispatch({ type: "SET_TEXT_TOOL", tool }); (inspector ?? toolbar)?.setTool(tool); return;
@@ -132,13 +137,20 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [interactive, editingId, selectedId, textLabels, adapter, dispatch, spec]);
+  }, [interactive, editingId, selectedId, textLabels, adapter, dispatch, spec, experimentalEditing]);
   const point = (event: PointerEvent<SVGElement>) => {
     const matrix = group.current?.getScreenCTM();
     return matrix ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()) : null;
   };
   const begin = (event: PointerEvent<SVGElement>, label: SurfaceText, kind: "move" | "rotate") => {
     if (!interactive || editingId || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey) return;
+    if (locked(label)) {
+      event.stopPropagation();
+      select(label.id);
+      inspector?.setTool("properties");
+      onSelect?.(label.id);
+      return;
+    }
     const start = point(event);
     if (!start) return;
     event.stopPropagation();
@@ -149,7 +161,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
   };
   return <g ref={group} data-testid={adapter ? "snap-label-text-layer" : "surface-text-layer"}>
     {labels.map(({ label, d, bounds, center, stem, handle }) => <g key={label.id} data-surface-text-id={label.id} className="group"
-      style={{ cursor: interactive ? "grab" : undefined }}
+      style={{ cursor: interactive ? locked(label) ? "pointer" : "grab" : undefined }}
       onPointerDown={event => begin(event, label, (inspector ? inspector.tool === "rotate" : textTool === "rotate") ? "rotate" : "move")}
       onDoubleClick={event => {
         if (!interactive || event.button !== 0) return;
@@ -158,7 +170,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
         select(label.id);
         inspector?.setTool("properties");
         onSelect?.(label.id, true);
-        if (!adapter) setEditingId(label.id);
+        if (!adapter && !label.artwork && !locked(label)) setEditingId(label.id);
       }}
       onPointerMove={event => {
         const active = drag.current;
@@ -196,7 +208,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
       }}
       onPointerCancel={event => { if (drag.current) { event.stopPropagation(); cancel(); } }}
       onLostPointerCapture={commit}>
-      <title>{`Text: ${surfaceTextName(label)}${interactive ? " — double-click to edit text" : ""}`}</title>
+      <title>{`Text: ${surfaceTextName(label)}${interactive && !locked(label) && !label.artwork ? " — double-click to edit text" : ""}`}</title>
       {/* Include letter holes and spaces in the hit area so a missed stroke
           cannot select or move a pocket underneath the label. */}
       {bounds && <rect x={bounds.minX - 0.5} y={bounds.minY - 0.5}
@@ -206,10 +218,10 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
         strokeWidth={invalidIds?.has(label.id) ? 1.5 : 1} strokeDasharray={invalidIds?.has(label.id) ? undefined : "3 3"} vectorEffect="non-scaling-stroke"
         pointerEvents={interactive ? "all" : "none"} data-testid={`surface-text-hit-${label.id}`}
         data-invalid={invalidIds?.has(label.id) || undefined} />}
-      <path d={d} fillRule="nonzero" fill={spec.textColor ?? edgeBandColor}
+      <path d={d} fillRule="nonzero" fill={label.style === "deboss" ? "currentColor" : artworkColor(label, spec, materials, edgeBandColor, cutouts)}
         stroke="currentColor" strokeOpacity={0.35} strokeWidth={0.6} vectorEffect="non-scaling-stroke"
         pointerEvents="none" data-testid={`surface-text-${label.id}`} />
-      {interactive && selectedId === label.id && !editingId && stem && handle && <>
+      {interactive && !locked(label) && selectedId === label.id && !editingId && stem && handle && <>
         <line x1={stem.x} y1={stem.y} x2={handle.x} y2={handle.y} className="stroke-primary" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
         <circle cx={handle.x} cy={handle.y} r={6 * inverseScale} className="fill-primary stroke-background" strokeWidth={1.5} vectorEffect="non-scaling-stroke"
           style={{ cursor: 'url("/cursors/rotate.svg") 16 16, grab' }} data-testid={`surface-text-rotate-handle-${label.id}`}
@@ -217,7 +229,7 @@ export function SurfaceTextLayer({ interactive, onSelect, inverseScale = 1, edge
           <title>Drag to rotate text (Alt disables angle snapping)</title>
         </circle>
       </>}
-      {interactive && editingId === label.id && <g transform={`translate(${center.x} ${center.y}) scale(${inverseScale})`}>
+      {interactive && !locked(label) && editingId === label.id && <g transform={`translate(${center.x} ${center.y}) scale(${inverseScale})`}>
         <InlineTextEditor key={label.id} label={label} onClose={() => setEditingId(null)}
           commitOnUnmount={() => editingAllowed.current} />
       </g>}

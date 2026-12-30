@@ -2,7 +2,7 @@ import { version } from "../../package.json";
 import { describe, expect, it } from "vitest";
 import { curvesFromOutline, editCurves, sampleCurves } from "../geometry/curves";
 
-import { parseProjectDoc, serializeProjectDoc, serializeProjectFile, PROJECT_SCHEMA_VERSION } from "./project";
+import { parseProjectDoc, serializeProjectDoc, serializeProjectFile, withoutProjectHistory, PROJECT_SCHEMA_VERSION } from "./project";
 import { MAX_HEIGHT_UNITS, parseBinSpec } from "./types";
 import { rigidPocket } from "./rigid-pocket";
 import { DEFAULT_PEG_BOTTOM } from "./peg-bottom";
@@ -53,6 +53,23 @@ const VALID = {
 };
 
 describe("parseProjectDoc", () => {
+  it("upgrades schema 72 and keeps only distinct live intentional pocket pairs in portable copies", () => {
+    const legacy = { ...VALID, schemaVersion: 72, cutouts: [...VALID.cutouts, { ...VALID.cutouts[0], id: "c2" }] };
+    const original = parseProjectDoc(legacy)!;
+    expect(original.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(original.intentionalOverlaps).toBeUndefined();
+    const marked = parseProjectDoc({ ...original, intentionalOverlaps: [
+      ["c2", "c1"], ["c1", "c2"], ["c1", "c1"], ["c2", "deleted"],
+    ] })!;
+    expect(marked.intentionalOverlaps).toEqual([["c1", "c2"]]);
+    for (const project of [marked, withoutProjectHistory(marked)]) {
+      expect(parseProjectDoc(JSON.parse(JSON.stringify(serializeProjectFile(project))))).toEqual(marked);
+    }
+    expect(parseProjectDoc({ ...marked, cutouts: VALID.cutouts })?.intentionalOverlaps).toBeUndefined();
+    expect(parseProjectDoc({ ...marked, intentionalOverlaps: [["c1"]] })).toBeNull();
+    expect(parseProjectDoc({ ...marked, intentionalOverlaps: true })).toBeNull();
+  });
+
   it("upgrades unstamped schema 69 projects and round-trips their history in stamped backups", () => {
     const { spec, cutouts, fingerHoles } = VALID;
     const history = { index: 1, stack: [

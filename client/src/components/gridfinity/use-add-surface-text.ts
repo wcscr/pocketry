@@ -1,3 +1,5 @@
+import { seatCenter } from "@/lib/gridfinity/artwork-placement";
+import type { Artwork } from "@shared/gridfinity/artwork";
 import { activeSnapLabelSettings, addSnapLabel } from "@shared/gridfinity/snap-label";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
 import { useExperimentalFeatures } from "@/state/experimental-features";
@@ -12,14 +14,15 @@ import { useShapeLibrary } from "@/state/shape-library";
 import { useSelectionInspector } from "./selection-inspector-context";
 
 /** Both creation entry points select the new label and open Layout for placement. */
-export function useAddSurfaceText(onAdd?: () => void): () => void {
-  const { spec, cutouts, fingerHoles, dispatch } = useBin();
+export function useAddSurfaceText(onAdd?: () => void): (logo?:{artwork:Artwork;widthMm:number}) => void {
+  const { spec, cutouts, fingerHoles, dispatch, selectedCutoutId, selectedPocketSection } = useBin();
   const { shapes } = useShapeLibrary();
   const { setPanelOpen } = usePanelState();
   const isMobile = useIsMobile();
   const inspector = useSelectionInspector();
   const { enabled: experimentalEnabled } = useExperimentalFeatures();
-  return () => {
+  return logo => {
+    if (logo && !experimentalEnabled) return;
     const tab = spec.labelTab, snap = activeSnapLabelSettings(spec);
     if (tab && snap && spec.fill === "none") {
       if (!experimentalEnabled) return;
@@ -34,10 +37,14 @@ export function useAddSurfaceText(onAdd?: () => void): () => void {
     }
     if (spec.surfaceTexts.length >= 32) return;
     onAdd?.();
-    const fresh = surfaceTextSchema.parse({ id: crypto.randomUUID(), text: "Text", font: "helvetiker", position: { x: 0, y: 0 } });
+    const fresh = surfaceTextSchema.parse({ id: crypto.randomUUID(), text: logo ? "" : "Text", ...logo, font: "helvetiker", position: { x: 0, y: 0 } });
     // Tabs take the next empty shelf; solid fill starts at the first clear spot instead of over a pocket.
     const onTab = snap ? fresh : placeSurfaceTextOnTab(spec, fresh);
-    const label = onTab === fresh
+    const pocket = experimentalEnabled && spec.fill === "solid" && cutouts.find(c=>c.id===selectedCutoutId && !c.role && !c.profileBottom);
+    const label = pocket ? { ...fresh, position:seatCenter(pocket, pocket.split ? selectedPocketSection : 0, shapes), style:"deboss" as const,
+      heightMm:0.6, pocket:{id:pocket.id,section:pocket.split?selectedPocketSection:0 as const,upright:false} }
+      : logo ? placeSurfaceTextOnSurface(spec,fresh,surfaceTextObstacles(spec,cutouts,shapes,fingerHoles))
+      : onTab === fresh
       ? placeSurfaceTextOnSurface(spec, fresh, surfaceTextObstacles(spec, cutouts, shapes, fingerHoles))
       : onTab;
     dispatch({ type: "PATCH_SPEC", patch: { surfaceTexts: [...spec.surfaceTexts, label] }, historyLabel: "Add surface text" });

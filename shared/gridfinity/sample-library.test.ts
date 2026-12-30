@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import audit from "../../samples/editor-audit.json";
 import catalog from "../../samples/catalog.json";
 import manifest from "../../samples/source-files.json";
 import { compartmentLayout } from "./compartments";
@@ -72,6 +73,22 @@ it.each(["plain-bin", "six-compartment-bin"])("matches the compartment tutorial 
   }
 });
 
+it("ships the editable HORL 3 flat bin with its artwork sources and separate lid settings", () => {
+  const sample = manifest.samples.find(entry => entry.directory === "horl-3")!;
+  const doc = parseProjectDoc(JSON.parse(readSample("horl-3/" + sample.project.file)))!;
+  expect(doc.spec).toMatchObject({ gridX: 14, gridY: 5, gridPitch: "half", flatBottom: true, lip: "none",
+    recessedBorder: { enabled: true, edgeWidthMm: 3, widthMm: 5, depthMm: 5, lid: { headroomMm: 29, clearanceMm: 0.35 } } });
+  expect(doc.cutouts).toHaveLength(15);
+  expect(doc.history).toBeUndefined();
+  expect(doc.spec.surfaceTexts.filter(label => label.pocket?.id === "guide" && label.style === "deboss")).toHaveLength(2);
+  expect(doc.spec.surfaceTexts.every(label => typeof label.font === "string")).toBe(true);
+  expect(sample.artwork).toHaveLength(2);
+  for (const asset of [sample.model, ...sample.previews!, ...sample.artwork!]) {
+    const bytes = readFileSync(new URL(`../../samples/horl-3/${asset.file}`, import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(asset.sha256);
+  }
+});
+
 describe("bundled Bessey and Gerber samples", () => {
   it("has unique library entries and the same editable documents as the downloads", () => {
     expect(new Set(library.projects.map(project => project.id)).size).toBe(library.projects.length);
@@ -124,4 +141,21 @@ describe("bundled Bessey and Gerber samples", () => {
       expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
     }
   });
+});
+
+it("tracks editor evidence for each current and archived download", () => {
+  expect(audit.editor).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(audit.workflow).toBe("public-roundtrip");
+  const paths = manifest.samples.flatMap(sample =>
+    [sample, ...sample.variants ?? [], ...Object.values(sample.revisions ?? {})]
+      .map(({ project }) => sample.directory + "/" + project.file));
+  expect(audit.designs.map(row => row.path).sort()).toEqual(paths.sort());
+  for (const row of audit.designs) {
+    expect(createHash("sha256").update(readSample(row.path)).digest("hex"), row.path).toBe(row.sha256);
+    expect(row.check.length).toBeGreaterThan(0);
+    expect(row.controls.length).toBeGreaterThan(0);
+    expect(row.stlMm).toHaveLength(3);
+    expect(row.stlMm.every(mm => mm > 0)).toBe(true);
+    expect(["unverified", "gap", "pass"]).toContain(row.status);
+  }
 });

@@ -4,6 +4,7 @@ import {
   fingerHoleFootprintRing, pocketLayoutAllowanceMm, pocketOccupiedOutline, signedDistanceToInterior,
   type CutoutPlacement, type FingerHole, type TracedShape,
 } from "@shared/gridfinity/cutout";
+import { recessedBorder } from "@shared/gridfinity/recessed-border";
 import { infillTopZ } from "@shared/gridfinity/fill";
 import { footprintInteriorRingMm, signedDistanceToFootprintRing } from "@shared/gridfinity/footprint";
 import { labelTabSurfaces } from "@shared/gridfinity/label-tab-surfaces";
@@ -47,7 +48,8 @@ export function tryPlaceSurfaceTextOnSurface(
   const interiorRing = spec.wallSlant ? wallSlantOutlineMm(spec, straight, infillTopZ(spec)) : straight;
   const exact = !spec.wallSlant && spec.footprint.kind !== "custom";
   const inside = (point: Point) => exact ? signedDistanceToInterior(point, spec) : signedDistanceToFootprintRing(point, interiorRing);
-  const wallMargin = MARGIN_MM + (spec.lip === "standard" ? LIP_INTRUSION_MM : 0);
+  const wallMargin = MARGIN_MM + (spec.lip === "standard" ? LIP_INTRUSION_MM : 0)
+    + (recessedBorder(spec)?.allowance ?? 0);
   const blocked = obstacles.flatMap(({ ring, growMm }) => {
     const bounds = ringBounds(ring);
     return bounds && ring.length >= 3 ? [{ ring, bounds, grow: MARGIN_MM + Math.max(0, growMm) }] : [];

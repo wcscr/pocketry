@@ -3,6 +3,7 @@ vi.mock("@/state/experimental-features", () => ({ useExperimentalFeatures: () =>
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ShapeLibraryProvider } from "@/state/shape-library";
 import { BinProvider, useBin, type BinStore } from "@/state/bin-store";
 import { surfaceTextSchema } from "@shared/gridfinity/surface-text";
 import { parseProjectDoc, PROJECT_SCHEMA_VERSION } from "@shared/gridfinity/project";
@@ -32,7 +33,7 @@ function mount(mode: "properties" | "inline", system = false) {
   const root = createRoot(host);
   let bin!: BinStore;
   function Scene() { bin = useBin(); return mode === "properties" ? <SurfaceTextProperties /> : <svg><SurfaceTextLayer interactive /></svg>; }
-  React.act(() => root.render(<BinProvider><Scene /></BinProvider>));
+  React.act(() => root.render(<ShapeLibraryProvider><BinProvider><Scene /></BinProvider></ShapeLibraryProvider>));
   const first = surfaceTextSchema.parse({ id: "first", text: "A", font: system ? localFont : "sans", position: { x: 0, y: 0 } });
   const second = surfaceTextSchema.parse({ id: "second", text: "Second", position: { x: 0, y: 15 } });
   React.act(() => {

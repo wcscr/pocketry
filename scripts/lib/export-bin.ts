@@ -220,10 +220,11 @@ export async function exportProject(
 
   const materials = project.materials ?? DEFAULT_BIN_MATERIALS;
   const wantsMulticolor = Boolean(
+    (project.spec.fill === "solid" && project.spec.recessedBorder?.enabled && (materials.colorPocketFloors || materials.raisedTopColor || materials.recessFloorColor)) ||
     (materials.colorPocketFloors && (project.spec.fill === "none" || project.cutouts.some(hasColorablePocketSurfaces)))
     || (materials.labelBackgroundColor !== null && project.spec.labelTab)
     || materials.colorStackingRim
-    || (project.spec.surfaceTexts.length > 0 && project.spec.textColor !== null),
+    || (project.spec.surfaceTexts.some(item => item.style !== "deboss" && (item.ink || project.spec.textColor !== null))),
   );
   const buildModel = prepareModelExport(project, wantsMulticolor ? "3mf-multicolor" : "3mf");
   const handlers = createBinWorkerHandlers(loadNodeRuntime);
@@ -237,10 +238,11 @@ export async function exportProject(
 
   const stl = prepareModelExport(project, "stl").serialize(built.value);
   const hasExtraColorParts = Boolean(
-    built.value.materialMeshes?.pocketFloors?.indices.length
+    built.value.materialMeshes?.raisedTop?.indices.length || built.value.materialMeshes?.recessFloor?.indices.length
+    || built.value.materialMeshes?.pocketFloors?.indices.length
     || built.value.materialMeshes?.stackingRim?.indices.length
     || built.value.materialMeshes?.labelBackground?.indices.length
-    || (built.value.textMeshes?.length && project.spec.textColor !== null),
+    || (built.value.textMeshes?.some(part => part.label.ink || project.spec.textColor !== null)),
   );
   const threeMf = prepareModelExport(project, wantsMulticolor && hasExtraColorParts ? "3mf-multicolor" : "3mf").serialize(built.value);
   const projectJson = JSON.stringify(serializeProjectFile(project), null, 2) + "\n";

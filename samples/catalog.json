@@ -177,5 +177,35 @@
     ],
     "preview": "preview.webp",
     "compartmentGuide": true
+  },
+  "horl-3": {
+    "description": "A flat-bottom organizer for the HORL 3 rolling knife sharpener. V2 has a flush gold band around a recessed channel. The two-color 3MF contains the bin. Export the optional lid separately in Pocketry.",
+    "tools": [
+      "HORL 3 roller",
+      "Magnetic angle guide",
+      "Four spare discs",
+      "Leather strop"
+    ],
+    "features": [
+      "The roller rests on its side with both discs attached. Reliefs clear its rubber rings and the guide’s feet.",
+      "Stepped slots support the Fine and Extra Fine discs with the grinding faces toward the guide.",
+      "A 3 mm outer band surrounds a channel 5 mm wide and 5 mm deep.",
+      "Turn on experimental features in App settings to edit the artwork, border and inset lid. Test the lid fit strip first.",
+      "Allow at least 293.5 × 104.5 mm of usable bed space plus room for slicer additions."
+    ],
+    "keywords": [
+      "horl3",
+      "knife sharpener",
+      "sharpening",
+      "kitchen",
+      "strop",
+      "disc",
+      "diamond",
+      "ceramic",
+      "drawer",
+      "rolling sharpener"
+    ],
+    "preview": "preview.webp",
+    "unprintedRender": true
   }
 }
