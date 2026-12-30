@@ -6,6 +6,8 @@
 
 **V2 is a design preview.** The earlier printed organizer had a stacking lip. This revision uses a flush 3 mm band and a 5 × 5 mm channel for an optional slip-fit lid. The render shows the open bin. The V2 bin and lid still need physical testing.
 
+[HORL 3 Walnut rolling knife sharpener on Amazon](https://link.amazon/B0ckrkGW9) (paid link). As an Amazon Associate I earn from qualifying purchases.
+
 ## Check your tools
 
 The roller pocket holds an 89.2 mm roller with both discs attached and 1.5 mm of room at each end. The angle guide stands on its side with the rubber feet facing the discs. Place the 250 × 50 × 4.5 mm leather strop on edge in the long slot.

@@ -118,7 +118,8 @@ export function TracePhotoReport({ compact, getAttempts }: { compact?: boolean; 
             {resizeNeeded
               ? ` Pocketry resizes a copy on your device to fit the ${TRACE_REPORT_SEND_PHOTO_MAX_MIB} MiB limit. The copy omits the original embedded metadata.`
               : " Embedded photo metadata, including location if present, is included."}{" "}
-            Check the photo for personal or sensitive content before sending.{" "}
+            The tracing details include the original filename without its extension.
+            Check the photo and filename for personal or sensitive content before sending.{" "}
             <a href="/about#privacy" target="_blank" rel="noreferrer" className="underline">Privacy policy</a>
           </p>
           {preview && <img src={preview} alt={resizeNeeded ? "Original photo that will be resized for the report" : "Original photo included in the report"}

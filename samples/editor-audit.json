@@ -216,6 +216,36 @@
       "stlMm": [167.5, 167.5, 49.051],
       "status": "gap",
       "check": "source-outline"
+    },
+    {
+      "path": "horl-3-v1/horl-3-v1-flat.pocketry.json",
+      "sha256": "56e403bc18abe520de91b6b00a43bf56b2b4b655afbd82558f771ad01dd786d0",
+      "controls": "half, flat base, solid, standard lip, recessed border, stepped discs, raised Helvetiker, raised SVG emblem, debossed SVG signature on guide floor, intentional overlaps",
+      "stlMm": [
+        293.5,
+        104.5,
+        42.05
+      ],
+      "status": "pass",
+      "check": "horl-3-v1",
+      "editor": "1.51.0",
+      "workflow": "public-roundtrip",
+      "date": "2026-12-30"
+    },
+    {
+      "path": "horl-3-v1/horl-3-v1-gridfinity.pocketry.json",
+      "sha256": "c36fefca6be3df9c22ab763a5194b60f2de1ded057c4ffe0f93e798236569864",
+      "controls": "half, Gridfinity feet, solid, standard lip, recessed border, stepped discs, raised Helvetiker, raised SVG emblem, debossed SVG signature on guide floor, intentional overlaps",
+      "stlMm": [
+        293.5,
+        104.5,
+        42.05
+      ],
+      "status": "pass",
+      "check": "horl-3-v1",
+      "editor": "1.51.0",
+      "workflow": "public-roundtrip",
+      "date": "2026-12-30"
     }
   ]
 }

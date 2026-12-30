@@ -207,7 +207,8 @@ function PrivacyPolicy(): JSX.Element {
           we receive the full scene, tracing settings, outlines and browser diagnostics.
           Original photos up to {TRACE_REPORT_SEND_PHOTO_MAX_MIB} MiB
           can include location metadata. For larger photos, Pocketry sends a resized copy
-          without the original metadata.
+          without the original embedded metadata. In both cases, the separate tracing
+          details include the original filename without its extension.
         </p>
       </div>
       <div>

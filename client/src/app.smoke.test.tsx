@@ -240,6 +240,7 @@ describe("App", () => {
     expect(policy?.textContent).toContain("Cloudflare Web Analytics");
     expect(policy?.textContent).toContain("Send photo report");
     expect(policy?.textContent).toContain("location metadata");
+    expect(policy?.textContent).toContain("original filename without its extension");
     expect(policy?.textContent).toContain("paid links");
     expect(policy?.querySelector('a[href="mailto:pocketryapp@gmail.com"]')).not.toBeNull();
   });

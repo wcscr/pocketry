@@ -137,7 +137,8 @@ approval for the specific photo/report and the destination:
 - The attachment comes from the original scene even after perspective correction
   or cropping. Pocketry resizes a copy locally if the source exceeds 5 MiB. The
   original attachment includes embedded metadata such as location if present;
-  the resized copy omits that metadata. Show the preview and share only material
+  the resized copy omits that metadata. In both cases, the tracing details include
+  the original filename without its extension. Show the preview and share only material
   the user has authorized.
 
 Choosing a photo, requesting help, or opening the report dialog is not approval

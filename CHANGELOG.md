@@ -1,8 +1,12 @@
 # Changelog
 
-## 1.51.1 — 2026-12-30
+## 1.51.2 — 2026-12-30
 
 - Find the Pocketry.xyz privacy policy on the About page, in the reporting forms and in the footers of sample designs and guides.
+
+## 1.51.1 — 2026-12-30
+
+- Open the black and copper [HORL 3 V1 organizer](samples/horl-3-v1/) with a stacking lip. Choose the printed flat base or the unprinted Gridfinity base.
 
 ## 1.51.0 — 2026-12-30
 
