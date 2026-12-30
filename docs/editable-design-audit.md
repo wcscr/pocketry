@@ -19,6 +19,13 @@ project reopened with 15 cutouts, seven marks and ten intentional overlaps.
 The new export matches the reviewed mesh and color assignments. The body
 is 38.5 mm high and the raised lettering reaches 39 mm.
 
+In the local production build, the gallery link and the Printables return
+URL each saved a copy with experimental features off. Only the print bed
+size warning appeared. PrusaSlicer reported all eight 3MF parts as manifold.
+In the geometry kernel the 14 mm fit strip and full lid both cleared the
+empty organizer at the intended height and intersected the channel floor
+when lowered another 0.1 mm.
+
 The inventory marks this candidate unverified pending a public editor
 round trip. Check the separate lid fit strip and loaded clearance before
 describing the lid as print-tested.

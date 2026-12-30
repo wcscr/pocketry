@@ -278,8 +278,10 @@ When the label has no usable ASCII letters or digits, only the UUID follows
 
 ### Export formats
 
-Project schema 71 saves `spec.recessedBorder` separately from the rim color
-band. A cutout with `matchBorderDepth` keeps a fixed millimeter depth for use
+Project schema 73 stores intentional overlap pairs in `intentionalOverlaps`.
+Use the full project reader to resolve embedded artwork before exporting.
+The bin stores `spec.recessedBorder` separately from the rim color band.
+A cutout with `matchBorderDepth` keeps a fixed millimeter depth for use
 while the border is off. Enable matching in the editor. Setting an explicit
 depth with `update_pocket` releases matching even while it is paused. Omit
 `depth` to preserve the match when renaming or moving a pocket. When a
