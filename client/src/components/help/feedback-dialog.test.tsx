@@ -50,6 +50,7 @@ it("does not fetch configuration or load Turnstile until opened", async () => {
 it.each(["problem", "suggestion"])("sends a %s from the shared form without requiring an email", async kind => {
   await render(); complete();
   expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Send feedback");
+  expect(document.querySelector('form a[href="/about#privacy"]')?.getAttribute("target")).toBe("_blank");
   const choice = document.getElementById("feedback-kind") as HTMLSelectElement;
   React.act(() => {
     choice.value = kind;

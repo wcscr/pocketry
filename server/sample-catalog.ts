@@ -145,6 +145,7 @@ function page(path: string, title: string, description: string, content: string,
     <a href="/bin#editor">Design a bin</a>
     <a href="${repository}/tree/main/samples">Print notes and attribution on GitHub</a>
     <a href="/feedback">Send feedback</a>
+    <a href="/about#privacy">Privacy policy</a>
   </nav></footer>
 </body>
 </html>

@@ -172,6 +172,7 @@ describe("public Pocketry guides", () => {
     const guide = parseHtml(built.get(`${route.slice(1)}index.html`) ?? read(`public${route}index.html`));
     expect(guide.title).toBe(title);
     expect(guide.querySelector('header .brand[href="/"]')?.textContent).toBe("Pocketry.xyz");
+    expect(guide.querySelector('footer a[href="/about#privacy"]')?.textContent).toBe("Privacy policy");
     expect(guide.querySelectorAll("main h1")).toHaveLength(1);
     expect(guide.querySelector("main h1")?.textContent).toBeTruthy();
     const binHref = route === "/samples/" ? "/bin" : "/bin#editor";
@@ -216,6 +217,7 @@ describe("public Pocketry guides", () => {
         expect(details?.getAttribute("aria-label")).toContain(names.get(id));
         const detail = parseHtml(built.get(`${route.slice(1)}index.html`)!);
         expect(detail.querySelector('header .brand[href="/"]')?.textContent).toBe("Pocketry.xyz");
+        expect(detail.querySelector('footer a[href="/about#privacy"]')?.textContent).toBe("Privacy policy");
         expect(detail.querySelector("h1")?.textContent).toBe(names.get(id));
         expect(detail.querySelector("link[rel='canonical']")?.getAttribute("href")).toBe(`${site}${route}`);
         expect(detail.querySelector("script")).toBeNull();

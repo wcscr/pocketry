@@ -48,6 +48,7 @@ it("shows a button before calibration, warns about the photo, and sends nothing 
   await click("Report tracing problem");
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).toContain("Sending shares your original photo");
+  expect(document.querySelector('form a[href="/about#privacy"]')?.getAttribute("target")).toBe("_blank");
   expect(dialog.querySelector("img")?.getAttribute("src")).toBe(png);
   expect(dialog.querySelector('input[type="email"]')).not.toBeNull();
   await vi.waitFor(() => expect(button("Complete spam check")).toBeTruthy());

@@ -1,4 +1,7 @@
 import { ExternalLink, Github, Scale } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { TRACE_REPORT_SEND_PHOTO_MAX_MIB } from "@shared/trace-photo-report-schema";
+import { FEEDBACK_EMAIL } from "@/lib/feedback-contact";
 import { version } from "../../../package.json";
 
 import { Button } from "@/components/ui/button";
@@ -151,6 +154,85 @@ function ProjectGrid({ projects }: { projects: readonly RelatedProject[] }): JSX
   );
 }
 
+/** Direct links from static pages can arrive before React mounts the anchor. */
+function PrivacyPolicy(): JSX.Element {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (window.location.hash === "#privacy") {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, []);
+
+  return (
+    <section aria-labelledby="privacy" className="max-w-3xl space-y-5 text-base leading-7 text-muted-foreground">
+      <div className="space-y-1">
+        <h2 id="privacy" ref={heading} tabIndex={-1}
+          className="scroll-mt-6 text-2xl font-semibold tracking-tight text-foreground">
+          Privacy policy
+        </h2>
+        <p className="text-sm">Pocketry.xyz · Sugarcreek Research, LLC · Updated December 30, 2026</p>
+      </div>
+      <div>
+        <h3 className="font-semibold text-foreground">Your photos and projects</h3>
+        <p>
+          You can trace a photo, design a bin and export files without an account.
+          Your browser does this work on your device. Pocketry stores drafts, projects and
+          preferences in browser storage. You can also save projects in a folder you choose.
+          Back up your work before clearing site data. Clearing it can erase browser projects
+          and settings, but leaves files in your own folders intact.
+        </p>
+      </div>
+      <div>
+        <h3 className="font-semibold text-foreground">Cookies, hosting and analytics</h3>
+        <p>
+          Pocketry.xyz uses no advertising or analytics cookies. We use Cloudflare Web Analytics
+          to count visits and measure page performance without cookies. Cloudflare processes
+          requests, including IP addresses and browser information, to serve and protect
+          Pocketry.xyz. Security checks may use cookies.{" "}
+          <a className="underline underline-offset-4 hover:text-foreground" href="https://www.cloudflare.com/privacypolicy/">
+            Cloudflare privacy policy
+          </a>
+        </p>
+      </div>
+      <div className="space-y-1">
+        <h3 className="font-semibold text-foreground">Feedback and photo reports</h3>
+        <p>
+          Opening a feedback or photo report form starts a Cloudflare Turnstile spam check.
+          When you send feedback, Cloudflare emails your message and optional reply address
+          to the maintainer. We keep reports in the support inbox to investigate problems and respond.
+        </p>
+        <p>
+          Tracing a photo does not upload it. If you choose <strong>Send photo report</strong>,
+          we receive the full scene, tracing settings, outlines and browser diagnostics.
+          Original photos up to {TRACE_REPORT_SEND_PHOTO_MAX_MIB} MiB
+          can include location metadata. For larger photos, Pocketry sends a resized copy
+          without the original metadata.
+        </p>
+      </div>
+      <div>
+        <h3 className="font-semibold text-foreground">External sites and paid links</h3>
+        <p>
+          When you open a project from a URL, your browser contacts the file host.
+          Some sample pages include paid links to Amazon. If you follow one, Amazon may
+          use cookies to attribute purchases to Pocketry, and we may earn a commission.
+          External sites have their own privacy policies. You can skip paid links or
+          use your browser settings to block or clear cookies.
+        </p>
+      </div>
+      <div>
+        <h3 className="font-semibold text-foreground">Questions and requests</h3>
+        <p>
+          To ask about your information or request access, correction or deletion of a report,
+          email{" "}
+          <a className="underline underline-offset-4 hover:text-foreground" href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>.
+          If you use a self-hosted copy, check with its operator about hosting and data collection.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 /** Project background, contributor credits, legal notices, and related tools. */
 export default function About(): JSX.Element {
   return (
@@ -165,6 +247,9 @@ export default function About(): JSX.Element {
               <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">
                 Version {version}
               </span>
+              <a href="#privacy" className="rounded-sm underline underline-offset-4 hover:text-primary">
+                Privacy policy
+              </a>
               <a
                 href={`${SOURCE_URL}/blob/main/CHANGELOG.md`}
                 target="_blank"
@@ -481,6 +566,8 @@ export default function About(): JSX.Element {
             <ProjectGrid projects={CLOSED_OR_FREEMIUM_TOOLS} />
           </section>
         </section>
+
+        <PrivacyPolicy />
       </div>
     </main>
   );
