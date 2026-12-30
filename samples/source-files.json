@@ -1112,12 +1112,64 @@
         }
       ],
       "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base and flush band. The 3MF is a Pocketry 1.51.0 export of the included project. The preview is a render of the flush-band design. V2 and its optional lid have not been print-tested."
+    },
+    {
+      "directory": "horl-3-v1",
+      "model": {
+        "file": "horl-3-v1-flat.3mf",
+        "sha256": "58962dd096054e9c4bdaa617a8e28ca0f8cbbca89044062d8bf1831ca2c03196"
+      },
+      "project": {
+        "file": "horl-3-v1-flat.pocketry.json",
+        "sha256": "56e403bc18abe520de91b6b00a43bf56b2b4b655afbd82558f771ad01dd786d0"
+      },
+      "photos": [
+        {
+          "file": "photos/printed-bin.jpg",
+          "sha256": "6b91e9a2736c172f8aa663c56a707e1f223ed9c6f46adccb77034a7dfd7a4a4f"
+        },
+        {
+          "file": "photos/printed-bin-empty.jpg",
+          "sha256": "f4387019241b8f58004896502110e577b64fcca81e62a771202c5ee61659281b"
+        }
+      ],
+      "artwork": [
+        {
+          "file": "twin-bevel.svg",
+          "sha256": "f8653800c49540901f2fc15993c19405d8757f7bd493c3abfb8a5bd4b37b0831"
+        },
+        {
+          "file": "designed-by-pocketry.svg",
+          "sha256": "5948e9bb739676f76a3eeab6a12c81e56814c74fd05d28b84ac37181c3161411"
+        }
+      ],
+      "source": "V1 by Will Cobb for Pocketry.xyz with AI assistance. Both black and copper projects preserve the original stacking lip, tool geometry and artwork. The signature and emblem are now portable SVG outlines. Pocketry 1.51.1 exports. Photos show the printed flat base. V1 assets are CC BY-SA 4.0.",
+      "variants": [
+        {
+          "model": {
+            "file": "horl-3-v1-gridfinity.3mf",
+            "sha256": "af88bb7d908a2f2ea77a5d3558633849942bd434fe108b46f6a6d96253c8c2cf"
+          },
+          "project": {
+            "file": "horl-3-v1-gridfinity.pocketry.json",
+            "sha256": "c36fefca6be3df9c22ab763a5194b60f2de1ded057c4ffe0f93e798236569864"
+          },
+          "photos": [],
+          "previews": [
+            {
+              "file": "gridfinity-layout.svg",
+              "sha256": "58358bc390b83eaf0250af1454afb87b14ff0efc34a31bdc00e7cef45cb0d8fd"
+            }
+          ],
+          "source": "Gridfinity base, unprinted. Top view derived from the V1 Gridfinity model. CC BY-SA 4.0."
+        }
+      ]
     }
   ],
   "library": {
     "file": "pocketry-sample-library.json",
-    "projectCount": 22,
-    "description": "All 22 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "db6189b288bc3b091607bd9146cba6e6e83de1f527c77ddfddb06db2d3558a52"
+    "projectCount": 24,
+    "description": "All 24 sample project JSONs, included verbatim in Pocketry library-backup format.",
+    "sha256": "6cd28da2dbe6943bc2ecb709c1dfea4afc3e7e696001c8b2606adf39f122fd15"
   }
 }

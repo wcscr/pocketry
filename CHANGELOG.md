@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.1 — 2026-12-30
+
+- Open the black and copper [HORL 3 V1 organizer](samples/horl-3-v1/) with a stacking lip. Choose the printed flat base or the unprinted Gridfinity base.
+
 ## 1.51.0 — 2026-12-30
 
 - Open the [HORL 3 sharpener organizer V2](samples/horl-3/) as an editable sample. Enable experimental features to add a recessed border, match pocket depths to it, and export a slip-fit lid or fit strip for a flush edge band.

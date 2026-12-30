@@ -159,3 +159,28 @@ it("tracks editor evidence for each current and archived download", () => {
     expect(["unverified", "gap", "pass"]).toContain(row.status);
   }
 });
+
+it("preserves both black and copper HORL 3 V1 bases with a stacking lip and native artwork", () => {
+  const sample = manifest.samples.find(entry => entry.directory === "horl-3-v1")!;
+  const variants = [sample, ...sample.variants!];
+  expect(variants.map(v => v.project.file)).toEqual(["horl-3-v1-flat.pocketry.json", "horl-3-v1-gridfinity.pocketry.json"]);
+  const docs = variants.map(({ project }) => parseProjectDoc(JSON.parse(readSample(`${sample.directory}/${project.file}`)))!);
+  expect(docs[1].cutouts).toEqual(docs[0].cutouts);
+  expect(docs[1].shapes).toEqual(docs[0].shapes);
+  for (const [i, doc] of docs.entries()) {
+    expect(doc.spec).toMatchObject({ gridX: 14, gridY: 5, gridPitch: "half", heightUnits: 5.5, flatBottom: i === 0,
+      lip: "standard", recessedBorder: { enabled: true, widthMm: 5, depthMm: 5 }, textColor: "#000000" });
+    expect(doc.spec.recessedBorder?.lid).toBeFalsy();
+    expect(doc.materials).toMatchObject({ binColor: "#000000", stackingRimColor: "#B87333", raisedTopColor: "#B87333" });
+    expect(doc.spec.surfaceTexts.filter(label => !label.artwork).map(label => label.text)).toEqual(["D", "C", "F", "XF"]);
+    expect(doc.spec.surfaceTexts.filter(label => label.artwork)).toMatchObject([
+      { heightMm: 0.5 }, { style: "deboss", pocket: { id: "guide" }, heightMm: 0.6 },
+    ]);
+    expect(doc.cutouts).toHaveLength(15);
+    expect(doc.intentionalOverlaps).toHaveLength(10);
+  }
+  for (const asset of [...variants.map(v => v.model), ...sample.photos, ...sample.artwork!, ...sample.variants![0].previews]) {
+    const bytes = readFileSync(new URL(`../../samples/${sample.directory}/${asset.file}`, import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(asset.sha256);
+  }
+});

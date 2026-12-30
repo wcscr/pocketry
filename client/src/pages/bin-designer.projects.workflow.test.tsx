@@ -95,15 +95,19 @@ describe("BinDesignerPage", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("opens the HORL 3 gallery link with portable artwork, saved pairs and the default opt-out", async () => {
+  it.each([
+    ["horl-3", "V2"],
+    ["horl-3-v1-flat", "V1 · Flat base"],
+    ["horl-3-v1-gridfinity", "V1 · Gridfinity base"],
+  ])("opens %s with portable artwork, saved pairs and the default opt-out", async (slug, variant) => {
     const actual = await vi.importActual<typeof import("@/lib/project/samples")>("@/lib/project/samples");
     const library = await actual.loadSampleLibrary();
     vi.mocked(loadSampleLibrary).mockResolvedValue(library);
-    const id = "pocketry-sample-horl-3";
+    const id = `pocketry-sample-${slug}`;
     const route = renderSampleLink(id, false);
     await flushHydration();
     const doc = vi.mocked(ProjectPersistence.importProjectToLibrary).mock.lastCall![0];
-    expect(doc.name).toBe("HORL 3 sharpener organizer · V2");
+    expect(doc.name).toBe(`HORL 3 sharpener organizer · ${variant}`);
     expect(doc.intentionalOverlaps).toHaveLength(10);
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts.filter(label => label.artwork)).toHaveLength(2);
     expect(experimentalSettings.enabled).toBe(false);
