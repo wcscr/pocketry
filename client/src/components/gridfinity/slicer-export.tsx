@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { recordPrintablesExport } from "@/lib/printables";
 import { downloadBlob } from "@/lib/download";
 import { slicerFileName, supportsPrusaSlicer, uploadToPrusa, type SlicerTarget } from "@/lib/export/prusa-import";
 
@@ -103,6 +104,7 @@ function SlicerDialog({ target, disabled, description, format, painted, floorWar
     // A browser can block a new tab or custom protocol without reporting failure.
     // Always retain a user-activated link and local download for this same model.
     setTransfer({ phase: "ready", model, href, expires: Date.now() + 30 * 60_000 });
+    if (format === "3MF") recordPrintablesExport();
     const link = document.createElement("a");
     link.href = href;
     link.rel = "noopener noreferrer";

@@ -219,6 +219,7 @@ import { PocketDepthSummary, PocketInsertionControls, PocketMeasurements, Pocket
 import { ObjectGroupControls } from "./object-group-controls";
 import { ExportConfirmationDialog } from "./export-confirmation-dialog";
 import { ThreeMfDialog, type ThreeMfFormat } from "./three-mf-dialog";
+import { PrintablesRatingCard } from "./printables-rating";
 import { SlicerExport } from "./slicer-export";
 import { FingerAccessShapeControls } from "./finger-access-shape-controls";
 import { INITIAL_BIN_SPEC, binReducer, useBin, type BinState } from "@/state/bin-store";
@@ -2996,6 +2997,7 @@ export function BinControlsPanel({
               painted={hasSelectedMulticolor} floorWarning={hasFloorMaterialWarning}
               buildModel={() => buildSlicerModel(hasSelectedMulticolor ? "3mf-prusa-transfer" : "3mf")} />
           </div>
+          <PrintablesRatingCard />
           {hasSnapLabelErrors && <div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm" data-testid="export-snap-label-blocked-reasons">
             <p className="font-medium">Fix these problems before exporting the snap-in labels.</p>
             {issueList(snapLabelErrors, "export")}
