@@ -15,6 +15,12 @@ pocket has 14 mm and 55 mm depths, with a finger-access slot for lifting the too
 
 [How to open, edit, and print](../README.md#using-a-sample).
 
+## Gridfinity placement
+
+The L-shaped bin uses **15 cells** in a 6 × 3 area. The three cells at the lower right stay open.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Two full rows of six feet and a third row of three on the left, leaving three cells free at bottom right"></a>
+
 ## Printed bin
 
 The editable project includes raised lettering approximating the printed photo.

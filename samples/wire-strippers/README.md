@@ -9,6 +9,12 @@ A fitted wire-stripper pocket with a slot for lifting the tool.
 
 [How to open, edit, and print](../README.md#using-a-sample).
 
+## Gridfinity placement
+
+The bin covers **6 × 2 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 12 full-pitch feet spanning 6 × 2 cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 The editable project includes raised lettering approximating the printed photo.

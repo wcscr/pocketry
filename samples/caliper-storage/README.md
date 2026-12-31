@@ -16,6 +16,12 @@ calipers, strips, and batteries easy to lift from their pockets.
 **Stacking:** As designed, the tools extend above the bin's top surface. Another
 bin cannot be stacked on top with the tools in place without modifying the design.
 
+## Gridfinity placement
+
+The bin covers **6 × 3 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 18 full-pitch feet spanning 6 × 3 cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 <a href="photos/printed-bin-loaded.jpg"><img src="photos/printed-bin-loaded.jpg" width="640" alt="Printed bin holding digital calipers, measurement strips, and spare batteries"></a>

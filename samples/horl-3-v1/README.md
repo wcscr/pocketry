@@ -22,6 +22,12 @@ Both bins measure **293.5 × 104.5 × 42.1 mm** including the lip. Allow room fo
 
 ![Empty flat-base V1 showing the ring reliefs and stepped slots](photos/printed-bin-empty.jpg)
 
+## Gridfinity placement
+
+Only the **Gridfinity base** has feet. Its 70 half-pitch feet span **7 × 2½ cells**. Align a long edge with a grid line to leave half a row free on the other side.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 70 half-pitch feet spanning 7 × 2½ cells on a standard 42 mm grid"></a>
+
 ## Editing
 
 Enable experimental features in **App settings** to edit the recessed border and artwork. The [twin-bevel emblem](twin-bevel.svg) is raised 0.5 mm. The original [Designed by Pocketry signature](designed-by-pocketry.svg) is a single logo engraved 0.6 mm into the magnetic base pocket. Both SVGs are embedded in each project. The four disc labels are editable Helvetiker text. Ten intentional overlaps form the tool reliefs.

@@ -2,9 +2,10 @@
 
 A two-level pocket with 32 mm and 42 mm depths, plus finger access at the end.
 
-**Lift-out note:** As designed, the stapler is difficult to lift out. Before
-printing, lower the solid fill height or add another finger access opening in
-the editable project, then export and print the revised model.
+> [!WARNING]
+> The stapler is difficult to lift out of the printed bin shown here. We strongly recommend lowering the solid fill height or adding a second finger opening before printing.
+>
+> To expose more of the stapler, turn off “Keep fixed pocket depths” before lowering “Fill height” in Pocketry. After either change, export a new 3MF to print.
 
 - **Size:** 5 × 2; 7u. Grid cells are 42 mm; one height unit is 7 mm, before the stacking lip.
 - **Base:** Gridfinity.
@@ -12,6 +13,12 @@ the editable project, then export and print the revised model.
 - **Editable project:** [stapler.pocketry.json](stapler.pocketry.json).
 
 [How to open, edit, and print](../README.md#using-a-sample).
+
+## Gridfinity placement
+
+The bin covers **5 × 2 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 10 full-pitch feet spanning 5 × 2 cells on a standard 42 mm grid"></a>
 
 ## Printed bin
 
