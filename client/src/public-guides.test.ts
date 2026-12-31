@@ -299,6 +299,29 @@ describe("public Pocketry guides", () => {
       [Math.floor(Number(foot.getAttribute("x")) / 42), Math.floor(Number(foot.getAttribute("y")) / 42)]);
     expect(cells).toHaveLength(15);
     expect(cells.filter(([, y]) => y === 3).map(([x]) => x)).toEqual([1, 2, 3]);
+    const gap = "In the bottom row, the 3 rightmost cells are open.";
+    const page = parseHtml(built.get("samples/ryobi-cutter/index.html")!);
+    expect(ryobi.querySelector("title")?.textContent).toContain(gap);
+    expect(sampleIndex().querySelector("#ryobi-cutter .footprint-card")?.getAttribute("aria-label")).toContain(gap);
+    expect(page.querySelector("#footprint a")?.getAttribute("aria-label")).toContain(gap);
+    expect(page.querySelector("#footprint img")?.getAttribute("alt")).toContain(gap);
+    expect(horl.querySelector("title")?.textContent).not.toContain("open");
+  });
+
+  it("describes separate gaps from the top left in the footprint's own pitch", () => {
+    const spec = parseBinSpec({
+      gridX: 5, gridY: 3, heightUnits: 3, gridPitch: "half",
+      footprint: { kind: "custom", cells: [
+        { x: 1, y: 2 }, { x: 4, y: 2 },
+        { x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }, { x: 4, y: 1 },
+        { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 },
+      ] },
+    });
+    const { description } = sampleFootprint(spec)!;
+    expect(description).toContain("In the top row, the leftmost 21 mm cell is open.");
+    expect(description).toContain("In the top row, 21 mm cells 3 through 4 from the left are open.");
+    expect(description).toContain("In row 2 from the top, the leftmost 21 mm cell is open.");
+    expect(description).not.toContain("bottom row");
   });
 
   it("frames quarter-pitch designs with partial cells on both axes", () => {

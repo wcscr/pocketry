@@ -5,6 +5,32 @@ import {
 } from "../shared/gridfinity/standard";
 import type { BinSpec } from "../shared/gridfinity/types";
 
+/** Describe gaps inside the footprint, excluding the diagram's spare border. */
+function describeGaps(spec: BinSpec): string {
+  if (spec.footprint.kind !== "custom") return "";
+  const { gridX, gridY } = spec;
+  const occupied = new Set(spec.footprint.cells.map(({ x, y }) => y * gridX + x));
+  const unit = spec.gridPitch === "full" ? "cell" : `${gridPitchMm(spec.gridPitch)} mm cell`;
+  const gaps: string[] = [];
+  // Model rows run northward. Read the drawing from the top left.
+  for (let y = gridY - 1; y >= 0; y--) {
+    const row = y === gridY - 1 ? "the top row" : y === 0 ? "the bottom row" : `row ${gridY - y} from the top`;
+    for (let x = 0; x < gridX; x++) {
+      if (occupied.has(y * gridX + x)) continue;
+      const start = x;
+      while (x + 1 < gridX && !occupied.has(y * gridX + x + 1)) x++;
+      const count = x - start + 1;
+      const singular = count === 1;
+      const edge = start === 0 ? "leftmost" : x === gridX - 1 ? "rightmost" : null;
+      const which = edge
+        ? singular ? `the ${edge} ${unit}` : `the ${count} ${edge} ${unit}s`
+        : singular ? `${unit} ${start + 1} from the left` : `${unit}s ${start + 1} through ${x + 1} from the left`;
+      gaps.push(`In ${row}, ${which} ${singular ? "is" : "are"} open`);
+    }
+  }
+  return gaps.length ? ". " + gaps.join(". ") + "." : "";
+}
+
 /** A top view in millimeters, shared by the catalog thumbnail and the design page. */
 export function sampleFootprint(spec: BinSpec) {
   if (spec.flatBottom || spec.pegBottom || spec.arbitrarySizeMm) return null;
@@ -28,7 +54,8 @@ export function sampleFootprint(spec: BinSpec) {
   });
   const custom = spec.footprint.kind === "custom";
   const span = `${width} × ${length} cells${custom ? " overall" : ""}`;
-  const description = `${feet.length} ${spec.gridPitch}-pitch ${feet.length === 1 ? "foot" : "feet"} spanning ${span} on a ${unit} mm grid`;
+  const description = `${feet.length} ${spec.gridPitch}-pitch ${feet.length === 1 ? "foot" : "feet"} spanning ${span} on a ${unit} mm grid`
+    + describeGaps(spec);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewWidth} ${viewHeight}">
   <title>${description}</title>
   <defs>
