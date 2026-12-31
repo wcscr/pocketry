@@ -14,7 +14,7 @@ Check the dimensions against your tools and print a fit check before the full bi
 | Project | Short | Full tutorial |
 | :--- | :---: | :---: |
 | From a photo to a fitted bin | [0:28](https://www.youtube.com/shorts/VySyX1KOaI4 "Trace a tool photo") | [10:41](https://youtu.be/0zuNKlrABJk "Your first Gridfinity bin, from photo to print") |
-| L-shaped Ryobi cutter bin | [0:24](https://www.youtube.com/shorts/3z13R3sWLpk "Make the bin 21 mm narrower") | [3:23](https://youtu.be/5PxhvtqNdwQ "Grid pitch, two-level pockets and L-shaped bins") |
+| L-shaped Ryobi cutter bin | [0:23](https://www.youtube.com/shorts/f863PbuJBbU "Save drawer space with an L-shaped bin") | [3:23](https://youtu.be/5PxhvtqNdwQ "Grid pitch, two-level pockets and L-shaped bins") |
 
 ## What it does
 

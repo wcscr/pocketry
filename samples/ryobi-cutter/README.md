@@ -5,7 +5,7 @@ pocket has 14 mm and 55 mm depths, with a finger-access slot for lifting the too
 
 [Ryobi RCT4-120G USB Lithium power cutter on Amazon](https://link.amazon/B07fjjbLK) (paid link). As an Amazon Associate I earn from qualifying purchases. Purchases made through this link support maintenance and development of Pocketry.xyz.
 
-**[Short (24 seconds) – Make the Ryobi bin 21 mm narrower](https://www.youtube.com/shorts/3z13R3sWLpk)**<br>
+**[Short (23 seconds) – Save drawer space with an L-shaped bin](https://www.youtube.com/shorts/f863PbuJBbU)**<br>
 **[Full tutorial (203 seconds) – Grid pitch, two-level pockets and L-shaped bins](https://youtu.be/5PxhvtqNdwQ)**
 
 - **Size:** 6 × 3 bounding grid; 9u. Grid cells are 42 mm; one height unit is 7 mm, before the stacking lip.
