@@ -27,7 +27,8 @@
     "keywords": ["caliper", "measuring tool"]
   },
   "stapler": {
-    "description": "A fitted bin for a stapler. For easier removal, lower the solid fill or add another finger opening before exporting a print.",
+    "description": "The stapler is difficult to lift out of the printed bin shown here. We strongly recommend lowering the solid fill height or adding a second finger opening before printing.",
+    "printAdvice": "To expose more of the stapler, turn off “Keep fixed pocket depths” before lowering “Fill height” in Pocketry. After either change, export a new 3MF to print.",
     "tools": ["Stapler"],
     "features": ["Two-level pocket with 32 mm and 42 mm depths", "Finger access at one end"],
     "keywords": ["multi-level pocket"]

@@ -153,6 +153,16 @@ a.footprint-card:hover { background: #fff2e2; text-decoration: underline; }
 .sample-list .links { justify-content: space-between; margin-top: auto; }
 .sample-list .open-sample { flex-basis: 100%; }
 
+.print-warning {
+  padding: 0.8rem 1rem;
+  border-left: 4px solid var(--orange);
+  background: #fff4e5;
+}
+.print-warning strong { color: #803405; }
+.print-warning p { margin: 0.35rem 0 0; color: var(--ink); }
+.sample-list .print-warning { margin-bottom: 1rem; font-size: 0.94rem; }
+.print-warning a { display: inline-block; margin-top: 0.4rem; }
+
 .design .eyebrow { flex-wrap: wrap; gap: 0.4rem; }
 .design .eyebrow span { text-transform: none; letter-spacing: normal; }
 .design h1 { font-size: clamp(2rem, 3.6vw, 3.5rem); }

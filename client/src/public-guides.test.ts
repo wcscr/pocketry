@@ -314,6 +314,23 @@ describe("public Pocketry guides", () => {
     expect(Number(feet[1].getAttribute("x")) - Number(feet[0].getAttribute("x"))).toBeCloseTo(10.5);
   });
 
+  it("keeps the stapler removal warning in sync before the gallery and detail downloads", () => {
+    const { description, printAdvice } = sampleCatalog.stapler;
+    expect(description).toContain("difficult to lift out");
+    expect(description).toContain("lowering the solid fill height or adding a second finger opening");
+    expect(printAdvice).toContain("Keep fixed pocket depths");
+    const card = sampleIndex().getElementById("stapler")!;
+    const page = parseHtml(built.get("samples/stapler/index.html")!);
+    expect(sampleIndex().querySelector("#plain-bin .print-warning")).toBeNull();
+    expect(card.querySelector(".print-warning a")?.getAttribute("href")).toBe("/samples/stapler/");
+    for (const container of [card, page]) {
+      expect(container.querySelector(".print-warning p")?.textContent).toBe(description);
+      expect(container.querySelector(".print-warning + .links .open-sample")).not.toBeNull();
+    }
+    expect(page.querySelector(".print-warning p:last-child")?.textContent).toBe(printAdvice);
+    expect(page.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(description);
+  });
+
   it("links the HORL 3 render to the editable V2 sample and describes the separate lid", () => {
     const page = parseHtml(built.get("samples/horl-3/index.html")!);
     expect(sampleIndex().querySelector("#horl-3 .size")?.textContent).toContain("unprinted");

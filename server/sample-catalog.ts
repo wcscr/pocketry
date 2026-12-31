@@ -29,6 +29,8 @@ interface SamplePhoto {
 
 interface SampleDescription {
   description: string;
+  /** Highlight the description before downloads and explain the recommended edits on the detail page. */
+  printAdvice?: string;
   tools: string[];
   features: string[];
   productPage?: { name: string; url: string };
@@ -198,6 +200,15 @@ function footprintDetails(entry: CatalogEntry): string {
   </section>`;
 }
 
+function sampleDescription(entry: CatalogEntry, summary?: string): string {
+  if (!entry.printAdvice) return `<p>${escape(summary ?? entry.description)}</p>`;
+  const advice = summary === undefined
+    ? `<p>${escape(entry.printAdvice)}</p>`
+    : `<a href="${samplePath(entry.slug)}">How to adjust the design</a>`;
+  return `<div class="print-warning"><strong>Before you print</strong>
+    <p>${escape(entry.description)}</p>${advice}</div>`;
+}
+
 function sampleIndex(entries: CatalogEntry[]): string {
   const rows = entries.map(entry => {
     const keywords = [entry.binType, entry.footprint, ...entry.tools, ...entry.features, ...(entry.keywords ?? [])];
@@ -216,7 +227,7 @@ function sampleIndex(entries: CatalogEntry[]): string {
         <p class="size">${escape(entry.size)}${entry.compartmentGuide || entry.unprintedRender ? " · Render, unprinted" : ""}</p>
         <a class="design-link" href="${href}" aria-label="Design details for ${escape(entry.name)}">Design details</a>
       </div>
-      <p>${escape(summary)}</p>
+      ${sampleDescription(entry, summary)}
       ${sampleLinks(entry)}
     </li>`;
   });
@@ -288,7 +299,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
       <div>
         <p class="eyebrow">${escape(entry.binType)} <span>· ${escape(entry.size)}</span></p>
         <h1>${escape(entry.name)}</h1>
-        <p>${escape(entry.description)}</p>
+        ${sampleDescription(entry)}
         ${sampleLinks(entry)}
         <p class="note">Open in Pocketry saves an editable copy. If you have a design open, choose <strong>Save and open</strong> to keep it.</p>
         ${original ? `<p class="note">Rev 1 (shown in the photos) ·
