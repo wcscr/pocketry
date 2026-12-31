@@ -12,6 +12,7 @@ const __dirname = dirname(__filename);
 import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { nanoid } from "nanoid";
+import { EDITOR_CANONICAL_PATHS } from "../shared/editor-metadata";
 
 const viteLogger = createLogger();
 
@@ -105,8 +106,10 @@ export function serveStatic(app: Express) {
   }
 
   app.use(express.static(distPath));
-  // Serve the same extensionless Bin URL as the static deployment.
-  app.get(/^\/bin\/?$/, (_req, res) => res.sendFile(path.join(distPath, "bin.html")));
+  // Serve route-specific canonical tags at the same clean URLs as static hosts.
+  for (const route of Object.values(EDITOR_CANONICAL_PATHS)) {
+    if (route !== "/") app.get([route, `${route}/`], (_req, res) => res.sendFile(path.join(distPath, `${route.slice(1)}.html`)));
+  }
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (_req, res) => {

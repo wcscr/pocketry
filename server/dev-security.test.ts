@@ -80,9 +80,24 @@ it.each(["/bin", "/bin/", "/bin?sample=pocketry-sample-wiha-drivers"])(
     const html = await (await fetch(baseUrl + route)).text();
     expect(html).toContain(`<title>${EDITOR_METADATA.bin.title.replaceAll("&", "&amp;")}</title>`);
     expect(html).toContain(`<meta name="description" content="${EDITOR_METADATA.bin.description}"`);
+    expect(html).toContain('<link rel="canonical" href="https://pocketry.xyz/bin" />');
+    expect(html.match(/rel="canonical"/g)).toHaveLength(1);
     expect(html).toContain("/src/main.tsx");
   },
 );
+
+it.each([
+  ["/", "/"],
+  ["/?from=printables", "/"],
+  ["/ultim8/", "/ultim8"],
+  ["/help/ultim8", "/help/ultim8"],
+  ["/feedback", "/feedback"],
+  ["/about", "/about"],
+])("serves a stable canonical before JavaScript at %s", async (route, canonical) => {
+  const html = await (await fetch(baseUrl + route)).text();
+  expect(html).toContain(`<link rel="canonical" href="https://pocketry.xyz${canonical}" />`);
+  expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+});
 
 it("serves the generated sitemap as XML in development", async () => {
   const response = await fetch(`${baseUrl}/sitemap.xml`);

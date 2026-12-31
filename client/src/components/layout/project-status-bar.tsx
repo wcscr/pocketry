@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { EDITOR_METADATA } from "@shared/editor-metadata";
+import { EDITOR_CANONICAL_ORIGIN, EDITOR_CANONICAL_PATHS, EDITOR_METADATA } from "@shared/editor-metadata";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -50,6 +50,23 @@ export function ProjectStatusBar() {
   const name = activity?.name ?? "Untitled project";
   const title = pageTitle(route, activity?.name ?? null);
   const description = route === "bin" ? EDITOR_METADATA.bin.description : EDITOR_METADATA.trace.description;
+  useEffect(() => {
+    const existing = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const previousHref = existing?.getAttribute("href");
+    if (route === "not-found") {
+      existing?.remove();
+      return () => { if (existing) document.head.append(existing); };
+    }
+    const canonical = existing ?? document.createElement("link");
+    canonical.rel = "canonical";
+    canonical.href = EDITOR_CANONICAL_ORIGIN + EDITOR_CANONICAL_PATHS[route];
+    if (!existing) document.head.append(canonical);
+    return () => {
+      if (!existing) canonical.remove();
+      else if (previousHref !== null && previousHref !== undefined) canonical.setAttribute("href", previousHref);
+      else canonical.removeAttribute("href");
+    };
+  }, [route]);
   useEffect(() => {
     const previousTitle = document.title;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');

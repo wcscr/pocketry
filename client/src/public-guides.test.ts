@@ -33,6 +33,7 @@ describe("public Pocketry guides", () => {
     const home = parseHtml(read("index.html"));
     expect(home.title).toBe(EDITOR_METADATA.trace.title);
     expect(home.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(EDITOR_METADATA.trace.description);
+    expect([...home.querySelectorAll('link[rel="canonical"]')].map(link => link.getAttribute("href"))).toEqual([`${site}/`]);
     expect(home.querySelector('main a[href="/bin"]')).not.toBeNull();
     for (const file of ["public/llms.txt", "../README.md"]) {
       const copy = read(file);

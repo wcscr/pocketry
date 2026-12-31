@@ -75,13 +75,22 @@ shell to choose another port. It is a local development service, not a LAN host.
 Alternatively, copy the **contents of `dist/public`** to an existing static web
 host. Node is then needed only for building. Serve the app at a hostname's root,
 serve `/gridfinity-bin-generator/`, `/guides/gridfinity-compartment-bins/`, `/quick-start/` and `/samples/` from their static `index.html` files,
-route app URLs such as `/bin`, `/ultim8`, and `/help/ultim8` to `index.html`, return 404 for `/api` and missing
+serve `/bin`, `/ultim8`, `/help/ultim8`, `/feedback`, and `/about` from their matching
+`.html` files so each initial page has its own canonical URL. Keep the SPA fallback
+to `index.html` for other app URLs, return 404 for `/api` and missing
 assets, and serve JavaScript/CSS/WebAssembly with their correct MIME types
 (`application/wasm` for `.wasm`). Keep `LICENSE.txt` and `NOTICE.txt` with the app.
 Revalidate HTML and unversioned files after updates; only hashed `/assets/` files
 should have long-lived immutable caching. [Our Nginx configuration](../deploy/nginx.conf)
 is a reference for these rules; adapt it to your host rather than replacing an
 existing server's global configuration.
+
+Canonical tags in the editor, sample pages, and guides point to the public
+`https://pocketry.xyz` URLs. A separately indexed deployment should replace that
+origin in its HTML and in `shared/editor-metadata.ts` before building. Canonical
+tags do not redirect visitors or prevent local editing and exports. The public
+site redirects only `pocketry.pages.dev` to `pocketry.xyz`; branch and deployment
+preview subdomains remain accessible.
 
 For upgrades, export backups, stop the Node service if used, run
 `git pull --ff-only`, `npm ci`, and `npm run build`, then restart the service or
