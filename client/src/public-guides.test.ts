@@ -39,7 +39,7 @@ describe("public Pocketry guides", () => {
     }
   });
 
-  it("links the first-bin video from the generator, quick start and README", () => {
+  it("links the first-bin video from the generator and quick start", () => {
     const video = "https://youtu.be/0zuNKlrABJk";
     const guide = parseHtml(read("public/quick-start/index.html"));
     const shortcut = guide.querySelector<HTMLAnchorElement>('header nav a[href="https://github.com/wcscr/pocketry"] + a');
@@ -62,7 +62,14 @@ describe("public Pocketry guides", () => {
       expect(anchor?.relList.contains("noopener")).toBe(true);
       expect(anchor?.relList.contains("noreferrer")).toBe(true);
     }
-    expect(read("../README.md")).toContain(`[TUTORIAL: Your first Gridfinity bin](${video})`);
+  });
+
+  it("pairs each README Short with its full tutorial in project order", () => {
+    const rows = read("../README.md").split("\n").filter(line => line.includes("youtube.com/shorts/"));
+    expect(rows[0]).toContain("[0:28](https://www.youtube.com/shorts/VySyX1KOaI4");
+    expect(rows[0]).toContain("[10:41](https://youtu.be/0zuNKlrABJk");
+    expect(rows[1]).toContain("[0:24](https://www.youtube.com/shorts/3z13R3sWLpk");
+    expect(rows[1]).toContain("[3:23](https://youtu.be/5PxhvtqNdwQ");
   });
 
   it("links directly to both baseplate generators from the drawer FAQ", () => {

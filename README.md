@@ -1,49 +1,34 @@
 # Pocketry
 
-Pocketry is a free, open-source Gridfinity bin generator that runs in your browser.
-[Open Bin](https://pocketry.xyz/bin) to make a simple bin or add dividers, scoops
-and labels. For a custom tool cutout, [open Trace](https://pocketry.xyz/) and
-trace a photo of your tool. You can download an STL or 3MF without an account
-or CAD experience.
+Pocketry is a free, open-source Gridfinity bin designer. It runs in your browser
+and exports STL and 3MF files. No account or CAD experience required.
 
-Photo processing, project storage and model generation stay on your device.
-You can also make flat-bottom bins or export SVG and DXF outlines for shadow boards.
+- [Open Bin](https://pocketry.xyz/bin) to make a simple bin or add dividers, scoops and labels.
+- [Open Trace](https://pocketry.xyz/) to turn a photo of your tool into a fitted cutout.
 
-**[SHORT: From a photo to a custom Gridfinity bin](https://www.youtube.com/shorts/VySyX1KOaI4)** · YouTube · 0:28<br>
-**[TUTORIAL: Your first Gridfinity bin](https://youtu.be/0zuNKlrABJk)** · YouTube · 10:41<br>
-Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu Studio.
+Pocketry processes photos and builds models on your device.
+Check the dimensions against your tools and print a fit check before the full bin.
 
-**[Short (24 seconds) – Make the Ryobi bin 21 mm narrower](https://www.youtube.com/shorts/3z13R3sWLpk)**<br>
-**[Full tutorial (203 seconds) – Grid pitch, two-level pockets and L-shaped bins](https://youtu.be/5PxhvtqNdwQ)**
+## YouTube video tutorials
 
-[Try Pocketry](https://pocketry.xyz) ·
-[Gridfinity bin generator guide](https://pocketry.xyz/gridfinity-bin-generator/) ·
-[Wolfbox photo-to-cutout tutorial](https://pocketry.xyz/quick-start/) ·
-[Compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) ·
-[Search sample designs](https://pocketry.xyz/samples/) ·
-[Print photos and notes](samples/README.md) ·
-[Documentation](docs/README.md) ·
-[Issues and roadmap](https://github.com/wcscr/pocketry/issues) ·
-[View the source](https://github.com/wcscr/pocketry) ·
-[Version history](CHANGELOG.md) ·
-[Privacy policy](https://pocketry.xyz/about#privacy) ·
-[Read the license](LICENSE) ·
-[Read third-party notices](NOTICE)
-
-Pocketry's public deployment is [https://pocketry.xyz](https://pocketry.xyz).
+| Project | Short | Full tutorial |
+| :--- | :---: | :---: |
+| From a photo to a fitted bin | [0:28](https://www.youtube.com/shorts/VySyX1KOaI4 "Trace a tool photo") | [10:41](https://youtu.be/0zuNKlrABJk "Your first Gridfinity bin, from photo to print") |
+| L-shaped Ryobi cutter bin | [0:24](https://www.youtube.com/shorts/3z13R3sWLpk "Make the bin 21 mm narrower") | [3:23](https://youtu.be/5PxhvtqNdwQ "Grid pitch, two-level pockets and L-shaped bins") |
 
 ## What it does
 
-- Trace and refine outlines from PNG, JPEG, or WebP photos, or import closed SVG outlines.
-- Calibrate dimensions and correct perspective with printable reference sheets.
-- Design Gridfinity or standalone flat-bottomed bins with custom pockets, finger access, and colors.
-- Build hollow compartment bins with scoops, label tabs, and raised text or hardware symbols.
-- Create 3D-printable positioning fixtures for laser engraving and UV printing; [Wham Bam Systems ULTIM8™](https://www.whambamsystems.com/pages/ultim8-jig)-compatible fixtures start with eufyMake E1 mat pegs and export a 1:1 alignment SVG. [Fixture guide (Beta)](https://pocketry.xyz/help/ultim8).
-- Preview in 3D and export fit checks, STL, or 3MF models.
-- Export SVG or DXF files for shadow boards and CNC work.
-- Save projects locally, undo changes, and export editable backups. [Connect a project folder](docs/library-folder.md) to share named revisions with local tools.
+- [Design a bin](https://pocketry.xyz/gridfinity-bin-generator/) with a Gridfinity base or a flat bottom.
+  - Trace PNG, JPEG or WebP photos, or import closed SVG outlines.
+  - Set the scale and correct perspective with a calibration sheet.
+  - Add fitted pockets, finger access and colors, or [make compartments](https://pocketry.xyz/guides/gridfinity-compartment-bins/) with scoops, labels and symbols.
+- Preview your design in 3D and export a fit check or printable model.
+  You can also save SVG or DXF outlines for shadow boards and CNC work.
+- Undo changes, save editable backups or [connect a project folder](docs/library-folder.md) to share revisions with local tools.
+- Make [positioning fixtures](https://pocketry.xyz/help/ultim8) for laser engraving and UV printing (beta).
+  Start with eufyMake E1 mat pegs for [Wham Bam Systems ULTIM8™](https://www.whambamsystems.com/pages/ultim8-jig) fixtures and export a 1:1 alignment SVG.
 
-Check dimensions against the real items and print a fit test before the final bin.
+See the [documentation](docs/README.md) for detailed guides.
 
 ## About Gridfinity
 
@@ -59,25 +44,22 @@ and browse [his original designs on Thangs](https://thangs.com/designer/ZackFree
 
 ## Sample projects
 
-The sample library includes physically printed designs and photographs, plus
-editable variants. Browse the [sample projects](samples/README.md) for editable designs, printable
-3MFs, and photos. Each project page includes its downloads, dimensions, and any
-fit or stacking notes.
+[Search sample designs](https://pocketry.xyz/samples/) or browse the
+[sample library](samples/README.md) for editable projects, printable 3MFs, photos and fit notes.
+Some designs include editable variants alongside the photographed print.
 
 | [Wolfbox MF70 Airduster Kit](samples/wolfbox-mf70-airduster-kit/) | [Bessey and Gerber](samples/bessey-gerber/) |
 | :---: | :---: |
 | <a href="samples/wolfbox-mf70-airduster-kit/"><img src="samples/wolfbox-mf70-airduster-kit/photos/printed-bin-loaded.jpg" width="175" height="150" alt="Printed bin holding the Wolfbox air duster and accessories"></a> | <a href="samples/bessey-gerber/"><img src="samples/bessey-gerber/photos/printed-bin-loaded.jpg" width="133" height="150" alt="Printed bin holding a Bessey utility knife and Gerber multitool"></a> |
 
-**[Browse all examples and download the editable library →](samples/README.md)**
-
 We'd love to see what you make with Pocketry! If you share a design on MakerWorld,
 Printables, or elsewhere, please give Pocketry a shout-out and link to
 [pocketry.xyz](https://pocketry.xyz).
 
-## Basic Process
+## Basic process
 
-Mobile support is still in development. We recommend a desktop or laptop
-for tracing and editing.
+Follow the [Wolfbox photo-to-bin guide](https://pocketry.xyz/quick-start/) or use the steps below.
+We recommend a desktop or laptop while mobile support is in development.
 
 ### 1. Trace the tools
 
@@ -220,6 +202,8 @@ controls.
 
 ## Privacy
 
+Read the [privacy policy](https://pocketry.xyz/about#privacy) for the hosted version of Pocketry.
+
 If tracing is not working well, choose **Report tracing problem** below
 the Trace photo. Look for the speech bubble with an exclamation mark. Review the sharing warning and photo, optionally describe
 the problem and provide a reply email, then select **Send photo report**. The form
@@ -301,7 +285,7 @@ emailing, pushing, or opening a PR. Follow [CONTRIBUTING.md](CONTRIBUTING.md) an
 There are two ways to run Pocketry locally: with **Node.js 26 and npm**, or with
 **Docker**.
 
-Start by cloning the repository:
+Clone the [Pocketry repository](https://github.com/wcscr/pocketry) to get started.
 
 ```sh
 git clone https://github.com/wcscr/pocketry.git
@@ -474,7 +458,7 @@ acknowledgment includes work not individually credited in the commit history.
 
 ## Contributing
 
-Issues and focused pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
+Browse the [issues and roadmap](https://github.com/wcscr/pocketry/issues) or open a focused pull request. [CONTRIBUTING.md](CONTRIBUTING.md)
 covers local checks, dependency/provenance disclosure, and one-time CLA acceptance.
 You keep copyright and submit under AGPL-3.0; the [CLA](CLA.md) also
 allows Sugarcreek Research, LLC to offer other licenses, including proprietary
