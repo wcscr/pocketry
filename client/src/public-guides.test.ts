@@ -68,7 +68,7 @@ describe("public Pocketry guides", () => {
     const rows = read("../README.md").split("\n").filter(line => line.includes("youtube.com/shorts/"));
     expect(rows[0]).toContain("[0:28](https://www.youtube.com/shorts/VySyX1KOaI4");
     expect(rows[0]).toContain("[10:41](https://youtu.be/0zuNKlrABJk");
-    expect(rows[1]).toContain("[0:24](https://www.youtube.com/shorts/3z13R3sWLpk");
+    expect(rows[1]).toContain("[0:23](https://www.youtube.com/shorts/f863PbuJBbU");
     expect(rows[1]).toContain("[3:23](https://youtu.be/5PxhvtqNdwQ");
   });
 
