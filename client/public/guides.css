@@ -122,23 +122,21 @@ h1 { font-size: clamp(2.6rem, 4.5vw, 4rem); margin-block: 0.8rem 1rem; }
 }
 .footprint-card {
   display: flex;
+  align-self: flex-start;
+  max-width: 100%;
   align-items: center;
-  gap: 0.7rem;
-  margin: 0 -1.25rem 1.15rem;
-  padding: 0.5rem 1.25rem;
-  border-bottom: 1px solid var(--line);
-  background: #fcfaf6;
+  gap: 0.6rem;
+  margin: 0.65rem 0 0.9rem;
   color: var(--text);
   font-size: 0.85rem;
   line-height: 1.45;
-  min-height: 3.5rem;
+  min-height: 2.75rem;
   text-decoration: none;
 }
-.footprint-card img { width: 28%; height: 3.5rem; object-fit: contain; }
-.footprint-card strong { display: block; color: var(--ink); font-size: 0.95rem; }
+.footprint-card img { object-fit: contain; }
+.footprint-card strong { color: var(--ink); font-size: 0.95rem; }
 a.footprint-card { color: var(--link); }
-a.footprint-card:hover { background: #fff2e2; text-decoration: underline; }
-.footprint-card svg { margin-left: auto; }
+a.footprint-card:hover { text-decoration: underline; }
 .footprint-detail {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));

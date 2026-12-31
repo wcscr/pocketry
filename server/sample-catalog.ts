@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
+import { version } from "../package.json";
 import { binLengthMm, binWidthMm } from "../shared/gridfinity/bin-size";
 import { binHeightMm, standardCellSpan } from "../shared/gridfinity/standard";
 import { parseProjectDoc } from "../shared/gridfinity/project";
@@ -136,7 +137,7 @@ function page(path: string, title: string, description: string, content: string,
   <link rel="describedby" href="/llms.txt" />
   <link rel="icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/gridfinity-bin-generator/guide.css" />
-  <link rel="stylesheet" href="/guides.css" />
+  <link rel="stylesheet" href="/guides.css?v=${version}" />
   <title>${escape(title)} | Pocketry</title>
   ${scripts}
 </head>
@@ -175,13 +176,13 @@ function footprintCard(entry: CatalogEntry): string {
   const href = samplePath(entry.slug);
   const grid = entry.placement;
   if (!grid) {
-    return `<div class="footprint-card"><span><strong>${escape(entry.baseSize)}</strong>
+    return `<div class="footprint-card"><span><strong>${escape(entry.baseSize)}</strong><br />
       ${escape(entry.binType)} · No Gridfinity feet</span></div>`;
   }
   return `<a class="footprint-card" href="${href}#footprint" aria-label="View footprint for ${escape(entry.name)} – ${grid.description}">
-    <img src="${href}footprint.svg" alt="" loading="lazy" />
-    <span><strong>${grid.span}</strong>View ${grid.pitchName}-pitch footprint</span>
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+    <img src="${href}footprint.svg" width="60" height="40" alt="" loading="lazy" />
+    <span><strong>${grid.span}</strong><br /> View ${grid.pitchName}-pitch footprint</span>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
   </a>`;
 }
 

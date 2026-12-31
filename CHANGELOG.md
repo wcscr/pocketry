@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.4 — 2026-12-31
+
+- Keep footprint previews small in the sample gallery and put the cell count on its own line.
+
 ## 1.51.3 — 2026-12-31
 
 - Preview each bin’s footprint in [Sample designs](https://pocketry.xyz/samples/). Select the diagram to see how its feet line up on a standard Gridfinity baseplate.

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { version } from "../../package.json";
 import sampleLibrary from "../../samples/pocketry-sample-library.json";
 import sampleCatalog from "../../samples/catalog.json";
 import sampleManifest from "../../samples/source-files.json";
@@ -255,6 +256,22 @@ describe("public Pocketry guides", () => {
         }
       }
     }
+  });
+
+  it("keeps gallery previews compact and labels separated even without the current stylesheet", () => {
+    const index = sampleIndex();
+    const stylesheet = `link[rel="stylesheet"][href="/guides.css?v=${version}"]`;
+    expect(index.querySelector(stylesheet)).not.toBeNull();
+    const detail = parseHtml(built.get("samples/ryobi-cutter/index.html")!);
+    expect(detail.querySelector(stylesheet)).not.toBeNull();
+    const previews = index.querySelectorAll<HTMLImageElement>("a.footprint-card img");
+    expect(previews.length).toBeGreaterThan(0);
+    for (const preview of previews) {
+      expect(preview.getAttribute("width")).toBe("60");
+      expect(preview.getAttribute("height")).toBe("40");
+      expect(preview.closest("a")?.querySelector("strong + br")).not.toBeNull();
+    }
+    expect(detail.querySelector("#footprint img")?.getAttribute("width")).toBe("336");
   });
 
   it("shares each grid diagram between its card and detail page and labels flat bases separately", () => {
