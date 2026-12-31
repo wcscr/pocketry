@@ -91,6 +91,13 @@ it("serves the generated sitemap as XML in development", async () => {
   expect(await response.text()).toContain("<loc>https://pocketry.xyz/samples/wiha-60mm-drivers/</loc>");
 });
 
+it("serves catalog footprint drawings as SVG in development", async () => {
+  const response = await fetch(`${baseUrl}/samples/horl-3-v1-gridfinity/footprint.svg`);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toContain("image/svg+xml");
+  expect(await response.text()).toContain("70 half-pitch feet");
+});
+
 describe("development security boundary", () => {
   it.each(["?raw", "?import&raw", "?import&url&inline"])(
     "keeps fs.deny effective inside an allowed directory with %s", async query => {

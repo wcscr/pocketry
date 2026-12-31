@@ -7,6 +7,8 @@ import sampleCatalog from "../../samples/catalog.json";
 import sampleManifest from "../../samples/source-files.json";
 import { EDITOR_METADATA } from "@shared/editor-metadata";
 import { buildPublicSampleFiles } from "../../server/sample-catalog";
+import { sampleFootprint } from "../../server/sample-footprint";
+import { parseBinSpec } from "@shared/gridfinity/types";
 
 const site = "https://pocketry.xyz";
 const rawSamples = "https://raw.githubusercontent.com/wcscr/pocketry/main/samples/";
@@ -234,7 +236,7 @@ describe("public Pocketry guides", () => {
         for (const src of detailImages) {
           expect(existsSync(resolve(clientRoot, "../samples", decodeURI(src.slice(rawSamples.length))))).toBe(true);
         }
-        expect([...row!.querySelectorAll("img")].map(img => img.getAttribute("src"))).toEqual([preview]);
+        expect([...row!.querySelectorAll(".thumbnail img")].map(img => img.getAttribute("src"))).toEqual([preview]);
         if (design.project !== project) expect(preview).toMatch(/-layout\.svg$/);
         if (slug === "ryobi-cutter") {
           expect(detailImages).toContain(`${rawSamples}${directory}/photos/printed-bin-pocket.jpg`);
@@ -253,6 +255,63 @@ describe("public Pocketry guides", () => {
         }
       }
     }
+  });
+
+  it("shares each grid diagram between its card and detail page and labels flat bases separately", () => {
+    const index = sampleIndex();
+    for (const { id, doc } of sampleLibrary.projects) {
+      const route = sampleRoute(id);
+      const card = index.querySelector(`#${id.slice("pocketry-sample-".length)} .footprint-card`)!;
+      const detail = parseHtml(built.get(route.slice(1) + "index.html")!);
+      expect(card.previousElementSibling?.classList.contains("thumbnail")).toBe(true);
+      const src = route + "footprint.svg";
+      const svg = built.get(src.slice(1));
+      if (doc.spec.flatBottom || doc.spec.pegBottom) {
+        expect(card.textContent).toContain("No Gridfinity feet");
+        expect(card.getAttribute("href")).toBeNull();
+        expect(detail.querySelector("#footprint")).toBeNull();
+        expect(svg).toBeUndefined();
+        continue;
+      }
+      expect(card.getAttribute("href")).toBe(route + "#footprint");
+      expect(card.querySelector("img")?.getAttribute("src")).toBe(src);
+      expect(detail.querySelector(".hero.design + #footprint a")?.getAttribute("href")).toBe(src);
+      expect(detail.querySelector(".hero.design .sample-preview img")).not.toBeNull();
+      const image = detail.querySelector<HTMLImageElement>("#footprint img");
+      expect(image?.getAttribute("src")).toBe(src);
+      expect(image?.alt).toContain(doc.spec.gridPitch + "-pitch");
+      const diagram = new DOMParser().parseFromString(svg!, "image/svg+xml");
+      expect(diagram.documentElement.localName).toBe("svg");
+      expect(diagram.querySelector("title")?.textContent).toBe(image?.alt);
+    }
+    expect(index.querySelector("#horl-3-v1-flat .footprint-card")?.textContent).toContain("293.5 × 104.5 mm");
+    expect(index.querySelector("#horl-3-v1-gridfinity .footprint-card")?.textContent).toContain("7 × 2.5 cells");
+  });
+
+  it("shows a full spare cell on all sides, with the half row and custom gap in top view", () => {
+    const svg = (slug: string) => new DOMParser().parseFromString(built.get(`samples/${slug}/footprint.svg`)!, "image/svg+xml");
+    const horl = svg("horl-3-v1-gridfinity");
+    expect(horl.documentElement.getAttribute("viewBox")).toBe("0 0 378 210");
+    expect(horl.querySelectorAll("g rect")).toHaveLength(70);
+    const ryobi = svg("ryobi-cutter");
+    expect(ryobi.documentElement.getAttribute("viewBox")).toBe("0 0 336 210");
+    const cells = [...ryobi.querySelectorAll("g rect")].map(foot =>
+      [Math.floor(Number(foot.getAttribute("x")) / 42), Math.floor(Number(foot.getAttribute("y")) / 42)]);
+    expect(cells).toHaveLength(15);
+    expect(cells.filter(([, y]) => y === 3).map(([x]) => x)).toEqual([1, 2, 3]);
+  });
+
+  it("frames quarter-pitch designs with partial cells on both axes", () => {
+    const spec = parseBinSpec({ gridX: 9, gridY: 5, heightUnits: 3, gridPitch: "quarter" });
+    const grid = sampleFootprint(spec)!;
+    expect(grid.span).toBe("2.25 × 1.25 cells");
+    expect(grid.pitch).toBe(10.5);
+    const svg = new DOMParser().parseFromString(grid.svg, "image/svg+xml");
+    expect(svg.documentElement.getAttribute("viewBox")).toBe("0 0 210 168");
+    const feet = svg.querySelectorAll("g rect");
+    expect(feet).toHaveLength(45);
+    expect(Number(feet[0].getAttribute("width"))).toBeCloseTo(4.1);
+    expect(Number(feet[1].getAttribute("x")) - Number(feet[0].getAttribute("x"))).toBeCloseTo(10.5);
   });
 
   it("links the HORL 3 render to the editable V2 sample and describes the separate lid", () => {
@@ -345,6 +404,7 @@ describe("public Pocketry guides", () => {
       return visible();
     }
     expect(search("ULTIM8 JIG")).toEqual(["ultim8-accessory-bin"]);
+    expect(search("HORL half-pitch")).toEqual(["horl-3-v1-gridfinity"]);
     expect(search("wiha PH1 60mm")).toEqual(["wiha-60mm-drivers"]);
     expect(search("Wiha 26199")).toEqual(["wiha-40mm-drivers", "wiha-50mm-drivers", "wiha-60mm-drivers"]);
     expect(search("Wiha 26192")).toEqual(["wiha-drivers"]);

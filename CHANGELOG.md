@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.3 — 2026-12-31
+
+- Preview each bin’s footprint in [Sample designs](https://pocketry.xyz/samples/). Select the diagram to see how its feet line up on a standard Gridfinity baseplate.
+
 ## 1.51.2 — 2026-12-30
 
 - Find the Pocketry.xyz privacy policy on the About page, in the reporting forms and in the footers of sample designs and guides.
