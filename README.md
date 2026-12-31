@@ -13,6 +13,9 @@ You can also make flat-bottom bins or export SVG and DXF outlines for shadow boa
 **[TUTORIAL: Your first Gridfinity bin](https://youtu.be/0zuNKlrABJk)** · YouTube · 10:41<br>
 Start with a phone photo of a tool, check the fit, and slice the 3MF in Bambu Studio.
 
+**[Short (24 seconds) – Make the Ryobi bin 21 mm narrower](https://www.youtube.com/shorts/3z13R3sWLpk)**<br>
+**[Full tutorial (203 seconds) – Grid pitch, two-level pockets and L-shaped bins](https://youtu.be/5PxhvtqNdwQ)**
+
 [Try Pocketry](https://pocketry.xyz) ·
 [Gridfinity bin generator guide](https://pocketry.xyz/gridfinity-bin-generator/) ·
 [Wolfbox photo-to-cutout tutorial](https://pocketry.xyz/quick-start/) ·
