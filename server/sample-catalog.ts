@@ -4,6 +4,7 @@ import type { Plugin } from "vite";
 import { binLengthMm, binWidthMm } from "../shared/gridfinity/bin-size";
 import { binHeightMm, standardCellSpan } from "../shared/gridfinity/standard";
 import { parseProjectDoc } from "../shared/gridfinity/project";
+import { sampleFootprint } from "./sample-footprint";
 
 const site = "https://pocketry.xyz";
 const repository = "https://github.com/wcscr/pocketry";
@@ -28,6 +29,8 @@ interface SamplePhoto {
 
 interface SampleDescription {
   description: string;
+  /** Highlight the description before downloads and explain the recommended edits on the detail page. */
+  printAdvice?: string;
   tools: string[];
   features: string[];
   productPage?: { name: string; url: string };
@@ -51,6 +54,8 @@ interface CatalogEntry extends SampleDescription {
   photoRevision?: SampleDownloads;
   binType: string;
   footprint: string;
+  baseSize: string;
+  placement: ReturnType<typeof sampleFootprint>;
   size: string;
   dimensions: string;
   detailPhotos: SamplePhoto[];
@@ -94,8 +99,9 @@ function loadEntries(root: string): CatalogEntry[] {
     const { spec } = project;
     const binType = spec.pegBottom ? "ULTIM8-compatible fixture" : spec.flatBottom ? "Flat-bottom bin" : "Gridfinity bin";
     const footprint = spec.footprint.kind === "custom" ? "custom footprint" : `${spec.footprint.kind} footprint`;
+    const baseSize = `${mm.format(binWidthMm(spec))} × ${mm.format(binLengthMm(spec))} mm`;
     const size = spec.footprint.kind === "custom" || spec.arbitrarySizeMm
-      ? `${mm.format(binWidthMm(spec))} × ${mm.format(binLengthMm(spec))} mm · ${spec.heightUnits}u`
+      ? `${baseSize} · ${spec.heightUnits}u`
       : `${standardCellSpan(spec.gridX, spec.gridPitch)} × ${standardCellSpan(spec.gridY, spec.gridPitch)} × ${spec.heightUnits}u`;
     const preview = content.preview ?? assets.photos?.[0]?.file;
     const pocketPhotos = (assets.photos ?? []).map(photo => photo.file)
@@ -106,11 +112,13 @@ function loadEntries(root: string): CatalogEntry[] {
       }));
     return {
       ...content, id, slug, name, binType, footprint, size, directory: assets.directory,
+      baseSize,
+      placement: sampleFootprint(spec),
       preview, detailPhotos: [...pocketPhotos, ...(content.detailPhotos ?? [])],
       project: assetUrl(assets.directory, assets.project.file),
       model: assetUrl(assets.directory, assets.model.file),
       photoRevision: assets.revisions?.["rev-1"],
-      dimensions: `${mm.format(binWidthMm(spec))} × ${mm.format(binLengthMm(spec))} mm ${spec.footprint.kind === "custom" ? "bounding footprint" : "footprint"} · ${mm.format(binHeightMm(spec.heightUnits))} mm body height${spec.lip === "standard" ? " before the stacking lip" : ""}`,
+      dimensions: `${baseSize} ${spec.footprint.kind === "custom" ? "bounding footprint" : "footprint"} · ${mm.format(binHeightMm(spec.heightUnits))} mm body height${spec.lip === "standard" ? " before the stacking lip" : ""}`,
     };
   });
   if (files.size || descriptions.size) throw new Error("Public catalog data contains entries outside the bundled sample library");
@@ -163,22 +171,63 @@ function sampleLinks(entry: CatalogEntry): string {
   </div>`;
 }
 
+function footprintCard(entry: CatalogEntry): string {
+  const href = samplePath(entry.slug);
+  const grid = entry.placement;
+  if (!grid) {
+    return `<div class="footprint-card"><span><strong>${escape(entry.baseSize)}</strong>
+      ${escape(entry.binType)} · No Gridfinity feet</span></div>`;
+  }
+  return `<a class="footprint-card" href="${href}#footprint" aria-label="View footprint for ${escape(entry.name)} – ${grid.description}">
+    <img src="${href}footprint.svg" alt="" loading="lazy" />
+    <span><strong>${grid.span}</strong>View ${grid.pitchName}-pitch footprint</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+  </a>`;
+}
+
+function footprintDetails(entry: CatalogEntry): string {
+  const grid = entry.placement;
+  if (!grid) return "";
+  const src = `${samplePath(entry.slug)}footprint.svg`;
+  return `<section class="wrap footprint-detail" id="footprint" aria-labelledby="footprint-title">
+    <div>
+      <h2 id="footprint-title">Gridfinity footprint</h2>
+      <p><strong>${grid.span}</strong> · ${escape(entry.baseSize)}</p>
+      <p>Each outlined cell measures 42 × 42 mm. The orange squares show ${grid.count} ${grid.pitchName}-pitch ${grid.count === 1 ? "foot" : "feet"} from above${grid.count > 1 ? `, spaced ${grid.pitch} mm apart` : ""}.</p>
+      <p>Line up the top left corner with a grid intersection. The extra cells around the bin show where neighboring bins can sit.</p>
+    </div>
+    <a href="${src}" aria-label="Enlarge footprint – ${grid.description}"><img src="${src}" width="${grid.viewWidth}" height="${grid.viewHeight}" alt="${grid.description}" /></a>
+  </section>`;
+}
+
+function sampleDescription(entry: CatalogEntry, summary?: string): string {
+  if (!entry.printAdvice) return `<p>${escape(summary ?? entry.description)}</p>`;
+  const advice = summary === undefined
+    ? `<p>${escape(entry.printAdvice)}</p>`
+    : `<a href="${samplePath(entry.slug)}">How to adjust the design</a>`;
+  return `<div class="print-warning"><strong>Before you print</strong>
+    <p>${escape(entry.description)}</p>${advice}</div>`;
+}
+
 function sampleIndex(entries: CatalogEntry[]): string {
   const rows = entries.map(entry => {
     const keywords = [entry.binType, entry.footprint, ...entry.tools, ...entry.features, ...(entry.keywords ?? [])];
+    if (entry.placement) keywords.push(`${entry.placement.pitchName}-pitch`);
     const summary = entry.tools.length === 1 && entry.tools[0].toLowerCase() === entry.name.toLowerCase()
       ? entry.features[0] ?? entry.tools[0] : entry.tools.join(" · ");
     const href = samplePath(entry.slug);
     const thumbnail = entry.preview
-      ? `<span class="thumbnail"><img src="${escape(assetUrl(entry.directory, entry.preview))}" alt="" loading="lazy" decoding="async" /></span>`
+      ? `<a class="thumbnail" href="${href}" tabindex="-1"><img src="${escape(assetUrl(entry.directory, entry.preview))}" alt="${escape(entry.name)}" loading="lazy" decoding="async" /></a>`
       : "";
     return `<li id="${entry.slug}" data-keywords="${escape(keywords.join(" "))}">
-      <h3><a href="${href}">${thumbnail}${escape(entry.name)}</a></h3>
+      ${thumbnail}
+      ${footprintCard(entry)}
+      <h3><a href="${href}">${escape(entry.name)}</a></h3>
       <div class="card-meta">
         <p class="size">${escape(entry.size)}${entry.compartmentGuide || entry.unprintedRender ? " · Render, unprinted" : ""}</p>
         <a class="design-link" href="${href}" aria-label="Design details for ${escape(entry.name)}">Design details</a>
       </div>
-      <p>${escape(summary)}</p>
+      ${sampleDescription(entry, summary)}
       ${sampleLinks(entry)}
     </li>`;
   });
@@ -250,7 +299,7 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
       <div>
         <p class="eyebrow">${escape(entry.binType)} <span>· ${escape(entry.size)}</span></p>
         <h1>${escape(entry.name)}</h1>
-        <p>${escape(entry.description)}</p>
+        ${sampleDescription(entry)}
         ${sampleLinks(entry)}
         <p class="note">Open in Pocketry saves an editable copy. If you have a design open, choose <strong>Save and open</strong> to keep it.</p>
         ${original ? `<p class="note">Rev 1 (shown in the photos) ·
@@ -260,12 +309,14 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
       ${entry.preview ? sampleImage(entry, { file: entry.preview, caption }) : ""}
     </div>
   </div>
+  ${footprintDetails(entry)}
   <div class="wrap specifications">
     <section>
       <h2>Design details</h2>
       <dl class="sample-details">
         <dt>${entry.compartmentGuide ? "Suggested contents" : "Tools"}</dt><dd>${escape(entry.tools.join("; "))}</dd>
-        <dt>Bin type</dt><dd>${escape(entry.binType)}, ${escape(entry.footprint)}</dd>
+        <dt>Bin type</dt><dd>${escape(entry.binType)}, ${escape(entry.footprint)}
+          ${entry.placement ? "" : "· No Gridfinity feet"}</dd>
         <dt>Bin dimensions</dt><dd>${escape(entry.dimensions)}</dd>
       </dl>
       ${productPage ? `<p><a href="${escape(productPage.url)}">${escape(productPage.name)}</a></p>` : ""}
@@ -293,7 +344,11 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
 export function buildPublicSampleFiles(root: string): Map<string, string> {
   const entries = loadEntries(root);
   const files = new Map([["samples/index.html", sampleIndex(entries)]]);
-  for (const entry of entries) files.set(`${samplePath(entry.slug).slice(1)}index.html`, samplePage(entry, entries));
+  for (const entry of entries) {
+    const directory = samplePath(entry.slug).slice(1);
+    files.set(`${directory}index.html`, samplePage(entry, entries));
+    if (entry.placement) files.set(`${directory}footprint.svg`, entry.placement.svg);
+  }
   const routes = ["/", "/gridfinity-bin-generator/", compartmentGuide, "/quick-start/", "/samples/", ...entries.map(entry => samplePath(entry.slug))];
   files.set("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -318,7 +373,8 @@ export function publicSampleCatalogPlugin(root: string): Plugin {
         const fileName = path.replace(/^\//, "").replace(/\/$/, "");
         const content = files.get(fileName) ?? files.get(`${fileName}/index.html`);
         if (content === undefined) return next();
-        res.setHeader("Content-Type", fileName === "sitemap.xml" ? "application/xml; charset=utf-8" : "text/html; charset=utf-8");
+        const type = fileName.endsWith(".svg") ? "image/svg+xml" : fileName === "sitemap.xml" ? "application/xml" : "text/html";
+        res.setHeader("Content-Type", `${type}; charset=utf-8`);
         res.end(req.method === "HEAD" ? undefined : content);
       });
     },

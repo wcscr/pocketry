@@ -76,7 +76,7 @@ h1 { font-size: clamp(2.6rem, 4.5vw, 4rem); margin-block: 0.8rem 1rem; }
   background: var(--paper);
   border-bottom: 1px solid var(--line);
   border-radius: 0.8rem 0.8rem 0 0;
-  margin: 0 -1.25rem 1.15rem;
+  margin: 0 -1.25rem;
   padding: 0.85rem;
   height: clamp(12rem, 17vw, 15rem);
 }
@@ -120,8 +120,48 @@ h1 { font-size: clamp(2.6rem, 4.5vw, 4rem); margin-block: 0.8rem 1rem; }
   box-shadow: 0 2px 3px #17212d1f;
   text-decoration: none;
 }
+.footprint-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0 -1.25rem 1.15rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: #fcfaf6;
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  min-height: 3.5rem;
+  text-decoration: none;
+}
+.footprint-card img { width: 28%; height: 3.5rem; object-fit: contain; }
+.footprint-card strong { display: block; color: var(--ink); font-size: 0.95rem; }
+a.footprint-card { color: var(--link); }
+a.footprint-card:hover { background: #fff2e2; text-decoration: underline; }
+.footprint-card svg { margin-left: auto; }
+.footprint-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: center;
+  gap: 2rem;
+  border-bottom: 1px solid var(--line);
+  padding-block: clamp(2rem, 4vw, 3.5rem);
+}
+.footprint-detail p { margin-top: 0.85rem; max-width: 48ch; }
+.footprint-detail a { padding: 1rem; border-radius: 0.75rem; background: #fcfaf6; cursor: zoom-in; }
+.footprint-detail img { display: block; width: 100%; height: auto; max-height: 22rem; object-fit: contain; }
 .sample-list .links { justify-content: space-between; margin-top: auto; }
 .sample-list .open-sample { flex-basis: 100%; }
+
+.print-warning {
+  padding: 0.8rem 1rem;
+  border-left: 4px solid var(--orange);
+  background: #fff4e5;
+}
+.print-warning strong { color: #803405; }
+.print-warning p { margin: 0.35rem 0 0; color: var(--ink); }
+.sample-list .print-warning { margin-bottom: 1rem; font-size: 0.94rem; }
+.print-warning a { display: inline-block; margin-top: 0.4rem; }
 
 .design .eyebrow { flex-wrap: wrap; gap: 0.4rem; }
 .design .eyebrow span { text-transform: none; letter-spacing: normal; }
