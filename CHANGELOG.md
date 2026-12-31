@@ -1,8 +1,12 @@
 # Changelog
 
-## 1.51.4 — 2026-12-31
+## 1.51.5 — 2026-12-31
 
 - Give editor pages explicit Pocketry.xyz canonical URLs, including after switching workspaces, to consolidate duplicate search URLs.
+
+## 1.51.4 — 2026-12-31
+
+- Keep footprint previews small in the sample gallery and put the cell count on its own line.
 
 ## 1.51.3 — 2026-12-31
 
