@@ -11,6 +11,12 @@ A fitted 17.5 mm-deep tool pocket with a rounded finger-access scoop beside the 
 
 [How to open, edit, and print](../README.md#using-a-sample).
 
+## Gridfinity placement
+
+The bin covers **1 × 4 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 4 full-pitch feet spanning 1 × 4 cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 The editable project includes raised lettering approximating the printed photo.

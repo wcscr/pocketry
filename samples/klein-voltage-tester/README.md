@@ -9,6 +9,12 @@ A narrow tool bin with a shaped voltage-tester pocket and finger access.
 
 [How to open, edit, and print](../README.md#using-a-sample).
 
+## Gridfinity placement
+
+The bin covers **1 × 4 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 4 full-pitch feet spanning 1 × 4 cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 <a href="photos/printed-bin-loaded.jpg"><img src="photos/printed-bin-loaded.jpg" width="640" alt="Klein voltage tester in its printed bin"></a>

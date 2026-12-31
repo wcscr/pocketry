@@ -13,6 +13,12 @@ USB cable, with shared finger access for lifting the tools and accessories.
 [Follow the illustrated Wolfbox photo tutorial](https://pocketry.xyz/quick-start/) ·
 [How to open, edit, and print](../README.md#using-a-sample).
 
+## Gridfinity placement
+
+The bin covers **4 × 4 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 16 full-pitch feet spanning 4 × 4 cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 <a href="photos/printed-bin-loaded.jpg"><img src="photos/printed-bin-loaded.jpg" width="559" alt="Printed bin loaded with the air duster, nozzle adapters, angled nozzle, and USB cable"></a>

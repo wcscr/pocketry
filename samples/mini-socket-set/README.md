@@ -14,6 +14,12 @@ The printed bin has a single rectangular recess to hold it.
 
 [How to open, edit, and print](../README.md#using-a-sample).
 
+## Gridfinity placement
+
+The bin covers **4 × 3 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 12 full-pitch feet spanning 4 × 3 cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 <a href="photos/printed-bin-loaded-portrait.jpg"><img src="photos/printed-bin-loaded-portrait.jpg" width="489" height="640" alt="Mini socket set in its printed bin with the reused pre-cut shadowbox"></a>

@@ -16,7 +16,9 @@ D and C hold the diamond and ceramic discs. The stepped F and XF slots hold the 
 
 ## Edit and print
 
-The flat-bottom bin measures **293.5 × 104.5 mm**, with a 38.5 mm body and 0.5 mm raised details. Check the usable area of your bed, including space for a brim or purge tower. Print a **Full surface** fit check before committing to the full bin. The fit check omits artwork.
+V2 has a flat base without Gridfinity feet. For a Gridfinity option, see the [V1 placement guide](../horl-3-v1/README.md#gridfinity-placement).
+
+The bin measures **293.5 × 104.5 mm**, with a 38.5 mm body and 0.5 mm raised details. Check the usable area of your bed, including space for a brim or purge tower. Print a **Full surface** fit check before committing to the full bin. The fit check omits artwork.
 
 Open **App settings → Enable experimental features** to edit the recessed border, lid and artwork. The project includes the [twin-bevel emblem](twin-bevel.svg), [Pocketry P](pocketry-p.svg) and editable lettering. Under **Surface text**, select a logo to save it to the artwork library. Use **Save source outline SVG** on a custom pocket to reuse its contour.
 

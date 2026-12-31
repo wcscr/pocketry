@@ -17,6 +17,12 @@ project rebuilds it as Pocketry lettering in the same places and sizes,
 raised 2 mm, so the letters differ slightly from the photo. Check the fit for
 your key sets before printing.
 
+## Gridfinity placement
+
+The bin spans **3 × 2½ cells**. Align one long edge with a grid line to leave half a row free on the opposite side.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 30 half-pitch feet spanning 3 × 2½ cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 <table>

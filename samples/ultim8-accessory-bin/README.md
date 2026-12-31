@@ -15,6 +15,12 @@ a brim, purge tower, and any areas your printer reserves.
 
 <a href="photos/printed-bin-loaded.jpg"><img src="photos/printed-bin-loaded.jpg" width="720" alt="Black Gridfinity bin with a mint rim holding two rows of ULTIM8™ fixtures and a front row of accessories"></a>
 
+## Gridfinity placement
+
+The bin spans **7 × 6 cells** on a standard 42 mm grid. Four half-pitch feet fit within each full cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 168 half-pitch feet spanning 7 × 6 cells on a standard 42 mm grid"></a>
+
 ## Pocket layout
 
 Pocketry shows **7 × 6 Gridfinity units** with **Half · 21 mm** selected.

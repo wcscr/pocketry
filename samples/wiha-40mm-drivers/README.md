@@ -22,6 +22,12 @@ the drivers. Rev 2 lowers the driver pockets and shared finger access by 1 mm
 while keeping the same footprint and bin height. Loaded stacking clearance on
 Rev 2 has not been physically verified.
 
+## Gridfinity placement
+
+Both revisions use the same **2 × 3½** footprint. The last row of half-pitch feet leaves half a cell free.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 28 half-pitch feet spanning 2 × 3½ cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 <a href="photos/printed-bin-loaded.jpg"><img src="photos/printed-bin-loaded.jpg" width="474" alt="Wiha 40 mm precision screwdrivers in a dark printed bin with an orange rim and raised Wiha lettering"></a>

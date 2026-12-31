@@ -18,6 +18,12 @@ and black filament; the supplied project and 3MF retain their original gray
 and black color assignments. Check dimensions and fit for your tape measure
 before printing.
 
+## Gridfinity placement
+
+Align one corner with a grid intersection. The **2½ × 2½** footprint leaves half a row and half a column free.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 25 half-pitch feet spanning 2½ × 2½ cells on a standard 42 mm grid"></a>
+
 ## Printed bin and tape measure
 
 The top row shows the finished print with the tape measure seated, then the

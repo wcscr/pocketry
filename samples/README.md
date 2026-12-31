@@ -8,9 +8,18 @@ Browse the editable Pocketry designs, supplied 3MF exports, and photos below.
 Start with a project to see how its pockets are arranged, or download a 3MF to
 open in your slicer.
 
+Each sample with Gridfinity feet includes a **Gridfinity placement** guide.
+The orange squares show the feet from above. Each outlined cell measures
+42 × 42 mm (1U). The empty cells around the bin show how it lines up with
+neighboring bins. You can use a smaller baseplate if the footprint fits.
+
 Before adding or revising an editable download, follow the
 [editor reproducibility checklist](../docs/editable-design-audit.md).
 Include all required inputs and a creation path through the public editor.
+For each distinct Gridfinity footprint, add a top-down guide to the sample
+README. Check the foot locations against the supplied 3MF, preserve gaps,
+and show at least one full empty cell beyond every edge. Label the variants
+that share a guide. Identify flat bases separately.
 
 [Open Pocketry](https://pocketry.xyz) · [Sample downloads](https://pocketry.xyz/samples/) · [Back to the project](../README.md)
 

@@ -14,6 +14,12 @@ the short adapter pocket is 25 mm deep.
 **Stacking:** As designed, the tools extend above the bin's top surface. Another
 bin cannot be stacked on top with the tools in place without modifying the design.
 
+## Gridfinity placement
+
+The bin covers **3 × 5 cells** on a standard 42 mm grid, with one foot per cell.
+
+<a href="grid-placement.png"><img src="grid-placement.png" width="720" alt="Top view of 15 full-pitch feet spanning 3 × 5 cells on a standard 42 mm grid"></a>
+
 ## Printed bin
 
 The editable project includes raised lettering approximating the printed photo.
