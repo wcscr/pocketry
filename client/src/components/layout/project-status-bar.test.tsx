@@ -72,6 +72,41 @@ it("changes public descriptions with the workspace and keeps project names in th
   }
 });
 
+it("keeps one public canonical through workspace navigation and omits unknown pages", async () => {
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.href = "https://pocketry.xyz/";
+  document.head.append(canonical);
+  try {
+    await render();
+    for (const [path, href] of [
+      ["/bin", "https://pocketry.xyz/bin"],
+      ["/bin/", "https://pocketry.xyz/bin"],
+      ["/ultim8", "https://pocketry.xyz/ultim8"],
+      ["/help/ultim8", "https://pocketry.xyz/help/ultim8"],
+      ["/about", "https://pocketry.xyz/about"],
+      ["/feedback", "https://pocketry.xyz/feedback"],
+      ["/missing-page", null],
+      ["/", "https://pocketry.xyz/"],
+    ] as const) {
+      React.act(() => route.navigate(path));
+      const links = document.querySelectorAll<HTMLLinkElement>('link[rel="canonical"]');
+      expect([...links].map(link => link.href)).toEqual(href ? [href] : []);
+    }
+  } finally {
+    React.act(() => route.navigate("/"));
+    canonical.remove();
+  }
+});
+
+it("creates a canonical when the initial shell has none and cleans up on unmount", async () => {
+  route.navigate("/bin");
+  await render();
+  expect(document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href).toBe("https://pocketry.xyz/bin");
+  React.act(() => root.render(null));
+  expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+});
+
 it("warns before unloading until all unsaved visits have been recovered", async () => {
   await render();
   const canUnload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));

@@ -1,3 +1,14 @@
+/** Stable public URLs omit project parameters and editor fragments. */
+export const EDITOR_CANONICAL_ORIGIN = "https://pocketry.xyz";
+export const EDITOR_CANONICAL_PATHS = {
+  trace: "/",
+  bin: "/bin",
+  fixture: "/ultim8",
+  help: "/help/ultim8",
+  feedback: "/feedback",
+  about: "/about",
+} as const;
+
 /** Public copy shared by the editor tabs and the static HTML build. */
 export const EDITOR_METADATA = {
   trace: {
