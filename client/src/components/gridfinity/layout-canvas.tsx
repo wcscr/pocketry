@@ -1901,7 +1901,7 @@ function LayoutStage({ hiddenWarnings, emptyActions, onEditPocket, onSelectSurfa
           {border && <path data-testid="layout-recessed-border" pointerEvents="none"
             d={ringToCanvasPath(outerFootprint, spec)} fill="none"
             clipPath={`url(#${sceneId}-compartments)`} strokeLinejoin="round"
-            className="stroke-foreground/15" strokeWidth={2 * border.inset} />}
+            className="stroke-foreground/15" strokeWidth={2 * border.topInset} />}
           <g clipPath={`url(#${sceneId}-compartments)`} className="pointer-events-none fill-foreground/35" data-testid="layout-dividers">
             <title>Divider footprints at the floor; inspect slants and scoops in 3D</title>
             {dividerStripRings(spec).map((ring, i) => <path key={i} d={ringToCanvasPath(ring, spec)} />)}

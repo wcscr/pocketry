@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BinSpec } from "@shared/gridfinity/types";
-import { insetLidError } from "@shared/gridfinity/recessed-border";
+import { ArtworkLibrary, LogoPreview, SaveArtwork } from "./artwork-library";
+import { LID_TOOL_MARGIN_MM, LID_ENGRAVING_MM, insetLidError } from "@shared/gridfinity/recessed-border";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { DraftNumberInput } from "@/components/ui/draft-number-input";
 import { downloadBlob } from "@/lib/download";
@@ -20,6 +22,11 @@ export function InsetLidControls({
   const [failure, setFailure] = useState("");
   const lid = spec.recessedBorder!.lid!;
   const problem = insetLidError(spec);
+  useEffect(() => setFailure(""), [spec]);
+  const { loadedHeightMm = 0, engraving } = lid;
+  const gap = Number((lid.headroomMm - loadedHeightMm).toFixed(3));
+  const recommended = Math.ceil((loadedHeightMm + LID_TOOL_MARGIN_MM) * 10) / 10;
+  const projectLogos = spec.surfaceTexts.flatMap(label => label.artwork ? [label.artwork] : []);
   async function save(strip: boolean) {
     setBusy(true);
     setFailure("");
@@ -53,23 +60,100 @@ export function InsetLidControls({
         </span>
       </label>
       <label className="flex items-center justify-between gap-2">
-        Clearance per side
+        Tallest object above rim
         <span>
           <DraftNumberInput
-            aria-label="Lid clearance in millimeters"
+            aria-label="Tallest object above rim in millimeters"
             className="h-8 w-20 text-right"
-            min={0.15}
-            max={1}
-            step={0.05}
-            value={lid.clearanceMm}
-            onValueChange={(clearanceMm) => change({ ...lid, clearanceMm })}
+            min={0}
+            max={300}
+            step={0.1}
+            value={loadedHeightMm}
+            onValueChange={(height) => change({ ...lid, loadedHeightMm: height || undefined })}
           />{" "}
           mm
         </span>
       </label>
+      {loadedHeightMm > 0 ? (
+        <div className="space-y-1">
+          {gap > 0 && (
+            <p role="status" className={gap < LID_TOOL_MARGIN_MM ? "text-amber-700 dark:text-amber-300" : ""}>
+              {gap} mm above the tallest object. Recheck after moving or resizing pockets.
+            </p>
+          )}
+          {gap < LID_TOOL_MARGIN_MM && recommended <= 150 && (
+            <Button type="button" size="sm" variant="outline" onClick={() => change({ ...lid, headroomMm: recommended })}>
+              Allow {LID_TOOL_MARGIN_MM} mm above tools
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className="text-muted-foreground">Measure from the rim to the highest point of your loaded bin. Leave zero to skip this check.</p>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="lid-contact-ribs">Contact ribs</label>
+        <Switch id="lid-contact-ribs" checked={!!lid.contactRibs}
+          onCheckedChange={enabled => change({ ...lid, contactRibs: enabled || undefined })} />
+      </div>
+      {lid.contactRibs ? (
+        <p className="text-muted-foreground">
+          The lid rests flush on the rim. Tapered ribs meet the outer channel wall at zero nominal clearance.
+          The guide clears the wall by 0.20 mm between ribs. Check the fit strip for rubbing.
+        </p>
+      ) : (
+        <label className="flex items-center justify-between gap-2">
+          Clearance per side
+          <span>
+            <DraftNumberInput
+              aria-label="Lid clearance in millimeters"
+              className="h-8 w-20 text-right"
+              min={0.15}
+              max={1}
+              step={0.05}
+              value={lid.clearanceMm}
+              onValueChange={(clearanceMm) => change({ ...lid, clearanceMm })}
+            />{" "}
+            mm
+          </span>
+        </label>
+      )}
+      <fieldset className="space-y-2 border-y py-2">
+        <legend className="font-medium">Recessed lid logo</legend>
+        <p className="text-muted-foreground">Centered on the outside, {LID_ENGRAVING_MM} mm deep. The fit strip stays plain.</p>
+        {engraving ? (
+          <>
+            <div className="h-16 rounded-md bg-muted text-foreground">
+              <LogoPreview art={engraving.artwork} />
+            </div>
+            <label className="flex items-center justify-between gap-2">
+              <span className="min-w-0 break-words">{engraving.artwork.name} width</span>
+              <span className="shrink-0">
+                <DraftNumberInput aria-label="Lid logo width in millimeters" className="h-8 w-20 text-right"
+                  min={0.2} max={672} step={0.5} value={engraving.widthMm}
+                  onValueChange={(widthMm) => change({ ...lid, engraving: { ...engraving, widthMm } })} /> mm
+              </span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <SaveArtwork art={engraving.artwork} />
+              <Button type="button" size="sm" variant="outline" onClick={() => change({ ...lid, engraving: undefined })}>
+                Remove logo
+              </Button>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {projectLogos.map((artwork, i) => projectLogos.findIndex(a => a.data === artwork.data) === i && (
+              <Button key={i} type="button" size="sm" variant="outline" className="max-w-full"
+                onClick={() => change({ ...lid, engraving: { artwork, widthMm: 18 } })}>
+                <span className="truncate">Use {artwork.name}</span>
+              </Button>
+            ))}
+            <ArtworkLibrary onPlace={(artwork, widthMm) => change({ ...lid, engraving: { artwork, widthMm } })} />
+          </div>
+        )}
+      </fieldset>
       <p className="text-muted-foreground">
-        Keep the channel clear. Allow room for tools and raised labels. Test the strip before printing the lid face
-        down.
+        Check that tools clear the sides and channel. Test the strip before printing the lid face down.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" disabled={busy || !!problem} onClick={() => save(true)}>

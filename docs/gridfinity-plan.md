@@ -65,8 +65,21 @@ clearance separately.
 
 On rectangular solid bins, **Flush edge band** sets full fill and removes
 the lip. **Edge width** controls the solid band outside the channel.
+New flush channels start with 0.4 mm chamfers at the opening and floor,
+measured on each side. Adjust either from 0 to 2 mm in **Construction**.
+Zero keeps an edge square. The channel width is measured between the straight
+walls. Previous designs keep their square edges unless edited.
 **Inset lid** adds separate downloads for an inverted cover and a fit strip.
-Test the strip first. Check tool height independently. Raising artwork can
+In 3D, choose **On** to seat the lid or **Lifted** to see the guide above
+the channel. Use **Section** to cut through both parts together. Choose **Off**
+to edit the open bin. These views leave the saved design and exports unchanged.
+The plain cover rests on the channel floor. **Contact ribs** seats a solid
+shoulder on the rim with a tapered guide that stops 0.2 mm above the floor.
+The guide leaves 0.2 mm along the outer wall between ribs. Only the rib tips
+have zero nominal clearance. This preset needs a channel at least 4 mm wide
+and 5 mm deep and a rim opening at least 24 mm across. Turning it off restores
+the plain cover's clearance. Test the strip for rubbing before printing the full
+lid. A longer lid can grip more firmly. Check tool height independently. Raising artwork can
 reduce clearance under a lid.
 
 ### Text and logos

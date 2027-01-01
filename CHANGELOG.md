@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.52.0 — 2027-01-01
+
+- Preview inset lids seated or lifted above the bin. Use Section to inspect the fit or turn the lid off to edit the bin.
+- Adjust the channel chamfers, add tapered contact ribs and engrave a logo on the lid. Try the [HORL 3 V2 sample](samples/horl-3/) and print a fit strip before making the full lid.
+
 ## 1.51.5 — 2026-12-31
 
 - Give editor pages explicit Pocketry.xyz canonical URLs, including after switching workspaces, to consolidate duplicate search URLs.

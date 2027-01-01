@@ -2,7 +2,7 @@ import { isExperimentalArtwork } from "@/lib/project/experimental-features";
 import { artworkColor } from "@shared/gridfinity/artwork";
 import { surfaceTextName } from "@shared/gridfinity/surface-text";
 import { InsetLidControls } from "./inset-lid-controls";
-import { DEFAULT_INSET_LID, DEFAULT_RECESSED_BORDER, canMatchBorder, recessedBorder, borderError } from "@shared/gridfinity/recessed-border";
+import { DEFAULT_CHANNEL_CHAMFER_MM, newInsetLid, DEFAULT_RECESSED_BORDER, canMatchBorder, recessedBorder, borderError } from "@shared/gridfinity/recessed-border";
 import { hasBorderConnection } from "@shared/gridfinity/validate";
 import { simplePocketSize } from "@/lib/gridfinity/basic-shape";
 import { clearanceSummary } from "@/lib/gridfinity/clearance-summary";
@@ -2035,7 +2035,9 @@ export function BinControlsPanel({
                 {spec.footprint.kind === "rectangle" && !spec.wallSlant?.angleDeg && <>
                   <FeatureSwitch label="Flush edge band" description="Level the rim with the storage surface. Turning on sets fill to 100% and removes the stacking lip. Undo restores those settings."
                     checked={border.flush} onChange={enabled => enabled
-                      ? patchSpec({ lip: "none", fillHeightPercent: 100, recessedBorder: { ...settings, edgeWidthMm: settings.edgeWidthMm ?? 4 } })
+                      ? patchSpec({ lip: "none", fillHeightPercent: 100, recessedBorder: { ...settings, edgeWidthMm: settings.edgeWidthMm ?? 4,
+                        openingChamferMm: settings.openingChamferMm ?? DEFAULT_CHANNEL_CHAMFER_MM,
+                        floorChamferMm: settings.floorChamferMm ?? DEFAULT_CHANNEL_CHAMFER_MM } })
                       : setBorder({ edgeWidthMm: undefined })} />
                   {border.flush && <>
                     <div className="flex items-center justify-between gap-2">
@@ -2046,8 +2048,20 @@ export function BinControlsPanel({
                           onValueChange={edgeWidthMm => setBorder({ edgeWidthMm })} /> mm
                       </div>
                     </div>
-                    <FeatureSwitch label="Inset lid" description="Export a removable cover with a guide that rests on the channel floor. A 0.6 mm gap above the rim protects its finish."
-                      checked={!!settings.lid} onChange={enabled => setBorder({ lid: enabled ? DEFAULT_INSET_LID : undefined })} />
+                    {([["openingChamferMm", "Opening chamfer"], ["floorChamferMm", "Floor chamfer"]] as const).map(([key, label]) =>
+                      <label key={key} className="flex items-center justify-between gap-2 text-xs">
+                        {label}
+                        <span className="flex items-center gap-1">
+                          <DraftNumberInput aria-label={label + " in millimeters"} className="h-8 w-20 text-right"
+                            min={0} max={2} step={0.05} value={settings[key] ?? 0}
+                            onValueChange={value => setBorder({ [key]: value })} /> mm
+                        </span>
+                      </label>)}
+                    <p className="text-xs text-muted-foreground">
+                      Each chamfer slopes at 45° on both sides of the channel. Set either to zero for square edges.
+                    </p>
+                    <FeatureSwitch label="Inset lid" description="Export a removable cover and fit strip. The plain lid rests on the channel floor. A ribbed lid rests on the rim."
+                      checked={!!settings.lid} onChange={enabled => setBorder({ lid: enabled ? newInsetLid(spec) : undefined })} />
                     {settings.lid && <InsetLidControls spec={spec} change={lid => setBorder({ lid })} />}
                   </>}
                 </>}

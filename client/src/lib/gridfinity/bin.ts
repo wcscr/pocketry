@@ -43,6 +43,7 @@ import {
   buildFingerHoleCutters,
   type CutoutBuildReport,
 } from "./cutouts";
+import { channelProfile } from "./channel-profile";
 import { holeOptionsFromSpec } from "./holes";
 import { buildLabelTab, buildLabelTabFrontRimRegion, buildLabelTabBackgroundRegion } from "./label-tab";
 import { roundedRectPolygon } from "./profiles";
@@ -217,14 +218,6 @@ export function buildBinParts(
     ? buildStackingLip(kernel, spec, segments, quality.filletProfileStepMm)
     : null;
 
-  // The label tab fuses into the wall part: it is wall material, and keeping
-  // BinParts' tag set stable preserves the multicolor hook unchanged.
-  const tab = buildLabelTab(kernel, spec, segments);
-  if (tab) {
-    const placedTab = closes ? slantBodyPart(kernel, tab, spec) : tab;
-    wall = wall ? arena.track(wall.add(placedTab)) : placedTab;
-  }
-
   let infill: Manifold | null = null;
   const fillHeight = infillHeightMm(spec);
   if (spec.fill === "solid" && fillHeight > 0) {
@@ -245,7 +238,19 @@ export function buildBinParts(
     const border = recessedBorder(spec);
     if (border) {
       const upper = raisedSection(kernel, spec, segments);
-      infill = arena.track(arena.track(upper.extrude(border.depth)).translate([0, 0, BASE_HEIGHT + border.lowerFill]));
+      const floorZ = BASE_HEIGHT + border.lowerFill;
+      if (border.opening || border.floor) {
+        const profile = channelProfile(kernel, border, floorZ, spec, upper);
+        const envelope = arena.track(arena.track(section.extrude(border.depth)).translate([0, 0, floorZ]));
+        const rim = arena.track(envelope.subtract(profile.opening));
+        // Replace only the exposed upper ring. Keep the original wall below the channel.
+        wall = wall && border.lowerFill > 0
+          ? arena.track(arena.track(wall.trimByPlane([0, 0, -1], -floorZ)).add(rim))
+          : rim;
+        infill = profile.island;
+      } else {
+        infill = arena.track(arena.track(upper.extrude(border.depth)).translate([0, 0, floorZ]));
+      }
       if (border.lowerFill > 0) {
         const lower = arena.track(arena.track(section.extrude(border.lowerFill)).translate([0, 0, BASE_HEIGHT]));
         infill = arena.track(lower.add(infill));
@@ -253,6 +258,14 @@ export function buildBinParts(
     } else {
       infill = arena.track(arena.track(section.extrude(fillHeight)).translate([0, 0, BASE_HEIGHT]));
     }
+  }
+
+  // The label tab fuses into the wall part: it is wall material, and keeping
+  // BinParts' tag set stable preserves the multicolor hook unchanged.
+  const tab = buildLabelTab(kernel, spec, segments);
+  if (tab) {
+    const placedTab = closes ? slantBodyPart(kernel, tab, spec) : tab;
+    wall = wall ? arena.track(wall.add(placedTab)) : placedTab;
   }
 
   const floorFillet = buildBottomFillet(kernel, spec, segments, quality.filletProfileStepMm);

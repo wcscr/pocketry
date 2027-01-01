@@ -525,7 +525,7 @@ export function hasBorderConnection(spec: BinSpec, cutouts: readonly CutoutPlace
     if (c.role || !shape || c.depthPending) return false;
     const outline = hasRigidPocket(c) && c.insertionMode === "vertical"
       ? pocketOccupiedOutline(shape, c, spec) : placementFootprint(shape, c).outline;
-    const limit = border.inset - D_WALL + pocketLayoutAllowanceMm(c) + 1e-6;
+    const limit = border.topInset - D_WALL + pocketLayoutAllowanceMm(c) + 1e-6;
     return outline.some(({outer}) => boundary ? ringSignedClearance(outer, boundary) <= limit
       : outer.some(point => signedDistanceToInterior(point, spec) <= limit));
   });
@@ -585,7 +585,7 @@ function validateAgainstBin(spec: BinSpec, p: PlacedCutout): ValidationIssue[] {
   const wallMargin = spec.wallSlant ? Infinity : Math.min(minDistOutline - outlineAllowance, minDistFeature);
 
   const border = recessedBorder(spec);
-  if (border && !cutout.matchBorderDepth && !cutout.role && wallMargin <= border.inset - D_WALL + 1e-6) {
+  if (border && !cutout.matchBorderDepth && !cutout.role && wallMargin <= border.topInset - D_WALL + 1e-6) {
     issues.push({ code: "border-overlap", severity: "warning", cutoutIds: [cutout.id],
       message: `“${label}” opens into the recessed border. Check tool support or move the pocket inward.` });
   }

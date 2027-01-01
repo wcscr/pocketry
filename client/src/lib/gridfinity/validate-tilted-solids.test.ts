@@ -3,6 +3,7 @@ import { parseCutoutPlacement } from "@shared/gridfinity/cutout";
 import { parseBinSpec } from "@shared/gridfinity/types";
 import { Arena } from "@/lib/manifold/arena";
 import { createKernel, loadManifold, type Kernel } from "@/lib/manifold/runtime";
+import { buildBinParts, PREVIEW_QUALITY, EXPORT_QUALITY } from "./bin";
 import { validateTiltedSolids } from "./validate-tilted-solids";
 
 let arena: Arena, kernel: Kernel;
@@ -24,6 +25,24 @@ it.each([
   expect(issues[0].message.includes("tilted pocket")).toBe(tilted);
   expect(issues[0].message.includes("reduce tilt")).toBe(tilted);
   expect(issues[0].message.includes("adjust its height")).toBe(!tilted);
+});
+
+it.each([PREVIEW_QUALITY, EXPORT_QUALITY])("checks the actual chamfered rim at $circularSegments segments", quality => {
+  // The HORL V2 heights sum to just under the rim in floating point. A
+  // residual face there used to make every cutter appear to touch the wall.
+  const bin = parseBinSpec({ gridX: 14, gridY: 5, gridPitch: "half", heightUnits: 5.5,
+    flatBottom: true, fill: "solid", lip: "none", recessedBorder: { enabled: true, widthMm: 5,
+      edgeWidthMm: 3, depthMm: 5, fullDepth: false, openingChamferMm: 0.4, floorChamferMm: 0.4 } });
+  const { wall } = buildBinParts(kernel, bin, quality);
+  const check = (x: number) => {
+    const pocket = parseCutoutPlacement({ id: "p", shapeId: "s", position: { x, y: 0 }, elevationMm: 7 });
+    const cutter = arena.track(arena.track(kernel.Manifold.cube([10, 10, 20])).translate([x - 5, -5, 19]));
+    return validateTiltedSolids(kernel, bin, [pocket], new Map(), [{ id: "p", cutters: [cutter] }],
+      wall, null, cutter).map(issue => issue.code);
+  };
+  expect(check(0)).toEqual([]);
+  expect(check(138)).toEqual(["tilted-pocket-thin-material"]);
+  expect(check(139)).toEqual(["tilted-pocket-wall"]);
 });
 
 it("does not call an untilted shaft tilted in its thin-material warning", () => {

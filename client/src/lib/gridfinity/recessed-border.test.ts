@@ -79,3 +79,29 @@ it.each([true, false])("only explicit automation depth edits release matching (b
   expect(changed.cutouts[0].name).toBe("Deeper channel");
   expect(changed.cutouts[3].name).toBe("Still matched");
 });
+
+it("preserves square legacy channels and checks width, depth and seating before export", async () => {
+  const { insetLidError, newInsetLid } = await import("@shared/gridfinity/recessed-border");
+  const doc = recessedExample();
+  const border = { ...doc.spec.recessedBorder!, edgeWidthMm: 3, depthMm: 5 };
+  const spec = { ...doc.spec, lip: "none" as const, recessedBorder: border };
+  expect(recessedBorder(spec)).toMatchObject({ opening: 0, floor: 0 });
+  border.openingChamferMm = 0.4;
+  border.floorChamferMm = 0.4;
+  border.lid = newInsetLid(spec);
+  expect(insetLidError(spec)).toBeNull();
+  const saved = serializeProjectFile({ ...doc, spec });
+  expect(parseProjectDoc(saved)?.spec.recessedBorder).toEqual(border);
+  border.depthMm = 0.75;
+  expect(borderError(spec)).toMatch(/straight section/);
+  border.depthMm = 5;
+  border.widthMm = 1.8;
+  expect(borderError(spec)).toMatch(/flat floor/);
+  border.widthMm = 5;
+  border.floorChamferMm = 1.1;
+  expect(insetLidError(spec)).toMatch(/tapered guide/);
+  border.lid = { clearanceMm: 0.35, headroomMm: 29 };
+  expect(insetLidError(spec)).toMatch(/plain lid clearance/);
+  border.floorChamferMm = 0;
+  expect(insetLidError(spec)).toBeNull();
+});

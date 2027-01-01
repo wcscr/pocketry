@@ -1088,11 +1088,11 @@
       "directory": "horl-3",
       "model": {
         "file": "horl-3.3mf",
-        "sha256": "ffacb454772e014da00c238eaca1b003790c93407678d069905baa64559116aa"
+        "sha256": "ff27a3a0ce085c1adbd671d772ab8037c8f140dac108b75481999a347b0322f6"
       },
       "project": {
         "file": "horl-3.pocketry.json",
-        "sha256": "95365526451f1feb8d43ff3604ac3c846948fbe3bfe92b5bd206dee38f243038"
+        "sha256": "c2bd5885fd201d9e567f490f591781c9ce3fb7cbe58d944385aa8ecdfe892c23"
       },
       "photos": [],
       "previews": [
@@ -1111,7 +1111,7 @@
           "sha256": "5b9986048be776328625f46bc581f2e4418c651749b16a1ed4f0f98e99799645"
         }
       ],
-      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base and flush band. The 3MF is a Pocketry 1.51.0 export of the included project. The preview is a render of the flush-band design. V2 and its optional lid have not been print-tested."
+      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base and flush band. The 3MF is a Pocketry 1.52.0 export of the included project. The preview is a render of the flush-band design. The 1U channel and lid have been fit-tested. The full-size V2 bin and lid are unprinted."
     },
     {
       "directory": "horl-3-v1",
@@ -1170,6 +1170,6 @@
     "file": "pocketry-sample-library.json",
     "projectCount": 24,
     "description": "All 24 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "6cd28da2dbe6943bc2ecb709c1dfea4afc3e7e696001c8b2606adf39f122fd15"
+    "sha256": "d609eff572eb19d54072911b29afc34750cb753eb7907fecc79389b0f6c7237f"
   }
 }

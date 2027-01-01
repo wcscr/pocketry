@@ -22,6 +22,8 @@ The bin measures **293.5 × 104.5 mm**, with a 38.5 mm body and 0.5 mm raised de
 
 Open **App settings → Enable experimental features** to edit the recessed border, lid and artwork. The project includes the [twin-bevel emblem](twin-bevel.svg), [Pocketry P](pocketry-p.svg) and editable lettering. Under **Surface text**, select a logo to save it to the artwork library. Use **Save source outline SVG** on a custom pocket to reuse its contour.
 
-The 3MF contains the bin only. Choose **Construction → Recessed border → Inset lid** for the separate **Fit strip STL** and **Lid STL** downloads. Start with the fit strip. The guide has 0.35 mm clearance per side and the lid has 29 mm inside height above the rim. Check loaded tool height separately. Print the lid with the roof on the bed.
+In 3D, choose **Lid → On** to see the gold reveal or **Lifted** to see the guide above the bin. Use **Section** to inspect the fit. Choose **Off** to edit the open bin.
+
+The 3MF contains the bin only. Choose **Construction → Recessed border → Inset lid** for the separate **Fit strip STL** and **Lid STL** downloads. Start with the fit strip. The 1 mm gold band meets the lid shoulder. The channel has 0.4 mm chamfers at the opening and floor. Eight tapered ribs meet the outer wall at zero nominal clearance. The 4.6 mm guide has 0.2 mm clearance per side between ribs and 0.2 mm above the floor. Inside height above the rim is 29 mm. Check loaded tool height separately. Print the lid with the roof on the bed.
 
 Designed by Will Cobb for Pocketry with AI assistance. This independent organizer is for use with the HORL 3 sharpener. HORL is a trademark of its owner. See [NOTICE](../../NOTICE) for credits and [LICENSE](../../LICENSE) for reuse terms.

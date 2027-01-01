@@ -1,3 +1,6 @@
+import { binHeightMm } from "@shared/gridfinity/standard";
+import { LID_ROOF_MM, recessedBorder } from "@shared/gridfinity/recessed-border";
+import { buildInsetLid } from "./inset-lid";
 import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { binMaterialsSchema } from "@shared/gridfinity/materials";
 import { hasCompartments } from "@shared/gridfinity/compartments";
@@ -272,8 +275,26 @@ export function createBinWorkerHandlers(
       const installedPreview = installedSnapLabels ? displayedPart(installedSnapLabels.solid) : null;
       const installedText = installedSnapLabels?.textSolid ? displayedPart(installedSnapLabels.textSolid) : null;
 
+      // The STL is printed roof down. Flip it into the bin frame before
+      // sectioning so a Y cut and the engraved artwork both face correctly.
+      const lid = spec.recessedBorder?.lid;
+      const cover: Pick<BuildBinResult, "lidMesh" | "lidPreviewError"> = {};
+      if (payload.previewInsetLid && !payload.exportTopology && lid && recessedBorder(spec)?.flush) {
+        try {
+          const inverted = arena.track(buildInsetLid(kernel, spec).rotate([180, 0, 0]));
+          const roofZ = binHeightMm(spec.heightUnits) + lid.headroomMm + LID_ROOF_MM;
+          const seated = displayedPart(arena.track(inverted.translate([0, 0, roofZ])));
+          // Keep the lid's printable topology across narrow engraving and
+          // rib seams. The viewport shades these faces directly, like text.
+          if (!seated.isEmpty()) cover.lidMesh = extractPrintableMeshData(kernel, seated);
+        } catch (cause) {
+          // Invalid lid settings must never prevent inspecting the bin itself.
+          cover.lidPreviewError = cause instanceof Error ? cause.message : "Could not preview the inset lid.";
+        }
+      }
       const value: BuildBinResult = {
         mesh,
+        ...cover,
         ...(installedPreview && !installedPreview.isEmpty() ? { installedSnapLabelMesh: extractPart(installedPreview) } : {}),
         ...(installedText && !installedText.isEmpty() ? { installedSnapLabelTextMesh: extractPart(installedText) } : {}),
         ...(labelsForExport.length ? {
@@ -313,7 +334,7 @@ export function createBinWorkerHandlers(
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];
-      for (const extra of [value.bodyMesh, value.installedSnapLabelMesh, value.installedSnapLabelTextMesh,
+      for (const extra of [value.bodyMesh, value.lidMesh, value.installedSnapLabelMesh, value.installedSnapLabelTextMesh,
         ...(value.textMeshes?.map(part => part.mesh) ?? []),
         ...(value.snapLabelMeshes?.flatMap(part => [part.mesh, part.textMesh]) ?? [])]) {
         if (extra) {
