@@ -13,8 +13,14 @@
     "keywords": ["drill attachment"]
   },
   "ryobi-cutter": {
-    "description": "A fitted bin for the Ryobi cutter with room to lift it out by hand.",
-    "tools": ["Ryobi cutter"],
+    "amazonProduct": {"name": "Ryobi FVC51K USB Lithium Power Cutter Kit", "shortLinkId": "B01EYlOqa"},
+    "description": "We verified that our printed bin fits the Ryobi FVC51 USB Lithium Power Cutter.",
+    "fitCheck": {
+      "file": "Ryobi-FVC51-pocket-fit-check.stl",
+      "advice": "The RCT4-120G appears to have the same footprint as the FVC51, but we haven’t verified the fit. Before printing the full bin, print the outline flat at 100% scale and check the handle and blade guard. Please let us know how the RCT4-120G fits."
+    },
+    "detailPhotos": [{"file": "Ryobi-FVC51-pocket-fit-check.png", "caption": "Pocket fit check, 0.6 mm thick with a 5 mm border"}],
+    "tools": ["Ryobi FVC51 USB Lithium Power Cutter"],
     "features": ["Two-level pocket with 14 mm and 55 mm depths", "Custom 15-cell footprint shaped around the cutter", "Finger-access slot for lifting the tool"],
     "keywords": ["multi-level pocket"]
   },

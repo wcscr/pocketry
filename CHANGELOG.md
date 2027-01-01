@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.51.6 — 2026-12-31
+## 1.51.6 — 2027-01-01
 
-- Remove the purchase link from the Ryobi cutter sample while we verify which model fits.
+- Identify the Ryobi FVC51 cutter, link to the US FVC51K kit and add an outline fit check for the unverified RCT4-120G.
 
 ## 1.51.5 — 2026-12-31
 

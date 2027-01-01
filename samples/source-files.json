@@ -81,7 +81,7 @@
       },
       "project": {
         "file": "ryobi-cutter.pocketry.json",
-        "sha256": "60add2c4964e05a872dc011495c74f5e471324f9e50dcbd484d0d67663728c10",
+        "sha256": "98595d616975ae95e7b501cb86a9574dee96bd2ca1143d7a7e36d915c9d56efe",
         "sourceFile": "Ryobi-Cutter-recovered.pocketry.json",
         "processing": "Migrated to the current project schema; added editable surface text approximating the printed-photo wording, font, size, position, rotation, and color, with 0.8 mm raised height. Bin and pocket geometry unchanged.",
         "textReferencePhoto": "photos/printed-bin-pocket.jpg"
@@ -1170,6 +1170,6 @@
     "file": "pocketry-sample-library.json",
     "projectCount": 24,
     "description": "All 24 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "6cd28da2dbe6943bc2ecb709c1dfea4afc3e7e696001c8b2606adf39f122fd15"
+    "sha256": "86b60644806e241e30720576879f84f0b6f7efcbd24d54809c3f0299cb64548f"
   }
 }

@@ -242,6 +242,12 @@ describe("public Pocketry guides", () => {
         if (design.project !== project) expect(preview).toMatch(/-layout\.svg$/);
         if (slug === "ryobi-cutter") {
           expect(detailImages).toContain(`${rawSamples}${directory}/photos/printed-bin-pocket.jpg`);
+          expect(detailImages).toContain(`${rawSamples}${directory}/Ryobi-FVC51-pocket-fit-check.png`);
+          const check = "Ryobi-FVC51-pocket-fit-check.stl";
+          expect(existsSync(resolve(clientRoot, "../samples", directory, check))).toBe(true);
+          expect(detail.querySelector('a[href$=".stl"]')?.getAttribute("href")).toBe(`${rawSamples}${directory}/${check}`);
+          expect(detail.querySelector('a[rel="sponsored"]')?.getAttribute("href")).toBe("https://link.amazon/B01EYlOqa");
+          expect(detail.querySelector("main")?.textContent).toContain("we haven’t verified the fit");
           expect(detail.querySelector("main")?.textContent).toContain("Two-level pocket with 14 mm and 55 mm depths");
         }
         const expected = [design.project, design.model].map(({ file }) => {
