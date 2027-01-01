@@ -239,12 +239,6 @@ Its photographed print had SAE, Metric, and * lettering added in Bambu Studio;
 the project rebuilds that lettering with the bundled Helvetiker font at the
 measured positions and sizes. Its 3MF is a Pocketry export of the project.
 
-The HORL 3 organizer V2 is an independent, AI-assisted design by Will Cobb
-for Pocketry. The sample includes a model render, Pocketry's own P and
-twin-bevel artwork, and a Pocketry 3MF export. It uses the bundled Helvetiker
-lettering. HORL identifies the compatible sharpener. No manufacturer logo,
-manufacturer CAD or third-party organizer model is included.
-
 The HORL 3 V1 flat and Gridfinity organizer files and photos in
 samples/horl-3-v1 and both V1 projects in the library backup retain
 CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).

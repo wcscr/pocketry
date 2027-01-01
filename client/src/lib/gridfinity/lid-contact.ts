@@ -19,14 +19,14 @@ function contactLayout(span: number) {
 
 /** The full projection lasts for 1.2 mm in Z. Ramp down in both directions
  * and blend the ends into the outer guide wall. The hull overlaps the guide. */
-function ribPair(kernel: Kernel, span: number, halfOpening: number, z: number, rotation: number) {
+function ribPair(kernel: Kernel, span: number, halfOpening: number, z: number, rotation: number, interference: number) {
   const { arena, Manifold } = kernel;
   const { length, flat, offsets } = contactLayout(span);
   const points: [number, number, number][] = [];
   const wall = halfOpening - LID_GUIDE_GAP_MM;
   for (let x = -length / 2; x <= length / 2; x += 0.125) {
     const t = Math.max(0, (2 * Math.abs(x) - flat) / (length - flat));
-    const rise = LID_GUIDE_GAP_MM * (1 - t * t);
+    const rise = (LID_GUIDE_GAP_MM + interference) * (1 - t * t);
     for (const [height, scale] of [[1.2, 0], [1.6, 0.72], [2, 1], [3.2, 1], [3.6, 0.72], [4, 0]]) {
       points.push([x, wall + rise * scale, z + height]);
     }
@@ -47,7 +47,7 @@ export function buildContactLid(kernel: Kernel, spec: BinSpec, roof: Manifold, o
   const { arena, Manifold, CrossSection } = kernel;
   const { edge, depth, width } = recessedBorder(spec)!;
   const w = binWidthMm(spec), l = binLengthMm(spec);
-  const height = spec.recessedBorder!.lid!.headroomMm;
+  const { headroomMm: height, ribInterferenceMm = 0 } = spec.recessedBorder!.lid!;
   const z = LID_ROOF_MM + height;
   const gap = LID_GUIDE_GAP_MM;
   const lead = 0.6;
@@ -67,7 +67,7 @@ export function buildContactLid(kernel: Kernel, spec: BinSpec, roof: Manifold, o
   const tip = arena.track(taper(guide, guideInset, -lead).subtract(taper(inside, insideInset, lead)));
   return arena.track(Manifold.union([
     roof, wall(outer, height, LID_ROOF_MM), wall(guide, straight, z), tip,
-    ...ribPair(kernel, w, l / 2 - edge, z, 0),
-    ...ribPair(kernel, l, w / 2 - edge, z, 90),
+    ...ribPair(kernel, w, l / 2 - edge, z, 0, ribInterferenceMm),
+    ...ribPair(kernel, l, w / 2 - edge, z, 90, ribInterferenceMm),
   ]));
 }

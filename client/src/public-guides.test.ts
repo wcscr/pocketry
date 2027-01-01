@@ -242,6 +242,12 @@ describe("public Pocketry guides", () => {
         if (design.project !== project) expect(preview).toMatch(/-layout\.svg$/);
         if (slug === "ryobi-cutter") {
           expect(detailImages).toContain(`${rawSamples}${directory}/photos/printed-bin-pocket.jpg`);
+          expect(detailImages).toContain(`${rawSamples}${directory}/Ryobi-FVC51-pocket-fit-check.png`);
+          const check = "Ryobi-FVC51-pocket-fit-check.stl";
+          expect(existsSync(resolve(clientRoot, "../samples", directory, check))).toBe(true);
+          expect(detail.querySelector('a[href$=".stl"]')?.getAttribute("href")).toBe(`${rawSamples}${directory}/${check}`);
+          expect(detail.querySelector('a[rel="sponsored"]')?.getAttribute("href")).toBe("https://link.amazon/B01EYlOqa");
+          expect(detail.querySelector("main")?.textContent).toContain("we haven’t verified the fit");
           expect(detail.querySelector("main")?.textContent).toContain("Two-level pocket with 14 mm and 55 mm depths");
         }
         const expected = [design.project, design.model].map(({ file }) => {
@@ -372,13 +378,15 @@ describe("public Pocketry guides", () => {
     expect(page.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(description);
   });
 
-  it("links the HORL 3 render to the editable V2 sample and describes the separate lid", () => {
-    const page = parseHtml(built.get("samples/horl-3/index.html")!);
-    expect(sampleIndex().querySelector("#horl-3 .size")?.textContent).toContain("unprinted");
-    expect(page.querySelector("figcaption")?.textContent).toContain("3D render");
-    expect(page.querySelector("main")?.textContent).toContain("optional lid separately");
-    expect(page.querySelector(".open-sample")?.getAttribute("href")).toBe("/bin?sample=pocketry-sample-horl-3");
-    expect(built.get("sitemap.xml")).toContain("https://pocketry.xyz/samples/horl-3/");
+  it("omits the withdrawn organizer from the gallery and sitemap while retaining both V1 designs", () => {
+    const index = sampleIndex();
+    expect(index.querySelector("#horl-3")).toBeNull();
+    expect(built.has("samples/horl-3/index.html")).toBe(false);
+    expect(built.get("sitemap.xml")).not.toContain("https://pocketry.xyz/samples/horl-3/");
+    for (const slug of ["horl-3-v1-flat", "horl-3-v1-gridfinity"]) {
+      expect(index.querySelector(`#${slug} .open-sample`)?.getAttribute("href")).toBe(`/bin?sample=pocketry-sample-${slug}`);
+      expect(built.has(`samples/${slug}/index.html`)).toBe(true);
+    }
   });
 
   it("links the ULTIM8™ organizer to the same manufacturer page on GitHub and in the catalog", () => {

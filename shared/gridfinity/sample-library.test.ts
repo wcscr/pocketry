@@ -73,24 +73,9 @@ it.each(["plain-bin", "six-compartment-bin"])("matches the compartment tutorial 
   }
 });
 
-it("ships the editable HORL 3 flat bin with its artwork sources and separate lid settings", () => {
-  const sample = manifest.samples.find(entry => entry.directory === "horl-3")!;
-  const doc = parseProjectDoc(JSON.parse(readSample("horl-3/" + sample.project.file)))!;
-  expect(doc.spec).toMatchObject({ gridX: 14, gridY: 5, gridPitch: "half", flatBottom: true, lip: "none",
-    recessedBorder: { enabled: true, edgeWidthMm: 3, widthMm: 5, depthMm: 5, openingChamferMm: 0.4, floorChamferMm: 0.4,
-      lid: { headroomMm: 29, contactRibs: true, engraving: { widthMm: 18, artwork: { name: "Pocketry-P" } } } } });
-  expect(doc.materials).toMatchObject({ stackingRimThicknessMm: 1, borderWidthMm: 3,
-    binColor: "#58585A", raisedTopColor: "#C3B38D", stackingRimColor: "#C3B38D" });
-  expect(doc.spec.textColor).toBe(doc.materials!.binColor);
-  expect(doc.cutouts).toHaveLength(15);
-  expect(doc.history).toBeUndefined();
-  expect(doc.spec.surfaceTexts.filter(label => label.pocket?.id === "guide" && label.style === "deboss")).toHaveLength(2);
-  expect(doc.spec.surfaceTexts.every(label => typeof label.font === "string")).toBe(true);
-  expect(sample.artwork).toHaveLength(2);
-  for (const asset of [sample.model, ...sample.previews!, ...sample.artwork!]) {
-    const bytes = readFileSync(new URL(`../../samples/horl-3/${asset.file}`, import.meta.url));
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(asset.sha256);
-  }
+it("excludes the withdrawn V2 organizer from the downloadable library", () => {
+  expect(library.projects.some(project => project.id === "pocketry-sample-horl-3")).toBe(false);
+  expect(createHash("sha256").update(readSample(manifest.library.file)).digest("hex")).toBe(manifest.library.sha256);
 });
 
 describe("bundled Bessey and Gerber samples", () => {

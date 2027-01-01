@@ -171,18 +171,20 @@ it("defaults new flush channels to the tested chamfers and lets each edge go squ
     click('[aria-label="Flush edge band"]');
     expect(current()).toMatchObject({ openingChamferMm: 0.4, floorChamferMm: 0.4 });
     const edit = (field: string, value: string) => act(() => {
-      const el = container.querySelector<HTMLInputElement>(`[aria-label="${field} chamfer in millimeters"]`)!;
+      const el = container.querySelector<HTMLInputElement>(`[aria-label="${field} in millimeters"]`)!;
       el.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.blur();
     });
-    edit("Opening", "0");
+    edit("Opening chamfer", "0");
     expect(current()).toMatchObject({ openingChamferMm: 0, floorChamferMm: 0.4 });
-    edit("Floor", "0.3");
+    edit("Floor chamfer", "0.3");
     expect(current()).toMatchObject({ openingChamferMm: 0, floorChamferMm: 0.3 });
     click('[aria-label="Inset lid"]');
     expect(current().lid?.contactRibs).toBe(true);
+    edit("Interference per rib", "0.025");
+    expect(current().lid?.ribInterferenceMm).toBe(0.025);
     click("#lid-contact-ribs");
     expect(current().lid?.contactRibs).toBeFalsy();
     clickBinHistory(container, "undo");

@@ -75,8 +75,10 @@ the channel. Use **Section** to cut through both parts together. Choose **Off**
 to edit the open bin. These views leave the saved design and exports unchanged.
 The plain cover rests on the channel floor. **Contact ribs** seats a solid
 shoulder on the rim with a tapered guide that stops 0.2 mm above the floor.
-The guide leaves 0.2 mm along the outer wall between ribs. Only the rib tips
-have zero nominal clearance. This preset needs a channel at least 4 mm wide
+The guide leaves 0.2 mm along the outer wall between ribs. At the default
+of zero interference, only the rib tips touch the wall. **Interference per rib**
+extends each tip by up to 0.1 mm for a firmer grip. The fit strip uses the same
+setting. This preset needs a channel at least 4 mm wide
 and 5 mm deep and a rim opening at least 24 mm across. Turning it off restores
 the plain cover's clearance. Test the strip for rubbing before printing the full
 lid. A longer lid can grip more firmly. Check tool height independently. Raising artwork can

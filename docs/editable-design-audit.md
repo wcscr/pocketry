@@ -22,31 +22,7 @@ PrusaSlicer reported all eight parts of each new 3MF as manifold.
 From a blank solid bin on the public build, enable experimental features,
 turn on the recessed border, then use **Layout → Add → SVG logo** for both
 [supplied outlines](../samples/horl-3-v1/). Both appeared in the reusable
-artwork library. Use the guide floor as the signature target. The remaining
-pocket and label controls are shared with V2. Only the original flat base
-has been printed and fit-tested.
-
-## HORL 3 V2 candidate
-
-**horl-3-v2** uses the local 1.51.0 build. The sample includes the original
-twin-bevel and Pocketry P outlines. Use **Save source outline SVG** for the
-pocket contours. A blank project imported the guide outline and added the
-P and editable lettering. Another project exercised pocket rotation,
-Keep upright, both seating conversions and the SVG library. The saved
-project reopened with 15 cutouts, seven marks and ten intentional overlaps.
-The new export matches the reviewed mesh and color assignments. The body
-is 38.5 mm high and the raised lettering reaches 39 mm.
-
-In the local production build, the gallery link and the Printables return
-URL each saved a copy with experimental features off. Only the print bed
-size warning appeared. PrusaSlicer reported all eight 3MF parts as manifold.
-In the geometry kernel the 14 mm fit strip and full lid both cleared the
-empty organizer at the intended height and intersected the channel floor
-when lowered another 0.1 mm.
-
-The inventory marks this candidate unverified pending a public editor
-round trip. Check the separate lid fit strip and loaded clearance before
-describing the lid as print-tested.
+artwork library. Use the guide floor as the signature target. Only the original flat base has been printed and fit-tested.
 
 ## Baseline review
 

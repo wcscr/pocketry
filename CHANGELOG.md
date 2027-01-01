@@ -3,7 +3,11 @@
 ## 1.52.0 — 2027-01-01
 
 - Preview inset lids seated or lifted above the bin. Use Section to inspect the fit or turn the lid off to edit the bin.
-- Adjust the channel chamfers, add tapered contact ribs and engrave a logo on the lid. Try the [HORL 3 V2 sample](samples/horl-3/) and print a fit strip before making the full lid.
+- Adjust channel chamfers, tune the grip of tapered ribs and engrave a logo on the lid. Print a fit strip before making the full lid.
+
+## 1.51.6 — 2027-01-01
+
+- Identify the Ryobi FVC51 cutter, link to the US FVC51K kit and add an outline fit check for the unverified RCT4-120G.
 
 ## 1.51.5 — 2026-12-31
 
@@ -27,7 +31,7 @@
 
 ## 1.51.0 — 2026-12-30
 
-- Open the [HORL 3 sharpener organizer V2](samples/horl-3/) as an editable sample. Enable experimental features to add a recessed border, match pocket depths to it, and export a slip-fit lid or fit strip for a flush edge band.
+- The HORL 3 sharpener organizer V2 was introduced as an editable sample and has since been withdrawn. Enable experimental features to add a recessed border, match pocket depths to it, and export a slip-fit lid or fit strip for a flush edge band.
 - **Experimental:** place text and SVG logos on pocket floors, engrave artwork, choose individual colors and reuse saved logos. Saved artwork stays visible and exportable with Experimental off.
 - Save intentional overlaps with a project or hide warnings in your browser. New overlap pairs and blocking errors stay visible.
 - Pan and fit the 3D view with the same controls as Layout. Save traced pocket outlines as SVG for reuse.

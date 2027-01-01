@@ -150,9 +150,10 @@ export const binSpecSchema = z
       edgeWidthMm: z.number().min(D_WALL).max(20).optional(),
       lid: z.object({
         headroomMm: z.number().min(2).max(150),
-        /** Plain skirt setting retained while the fixed contact fit is in use. */
+        /** Plain skirt setting retained while contact ribs are enabled. */
         clearanceMm: z.number().min(0.15).max(1),
         contactRibs: z.boolean().optional(),
+        ribInterferenceMm: z.number().min(0).max(0.1).optional(),
         /** Highest seated object measured above the flush rim. Zero is an empty bin. */
         loadedHeightMm: z.number().min(0).max(300).optional(),
         engraving: z.object({

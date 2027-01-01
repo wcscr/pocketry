@@ -96,10 +96,27 @@ export function InsetLidControls({
           onCheckedChange={enabled => change({ ...lid, contactRibs: enabled || undefined })} />
       </div>
       {lid.contactRibs ? (
-        <p className="text-muted-foreground">
-          The lid rests flush on the rim. Tapered ribs meet the outer channel wall at zero nominal clearance.
-          The guide clears the wall by 0.20 mm between ribs. Check the fit strip for rubbing.
-        </p>
+        <>
+          <label className="flex items-center justify-between gap-2">
+            Interference per rib
+            <span>
+              <DraftNumberInput
+                aria-label="Interference per rib in millimeters"
+                className="h-8 w-20 text-right"
+                min={0}
+                max={0.1}
+                step={0.005}
+                value={lid.ribInterferenceMm ?? 0}
+                onValueChange={(ribInterferenceMm) => change({ ...lid, ribInterferenceMm })}
+              />{" "}
+              mm
+            </span>
+          </label>
+          <p className="text-muted-foreground">
+            At zero, the tips just touch the outer channel wall. Increase slightly for a firmer grip.
+            The guide clears the wall by 0.20 mm between ribs. Test the fit strip first.
+          </p>
+        </>
       ) : (
         <label className="flex items-center justify-between gap-2">
           Clearance per side

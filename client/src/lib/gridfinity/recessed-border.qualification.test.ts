@@ -111,18 +111,39 @@ it("seats the inset skirt below the finish without crossing the bin or its color
   });
 });
 
-it("fits the loaded HORL 3 V2 and engraves only the outside of the lid", async () => {
+/** Use a plain rectangular blank and synthetic marks so the lid tests run
+ * independently of which designs are offered in the sample library. */
+function longLidExample() {
+  const doc = recessedExample();
+  doc.cutouts = [];
+  doc.shapes = [];
+  const logo = { name: "Triangle", data: JSON.stringify([{
+    outer: [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 3, y: 6 }], holes: [],
+  }]) };
+  doc.spec = parseBinSpec({
+    gridX: 6, gridY: 3, heightUnits: 5.5, fill: "solid", flatBottom: true,
+    lip: "none", fillHeightPercent: 100,
+    recessedBorder: {
+      enabled: true, edgeWidthMm: 3, widthMm: 5, depthMm: 5, fullDepth: false,
+      openingChamferMm: 0.4, floorChamferMm: 0.4,
+      lid: { headroomMm: 29, clearanceMm: 0.45, contactRibs: true, ribInterferenceMm: 0.035,
+        engraving: { artwork: logo, widthMm: 18 } },
+    },
+  });
+  return doc;
+}
+
+it("fits a loaded long bin and engraves only the outside of the lid", async () => {
   const { withKernel } = await import("@/lib/manifold/runtime");
   const { buildInsetLid } = await import("./inset-lid");
   const { extractPrintableMeshData } = await import("@/lib/mesh/mesh-data");
   const { parseProjectDoc, serializeProjectDoc } = await import("@shared/gridfinity/project");
-  const { readFileSync } = await import("node:fs");
-  const doc = parseProjectDoc(JSON.parse(readFileSync("samples/horl-3/horl-3.pocketry.json", "utf8")))!;
-  const artwork = doc.spec.surfaceTexts.find(t => t.artwork?.name === "Pocketry-P")!.artwork!;
+  const doc = longLidExample();
   const lid = doc.spec.recessedBorder!.lid!;
-  Object.assign(lid, { headroomMm: 30, loadedHeightMm: 27, engraving: { artwork, widthMm: 18 } });
+  lid.headroomMm = 30;
+  lid.loadedHeightMm = 27;
   const saved = serializeProjectDoc(doc);
-  expect(Object.keys(saved.artworkSources!)).toHaveLength(2);
+  expect(Object.keys(saved.artworkSources!)).toHaveLength(1);
   expect(parseProjectDoc(saved)?.spec.recessedBorder?.lid).toEqual(lid);
   await withKernel(kernel => {
     const { arena, Manifold } = kernel;
@@ -130,7 +151,17 @@ it("fits the loaded HORL 3 V2 and engraves only the outside of the lid", async (
     expect(nonManifoldEdgeCount(extractPrintableMeshData(kernel, cover))).toBe(0);
     const placed = arena.track(arena.track(cover.rotate([180, 0, 0])).translate([0, 0, 70.5]));
     const blank = buildBin(kernel, doc.spec, EXPORT_QUALITY).solid;
-    expect(arena.track(placed.intersect(blank)).volume()).toBeCloseTo(0, 5);
+    const contacts = arena.trackAll(arena.track(placed.intersect(blank)).decompose())
+      .filter(piece => piece.volume() > 1e-6);
+    expect(contacts).toHaveLength(8);
+    for (const tip of contacts) {
+      const { min, max } = tip.boundingBox();
+      expect(Math.min(max[0] - min[0], max[1] - min[1])).toBeCloseTo(0.035, 4);
+    }
+    const nominal = buildInsetLid(kernel, { ...doc.spec, recessedBorder: { ...doc.spec.recessedBorder!,
+      lid: { ...lid, ribInterferenceMm: undefined } } });
+    const seated = arena.track(arena.track(nominal.rotate([180, 0, 0])).translate([0, 0, 70.5]));
+    expect(arena.track(seated.intersect(blank)).volume()).toBeCloseTo(0, 5);
     expect(arena.track(arena.track(placed.translate([0, 0, -0.05])).intersect(blank)).volume()).toBeGreaterThan(1);
     for (const strip of [false, true]) {
       const part = strip ? buildInsetLid(kernel, doc.spec, true) : cover;
@@ -141,9 +172,9 @@ it("fits the loaded HORL 3 V2 and engraves only the outside of the lid", async (
         const spans = ribs.filter(rib => rib.area() > 1e-6).map(rib => {
           const { min, max } = rib.bounds();
           const dx = max[0] - min[0], dy = max[1] - min[1];
-          expect(Math.min(dx, dy)).toBeCloseTo(0.2, 4);
+          expect(Math.min(dx, dy)).toBeCloseTo(0.235, 4);
           const axis = dx < dy ? 0 : 1;
-          expect(Math.max(-min[axis], max[axis])).toBeCloseTo(axis === 0 ? 143.75 : 49.25, 4);
+          expect(Math.max(-min[axis], max[axis])).toBeCloseTo(axis === 0 ? 122.785 : 59.785, 4);
           return Math.round(Math.max(dx, dy));
         });
         expect(spans.sort()).toEqual(strip ? [15, 15] : [10, 10, 15, 15, 15, 15, 15, 15]);
@@ -156,18 +187,17 @@ it("fits the loaded HORL 3 V2 and engraves only the outside of the lid", async (
     expect(mark.boundingBox().max[2]).toBeCloseTo(0.4);
     expect(mark.boundingBox().min[0]).toBeCloseTo(-9);
     expect(mark.boundingBox().max[0]).toBeCloseTo(9);
-    // Conservative boxes around all measured parts, including the roller's
-    // full gasket diameter starting at the higher, narrower body seat.
+    // Simulate loaded tools above the rim, including one directly under the engraving.
     for (const [x, y, floor, width, length, height] of [
-      [-84, -6.5, 8.625, 92.2, 57.95, 56.75],
-      [66, -22, 7.6, 118, 27, 56.4],
-      [0, 35.2, 7, 253.5, 6.5, 50],
-      [55, 13, 7, 132, 28, 54],
+      [-70, -15, 8, 70, 45, 55],
+      [65, -20, 7, 75, 30, 56],
+      [0, 35, 7, 210, 10, 50],
+      [0, 0, 8, 32, 25, 54],
     ]) {
       const tool = arena.track(arena.track(Manifold.cube([width, length, height], true)).translate([x, y, floor + height / 2]));
       expect(placed.minGap(tool, 10)).toBeGreaterThan(3);
     }
-    lid.engraving!.widthMm = 120;
+    lid.engraving!.widthMm = 200;
     expect(() => buildInsetLid(kernel, doc.spec)).toThrow(/Resize the logo/);
     expect(buildInsetLid(kernel, doc.spec, true).boundingBox().max[0]).toBe(9);
     lid.headroomMm = 27;
@@ -209,10 +239,8 @@ it.each([[0, 0], [0.4, 0.4], [0.6, 0], [0, 0.25]])(
   },
 );
 
-it("seats and sections the HORL lid in the preview without changing the bin or exporting the cover", async () => {
-  const { parseProjectDoc } = await import("@shared/gridfinity/project");
-  const { readFileSync } = await import("node:fs");
-  const { spec } = parseProjectDoc(JSON.parse(readFileSync("samples/horl-3/horl-3.pocketry.json", "utf8")))!;
+it("seats and sections the lid in the preview without changing the bin or exporting the cover", async () => {
+  const { spec } = longLidExample();
   const request = { spec: { ...spec, surfaceTexts: [] }, quality: EXPORT_QUALITY, previewInsetLid: true };
   // Use the sample's exact lid and rim, without the tool cavities.
   const build = getHandler();
@@ -225,7 +253,7 @@ it("seats and sections the HORL lid in the preview without changing the bin or e
   const z = mesh.positions.filter((_, i) => i % 3 === 2);
   expect(Math.min(...z)).toBeCloseTo(38.5 - 4.8);
   expect(Math.max(...z)).toBeCloseTo(38.5 + 29 + 2);
-  expect(z.some(v => Math.abs(v - 69.1) < 1e-4)).toBe(true); // recessed P on the exterior
+  expect(z.some(v => Math.abs(v - 69.1) < 1e-4)).toBe(true); // recessed mark on the exterior
   const cut = await build({ ...request, section: { axis: "y", offsetMm: 7 } }, context());
   const y = cut.value.lidMesh!.positions.filter((_, i) => i % 3 === 1);
   expect(Math.max(...y)).toBeCloseTo(7);

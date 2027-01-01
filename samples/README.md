@@ -1,6 +1,6 @@
 # Sample projects
 
-This library contains 24 editable projects across 21 example pages.
+This library contains 23 editable projects.
 The [compartment bin tutorial](https://pocketry.xyz/guides/gridfinity-compartment-bins/) includes
 two rendered designs that have not been print-tested. Photos document the pictured prints;
 individual-tool variants and later edits are not all separately print-qualified.
@@ -27,9 +27,9 @@ With an empty editor, a direct sample link opens an editable copy automatically
 in browser storage. If you use a connected folder, choose **Open a copy** to save it there.
 If you already have a design open, choose **Save and open** to keep it or **Cancel** to stay.
 For an unsaved draft, **Discard draft and open** skips saving it.
-To browse designs in Pocketry, choose **Library → Open a sample**. You can also add all 24 projects together.
+To browse designs in Pocketry, choose **Library → Open a sample**. You can also add all 23 projects together.
 
-**[Download all 24 projects as one library](pocketry-sample-library.json)** for a portable copy.
+**[Download all 23 projects as one library](pocketry-sample-library.json)** for a portable copy.
 The library includes each current design once, including the separate Bessey
 and Gerber bins. The four older Wiha Rev 1 files remain on their example pages.
 
@@ -40,7 +40,6 @@ add the designs alongside your existing projects, then select a design to open i
 | Design | Preview / printed bin | Files | Highlights |
 | --- | :---: | --- | --- |
 | [HORL 3 sharpener organizer · V1](horl-3-v1/) | <img src="horl-3-v1/photos/printed-bin.jpg" width="150" alt="Printed flat-base HORL 3 organizer"> | [JSON](horl-3-v1/horl-3-v1-flat.pocketry.json)<br>[3MF](horl-3-v1/horl-3-v1-flat.3mf) | Black and copper with a stacking lip. Open the [printed flat base](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3-v1-flat) or [unprinted Gridfinity base](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3-v1-gridfinity). |
-| [HORL 3 sharpener organizer · V2](horl-3/) | <img src="horl-3/preview.webp" width="150" height="75" alt="Render of the gold and charcoal HORL 3 organizer"> | [JSON](horl-3/horl-3.pocketry.json)<br>[3MF](horl-3/horl-3.3mf) | Flat base, flush band, recessed channel and editable artwork. V2 is unprinted. [Open in Pocketry](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3) |
 | [Plain open bin](plain-bin/) | <img src="plain-bin/preview.webp" width="100" alt="Render of the open bin"> | [JSON](plain-bin/plain-bin.pocketry.json)<br>[3MF](plain-bin/plain-bin.3mf) | 2 × 3 × 4u hollow bin with a stacking lip |
 | [Six-compartment screw bin](six-compartment-bin/) | <img src="six-compartment-bin/preview.webp" width="100" alt="Render of the screw organizer"> | [JSON](six-compartment-bin/six-compartment-bin.pocketry.json)<br>[3MF](six-compartment-bin/six-compartment-bin.3mf) | Same footprint with scoops and six editable screw-size labels |
 | [Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin](ultim8-accessory-bin/)<br>[Deluxe Kit at Wham Bam Systems](https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order) | <a href="ultim8-accessory-bin/"><img src="ultim8-accessory-bin/photos/printed-bin-loaded.jpg" width="132" height="99" alt="ULTIM8™ fixtures and accessories in a black and mint Gridfinity bin"></a> | [JSON](ultim8-accessory-bin/ultim8-accessory-bin.pocketry.json)<br>[3MF](ultim8-accessory-bin/ultim8-accessory-bin.3mf) | 7 × 6 Gridfinity bin with 13 labeled pockets and 10 finger scoops. Needs a large print bed. |
@@ -54,7 +53,7 @@ add the designs alongside your existing projects, then select a design to open i
 | [Wiha 150 mm drivers](wiha-drivers/) | <a href="wiha-drivers/photos/printed-bin-loaded.jpg"><img src="wiha-drivers/photos/printed-bin-loaded.jpg" width="47" height="100" alt="Finished Wiha screwdriver bin"></a> | [JSON](wiha-drivers/wiha-drivers.pocketry.json)<br>[3MF](wiha-drivers/wiha-drivers.3mf) | Five driver pockets with shared finger access |
 | [Wolfbox MF70 Airduster Kit](wolfbox-mf70-airduster-kit/) | <a href="wolfbox-mf70-airduster-kit/photos/printed-bin-loaded.jpg"><img src="wolfbox-mf70-airduster-kit/photos/printed-bin-loaded.jpg" width="117" height="100" alt="Finished Wolfbox MF70 Airduster Kit bin"></a> | [JSON](wolfbox-mf70-airduster-kit/wolfbox-mf70-airduster-kit.pocketry.json)<br>[3MF](wolfbox-mf70-airduster-kit/wolfbox-mf70-airduster-kit.3mf) | Tools, accessories, and shared finger access |
 | [DeWalt right-angle tools](dewalt-right-angle-tools/) | <a href="dewalt-right-angle-tools/photos/printed-bin-loaded.jpg"><img src="dewalt-right-angle-tools/photos/printed-bin-loaded.jpg" width="73" height="100" alt="Finished dewalt right-angle tools bin"></a> | [JSON](dewalt-right-angle-tools/dewalt-right-angle-tools.pocketry.json)<br>[3MF](dewalt-right-angle-tools/dewalt-right-angle-tools.3mf) | Multiple pockets and shared finger access |
-| [Ryobi cutter](ryobi-cutter/) | <a href="ryobi-cutter/photos/printed-bin-loaded.jpg"><img src="ryobi-cutter/photos/printed-bin-loaded.jpg" width="150" height="78" alt="Finished ryobi cutter bin"></a> | [JSON](ryobi-cutter/ryobi-cutter.pocketry.json)<br>[3MF](ryobi-cutter/ryobi-cutter.3mf) | Non-rectangular footprint; two-level pocket |
+| [Ryobi FVC51 power cutter](ryobi-cutter/) | <a href="ryobi-cutter/photos/printed-bin-loaded.jpg"><img src="ryobi-cutter/photos/printed-bin-loaded.jpg" width="150" height="78" alt="Finished ryobi cutter bin"></a> | [JSON](ryobi-cutter/ryobi-cutter.pocketry.json)<br>[3MF](ryobi-cutter/ryobi-cutter.3mf)<br>[Fit check](ryobi-cutter/Ryobi-FVC51-pocket-fit-check.stl) | Non-rectangular footprint; two-level pocket |
 | [Caliper storage](caliper-storage/) | <a href="caliper-storage/photos/printed-bin-loaded.jpg"><img src="caliper-storage/photos/printed-bin-loaded.jpg" width="150" height="79" alt="Finished caliper storage bin"></a> | [JSON](caliper-storage/caliper-storage.pocketry.json)<br>[3MF](caliper-storage/caliper-storage.3mf) | Calipers, measurement strips, and battery storage |
 | [Stapler](stapler/) | <a href="stapler/photos/printed-bin-loaded.jpg"><img src="stapler/photos/printed-bin-loaded.jpg" width="150" height="66" alt="Finished stapler bin"></a> | [JSON](stapler/stapler.pocketry.json)<br>[3MF](stapler/stapler.3mf) | Two-level pocket. **Difficult to lift out.** [Adjust the design before printing](stapler/). |
 | [Wire strippers](wire-strippers/) | <a href="wire-strippers/photos/printed-bin-loaded.jpg"><img src="wire-strippers/photos/printed-bin-loaded.jpg" width="150" height="58" alt="Finished wire strippers bin"></a> | [JSON](wire-strippers/wire-strippers.pocketry.json)<br>[3MF](wire-strippers/wire-strippers.3mf) | Fitted outline and finger access |
