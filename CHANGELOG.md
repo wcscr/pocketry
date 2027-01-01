@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.6 — 2026-12-31
+
+- Remove the purchase link from the Ryobi cutter sample while we verify which model fits.
+
 ## 1.51.5 — 2026-12-31
 
 - Give editor pages explicit Pocketry.xyz canonical URLs, including after switching workspaces, to consolidate duplicate search URLs.

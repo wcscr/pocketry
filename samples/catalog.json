@@ -13,7 +13,6 @@
     "keywords": ["drill attachment"]
   },
   "ryobi-cutter": {
-    "amazonProduct": {"name": "Ryobi RCT4-120G USB Lithium power cutter", "shortLinkId": "B07fjjbLK"},
     "description": "A fitted bin for the Ryobi cutter with room to lift it out by hand.",
     "tools": ["Ryobi cutter"],
     "features": ["Two-level pocket with 14 mm and 55 mm depths", "Custom 15-cell footprint shaped around the cutter", "Finger-access slot for lifting the tool"],
