@@ -18,7 +18,8 @@ beforeEach(async () => { memory.clear(); await loadProjectDoc(); });
 it("loads and migrates every bundled sample without writing to the browser library", async () => {
   const before = new Map(memory);
   const samples = await loadSampleLibrary();
-  expect(samples.projects).toHaveLength(24);
+  expect(samples.projects).toHaveLength(23);
+  expect(sampleDetails.has("pocketry-sample-horl-3")).toBe(false);
   expect(new Set(samples.projects.map(project => project.id)).size).toBe(samples.projects.length);
   for (const project of samples.projects) {
     expect(project.doc.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
