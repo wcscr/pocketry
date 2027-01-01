@@ -1085,6 +1085,52 @@
       "source": "Original Pocketry tutorial design. Exported with Pocketry 1.47.2. Preview rendered from the supplied 3MF."
     },
     {
+      "directory": "horl-3",
+      "license": "CC-BY-SA-4.0",
+      "lid": {
+        "file": "horl-3-lid.stl",
+        "sha256": "c6958f056ae99a3d300008f4bf436c05a592a7f6425b2150794c317b49883b88"
+      },
+      "lidFitStrip": {
+        "file": "horl-3-lid-fit-strip.stl",
+        "sha256": "4af773cde9a64e63eb5b732323711104c17f382a4204e31cb63d95e5d3a99a15"
+      },
+      "model": {
+        "file": "horl-3.3mf",
+        "sha256": "ff27a3a0ce085c1adbd671d772ab8037c8f140dac108b75481999a347b0322f6"
+      },
+      "project": {
+        "file": "horl-3.pocketry.json",
+        "sha256": "6696bcb369fea0e56832cb680a698d7a6528fad9338ece6cbbc91970ed659a00"
+      },
+      "photos": [],
+      "previews": [
+        {
+          "file": "preview.webp",
+          "sha256": "6e3d7f8978093861846372abbc4ef5ff924304952f547ce99f940fd0d431af09"
+        },
+        {
+          "file": "lid-on.webp",
+          "sha256": "602826ec0cc88b50c89f178f6e2b36bd1e3edbe16272e39c3e5ec1a32cf796a7"
+        },
+        {
+          "file": "lid-lifted.webp",
+          "sha256": "3e521ae3f051a342cd7e09a5c91fc333a3b7c40f7b4ee58bedfe4d90a0613386"
+        }
+      ],
+      "artwork": [
+        {
+          "file": "twin-bevel.svg",
+          "sha256": "9d14d6d67f52c95fd5c75c4d555c638cda615c07cd21394ade0f8571109a9d15"
+        },
+        {
+          "file": "pocketry-p.svg",
+          "sha256": "5b9986048be776328625f46bc581f2e4418c651749b16a1ed4f0f98e99799645"
+        }
+      ],
+      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base and flush band. The bin 3MF, lid STL and fit strip STL are Pocketry 1.52.0 exports of the included project. The renders show the bin and lid models. The 1U tests used 0 and 0.05 mm interference per rib. Physical print testing is pending for the full-size V2 bin and lid at 0.025 mm per rib."
+    },
+    {
       "directory": "horl-3-v1",
       "model": {
         "file": "horl-3-v1-flat.3mf",
@@ -1139,8 +1185,8 @@
   ],
   "library": {
     "file": "pocketry-sample-library.json",
-    "projectCount": 23,
-    "description": "All 23 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "191865821671ef1964c6573c80c7f875e4d9ac5e04ffbeef9ea56409eb019fca"
+    "projectCount": 24,
+    "description": "All 24 sample project JSONs, included verbatim in Pocketry library-backup format.",
+    "sha256": "92476340fed8781d7270e771592424eaf6bd33bd5217249d8963cc849ba98d6c"
   }
 }

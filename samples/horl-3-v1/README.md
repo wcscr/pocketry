@@ -32,6 +32,8 @@ Only the **Gridfinity base** has feet. Its 70 half-pitch feet span **7 × 2½ ce
 
 Enable experimental features in **App settings** to edit the recessed border and artwork. The [twin-bevel emblem](twin-bevel.svg) is raised 0.5 mm. The original [Designed by Pocketry signature](designed-by-pocketry.svg) is a single logo engraved 0.6 mm into the magnetic base pocket. Both SVGs are embedded in each project. The four disc labels are editable Helvetiker text. Ten intentional overlaps form the tool reliefs.
 
+For the flush band and experimental lid, see the separate [V2 preview](../horl-3/).
+
 ## Credit and reuse
 
 Designed by Will Cobb for [Pocketry.xyz](https://pocketry.xyz) with AI assistance. The V1 samples retain the original black and copper design, with the emblem and signature converted to editable artwork and the 3MFs exported again from Pocketry. V1 files and photos are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit Pocketry.xyz, identify changes and use the same license for adaptations. Gridfinity by Zack Freedman. Helvetiker by MAGENTA Ltd. HORL identifies the compatible sharpener and belongs to its owner. See [NOTICE](../../NOTICE).

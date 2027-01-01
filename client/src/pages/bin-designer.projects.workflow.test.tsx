@@ -96,6 +96,7 @@ describe("BinDesignerPage", () => {
   });
 
   it.each([
+    ["horl-3", "V2"],
     ["horl-3-v1-flat", "V1 · Flat base"],
     ["horl-3-v1-gridfinity", "V1 · Gridfinity base"],
   ])("opens %s with portable artwork, saved pairs and the default opt-out", async (slug, variant) => {
@@ -114,10 +115,10 @@ describe("BinDesignerPage", () => {
     expect(route.history).toEqual(["/bin"]);
   });
 
-  it("offers the library instead of importing a withdrawn sample or silently substituting V1", async () => {
+  it("offers the library instead of silently substituting another design for a withdrawn sample", async () => {
     const actual = await vi.importActual<typeof import("@/lib/project/samples")>("@/lib/project/samples");
     vi.mocked(loadSampleLibrary).mockResolvedValue(await actual.loadSampleLibrary());
-    renderSampleLink("pocketry-sample-horl-3", false);
+    renderSampleLink("pocketry-sample-withdrawn", false);
     await flushHydration();
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This sample is unavailable");
     expect(sampleButton("Browse all samples")).toBeDefined();

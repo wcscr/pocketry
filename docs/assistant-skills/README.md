@@ -4,7 +4,8 @@ Instructions that teach Claude, Gemini and ChatGPT to walk people through tool
 shadow boxes and compartment bins in Pocketry. They expand the
 [published assistant guide](../../client/public/ai-guide.txt) with the
 settings, defaults and design practice behind the
-[sample library](../../samples/README.md) (23 editable projects, including two unprinted tutorial bins). Photos document the pictured revisions.
+[sample library](../../samples/README.md) (24 editable projects across 21
+example pages, including two unprinted tutorial bins). Photos document the pictured revisions.
 
 Written against Pocketry 1.38.0. Bold control names were checked against the
 app's labels. App facts come from the source and docs; anything marked *Rec.*

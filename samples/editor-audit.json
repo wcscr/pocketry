@@ -4,6 +4,20 @@
   "workflow": "public-roundtrip",
   "designs": [
     {
+      "path": "horl-3/horl-3.pocketry.json",
+      "sha256": "6696bcb369fea0e56832cb680a698d7a6528fad9338ece6cbbc91970ed659a00",
+      "controls": "half, flat base, solid, flush edge band, recessed border, opening and floor chamfers, adjustable rib interference, lid engraving, stepped discs, pocket-floor engraving, SVG logos, raised Helvetiker, intentional overlaps",
+      "stlMm": [
+        293.5,
+        104.5,
+        39
+      ],
+      "status": "unverified",
+      "check": "horl-3-v2",
+      "editor": "1.52.0",
+      "workflow": "local-candidate"
+    },
+    {
       "path": "bessey-gerber/bessey-gerber.pocketry.json",
       "sha256": "b94c75f249eb33d22e56b37a9eead03caeb9f4e609d5d46090d1365b8d254433",
       "controls": "half, rectangle, solid, standard lip, outline, bottomFilletMm, topFilletMm, access, helvetiker, colorPocketFloors, colorStackingRim",

@@ -378,15 +378,26 @@ describe("public Pocketry guides", () => {
     expect(page.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(description);
   });
 
-  it("omits the withdrawn organizer from the gallery and sitemap while retaining both V1 designs", () => {
-    const index = sampleIndex();
-    expect(index.querySelector("#horl-3")).toBeNull();
-    expect(built.has("samples/horl-3/index.html")).toBe(false);
-    expect(built.get("sitemap.xml")).not.toContain("https://pocketry.xyz/samples/horl-3/");
-    for (const slug of ["horl-3-v1-flat", "horl-3-v1-gridfinity"]) {
-      expect(index.querySelector(`#${slug} .open-sample`)?.getAttribute("href")).toBe(`/bin?sample=pocketry-sample-${slug}`);
-      expect(built.has(`samples/${slug}/index.html`)).toBe(true);
+  it("links the HORL 3 render to the editable V2 sample and describes the separate lid", () => {
+    const page = parseHtml(built.get("samples/horl-3/index.html")!);
+    expect(sampleIndex().querySelector("#horl-3 .size")?.textContent).toContain("unprinted");
+    expect(page.querySelector("figcaption")?.textContent).toContain("3D render");
+    expect(page.querySelector("main")?.textContent).toContain("optional lid separately");
+    for (const file of ["horl-3-lid-fit-strip.stl", "horl-3-lid.stl"]) {
+      expect(page.querySelector(`a[href="${rawSamples}horl-3/${file}"]`)?.textContent).toContain("STL");
+      expect(read("../samples/horl-3/README.md")).toContain(`](${file})`);
     }
+    expect(page.querySelector('a[rel="license"]')?.getAttribute("href")).toBe("https://creativecommons.org/licenses/by-sa/4.0/");
+    expect(page.querySelector('a[rel="license"]')?.textContent).toBe("CC BY-SA 4.0");
+    for (const view of [sampleIndex().querySelector("#horl-3"), page.querySelector("main")]) {
+      expect(view?.textContent).toContain("Physical print testing is pending");
+    }
+    expect(page.querySelector("main")?.textContent).toContain("0.025 mm interference");
+    for (const image of ["lid-on.webp", "lid-lifted.webp"]) {
+      expect(page.querySelector(`img[src$="/horl-3/${image}"]`)?.getAttribute("alt")).toContain("lid");
+    }
+    expect(page.querySelector(".open-sample")?.getAttribute("href")).toBe("/bin?sample=pocketry-sample-horl-3");
+    expect(built.get("sitemap.xml")).toContain("https://pocketry.xyz/samples/horl-3/");
   });
 
   it("links the ULTIM8™ organizer to the same manufacturer page on GitHub and in the catalog", () => {

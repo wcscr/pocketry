@@ -111,6 +111,46 @@ it("seats the inset skirt below the finish without crossing the bin or its color
   });
 });
 
+it("matches the HORL 3 V2 lid and fit strip downloads to the saved project", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { withKernel } = await import("@/lib/manifold/runtime");
+  const { buildInsetLid } = await import("./inset-lid");
+  const { extractPrintableMeshData } = await import("@/lib/mesh/mesh-data");
+  const { writeBinarySTL, STL_HEADER_BYTES } = await import("@/lib/export/stl-writer");
+  const { parseProjectDoc } = await import("@shared/gridfinity/project");
+  const { spec } = parseProjectDoc(JSON.parse(readFileSync("samples/horl-3/horl-3.pocketry.json", "utf8")))!;
+  await withKernel(kernel => {
+    const { arena, Manifold } = kernel;
+    const lid = buildInsetLid(kernel, spec);
+    for (const strip of [false, true]) {
+      const mesh = extractPrintableMeshData(kernel, strip ? buildInsetLid(kernel, spec, true) : lid);
+      expect(nonManifoldEdgeCount(mesh)).toBe(0);
+      const file = strip ? "horl-3-lid-fit-strip.stl" : "horl-3-lid.stl";
+      const download = readFileSync(`samples/horl-3/${file}`);
+      // The header contains the exporting application's version.
+      expect(download.subarray(STL_HEADER_BYTES).equals(Buffer.from(writeBinarySTL(mesh), STL_HEADER_BYTES))).toBe(true);
+    }
+    const placed = arena.track(arena.track(lid.rotate([180, 0, 0])).translate([0, 0, 69.5]));
+    const blank = buildBin(kernel, { ...spec, surfaceTexts: [] }, EXPORT_QUALITY).solid;
+    const contacts = arena.trackAll(arena.track(placed.intersect(blank)).decompose()).filter(piece => piece.volume() > 1e-6);
+    expect(contacts).toHaveLength(8);
+    for (const contact of contacts) {
+      const { min, max } = contact.boundingBox();
+      expect(Math.min(max[0] - min[0], max[1] - min[1])).toBeCloseTo(0.025, 4);
+    }
+    // Conservative boxes for the roller with gaskets, guide, strop and spare discs.
+    for (const [x, y, floor, width, length, height] of [
+      [-84, -6.5, 8.625, 92.2, 57.95, 56.75],
+      [66, -22, 7.6, 118, 27, 56.4],
+      [0, 35.2, 7, 253.5, 6.5, 50],
+      [55, 13, 7, 132, 28, 54],
+    ]) {
+      const tool = arena.track(arena.track(Manifold.cube([width, length, height], true)).translate([x, y, floor + height / 2]));
+      expect(placed.minGap(tool, 10)).toBeGreaterThan(2);
+    }
+  });
+});
+
 /** Use a plain rectangular blank and synthetic marks so the lid tests run
  * independently of which designs are offered in the sample library. */
 function longLidExample() {
