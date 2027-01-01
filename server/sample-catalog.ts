@@ -32,6 +32,7 @@ interface SampleDescription {
   description: string;
   /** Highlight the description before downloads and explain the recommended edits on the detail page. */
   printAdvice?: string;
+  fitCheck?: { file: string; advice: string };
   tools: string[];
   features: string[];
   productPage?: { name: string; url: string };
@@ -301,6 +302,8 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
         <p class="eyebrow">${escape(entry.binType)} <span>· ${escape(entry.size)}</span></p>
         <h1>${escape(entry.name)}</h1>
         ${sampleDescription(entry)}
+        ${entry.fitCheck ? `<p><a href="${escape(assetUrl(entry.directory, entry.fitCheck.file))}">Download fit check (STL)</a>
+          · ${escape(entry.fitCheck.advice)}</p>` : ""}
         ${sampleLinks(entry)}
         <p class="note">Open in Pocketry saves an editable copy. If you have a design open, choose <strong>Save and open</strong> to keep it.</p>
         ${original ? `<p class="note">Rev 1 (shown in the photos) ·

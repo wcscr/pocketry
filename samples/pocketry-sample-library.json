@@ -2150,14 +2150,14 @@
     },
     {
       "id": "pocketry-sample-ryobi-cutter",
-      "name": "Ryobi Cutter",
+      "name": "Ryobi FVC51 Power Cutter",
       "updatedAt": "2026-10-08T20:05:00.000Z",
       "doc": {
         "schemaVersion": 36,
         "shapes": [
           {
             "id": "ryobi-recovered-3mf",
-            "name": "Ryobi cutter",
+            "name": "Ryobi FVC51 Power Cutter",
             "outlineMm": [
               {
                 "outer": [
@@ -3315,7 +3315,7 @@
           {
             "id": "ryobi-recovered-pocket",
             "shapeId": "ryobi-recovered-3mf",
-            "name": "Ryobi cutter",
+            "name": "Ryobi FVC51 Power Cutter",
             "position": {
               "x": 0,
               "y": 0
@@ -3375,7 +3375,7 @@
             "kind": "oblong-deep-scoop"
           }
         ],
-        "name": "Ryobi Cutter",
+        "name": "Ryobi FVC51 Power Cutter",
         "keepBinSize": true
       }
     },

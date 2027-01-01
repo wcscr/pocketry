@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.6 — 2027-01-01
+
+- Identify the Ryobi FVC51 cutter, link to the US FVC51K kit and add an outline fit check for the unverified RCT4-120G.
+
 ## 1.51.5 — 2026-12-31
 
 - Give editor pages explicit Pocketry.xyz canonical URLs, including after switching workspaces, to consolidate duplicate search URLs.
