@@ -392,7 +392,9 @@ describe("public Pocketry guides", () => {
     for (const view of [sampleIndex().querySelector("#horl-3"), page.querySelector("main")]) {
       expect(view?.textContent).toContain("Physical print testing is pending");
     }
-    expect(page.querySelector("main")?.textContent).toContain("0.025 mm interference");
+    expect(page.querySelector("main")?.textContent).toContain("zero nominal interference");
+    expect(page.querySelector("main")?.textContent).toContain("40 mm body height");
+    expect(page.querySelector(`a[href="${rawSamples}horl-3/horl-3-lid.3mf"]`)?.textContent).toContain("3MF");
     for (const image of ["lid-on.webp", "lid-lifted.webp"]) {
       expect(page.querySelector(`img[src$="/horl-3/${image}"]`)?.getAttribute("alt")).toContain("lid");
     }

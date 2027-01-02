@@ -117,7 +117,7 @@ export { serializeProjectDoc };
  * Version 71 adds recessed borders, depth matching and independent accent colors.
  * Version 72 adds portable artwork, pocket anchors, engraving and per-item color.
  * Version 73 records intentional overlaps between specific pocket placements.
- * Version 74 adds flush channel chamfers, lid contact ribs, loaded height and exterior artwork.
+ * Version 74 adds edge rise, channel chamfers, lid reveals, contact ribs, loaded height and exterior artwork.
  * A preview curve branch also used version 60; its optional curves are retained.
  */
 

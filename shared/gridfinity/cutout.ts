@@ -31,7 +31,7 @@ import {
   type BinFootprint,
 } from "./footprint";
 import { MAX_GRID, type BinSpec } from "./types";
-import { infillTopZ as resolveInfillTopZ, type FillHeightSpec } from "./fill";
+import { edgeRiseMm, infillTopZ as resolveInfillTopZ, type FillHeightSpec } from "./fill";
 
 /**
  * The cutout model: traced shapes placed into a bin as pockets. Pure data and
@@ -1442,7 +1442,7 @@ export function resolvePocketDepth(
   depth: DepthSpec,
 ): ResolvedPocket {
   const infillTopZ = resolveInfillTopZ(spec);
-  const cutterTopZ = binTotalHeightMm(spec.heightUnits, spec.lip === "standard") + 1;
+  const cutterTopZ = binTotalHeightMm(spec.heightUnits, spec.lip === "standard") + edgeRiseMm(spec) + 1;
 
   let floorZ: number | null;
   switch (depth.mode) {

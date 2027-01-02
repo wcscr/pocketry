@@ -110,6 +110,7 @@ export interface BuildBinResult {
   snapLabelMeshes?: { text: string; tabKey?: string; mesh: MeshData; textMesh?: MeshData }[];
   /** Preview only, aligned in bin coordinates and cut with the same section plane. */
   lidMesh?: MeshData;
+  lidBandMesh?: MeshData;
   lidPreviewError?: string;
   installedSnapLabelMesh?: MeshData;
   installedSnapLabelTextMesh?: MeshData;

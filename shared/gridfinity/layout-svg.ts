@@ -1,3 +1,4 @@
+import { edgeRiseMm } from "./fill";
 import { DESIGNED_WITH } from "../export-metadata";
 import { convexHull } from "../geometry/obb";
 import { dedupeRing, ringBounds, signedArea } from "../geometry/rings";
@@ -553,7 +554,7 @@ export function renderProjectLayoutSvg(
 
   // Match binDimensionsMm(spec) exactly so header dimensions agree with read_project.
   const slantExtra = wallSlantExtraSizeMm(spec);
-  const heightToRimMm = wallSlantHeightMm(spec);
+  const heightToRimMm = wallSlantHeightMm(spec) + edgeRiseMm(spec);
   const totalHeightMm = binTotalHeightMm(spec.heightUnits, spec.lip === "standard") -
     (binHeightMm(spec.heightUnits) - heightToRimMm) + pegBottomExtensionMm(spec);
   const dims = {

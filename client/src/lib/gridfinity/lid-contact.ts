@@ -45,7 +45,7 @@ function ribPair(kernel: Kernel, span: number, halfOpening: number, z: number, r
  * channel floor and has a 0.6 mm lead-in on both sides of the free end. */
 export function buildContactLid(kernel: Kernel, spec: BinSpec, roof: Manifold, outer: CrossSection) {
   const { arena, Manifold, CrossSection } = kernel;
-  const { edge, depth, width } = recessedBorder(spec)!;
+  const { edge, channelDepth: depth, width } = recessedBorder(spec)!;
   const w = binWidthMm(spec), l = binLengthMm(spec);
   const { headroomMm: height, ribInterferenceMm = 0 } = spec.recessedBorder!.lid!;
   const z = LID_ROOF_MM + height;
@@ -53,7 +53,7 @@ export function buildContactLid(kernel: Kernel, spec: BinSpec, roof: Manifold, o
   const lead = 0.6;
   const straight = depth - gap - lead;
   const guideInset = edge + gap;
-  const insideInset = edge + Math.min(width, 5) - gap;
+  const insideInset = edge + width - gap;
   const section = (inset: number, radius: number) =>
     arena.track(new CrossSection([roundedRectPolygon(w - 2 * inset, l - 2 * inset, radius, 96)]));
   const guide = section(guideInset, BASE_TOP_RADIUS - gap);

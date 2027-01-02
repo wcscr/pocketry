@@ -8,7 +8,10 @@ import { DraftNumberInput } from "@/components/ui/draft-number-input";
 import { downloadBlob } from "@/lib/download";
 import { writeBinarySTL } from "@/lib/export/stl-writer";
 import { extractPrintableMeshData } from "@/lib/mesh/mesh-data";
+import { writeLidThreeMf } from "@/lib/gridfinity/lid-materials";
 import { buildInsetLid } from "@/lib/gridfinity/inset-lid";
+import { useBin } from "@/state/bin-store";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 /** A separate download keeps the lid out of the bin and its material partition. */
 export function InsetLidControls({
@@ -20,18 +23,39 @@ export function InsetLidControls({
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const { materials, dispatch } = useBin();
   const lid = spec.recessedBorder!.lid!;
+  const band = !materials.colorStackingRim ? "off" : lid.bandOnLid ? "lid" : "base";
+  function placeBand(value: string) {
+    // One history step moves the accent without changing its thickness or the deck.
+    dispatch({ type: "PATCH_SPEC", historyLabel: "Move color band",
+      patch: { recessedBorder: { ...spec.recessedBorder!,
+        lid: { ...lid, bandOnLid: value === "off" ? lid.bandOnLid : value === "lid" } } },
+      materialPatch: {
+        colorStackingRim: value !== "off",
+        ...(!materials.raisedTopColor && (value === "off" || !materials.colorStackingRim) && {
+          raisedTopColor: materials.colorStackingRim ? materials.stackingRimColor : materials.binColor,
+        }),
+      },
+    });
+  }
   const problem = insetLidError(spec);
   useEffect(() => setFailure(""), [spec]);
   const { loadedHeightMm = 0, engraving } = lid;
   const gap = Number((lid.headroomMm - loadedHeightMm).toFixed(3));
   const recommended = Math.ceil((loadedHeightMm + LID_TOOL_MARGIN_MM) * 10) / 10;
   const projectLogos = spec.surfaceTexts.flatMap(label => label.artwork ? [label.artwork] : []);
-  async function save(strip: boolean) {
+  async function save(format: "strip" | "stl" | "3mf") {
     setBusy(true);
     setFailure("");
     try {
       const { withKernel } = await import("@/lib/manifold/runtime");
+      if (format === "3mf") {
+        const data = await withKernel(kernel => writeLidThreeMf(kernel, spec, materials));
+        downloadBlob(new Blob([new Uint8Array(data)], { type: "model/3mf" }), "inset-lid.3mf");
+        return;
+      }
+      const strip = format === "strip";
       const data = await withKernel((kernel) =>
         writeBinarySTL(extractPrintableMeshData(kernel, buildInsetLid(kernel, spec, strip))),
       );
@@ -97,6 +121,20 @@ export function InsetLidControls({
       </div>
       {lid.contactRibs ? (
         <>
+          <fieldset className="space-y-1">
+            <legend className="font-medium">Color band</legend>
+            <RadioGroup aria-label="Color band placement" value={band} onValueChange={placeBand} className="flex gap-3">
+              {(["Base", "Lid", "Off"] as const).map(label => (
+                <label key={label} className="flex cursor-pointer items-center gap-1 py-1">
+                  <RadioGroupItem value={label.toLowerCase()} aria-label={label + " color band"} />{label}
+                </label>
+              ))}
+            </RadioGroup>
+            <p className="text-muted-foreground">
+              {band === "lid" && `Lid reveal is ${Math.min(lid.headroomMm, materials.stackingRimThicknessMm)} mm tall. `}
+              Change color and depth in Materials &amp; Colors. Use 3MF to keep colors.
+            </p>
+          </fieldset>
           <label className="flex items-center justify-between gap-2">
             Interference per rib
             <span>
@@ -173,11 +211,14 @@ export function InsetLidControls({
         Check that tools clear the sides and channel. Test the strip before printing the lid face down.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={busy || !!problem} onClick={() => save(true)}>
+        <Button type="button" variant="outline" size="sm" disabled={busy || !!problem} onClick={() => save("strip")}>
           Fit strip STL
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={busy || !!problem} onClick={() => save(false)}>
+        <Button type="button" variant="outline" size="sm" disabled={busy || !!problem} onClick={() => save("stl")}>
           Lid STL
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={busy || !!problem} onClick={() => save("3mf")}>
+          Lid 3MF
         </Button>
       </div>
       {(problem || failure) && (

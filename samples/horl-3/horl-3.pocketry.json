@@ -2711,19 +2711,21 @@
       "fullDepth": false,
       "openingChamferMm": 0.4,
       "floorChamferMm": 0.4,
-      "edgeWidthMm": 3,
+      "edgeWidthMm": 2,
       "lid": {
-        "headroomMm": 29,
+        "headroomMm": 27.5,
         "clearanceMm": 0.45,
         "contactRibs": true,
-        "ribInterferenceMm": 0.025,
+        "ribInterferenceMm": 0,
         "engraving": {
           "artwork": {
             "ref": "art-1"
           },
           "widthMm": 18
-        }
-      }
+        },
+        "bandOnLid": true
+      },
+      "edgeRiseMm": 1.5
     },
     "bottomFilletRadiusMm": 0,
     "compartments": {
@@ -3296,7 +3298,7 @@
     "colorSubBinLabelFrontEdges": false,
     "pocketFloorThicknessMm": 0.6,
     "stackingRimThicknessMm": 1,
-    "borderWidthMm": 3
+    "borderWidthMm": 2
   },
   "intentionalOverlaps": [
     [

@@ -160,7 +160,7 @@ it("checks seated height, reuses a project logo on the lid and supports undo", a
   } finally { unmount(); }
 });
 
-it("defaults new flush channels to the tested chamfers and lets each edge go square independently", async () => {
+it("adjusts the rim and channel independently and moves the color band between parts", async () => {
   vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(recessedExample());
   const { container, unmount } = renderPage({ experimental: true });
   try {
@@ -168,8 +168,8 @@ it("defaults new flush channels to the tested chamfers and lets each edge go squ
     openSettingsSection(container, "construction");
     const current = () => vi.mocked(useBinGeometry).mock.lastCall![0].recessedBorder!;
     const click = (s: string) => act(() => container.querySelector<HTMLButtonElement>(s)!.click());
-    click('[aria-label="Flush edge band"]');
-    expect(current()).toMatchObject({ openingChamferMm: 0.4, floorChamferMm: 0.4 });
+    click('[aria-label="Edge band"]');
+    expect(current()).toMatchObject({ edgeWidthMm: 2, edgeRiseMm: 1.5, openingChamferMm: 0.4, floorChamferMm: 0.4 });
     const edit = (field: string, value: string) => act(() => {
       const el = container.querySelector<HTMLInputElement>(`[aria-label="${field} in millimeters"]`)!;
       el.focus();
@@ -182,7 +182,20 @@ it("defaults new flush channels to the tested chamfers and lets each edge go squ
     edit("Floor chamfer", "0.3");
     expect(current()).toMatchObject({ openingChamferMm: 0, floorChamferMm: 0.3 });
     click('[aria-label="Inset lid"]');
-    expect(current().lid?.contactRibs).toBe(true);
+    expect(current().lid).toMatchObject({ contactRibs: true, bandOnLid: true, ribInterferenceMm: 0 });
+    edit("Rim width", "2.25");
+    edit("Channel width", "5.5");
+    expect(current()).toMatchObject({ edgeWidthMm: 2.25, edgeRiseMm: 1.5, widthMm: 5.5 });
+    edit("Rim rise", "0");
+    expect(current().edgeRiseMm).toBe(0);
+    click('[aria-label="Base color band"]');
+    expect(current().lid?.bandOnLid).toBe(false);
+    click('[aria-label="Off color band"]');
+    expect(container.querySelector('[aria-label="Off color band"]')?.getAttribute("aria-checked")).toBe("true");
+    clickBinHistory(container, "undo");
+    expect(container.querySelector('[aria-label="Base color band"]')?.getAttribute("aria-checked")).toBe("true");
+    click('[aria-label="Lid color band"]');
+    expect(current().lid?.bandOnLid).toBe(true);
     edit("Interference per rib", "0.025");
     expect(current().lid?.ribInterferenceMm).toBe(0.025);
     click("#lid-contact-ribs");

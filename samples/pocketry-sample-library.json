@@ -11631,7 +11631,7 @@
     {
       "id": "pocketry-sample-horl-3",
       "name": "HORL 3 sharpener organizer · V2",
-      "updatedAt": "2027-01-01T14:48:20.642Z",
+      "updatedAt": "2027-01-02T18:45:42.343Z",
       "doc": {
         "schemaVersion": 74,
         "shapes": [
@@ -14345,19 +14345,21 @@
             "fullDepth": false,
             "openingChamferMm": 0.4,
             "floorChamferMm": 0.4,
-            "edgeWidthMm": 3,
+            "edgeWidthMm": 2,
             "lid": {
-              "headroomMm": 29,
+              "headroomMm": 27.5,
               "clearanceMm": 0.45,
               "contactRibs": true,
-              "ribInterferenceMm": 0.025,
+              "ribInterferenceMm": 0,
               "engraving": {
                 "artwork": {
                   "ref": "art-1"
                 },
                 "widthMm": 18
-              }
-            }
+              },
+              "bandOnLid": true
+            },
+            "edgeRiseMm": 1.5
           },
           "bottomFilletRadiusMm": 0,
           "compartments": {
@@ -14930,7 +14932,7 @@
           "colorSubBinLabelFrontEdges": false,
           "pocketFloorThicknessMm": 0.6,
           "stackingRimThicknessMm": 1,
-          "borderWidthMm": 3
+          "borderWidthMm": 2
         },
         "intentionalOverlaps": [
           [

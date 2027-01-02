@@ -85,7 +85,7 @@ it("preserves square legacy channels and checks width, depth and seating before 
   const doc = recessedExample();
   const border = { ...doc.spec.recessedBorder!, edgeWidthMm: 3, depthMm: 5 };
   const spec = { ...doc.spec, lip: "none" as const, recessedBorder: border };
-  expect(recessedBorder(spec)).toMatchObject({ opening: 0, floor: 0 });
+  expect(recessedBorder(spec)).toMatchObject({ opening: 0, floor: 0, rise: 0, bandOnLid: false });
   border.openingChamferMm = 0.4;
   border.floorChamferMm = 0.4;
   border.lid = newInsetLid(spec);
@@ -104,4 +104,21 @@ it("preserves square legacy channels and checks width, depth and seating before 
   expect(insetLidError(spec)).toMatch(/plain lid clearance/);
   border.floorChamferMm = 0;
   expect(insetLidError(spec)).toBeNull();
+});
+
+it("keeps the deck and matched pockets fixed when changing rim and channel dimensions", () => {
+  const doc = recessedExample();
+  let bin = binReducer(INITIAL_BIN_STATE, { type: "HYDRATE", ...doc });
+  const original = bin.cutouts.map(c => c.depth);
+  for (const [edgeWidthMm, widthMm, edgeRiseMm] of [[2, 5, 1.5], [2.25, 5.5, 0], [2, 6, 2]]) {
+    const band = { ...doc.spec.recessedBorder!, edgeWidthMm, widthMm, edgeRiseMm,
+      lid: { headroomMm: 27.5, clearanceMm: 0.45, contactRibs: true, bandOnLid: true } };
+    bin = binReducer(bin, { type: "PATCH_SPEC", patch: { lip: "none", recessedBorder: band } });
+    expect(bin.cutouts.map(c => c.depth)).toEqual(original);
+    const saved = parseProjectDoc(serializeProjectFile({ ...doc, spec: bin.spec }))!;
+    expect(recessedBorder(saved.spec)).toMatchObject({
+      edge: edgeWidthMm, width: widthMm, rise: edgeRiseMm, bandOnLid: true, channelDepth: 8 + edgeRiseMm, depth: 8,
+    });
+    expect(recessedBorder({ ...saved.spec, fillHeightPercent: 80 })).toMatchObject({ rise: 0, bandOnLid: false });
+  }
 });

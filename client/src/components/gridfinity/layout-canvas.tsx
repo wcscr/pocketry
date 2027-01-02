@@ -1710,7 +1710,7 @@ function LayoutStage({ hiddenWarnings, emptyActions, onEditPocket, onSelectSurfa
   const topFootprint = useMemo(() => spec.wallSlant && spec.wallSlant.angleDeg !== 0
     ? wallSlantOutlineMm(spec, outerFootprint, wallSlantHeightMm(spec))
     : null, [outerFootprint, spec.wallSlant, topOffset.x, topOffset.y]);
-  const edgeInset = border?.flush ? border.edge : 0;
+  const edgeInset = border?.hasBand ? border.edge : 0;
   const interiorFootprint = useMemo(() => {
     const w = widthMm - 2 * edgeInset, l = lengthMm - 2 * edgeInset;
     if (!edgeInset || w <= 0 || l <= 0) return footprintInteriorRingMm(spec);

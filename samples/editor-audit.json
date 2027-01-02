@@ -5,12 +5,12 @@
   "designs": [
     {
       "path": "horl-3/horl-3.pocketry.json",
-      "sha256": "6696bcb369fea0e56832cb680a698d7a6528fad9338ece6cbbc91970ed659a00",
-      "controls": "half, flat base, solid, flush edge band, recessed border, opening and floor chamfers, adjustable rib interference, lid engraving, stepped discs, pocket-floor engraving, SVG logos, raised Helvetiker, intentional overlaps",
+      "sha256": "45267277e7788ae5b37656d3c2d079706dce7d124bf83024f8347a1418f69914",
+      "controls": "half, flat base, solid, adjustable rim width and rise, lid color band, recessed border, opening and floor chamfers, adjustable rib interference, lid engraving, stepped discs, pocket-floor engraving, SVG logos, raised Helvetiker, intentional overlaps",
       "stlMm": [
         293.5,
         104.5,
-        39
+        40
       ],
       "status": "unverified",
       "check": "horl-3-v2",

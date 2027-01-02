@@ -76,13 +76,16 @@ describe("bin preview worker lifecycle", () => {
     await React.act(async () => root.render(<Probe args={[input, PREVIEW_QUALITY, layout]} />));
     await tick();
     expect((worker().calls[0].payload as BuildBinRequest).previewInsetLid).toBe(true);
-    await reply(() => worker().finish(0, { ...resultFor(1), lidMesh: resultFor(2).mesh }));
+    await reply(() => worker().finish(0, { ...resultFor(1), lidMesh: resultFor(2).mesh, lidBandMesh: resultFor(3).mesh }));
     const dispose = vi.spyOn(state.lidGeometry!, "dispose");
+    const disposeBand = vi.spyOn(state.lidBandGeometry!, "dispose");
     await render(3);
     await tick();
     await reply(() => worker().finish(1));
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(state.lidGeometry).toBeNull();
+    expect(disposeBand).toHaveBeenCalledTimes(1);
+    expect(state.lidBandGeometry).toBeNull();
   });
 
   it("keeps portable sources in the editor but out of preview keys and all geometry requests", async () => {

@@ -185,7 +185,7 @@
     "compartmentGuide": true
   },
   "horl-3": {
-    "description": "Physical print testing is pending for the full-size V2 bin and lid. A thin champagne band shows below the closed charcoal lid. The two-color 3MF contains the bin. Download the optional lid separately or edit it in Pocketry.",
+    "description": "Physical print testing is pending for the full-size V2 bin and lid. A 1 mm gold band runs around the lower edge of the lid. Download the optional lid separately as a two-color 3MF or a single-color STL.",
     "tools": [
       "HORL 3 roller",
       "Magnetic angle guide",
@@ -195,10 +195,10 @@
     "features": [
       "The roller rests on its side with both discs attached. Reliefs clear its rubber rings and the guide’s feet.",
       "Stepped slots support the Fine and Extra Fine discs with the grinding faces toward the guide.",
-      "A 3 mm outer band surrounds a 5 × 5 mm channel with 0.4 mm chamfers at the opening and floor.",
+      "The 2 mm charcoal rim rises 1.5 mm above the storage surface. The channel is 5 mm wide and 6.5 mm deep from the rim, with 0.4 mm chamfers.",
       "In 3D, switch between Off, On and Lifted to see how the lid seats. Enable experimental features in App settings to edit the lid, border and artwork.",
-      "Print the fit strip first. The full lid has eight tapered ribs with 0.025 mm interference per tip. Check that your tools fit within the 29 mm of headroom above the rim.",
-      "Print the lid with the recessed Pocketry emblem facing the bed.",
+      "Print the fit strip first. The full lid has eight tapered ribs with zero nominal interference. Check that your tools fit within the 27.5 mm of headroom above the rim.",
+      "Print the lid with the recessed Pocketry emblem facing the bed. To move the band to the base or turn it off, edit Color band under Inset lid and re-export both parts.",
       "Allow at least 293.5 × 104.5 mm of usable bed space plus room for slicer additions."
     ],
     "keywords": [
@@ -217,7 +217,7 @@
     "preview": "preview.webp",
     "unprintedRender": true,
     "detailPhotos": [
-      { "file": "lid-on.webp", "caption": "Closed lid with a recessed Pocketry emblem and 1 mm champagne reveal" },
+      { "file": "lid-on.webp", "caption": "Closed lid with a recessed Pocketry emblem and 1 mm gold reveal" },
       { "file": "lid-lifted.webp", "caption": "Lifted lid with the tapered guide above the channel" }
     ]
   },

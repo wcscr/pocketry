@@ -700,7 +700,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     stackingRimGeometry,
     raisedTopGeometry, recessFloorGeometry,
     labelBackgroundGeometry,
-    lidGeometry, lidPreviewError,
+    lidGeometry, lidBandGeometry, lidPreviewError,
     installedSnapLabelGeometry,
     installedSnapLabelTextGeometry,
     hasPocketFloor,
@@ -766,13 +766,13 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
 
   // Preview state belongs to the visit. Switching positions never rebuilds
   // the model, mutates the project or adds anything to an export.
-  const hasLid = !!spec.recessedBorder?.lid && !!recessedBorder(spec)?.flush;
+  const hasLid = !!spec.recessedBorder?.lid && !!recessedBorder(spec)?.hasBand;
   const lidAvailable = hasLid && !!lidGeometry && viewMode === "3d";
   useEffect(() => { setLidView("off"); }, [activityVisit, hasLid, viewMode]);
   const shownLid = lidAvailable && lidView !== "off" ? lidGeometry : null;
   // Lift the entire guide clear of the rim, including deep channels.
   const lidLift = lidView === "lifted" && shownLid
-    ? (recessedBorder(builtSpec ?? committedSpec)?.depth ?? 0) + 30 : 0;
+    ? (recessedBorder(builtSpec ?? committedSpec)?.channelDepth ?? 0) + 30 : 0;
 
   // Keep the camera matched to the mesh that is actually on screen. If the
   // requested dimensions change, the old mesh and framing stay untouched
@@ -1785,6 +1785,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
             <BinViewport
               geometry={geometry}
               lidGeometry={shownLid}
+              lidBandGeometry={lidBandGeometry}
               lidLiftMm={lidLift}
               onUncover={() => setLidView("off")}
               showPocketOutlines={!section || !hideInspectionPocketOutline}

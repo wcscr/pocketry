@@ -199,10 +199,12 @@ export function HelpDialog({ open, onOpenChange, onFeedbackClick }: HelpDialogPr
               <strong> Materials &amp; Colors</strong>.
             </p>
             <p className="mt-1 text-muted-foreground">
-              For an <strong>Inset lid</strong>, turn on <strong>Flush edge band</strong> in a rectangular solid bin.
-              New flush channels have 0.4 mm opening and floor chamfers. Set either to zero for square edges.
+              For an <strong>Inset lid</strong>, turn on <strong>Edge band</strong> in a rectangular solid bin.
+              Adjust rim width, rim rise and channel width independently. Set rise to zero for a flush rim.
+              New channels have 0.4 mm opening and floor chamfers. Set either to zero for square edges.
               Measure the tallest seated object above the rim and allow extra room inside the lid. Check side clearance
               separately. Turn on <strong>Contact ribs</strong> to seat the lid flush on the rim with a snug guide.
+              Choose the color band on the base, on the lid or off. Use Lid 3MF to preserve the reveal.
               Reuse a project logo or import an SVG to engrave the outside.
               In 3D, choose <strong>On</strong> to close the lid, <strong>Lifted</strong> to see the guide,
               or <strong>Off</strong> to edit the open bin. Use <strong>Section</strong> to inspect the fit.

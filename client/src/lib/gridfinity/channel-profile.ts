@@ -6,7 +6,7 @@ import type { CrossSection } from "manifold-3d";
 import type { Kernel } from "@/lib/manifold/kernel";
 import type { recessedBorder } from "@shared/gridfinity/recessed-border";
 
-/** A rectangular flush channel has two independently eased ends. Build both
+/** A rectangular channel has two independently eased ends. Build both
  * profiles from the same straight sections used for the bin and material masks.
  * At the floor the opening contracts and the island expands, at the rim the
  * directions reverse. Extruding from the straight section keeps seams exact. */
@@ -33,7 +33,7 @@ export function channelProfile(
       1 + 2 * spread / (max[0] - min[0]), 1 + 2 * spread / (max[1] - min[1]),
     ]));
     const start = floorZ + border.floor;
-    const straight = border.depth - border.floor - border.opening;
+    const straight = (side > 0 ? border.channelDepth : border.depth) - border.floor - border.opening;
     const pieces = [arena.track(arena.track(section.extrude(straight + (border.opening ? 0 : overrun))).translate([0, 0, start]))];
     if (border.floor) {
       const down = arena.track(taper(border.floor, -side * border.floor).mirror([0, 0, 1]));

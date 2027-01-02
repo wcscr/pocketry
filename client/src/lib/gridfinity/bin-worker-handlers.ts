@@ -1,6 +1,6 @@
 import { binHeightMm } from "@shared/gridfinity/standard";
 import { LID_ROOF_MM, recessedBorder } from "@shared/gridfinity/recessed-border";
-import { buildInsetLid } from "./inset-lid";
+import { buildLidParts } from "./lid-materials";
 import { SNAP_LABEL_PART_ISSUE_CODE } from "@shared/gridfinity/snap-label";
 import { binMaterialsSchema } from "@shared/gridfinity/materials";
 import { hasCompartments } from "@shared/gridfinity/compartments";
@@ -278,15 +278,20 @@ export function createBinWorkerHandlers(
       // The STL is printed roof down. Flip it into the bin frame before
       // sectioning so a Y cut and the engraved artwork both face correctly.
       const lid = spec.recessedBorder?.lid;
-      const cover: Pick<BuildBinResult, "lidMesh" | "lidPreviewError"> = {};
-      if (payload.previewInsetLid && !payload.exportTopology && lid && recessedBorder(spec)?.flush) {
+      const cover: Pick<BuildBinResult, "lidMesh" | "lidBandMesh" | "lidPreviewError"> = {};
+      const border = recessedBorder(spec);
+      if (payload.previewInsetLid && !payload.exportTopology && lid && border?.hasBand) {
         try {
-          const inverted = arena.track(buildInsetLid(kernel, spec).rotate([180, 0, 0]));
-          const roofZ = binHeightMm(spec.heightUnits) + lid.headroomMm + LID_ROOF_MM;
-          const seated = displayedPart(arena.track(inverted.translate([0, 0, roofZ])));
-          // Keep the lid's printable topology across narrow engraving and
-          // rib seams. The viewport shades these faces directly, like text.
-          if (!seated.isEmpty()) cover.lidMesh = extractPrintableMeshData(kernel, seated);
+          const { body, band } = buildLidParts(kernel, spec, rimMaterialThicknessMm);
+          const roofZ = binHeightMm(spec.heightUnits) + border.rise + lid.headroomMm + LID_ROOF_MM;
+          const seat = (part: typeof body) => {
+            const inverted = arena.track(part.rotate([180, 0, 0]));
+            const seated = displayedPart(arena.track(inverted.translate([0, 0, roofZ])));
+            return seated.isEmpty() ? undefined : extractPrintableMeshData(kernel, seated);
+          };
+          const lidMesh = seat(body);
+          const lidBandMesh = band ? seat(band) : undefined;
+          Object.assign(cover, { lidMesh, lidBandMesh });
         } catch (cause) {
           // Invalid lid settings must never prevent inspecting the bin itself.
           cover.lidPreviewError = cause instanceof Error ? cause.message : "Could not preview the inset lid.";
@@ -334,7 +339,7 @@ export function createBinWorkerHandlers(
         validationIssues,
       };
       const transfer: Transferable[] = [mesh.positions.buffer, mesh.indices.buffer];
-      for (const extra of [value.bodyMesh, value.lidMesh, value.installedSnapLabelMesh, value.installedSnapLabelTextMesh,
+      for (const extra of [value.bodyMesh, value.lidMesh, value.lidBandMesh, value.installedSnapLabelMesh, value.installedSnapLabelTextMesh,
         ...(value.textMeshes?.map(part => part.mesh) ?? []),
         ...(value.snapLabelMeshes?.flatMap(part => [part.mesh, part.textMesh]) ?? [])]) {
         if (extra) {

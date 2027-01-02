@@ -45,8 +45,9 @@ empty organizer at the intended height and intersected the channel floor
 when lowered another 0.1 mm.
 
 The 1.52.0 revision uses a rim-seated lid with eight tapered ribs and
-0.025 mm interference per tip. The 18 mm fit strip and full lid are
-separate STL exports from the same editable project. The gallery shows
+zero nominal interference. The 2 mm rim rises 1.5 mm above the deck.
+The 18 mm fit strip and full lid are separate STL exports from the same
+editable project. The lid 3MF carries the 1 mm gold reveal. The gallery shows
 renders. Physical print testing of the full-size bin and lid is pending.
 
 The inventory marks this candidate unverified pending a public editor

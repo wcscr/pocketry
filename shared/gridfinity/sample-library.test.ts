@@ -78,9 +78,9 @@ it("ships the editable HORL 3 flat bin with its artwork sources and separate lid
   const sample = manifest.samples.find(entry => entry.directory === "horl-3")!;
   const doc = parseProjectDoc(JSON.parse(readSample("horl-3/" + sample.project.file)))!;
   expect(doc.spec).toMatchObject({ gridX: 14, gridY: 5, gridPitch: "half", flatBottom: true, lip: "none",
-    recessedBorder: { enabled: true, edgeWidthMm: 3, widthMm: 5, depthMm: 5, openingChamferMm: 0.4, floorChamferMm: 0.4,
-      lid: { headroomMm: 29, contactRibs: true, ribInterferenceMm: 0.025, engraving: { widthMm: 18, artwork: { name: "Pocketry-P" } } } } });
-  expect(doc.materials).toMatchObject({ stackingRimThicknessMm: 1, borderWidthMm: 3,
+    recessedBorder: { enabled: true, edgeWidthMm: 2, edgeRiseMm: 1.5, widthMm: 5, depthMm: 5, openingChamferMm: 0.4, floorChamferMm: 0.4,
+      lid: { headroomMm: 27.5, contactRibs: true, ribInterferenceMm: 0, bandOnLid: true, engraving: { widthMm: 18, artwork: { name: "Pocketry-P" } } } } });
+  expect(doc.materials).toMatchObject({ colorStackingRim: true, stackingRimThicknessMm: 1, borderWidthMm: 2,
     binColor: "#58585A", raisedTopColor: "#C3B38D", stackingRimColor: "#C3B38D" });
   expect(doc.spec.textColor).toBe(doc.materials!.binColor);
   expect(doc.cutouts).toHaveLength(15);
@@ -89,7 +89,7 @@ it("ships the editable HORL 3 flat bin with its artwork sources and separate lid
   expect(doc.spec.surfaceTexts.every(label => typeof label.font === "string")).toBe(true);
   expect(sample.artwork).toHaveLength(2);
   expect(sample.license).toBe("CC-BY-SA-4.0");
-  for (const asset of [sample.model, sample.lid!, sample.lidFitStrip!, ...sample.previews!, ...sample.artwork!]) {
+  for (const asset of [sample.model, sample.lid!, sample.lidThreeMf!, sample.lidFitStrip!, ...sample.previews!, ...sample.artwork!]) {
     const bytes = readFileSync(new URL(`../../samples/horl-3/${asset.file}`, import.meta.url));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(asset.sha256);
   }

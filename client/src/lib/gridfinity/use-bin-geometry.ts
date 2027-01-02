@@ -69,6 +69,7 @@ export interface BinGeometryState {
   raisedTopGeometry: BufferGeometry | null;
   recessFloorGeometry: BufferGeometry | null;
   lidGeometry: BufferGeometry | null;
+  lidBandGeometry?: BufferGeometry | null;
   lidPreviewError?: string;
   installedSnapLabelGeometry: BufferGeometry | null;
   installedSnapLabelTextGeometry: BufferGeometry | null;
@@ -181,7 +182,9 @@ export function useBinGeometry(
   const [recessFloorGeometry, setRecessFloor] = useState<BufferGeometry | null>(null);
   const labelBackgroundGeometryRef = useRef<BufferGeometry | null>(null);
   const lidRef = useRef<BufferGeometry | null>(null);
+  const lidBandRef = useRef<BufferGeometry | null>(null);
   const [lidGeometry, setLidGeometry] = useState<BufferGeometry | null>(null);
+  const [lidBandGeometry, setLidBandGeometry] = useState<BufferGeometry | null>(null);
   const [lidPreviewError, setLidPreviewError] = useState<string>();
   const installedSnapLabelGeometryRef = useRef<BufferGeometry | null>(null);
   const installedSnapLabelTextGeometryRef = useRef<BufferGeometry | null>(null);
@@ -362,6 +365,7 @@ export function useBinGeometry(
       const nextLabelBackground = result.materialMeshes?.labelBackground
         ? toBufferGeometry(result.materialMeshes.labelBackground) : null;
       const nextLid = result.lidMesh ? toBufferGeometry(result.lidMesh) : null;
+      const nextLidBand = result.lidBandMesh ? toBufferGeometry(result.lidBandMesh) : null;
       const nextInstalledSnapLabels = result.installedSnapLabelMesh ? toBufferGeometry(result.installedSnapLabelMesh) : null;
       const nextInstalledSnapLabelText = result.installedSnapLabelTextMesh ? toBufferGeometry(result.installedSnapLabelTextMesh) : null;
       const nextTexts = (result.textMeshes ?? []).map(part => ({ label: part.label, geometry: toBufferGeometry(part.mesh) }));
@@ -372,6 +376,7 @@ export function useBinGeometry(
       recessFloorRef.current?.dispose();
       labelBackgroundGeometryRef.current?.dispose();
       lidRef.current?.dispose();
+      lidBandRef.current?.dispose();
       installedSnapLabelGeometryRef.current?.dispose();
       installedSnapLabelTextGeometryRef.current?.dispose();
       textGeometryRef.current.forEach(part => part.dispose());
@@ -385,7 +390,9 @@ export function useBinGeometry(
       setRecessFloor(recessFloorRef.current);
       labelBackgroundGeometryRef.current = nextLabelBackground;
       lidRef.current = nextLid;
+      lidBandRef.current = nextLidBand;
       setLidGeometry(nextLid);
+      setLidBandGeometry(nextLidBand);
       setLidPreviewError(result.lidPreviewError);
       installedSnapLabelGeometryRef.current = nextInstalledSnapLabels;
       installedSnapLabelTextGeometryRef.current = nextInstalledSnapLabelText;
@@ -429,6 +436,7 @@ export function useBinGeometry(
       recessFloorRef.current?.dispose();
       labelBackgroundGeometryRef.current?.dispose();
       lidRef.current?.dispose();
+      lidBandRef.current?.dispose();
       installedSnapLabelGeometryRef.current?.dispose();
       installedSnapLabelTextGeometryRef.current?.dispose();
       textGeometryRef.current.forEach(part => part.dispose());
@@ -439,6 +447,7 @@ export function useBinGeometry(
       recessFloorRef.current = null;
       labelBackgroundGeometryRef.current = null;
       lidRef.current = null;
+      lidBandRef.current = null;
       installedSnapLabelGeometryRef.current = null;
       installedSnapLabelTextGeometryRef.current = null;
       textGeometryRef.current = [];
@@ -449,6 +458,7 @@ export function useBinGeometry(
       setRecessFloor(null);
       setLabelBackgroundGeometry(null);
       setLidGeometry(null);
+      setLidBandGeometry(null);
       setLidPreviewError(undefined);
       setInstalledSnapLabelGeometry(null);
       setInstalledSnapLabelTextGeometry(null);
@@ -578,6 +588,7 @@ export function useBinGeometry(
       recessFloorRef.current?.dispose();
       labelBackgroundGeometryRef.current?.dispose();
       lidRef.current?.dispose();
+      lidBandRef.current?.dispose();
       installedSnapLabelGeometryRef.current?.dispose();
       installedSnapLabelTextGeometryRef.current?.dispose();
       stackingRimGeometryRef.current = null;
@@ -585,6 +596,7 @@ export function useBinGeometry(
       recessFloorRef.current = null;
       labelBackgroundGeometryRef.current = null;
       lidRef.current = null;
+      lidBandRef.current = null;
       installedSnapLabelGeometryRef.current = null;
       installedSnapLabelTextGeometryRef.current = null;
       textGeometryRef.current.forEach(part => part.dispose());
@@ -705,6 +717,7 @@ export function useBinGeometry(
     raisedTopGeometry,
     recessFloorGeometry,
     lidGeometry,
+    lidBandGeometry,
     lidPreviewError,
     installedSnapLabelGeometry,
     installedSnapLabelTextGeometry,

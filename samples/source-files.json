@@ -1089,33 +1089,33 @@
       "license": "CC-BY-SA-4.0",
       "lid": {
         "file": "horl-3-lid.stl",
-        "sha256": "c6958f056ae99a3d300008f4bf436c05a592a7f6425b2150794c317b49883b88"
+        "sha256": "cd99c518a44e50b1c7cb42f0e27cb6aa364ad8a6511db72b91cce09c1b3ca1e6"
       },
       "lidFitStrip": {
         "file": "horl-3-lid-fit-strip.stl",
-        "sha256": "4af773cde9a64e63eb5b732323711104c17f382a4204e31cb63d95e5d3a99a15"
+        "sha256": "856bf1291ef26690d590382c1bce6a6ebd40ee482b0f344373ed52db87903420"
       },
       "model": {
         "file": "horl-3.3mf",
-        "sha256": "ff27a3a0ce085c1adbd671d772ab8037c8f140dac108b75481999a347b0322f6"
+        "sha256": "d3eb3c32ed7437e3cefd959e9fb2f84f16d5d99f1ab1b7ee7547baf24b8c3311"
       },
       "project": {
         "file": "horl-3.pocketry.json",
-        "sha256": "6696bcb369fea0e56832cb680a698d7a6528fad9338ece6cbbc91970ed659a00"
+        "sha256": "45267277e7788ae5b37656d3c2d079706dce7d124bf83024f8347a1418f69914"
       },
       "photos": [],
       "previews": [
         {
           "file": "preview.webp",
-          "sha256": "6e3d7f8978093861846372abbc4ef5ff924304952f547ce99f940fd0d431af09"
+          "sha256": "670c23e54550a09c35723cec6d2d24aaf9d536819ec00bc858cfc81f7190b262"
         },
         {
           "file": "lid-on.webp",
-          "sha256": "602826ec0cc88b50c89f178f6e2b36bd1e3edbe16272e39c3e5ec1a32cf796a7"
+          "sha256": "21807407330eb169ab524a596d3f8d10cd13247305e128db053516fe6c060710"
         },
         {
           "file": "lid-lifted.webp",
-          "sha256": "3e521ae3f051a342cd7e09a5c91fc333a3b7c40f7b4ee58bedfe4d90a0613386"
+          "sha256": "15918e97a05b13dc9775dababcb971cdcac2672b76040e01e1853e9775521621"
         }
       ],
       "artwork": [
@@ -1128,7 +1128,11 @@
           "sha256": "5b9986048be776328625f46bc581f2e4418c651749b16a1ed4f0f98e99799645"
         }
       ],
-      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base and flush band. The bin 3MF, lid STL and fit strip STL are Pocketry 1.52.0 exports of the included project. The renders show the bin and lid models. The 1U tests used 0 and 0.05 mm interference per rib. Physical print testing is pending for the full-size V2 bin and lid at 0.025 mm per rib."
+      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base, raised rim and a lid with a gold reveal. The bin and lid 3MFs and the lid and fit strip STLs are Pocketry 1.52.0 exports of the included project. The renders show the bin and lid models. Physical print testing is pending for the full-size V2 bin and lid with zero nominal interference.",
+      "lidThreeMf": {
+        "file": "horl-3-lid.3mf",
+        "sha256": "b23d269fde89c54ead074941cfb79413be29bf022218d8d41dec5acb1e0361dd"
+      }
     },
     {
       "directory": "horl-3-v1",
@@ -1187,6 +1191,6 @@
     "file": "pocketry-sample-library.json",
     "projectCount": 24,
     "description": "All 24 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "92476340fed8781d7270e771592424eaf6bd33bd5217249d8963cc849ba98d6c"
+    "sha256": "d7b2380121ea3b878497c9ccc4f1f4d04e63124633f1d9d592d633ac9120cb60"
   }
 }

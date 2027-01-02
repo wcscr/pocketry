@@ -73,6 +73,7 @@ export interface BinViewportProps {
   geometry: BufferGeometry | null;
   /** Same coordinates as the bin. Optional lift is a display-only translation. */
   lidGeometry?: BufferGeometry | null;
+  lidBandGeometry?: BufferGeometry | null;
   lidLiftMm?: number;
   onUncover?: () => void;
   pocketEditor?: PocketEditor;
@@ -338,7 +339,7 @@ export function CameraFit({ size, fitRequest, projectVisit }: {
 
 export function BinViewport({
   geometry,
-  lidGeometry, lidLiftMm = 0, onUncover,
+  lidGeometry, lidBandGeometry, lidLiftMm = 0, onUncover,
   pocketEditor,
   showPocketOutlines = true,
   pocketFloorGeometry = null,
@@ -550,6 +551,11 @@ export function BinViewport({
             <meshStandardMaterial color={binColor} roughness={0.55} metalness={0.05} />
           </mesh>
         ) : null}
+        {lidGeometry && lidBandGeometry && (
+          <mesh name="Lid reveal" geometry={lidBandGeometry} position={[0, 0, lidLiftMm]}>
+            <meshStandardMaterial flatShading color={showStackingRimColor ? stackingRimColor : binColor} roughness={0.55} metalness={0.05} />
+          </mesh>
+        )}
         {lidGeometry && (
           <mesh name="Inset lid" geometry={lidGeometry} position={[0, 0, lidLiftMm]}>
             <meshStandardMaterial flatShading color={binColor} roughness={0.55} metalness={0.05} />
@@ -725,7 +731,7 @@ export function BinViewport({
       ) : null}
 
       {(hasPocketFloor && showPocketFloorColor) ||
-      (hasStackingRim && showStackingRimColor) || raisedTopGeometry || recessFloorGeometry || labelBackgroundGeometry || textGeometries.length > 0 ? (
+      ((hasStackingRim || (covered && lidBandGeometry)) && showStackingRimColor) || raisedTopGeometry || recessFloorGeometry || labelBackgroundGeometry || textGeometries.length > 0 ? (
         <div
           className="absolute bottom-3 left-3 flex max-h-24 max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 overflow-auto rounded-xl border bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur"
           data-testid="material-color-legend"
@@ -758,19 +764,19 @@ export function BinViewport({
               {floorColorLabel}
             </button>
           ) : null}
-          {hasStackingRim && showStackingRimColor ? (
+          {(hasStackingRim || (covered && lidBandGeometry)) && showStackingRimColor ? (
             <button
               type="button"
               className="-m-1 flex items-center gap-1.5 rounded-full p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => onEditColor("stacking-rim")}
-              title="Edit rim top color"
+              title={covered && lidBandGeometry ? "Edit lid reveal color" : "Edit rim top color"}
             >
               <span
                 className="h-2.5 w-2.5 rounded-sm border border-black/10"
                 style={{ backgroundColor: stackingRimColor }}
                 aria-hidden="true"
               />
-              Rim top
+              {covered && lidBandGeometry ? "Lid reveal" : "Rim top"}
             </button>
           ) : null}
           {([

@@ -20,7 +20,7 @@ export function raisedSection(kernel: Kernel, spec: BinSpec, segments: number): 
   if (error || !border) throw new Error(error ?? "Enable the recessed border.");
   // Beyond the corner radius the offset becomes a rectangle. Build it to
   // exact size for the tapered guide instead of offsetting tessellated arcs.
-  if ((border.opening || border.floor) && border.inset >= BASE_TOP_RADIUS) {
+  if ((border.rise || border.opening || border.floor) && border.inset >= BASE_TOP_RADIUS) {
     return kernel.arena.track(kernel.CrossSection.square([
       binWidthMm(spec) - 2 * border.inset, binLengthMm(spec) - 2 * border.inset,
     ], true));

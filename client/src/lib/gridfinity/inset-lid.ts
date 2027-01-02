@@ -20,7 +20,7 @@ export function buildInsetLid(kernel: Kernel, spec: BinSpec, strip = false) {
   const error = insetLidError(spec);
   if (error) throw new Error(error);
   const { arena, CrossSection, Manifold } = kernel;
-  const { edge, depth } = recessedBorder(spec)!;
+  const { edge, channelDepth: depth, floor } = recessedBorder(spec)!;
   const { headroomMm, clearanceMm } = spec.recessedBorder!.lid!;
   const w = binWidthMm(spec),
     l = binLengthMm(spec);
@@ -57,16 +57,23 @@ export function buildInsetLid(kernel: Kernel, spec: BinSpec, strip = false) {
     const guide = edge + clearanceMm;
     // The bin wall's inside corners keep the full 3.75 mm radius. Offset from
     // that actual opening, including around the corners.
-    const skirt = arena.track(
-      section(guide, BASE_TOP_RADIUS - clearanceMm).subtract(
-        section(guide + LID_SKIRT_MM, BASE_TOP_RADIUS - clearanceMm - LID_SKIRT_MM),
-      ),
-    );
+    const outside = section(guide, BASE_TOP_RADIUS - clearanceMm);
+    const inside = section(guide + LID_SKIRT_MM, BASE_TOP_RADIUS - clearanceMm - LID_SKIRT_MM);
+    const skirt = arena.track(outside.subtract(inside));
     const wall = (ring: typeof outer, height: number) =>
       arena.track(arena.track(ring.extrude(height)).translate([0, 0, LID_ROOF_MM]));
-    solid = arena.track(
-      Manifold.union([roof, wall(shell, headroomMm - LID_REVEAL_MM), wall(skirt, headroomMm + depth)]),
-    );
+    const straight = headroomMm + depth - floor;
+    const parts = [roof, wall(shell, headroomMm - LID_REVEAL_MM), wall(skirt, straight)];
+    if (floor) {
+      // The channel chamfer contracts along both axes at the corners. Ease
+      // the outside of the skirt there while keeping a flat seating face.
+      const taper = arena.track(outside.extrude(floor, 0, 0, [
+        1 - floor / (w - 2 * guide), 1 - floor / (l - 2 * guide),
+      ]));
+      const tip = arena.track(taper.subtract(arena.track(inside.extrude(floor))));
+      parts.push(arena.track(tip.translate([0, 0, LID_ROOF_MM + straight])));
+    }
+    solid = arena.track(Manifold.union(parts));
   }
   if (strip) {
     // Span the shorter axis so both opposing guides engage in a single print.

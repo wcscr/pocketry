@@ -63,9 +63,14 @@ fit tests include the channel and warn when the sheet separates into pieces.
 The finished bin retains its common base. Check seated depth and stacking
 clearance separately.
 
-On rectangular solid bins, **Flush edge band** sets full fill and removes
-the lip. **Edge width** controls the solid band outside the channel.
-New flush channels start with 0.4 mm chamfers at the opening and floor,
+On rectangular solid bins, **Edge band** sets full fill and removes
+the lip. **Rim width** defaults to 2 mm. **Rim rise** adds 1.5 mm above
+the storage surface by default. Set it to zero for a flush rim. Changing
+**Channel width** moves the edge of the storage surface independently.
+Depth and matched pockets are measured from the storage surface. The lid
+uses the full depth from the rim, including the rise. Existing projects
+without a rise stay flush.
+New channels start with 0.4 mm chamfers at the opening and floor,
 measured on each side. Adjust either from 0 to 2 mm in **Construction**.
 Zero keeps an edge square. The channel width is measured between the straight
 walls. Previous designs keep their square edges unless edited.
@@ -73,13 +78,17 @@ walls. Previous designs keep their square edges unless edited.
 In 3D, choose **On** to seat the lid or **Lifted** to see the guide above
 the channel. Use **Section** to cut through both parts together. Choose **Off**
 to edit the open bin. These views leave the saved design and exports unchanged.
+For a ribbed lid, choose **Color band → Lid** (the default), **Base** or **Off**.
+The reveal follows the border color and depth in Materials & Colors, capped at
+the lid’s inside height. Use **Lid 3MF** to preserve the shoulder stripe.
+The lid and fit strip STLs are single-color. Re-export both parts after changes.
 The plain cover rests on the channel floor. **Contact ribs** seats a solid
 shoulder on the rim with a tapered guide that stops 0.2 mm above the floor.
 The guide leaves 0.2 mm along the outer wall between ribs. At the default
 of zero interference, only the rib tips touch the wall. **Interference per rib**
 extends each tip by up to 0.1 mm for a firmer grip. The fit strip uses the same
 setting. This preset needs a channel at least 4 mm wide
-and 5 mm deep and a rim opening at least 24 mm across. Turning it off restores
+and 5 mm deep from the rim and a rim opening at least 24 mm across. Turning it off restores
 the plain cover's clearance. Test the strip for rubbing before printing the full
 lid. A longer lid can grip more firmly. Check tool height independently. Raising artwork can
 reduce clearance under a lid.

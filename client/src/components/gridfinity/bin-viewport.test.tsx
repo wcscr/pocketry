@@ -118,7 +118,7 @@ function renderViewport(
   pocketEditor?: PocketEditor,
   floorColorLabel: "Pocket floor" | "Bin floor" = "Pocket floor",
   textGeometries: BinViewportProps["textGeometries"] = [],
-  recovery: Pick<BinViewportProps, "error" | "onPositionText" | "onRetryPreview" | "lidGeometry" | "lidLiftMm" | "onUncover"> = { error: null },
+  recovery: Pick<BinViewportProps, "error" | "onPositionText" | "onRetryPreview" | "lidGeometry" | "lidBandGeometry" | "lidLiftMm" | "onUncover"> = { error: null },
   stackingRimGeometry: BufferGeometry | null = null,
   pocketFloorGeometry: BufferGeometry | null = null,
   labelBackgroundGeometry: BufferGeometry | null = null,
@@ -181,12 +181,19 @@ it("puts the fit-to-screen icon above the ruler and forwards repeated requests t
 
 it("lifts the lid in the bin color and uncovers the bin for measurements", () => {
   const lidGeometry = new BufferGeometry();
+  const lidBandGeometry = new BufferGeometry();
   const onUncover = vi.fn();
   const container = renderViewport(false, 1, false, false, [[]], vi.fn(), false, undefined,
-    "Pocket floor", [], { error: null, lidGeometry, lidLiftMm: 35, onUncover });
+    "Pocket floor", [], { error: null, lidGeometry, lidBandGeometry, lidLiftMm: 35, onUncover });
   const lid = React.Children.toArray(canvasFailure.children).find(child =>
     React.isValidElement(child) && child.type === "mesh" && child.props.geometry === lidGeometry,
   ) as React.ReactElement<{ children: React.ReactElement; position: number[] }>;
+  const reveal = React.Children.toArray(canvasFailure.children).find(child =>
+    React.isValidElement(child) && child.type === "mesh" && child.props.geometry === lidBandGeometry,
+  ) as typeof lid;
+  expect(reveal.props.position).toEqual(lid.props.position);
+  expect(reveal.props.children.props).toMatchObject({ color: "#abcdef", flatShading: true });
+  expect(container.textContent).toContain("Lid reveal");
   expect(lid.props.position).toEqual([0, 0, 35]);
   expect(lid.props.children.props).toMatchObject({ color: "#654321", flatShading: true });
   React.act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-3d-ruler"]')!.click());
