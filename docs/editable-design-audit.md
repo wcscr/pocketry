@@ -46,6 +46,8 @@ when lowered another 0.1 mm.
 
 The 1.52.0 revision uses a rim-seated lid with eight tapered ribs and
 zero nominal interference. The 2 mm rim rises 1.5 mm above the deck.
+Four additional cuts reuse the spare disc profiles at both ends of the
+roller pocket. The project now has 19 cutouts and 20 deliberate overlaps.
 The 18 mm fit strip and full lid are separate STL exports from the same
 editable project. The lid 3MF carries the 1 mm gold reveal. The gallery shows
 renders. Physical print testing of the full-size bin and lid is pending.

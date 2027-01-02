@@ -1097,17 +1097,17 @@
       },
       "model": {
         "file": "horl-3.3mf",
-        "sha256": "d3eb3c32ed7437e3cefd959e9fb2f84f16d5d99f1ab1b7ee7547baf24b8c3311"
+        "sha256": "40896c50c4203c588bc5b2f177cec78e76388c9323fe76ce7cb310d454e03147"
       },
       "project": {
         "file": "horl-3.pocketry.json",
-        "sha256": "45267277e7788ae5b37656d3c2d079706dce7d124bf83024f8347a1418f69914"
+        "sha256": "e3c8fc6a4f83975010081885342d3133e38d62935a007e466bd4e092a9dc06ff"
       },
       "photos": [],
       "previews": [
         {
           "file": "preview.webp",
-          "sha256": "670c23e54550a09c35723cec6d2d24aaf9d536819ec00bc858cfc81f7190b262"
+          "sha256": "d57348b46fbf674189d400306bee67681921ae3da7b647f997be6d28f094d7aa"
         },
         {
           "file": "lid-on.webp",
@@ -1191,6 +1191,6 @@
     "file": "pocketry-sample-library.json",
     "projectCount": 24,
     "description": "All 24 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "d7b2380121ea3b878497c9ccc4f1f4d04e63124633f1d9d592d633ac9120cb60"
+    "sha256": "54fa220bf7c852967af462caa4fb5c532574b48ccb19161dc79dee1427ebf5c2"
   }
 }

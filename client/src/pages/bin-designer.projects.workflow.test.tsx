@@ -108,7 +108,7 @@ describe("BinDesignerPage", () => {
     await flushHydration();
     const doc = vi.mocked(ProjectPersistence.importProjectToLibrary).mock.lastCall![0];
     expect(doc.name).toBe(`HORL 3 sharpener organizer · ${variant}`);
-    expect(doc.intentionalOverlaps).toHaveLength(10);
+    expect(doc.intentionalOverlaps).toHaveLength(slug === "horl-3" ? 20 : 10);
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts.filter(label => label.artwork)).toHaveLength(2);
     expect(experimentalSettings.enabled).toBe(false);
     expect(document.querySelector('[data-testid="experimental-design-notice"]')?.textContent).toContain("recessed border, artwork");

@@ -11631,7 +11631,7 @@
     {
       "id": "pocketry-sample-horl-3",
       "name": "HORL 3 sharpener organizer · V2",
-      "updatedAt": "2027-01-02T18:45:42.343Z",
+      "updatedAt": "2027-01-02T19:00:42.967Z",
       "doc": {
         "schemaVersion": 74,
         "shapes": [
@@ -14445,7 +14445,7 @@
               "id": "5fc78518-1639-4573-998d-60b753ca81cd",
               "text": "",
               "position": {
-                "x": -15.35,
+                "x": -14.1,
                 "y": -21.85
               },
               "artwork": {
@@ -14529,7 +14529,7 @@
             "shapeId": "roller",
             "name": "Roller with discs",
             "position": {
-              "x": -37.9,
+              "x": -39.9,
               "y": -6.5
             },
             "elevationMm": 8.625,
@@ -14698,7 +14698,7 @@
             "shapeId": "roll-band",
             "name": "Roller ring right",
             "position": {
-              "x": -46.9,
+              "x": -48.9,
               "y": -6.5
             },
             "elevationMm": 7,
@@ -14727,7 +14727,7 @@
             "shapeId": "roll-band",
             "name": "Roller ring left",
             "position": {
-              "x": -120.1,
+              "x": -122.1,
               "y": -6.5
             },
             "elevationMm": 7,
@@ -14814,7 +14814,7 @@
             "shapeId": "roll-band",
             "name": "Roller ring right · opposite edge",
             "position": {
-              "x": -47.9,
+              "x": -49.9,
               "y": -6.5
             },
             "elevationMm": 7,
@@ -14843,7 +14843,7 @@
             "shapeId": "roll-band",
             "name": "Roller ring left · opposite edge",
             "position": {
-              "x": -121.1,
+              "x": -123.1,
               "y": -6.5
             },
             "elevationMm": 7,
@@ -14914,6 +14914,122 @@
             "topFilletMm": 0.8,
             "bottomFilletMm": 0,
             "fingerHoles": []
+          },
+          {
+            "id": "roller-left-ring",
+            "shapeId": "disc",
+            "name": "Roller · left retention ring",
+            "position": {
+              "x": -125.3,
+              "y": -6.5
+            },
+            "elevationMm": 8.375,
+            "insertionMode": "vertical",
+            "rotationDeg": 90,
+            "tilt": {
+              "xDeg": 90,
+              "yDeg": 0
+            },
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 6.8
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 0,
+            "topFilletMm": 1.25,
+            "bottomFilletMm": 1,
+            "fingerHoles": []
+          },
+          {
+            "id": "roller-left-stone",
+            "shapeId": "stone-50",
+            "name": "Roller · left grinding stone",
+            "position": {
+              "x": -130.85,
+              "y": -6.5
+            },
+            "elevationMm": 10.025,
+            "insertionMode": "vertical",
+            "rotationDeg": 90,
+            "tilt": {
+              "xDeg": 90,
+              "yDeg": 0
+            },
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 5.9
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 0,
+            "topFilletMm": 1.25,
+            "bottomFilletMm": 2.1,
+            "fingerHoles": []
+          },
+          {
+            "id": "roller-right-ring",
+            "shapeId": "disc",
+            "name": "Roller · right retention ring",
+            "position": {
+              "x": -46.7,
+              "y": -6.5
+            },
+            "elevationMm": 8.375,
+            "insertionMode": "vertical",
+            "rotationDeg": 270,
+            "tilt": {
+              "xDeg": 90,
+              "yDeg": 0
+            },
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 6.8
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 0,
+            "topFilletMm": 1.25,
+            "bottomFilletMm": 1,
+            "fingerHoles": []
+          },
+          {
+            "id": "roller-right-stone",
+            "shapeId": "stone-50",
+            "name": "Roller · right grinding stone",
+            "position": {
+              "x": -41.15,
+              "y": -6.5
+            },
+            "elevationMm": 10.025,
+            "insertionMode": "vertical",
+            "rotationDeg": 270,
+            "tilt": {
+              "xDeg": 90,
+              "yDeg": 0
+            },
+            "mirrored": false,
+            "scaleX": 1,
+            "scaleY": 1,
+            "aspectRatioLocked": true,
+            "depth": {
+              "mode": "mm",
+              "value": 5.9
+            },
+            "clearanceMm": 0,
+            "cornerRoundMm": 0,
+            "topFilletMm": 1.25,
+            "bottomFilletMm": 2.1,
+            "fingerHoles": []
           }
         ],
         "fingerHoles": [],
@@ -14974,6 +15090,46 @@
           [
             "band-116.5",
             "band-116.5-return"
+          ],
+          [
+            "roller",
+            "roller-left-ring"
+          ],
+          [
+            "roller",
+            "roller-left-stone"
+          ],
+          [
+            "roller",
+            "roller-right-ring"
+          ],
+          [
+            "roller",
+            "roller-right-stone"
+          ],
+          [
+            "band-43.5",
+            "roller-right-ring"
+          ],
+          [
+            "band-116.5",
+            "roller-left-ring"
+          ],
+          [
+            "band-43.5-return",
+            "roller-right-ring"
+          ],
+          [
+            "band-116.5-return",
+            "roller-left-ring"
+          ],
+          [
+            "roller-left-ring",
+            "roller-left-stone"
+          ],
+          [
+            "roller-right-ring",
+            "roller-right-stone"
           ]
         ],
         "artworkSources": {

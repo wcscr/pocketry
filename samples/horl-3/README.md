@@ -12,9 +12,11 @@ V2 replaces the printed V1 stacking lip with a 2 mm charcoal rim that rises 1.5 
 
 ## Check your tools
 
-The roller pocket holds an 89.2 mm roller with both discs attached and 1.5 mm of room at each end. The angle guide stands on its side with the rubber feet facing the discs. Place the 250 × 50 × 4.5 mm leather strop on edge in the long slot.
+The stepped roller pocket is sized for Diamond and Ceramic (89.2 mm assembled) or Fine and Extra Fine (up to 98.5 mm assembled). The narrower ends follow the grinding stones. The 101.5 mm opening leaves 1.5 mm of nominal clearance at each end of the longer assembly when centered.
 
-D and C hold the diamond and ceramic discs. The stepped F and XF slots hold the fine and extra fine discs with their grinding faces toward the guide. Ten deliberate overlaps form the ring, foot and disc reliefs. You can review them under **Intentional overlaps**.
+The angle guide stands on its side with the rubber feet facing the discs. Place the 250 × 50 × 4.5 mm leather strop on edge in the long slot.
+
+D and C hold the diamond and ceramic discs. The stepped F and XF slots hold the fine and extra fine discs with their grinding faces toward the guide. Deliberate overlaps form the stepped roller ends, rubber ring and foot reliefs, and disc slots. You can review them under **Intentional overlaps**.
 
 ## Edit and print
 

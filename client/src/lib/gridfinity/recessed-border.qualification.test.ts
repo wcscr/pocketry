@@ -164,7 +164,7 @@ it("matches the HORL 3 V2 lid and fit strip downloads to the saved project", asy
     expect(model(writeLidThreeMf(kernel, spec, { ...materials!, colorStackingRim: false }))).not.toContain("Lid reveal");
     // Conservative boxes for the roller with gaskets, guide, strop and spare discs.
     for (const [x, y, floor, width, length, height] of [
-      [-84, -6.5, 8.625, 92.2, 57.95, 56.75],
+      [-86, -6.5, 8.625, 101.5, 57.95, 56.75],
       [66, -22, 7.6, 118, 27, 56.4],
       [0, 35.2, 7, 253.5, 6.5, 50],
       [55, 13, 7, 132, 28, 54],

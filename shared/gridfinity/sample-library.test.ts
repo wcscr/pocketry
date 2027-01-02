@@ -83,7 +83,27 @@ it("ships the editable HORL 3 flat bin with its artwork sources and separate lid
   expect(doc.materials).toMatchObject({ colorStackingRim: true, stackingRimThicknessMm: 1, borderWidthMm: 2,
     binColor: "#58585A", raisedTopColor: "#C3B38D", stackingRimColor: "#C3B38D" });
   expect(doc.spec.textColor).toBe(doc.materials!.binColor);
-  expect(doc.cutouts).toHaveLength(15);
+  expect(doc.cutouts).toHaveLength(19);
+  // Both disc pairs share the roller axis and have 1.5 mm of axial room at each end.
+  const pocket = (id: string) => {
+    const cut = doc.cutouts.find(c => c.id === id)!;
+    if (cut.depth.mode !== "mm") throw new Error(`Expected a fixed length for ${id}`);
+    return { ...cut, depth: cut.depth };
+  };
+  const roller = pocket("roller");
+  expect(roller.depth.value).toBeCloseTo(89.2 + 3);
+  const center = roller.position.x - roller.depth.value / 2;
+  for (const [side, sign, disc] of [["left", -1, "disc-3"], ["right", 1, "disc-4"]] as const) {
+    for (const [part, source, span] of [["ring", disc, 89.2], ["stone", disc + "-stone", 98.5]] as const) {
+      const end = pocket(`roller-${side}-${part}`);
+      const profile = pocket(source);
+      expect(end).toMatchObject({
+        shapeId: profile.shapeId, depth: profile.depth, bottomFilletMm: profile.bottomFilletMm,
+        rotationDeg: sign === 1 ? 270 : 90, position: { y: roller.position.y },
+      });
+      expect(sign * (end.position.x - center) + end.depth.value).toBeCloseTo(span / 2 + 1.5);
+    }
+  }
   expect(doc.history).toBeUndefined();
   expect(doc.spec.surfaceTexts.filter(label => label.pocket?.id === "guide" && label.style === "deboss")).toHaveLength(2);
   expect(doc.spec.surfaceTexts.every(label => typeof label.font === "string")).toBe(true);
