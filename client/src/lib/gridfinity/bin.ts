@@ -29,7 +29,7 @@ import {
 import type { BinSpec } from "@shared/gridfinity/types";
 import { usesSubBinLabelTabs } from "@shared/gridfinity/label-tab";
 import { wallSlantExtraSizeMm, wallSlantPointMm, wallSlantCloses, wallSlantHeightMm } from "@shared/gridfinity/wall-slant";
-import { infillHeightMm } from "@shared/gridfinity/fill";
+import { edgeRiseMm, infillHeightMm } from "@shared/gridfinity/fill";
 export { infillHeightMm } from "@shared/gridfinity/fill";
 
 import type { Kernel } from "@/lib/manifold/runtime";
@@ -43,6 +43,7 @@ import {
   buildFingerHoleCutters,
   type CutoutBuildReport,
 } from "./cutouts";
+import { channelProfile } from "./channel-profile";
 import { holeOptionsFromSpec } from "./holes";
 import { buildLabelTab, buildLabelTabFrontRimRegion, buildLabelTabBackgroundRegion } from "./label-tab";
 import { roundedRectPolygon } from "./profiles";
@@ -177,7 +178,7 @@ export function binDimensionsMm(spec: BinSpec): {
   totalHeightMm: number;
 } {
   const slant = wallSlantExtraSizeMm(spec);
-  const heightToRimMm = wallSlantHeightMm(spec);
+  const heightToRimMm = wallSlantHeightMm(spec) + edgeRiseMm(spec);
   return {
     widthMm: binWidthMm(spec) + Math.abs(slant.x),
     lengthMm: binLengthMm(spec) + Math.abs(slant.y),
@@ -217,14 +218,6 @@ export function buildBinParts(
     ? buildStackingLip(kernel, spec, segments, quality.filletProfileStepMm)
     : null;
 
-  // The label tab fuses into the wall part: it is wall material, and keeping
-  // BinParts' tag set stable preserves the multicolor hook unchanged.
-  const tab = buildLabelTab(kernel, spec, segments);
-  if (tab) {
-    const placedTab = closes ? slantBodyPart(kernel, tab, spec) : tab;
-    wall = wall ? arena.track(wall.add(placedTab)) : placedTab;
-  }
-
   let infill: Manifold | null = null;
   const fillHeight = infillHeightMm(spec);
   if (spec.fill === "solid" && fillHeight > 0) {
@@ -245,7 +238,19 @@ export function buildBinParts(
     const border = recessedBorder(spec);
     if (border) {
       const upper = raisedSection(kernel, spec, segments);
-      infill = arena.track(arena.track(upper.extrude(border.depth)).translate([0, 0, BASE_HEIGHT + border.lowerFill]));
+      const floorZ = BASE_HEIGHT + border.lowerFill;
+      if (border.rise || border.opening || border.floor) {
+        const profile = channelProfile(kernel, border, floorZ, spec, upper);
+        const envelope = arena.track(arena.track(section.extrude(border.channelDepth)).translate([0, 0, floorZ]));
+        const rim = arena.track(envelope.subtract(profile.opening));
+        // Replace only the exposed upper ring. Keep the original wall below the channel.
+        wall = wall && border.lowerFill > 0
+          ? arena.track(arena.track(wall.trimByPlane([0, 0, -1], -floorZ)).add(rim))
+          : rim;
+        infill = profile.island;
+      } else {
+        infill = arena.track(arena.track(upper.extrude(border.depth)).translate([0, 0, floorZ]));
+      }
       if (border.lowerFill > 0) {
         const lower = arena.track(arena.track(section.extrude(border.lowerFill)).translate([0, 0, BASE_HEIGHT]));
         infill = arena.track(lower.add(infill));
@@ -253,6 +258,14 @@ export function buildBinParts(
     } else {
       infill = arena.track(arena.track(section.extrude(fillHeight)).translate([0, 0, BASE_HEIGHT]));
     }
+  }
+
+  // The label tab fuses into the wall part: it is wall material, and keeping
+  // BinParts' tag set stable preserves the multicolor hook unchanged.
+  const tab = buildLabelTab(kernel, spec, segments);
+  if (tab) {
+    const placedTab = closes ? slantBodyPart(kernel, tab, spec) : tab;
+    wall = wall ? arena.track(wall.add(placedTab)) : placedTab;
   }
 
   const floorFillet = buildBottomFillet(kernel, spec, segments, quality.filletProfileStepMm);
@@ -482,14 +495,16 @@ export function buildBinWithCutouts(
     }
   }
 
+  const border = recessedBorder(spec);
   let stackingRim: Manifold | null = null;
   if (
+    !border?.bandOnLid &&
     options.rimInsertThicknessMm !== undefined &&
     Number.isFinite(options.rimInsertThicknessMm) &&
     options.rimInsertThicknessMm > 0 &&
     wallSlantHeightMm(spec) >= binHeightMm(spec.heightUnits)
   ) {
-    const topZ = binTotalHeightMm(spec.heightUnits, spec.lip === "standard");
+    const topZ = binTotalHeightMm(spec.heightUnits, spec.lip === "standard") + edgeRiseMm(spec);
     // Without a lip, extend the color inward from the outer perimeter.
     // Extending the mask below the wall also supports 1u bins;
     // intersecting the finished solid preserves base profiles and all cutouts.
@@ -543,7 +558,6 @@ export function buildBinWithCutouts(
   // contributes its floor, not its entire side lining, to the channel color.
   let raisedTop: Manifold | null = null;
   let recessFloor: Manifold | null = null;
-  const border = recessedBorder(spec);
   const floorLayer = options.recessFloorThicknessMm ?? options.floorInsertThicknessMm;
   const topLayer = options.raisedTopThicknessMm ?? options.rimInsertThicknessMm;
   if (border && (floorLayer || topLayer)) {
@@ -551,7 +565,7 @@ export function buildBinWithCutouts(
     const floorZ = BASE_HEIGHT + border.lowerFill;
     const topZ = floorZ + border.depth;
     if (floorLayer) {
-      const interior = border.flush
+      const interior = border.hasBand
         ? arena.track(footprintOuterSection(kernel, spec, quality.circularSegments)
           .subtract(buildWallSection(kernel, spec, quality.circularSegments, border.edge)))
         : footprintInteriorSection(kernel, spec, quality.circularSegments);

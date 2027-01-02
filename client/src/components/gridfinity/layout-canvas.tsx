@@ -1710,7 +1710,7 @@ function LayoutStage({ hiddenWarnings, emptyActions, onEditPocket, onSelectSurfa
   const topFootprint = useMemo(() => spec.wallSlant && spec.wallSlant.angleDeg !== 0
     ? wallSlantOutlineMm(spec, outerFootprint, wallSlantHeightMm(spec))
     : null, [outerFootprint, spec.wallSlant, topOffset.x, topOffset.y]);
-  const edgeInset = border?.flush ? border.edge : 0;
+  const edgeInset = border?.hasBand ? border.edge : 0;
   const interiorFootprint = useMemo(() => {
     const w = widthMm - 2 * edgeInset, l = lengthMm - 2 * edgeInset;
     if (!edgeInset || w <= 0 || l <= 0) return footprintInteriorRingMm(spec);
@@ -1901,7 +1901,7 @@ function LayoutStage({ hiddenWarnings, emptyActions, onEditPocket, onSelectSurfa
           {border && <path data-testid="layout-recessed-border" pointerEvents="none"
             d={ringToCanvasPath(outerFootprint, spec)} fill="none"
             clipPath={`url(#${sceneId}-compartments)`} strokeLinejoin="round"
-            className="stroke-foreground/15" strokeWidth={2 * border.inset} />}
+            className="stroke-foreground/15" strokeWidth={2 * border.topInset} />}
           <g clipPath={`url(#${sceneId}-compartments)`} className="pointer-events-none fill-foreground/35" data-testid="layout-dividers">
             <title>Divider footprints at the floor; inspect slants and scoops in 3D</title>
             {dividerStripRings(spec).map((ring, i) => <path key={i} d={ringToCanvasPath(ring, spec)} />)}

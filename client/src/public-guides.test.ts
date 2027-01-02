@@ -383,6 +383,21 @@ describe("public Pocketry guides", () => {
     expect(sampleIndex().querySelector("#horl-3 .size")?.textContent).toContain("unprinted");
     expect(page.querySelector("figcaption")?.textContent).toContain("3D render");
     expect(page.querySelector("main")?.textContent).toContain("optional lid separately");
+    for (const file of ["horl-3-lid-fit-strip.stl", "horl-3-lid.stl"]) {
+      expect(page.querySelector(`a[href="${rawSamples}horl-3/${file}"]`)?.textContent).toContain("STL");
+      expect(read("../samples/horl-3/README.md")).toContain(`](${file})`);
+    }
+    expect(page.querySelector('a[rel="license"]')?.getAttribute("href")).toBe("https://creativecommons.org/licenses/by-sa/4.0/");
+    expect(page.querySelector('a[rel="license"]')?.textContent).toBe("CC BY-SA 4.0");
+    for (const view of [sampleIndex().querySelector("#horl-3"), page.querySelector("main")]) {
+      expect(view?.textContent).toContain("Physical print testing is pending");
+    }
+    expect(page.querySelector("main")?.textContent).toContain("zero nominal interference");
+    expect(page.querySelector("main")?.textContent).toContain("40 mm body height");
+    expect(page.querySelector(`a[href="${rawSamples}horl-3/horl-3-lid.3mf"]`)?.textContent).toContain("3MF");
+    for (const image of ["lid-on.webp", "lid-lifted.webp"]) {
+      expect(page.querySelector(`img[src$="/horl-3/${image}"]`)?.getAttribute("alt")).toContain("lid");
+    }
     expect(page.querySelector(".open-sample")?.getAttribute("href")).toBe("/bin?sample=pocketry-sample-horl-3");
     expect(built.get("sitemap.xml")).toContain("https://pocketry.xyz/samples/horl-3/");
   });

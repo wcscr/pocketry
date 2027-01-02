@@ -4,6 +4,7 @@ import type { Plugin } from "vite";
 import { version } from "../package.json";
 import { binLengthMm, binWidthMm } from "../shared/gridfinity/bin-size";
 import { binHeightMm, standardCellSpan } from "../shared/gridfinity/standard";
+import { edgeRiseMm } from "../shared/gridfinity/fill";
 import { parseProjectDoc } from "../shared/gridfinity/project";
 import { sampleFootprint } from "./sample-footprint";
 
@@ -16,6 +17,10 @@ const sampleIdPrefix = "pocketry-sample-";
 interface SampleDownloads {
   project: { file: string };
   model: { file: string };
+  lid?: { file: string };
+  lidThreeMf?: { file: string };
+  lidFitStrip?: { file: string };
+  license?: string;
 }
 
 interface SampleFiles extends SampleDownloads {
@@ -53,6 +58,10 @@ interface CatalogEntry extends SampleDescription {
   directory: string;
   project: string;
   model: string;
+  lid?: string;
+  lidThreeMf?: string;
+  lidFitStrip?: string;
+  license?: string;
   photoRevision?: SampleDownloads;
   binType: string;
   footprint: string;
@@ -119,8 +128,12 @@ function loadEntries(root: string): CatalogEntry[] {
       preview, detailPhotos: [...pocketPhotos, ...(content.detailPhotos ?? [])],
       project: assetUrl(assets.directory, assets.project.file),
       model: assetUrl(assets.directory, assets.model.file),
+      lid: assets.lid && assetUrl(assets.directory, assets.lid.file),
+      lidThreeMf: assets.lidThreeMf && assetUrl(assets.directory, assets.lidThreeMf.file),
+      lidFitStrip: assets.lidFitStrip && assetUrl(assets.directory, assets.lidFitStrip.file),
+      license: assets.license,
       photoRevision: assets.revisions?.["rev-1"],
-      dimensions: `${baseSize} ${spec.footprint.kind === "custom" ? "bounding footprint" : "footprint"} · ${mm.format(binHeightMm(spec.heightUnits))} mm body height${spec.lip === "standard" ? " before the stacking lip" : ""}`,
+      dimensions: `${baseSize} ${spec.footprint.kind === "custom" ? "bounding footprint" : "footprint"} · ${mm.format(binHeightMm(spec.heightUnits) + edgeRiseMm(spec))} mm body height${spec.lip === "standard" ? " before the stacking lip" : ""}`,
     };
   });
   if (files.size || descriptions.size) throw new Error("Public catalog data contains entries outside the bundled sample library");
@@ -229,7 +242,7 @@ function sampleIndex(entries: CatalogEntry[]): string {
         <p class="size">${escape(entry.size)}${entry.compartmentGuide || entry.unprintedRender ? " · Render, unprinted" : ""}</p>
         <a class="design-link" href="${href}" aria-label="Design details for ${escape(entry.name)}">Design details</a>
       </div>
-      ${sampleDescription(entry, summary)}
+      ${sampleDescription(entry, entry.unprintedRender ? `Physical print testing is pending. ${summary}` : summary)}
       ${sampleLinks(entry)}
     </li>`;
   });
@@ -305,6 +318,8 @@ function samplePage(entry: CatalogEntry, entries: CatalogEntry[]): string {
         ${entry.fitCheck ? `<p><a href="${escape(assetUrl(entry.directory, entry.fitCheck.file))}">Download fit check (STL)</a>
           · ${escape(entry.fitCheck.advice)}</p>` : ""}
         ${sampleLinks(entry)}
+        ${entry.lid ? `<p>${entry.lidFitStrip ? `<a href="${escape(entry.lidFitStrip)}">Lid fit strip (STL)</a> · ` : ""}${entry.lidThreeMf ? `<a href="${escape(entry.lidThreeMf)}">Two-color lid (3MF)</a> · ` : ""}<a href="${escape(entry.lid)}">Matching lid (STL)</a></p>` : ""}
+        ${entry.license === "CC-BY-SA-4.0" ? `<p class="note">Design by Sugarcreek Research, LLC (Pocketry.xyz) · <a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>` : ""}
         <p class="note">Open in Pocketry saves an editable copy. If you have a design open, choose <strong>Save and open</strong> to keep it.</p>
         ${original ? `<p class="note">Rev 1 (shown in the photos) ·
           <a href="${escape(assetUrl(entry.directory, original.project.file))}">Editable project</a> ·

@@ -69,6 +69,25 @@ describe("bin preview worker lifecycle", () => {
     React.act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals();
   });
 
+  it("releases the preview lid when replacing a covered design with an open bin", async () => {
+    const input = parseBinSpec({ ...spec(4), fill: "solid", lip: "none",
+      recessedBorder: { enabled: true, widthMm: 5, depthMm: 5, fullDepth: false, edgeWidthMm: 3,
+        lid: { headroomMm: 29, clearanceMm: 0.35 } } });
+    await React.act(async () => root.render(<Probe args={[input, PREVIEW_QUALITY, layout]} />));
+    await tick();
+    expect((worker().calls[0].payload as BuildBinRequest).previewInsetLid).toBe(true);
+    await reply(() => worker().finish(0, { ...resultFor(1), lidMesh: resultFor(2).mesh, lidBandMesh: resultFor(3).mesh }));
+    const dispose = vi.spyOn(state.lidGeometry!, "dispose");
+    const disposeBand = vi.spyOn(state.lidBandGeometry!, "dispose");
+    await render(3);
+    await tick();
+    await reply(() => worker().finish(1));
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(state.lidGeometry).toBeNull();
+    expect(disposeBand).toHaveBeenCalledTimes(1);
+    expect(state.lidBandGeometry).toBeNull();
+  });
+
   it("keeps portable sources in the editor but out of preview keys and all geometry requests", async () => {
     const source = { data: "A".repeat(1_000_000), byteLength: 750_000 };
     const input = parseBinSpec({ ...spec(3), surfaceTexts: [{ id: "text", text: "A", position: { x: 0, y: 0 },

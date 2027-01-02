@@ -108,11 +108,21 @@ describe("BinDesignerPage", () => {
     await flushHydration();
     const doc = vi.mocked(ProjectPersistence.importProjectToLibrary).mock.lastCall![0];
     expect(doc.name).toBe(`HORL 3 sharpener organizer · ${variant}`);
-    expect(doc.intentionalOverlaps).toHaveLength(10);
+    expect(doc.intentionalOverlaps).toHaveLength(slug === "horl-3" ? 20 : 10);
     expect(vi.mocked(useBinGeometry).mock.lastCall![0].surfaceTexts.filter(label => label.artwork)).toHaveLength(2);
     expect(experimentalSettings.enabled).toBe(false);
     expect(document.querySelector('[data-testid="experimental-design-notice"]')?.textContent).toContain("recessed border, artwork");
     expect(route.history).toEqual(["/bin"]);
+  });
+
+  it("offers the library instead of silently substituting another design for a withdrawn sample", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/project/samples")>("@/lib/project/samples");
+    vi.mocked(loadSampleLibrary).mockResolvedValue(await actual.loadSampleLibrary());
+    renderSampleLink("pocketry-sample-withdrawn", false);
+    await flushHydration();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This sample is unavailable");
+    expect(sampleButton("Browse all samples")).toBeDefined();
+    expect(ProjectPersistence.importProjectToLibrary).not.toHaveBeenCalled();
   });
 
   it("does not start a sample import when closing a different source on the same link", async () => {

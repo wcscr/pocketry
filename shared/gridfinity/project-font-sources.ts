@@ -23,7 +23,14 @@ const sourceTableSchema = z.record(z.string().regex(/^font-\d+$/), localFontSour
  * fields remain intact so the ordinary strict schemas can reject them. */
 function mapSources(project: Record<string, unknown>, source: (value: unknown) => unknown, art: (value: unknown) => unknown): Record<string, unknown> {
   const spec = (value: unknown): unknown => !record(value) || !Array.isArray(value.surfaceTexts) ? value : {
-    ...value, surfaceTexts: value.surfaceTexts.map(label => {
+    ...value,
+    ...(record(value.recessedBorder) && record(value.recessedBorder.lid) && record(value.recessedBorder.lid.engraving)
+      && value.recessedBorder.lid.engraving.artwork !== undefined ? {
+        recessedBorder: { ...value.recessedBorder, lid: { ...value.recessedBorder.lid,
+          engraving: { ...value.recessedBorder.lid.engraving, artwork: art(value.recessedBorder.lid.engraving.artwork) },
+        } },
+      } : {}),
+    surfaceTexts: value.surfaceTexts.map(label => {
       if (record(label) && label.artwork !== undefined) return { ...label, artwork: art(label.artwork) };
       if (!record(label) || !record(label.font) || label.font.kind !== "local" || label.font.source === undefined) return label;
       return { ...label, font: { ...label.font, source: source(label.font.source) } };

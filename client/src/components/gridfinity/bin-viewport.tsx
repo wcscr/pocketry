@@ -71,6 +71,11 @@ class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boole
  */
 export interface BinViewportProps {
   geometry: BufferGeometry | null;
+  /** Same coordinates as the bin. Optional lift is a display-only translation. */
+  lidGeometry?: BufferGeometry | null;
+  lidBandGeometry?: BufferGeometry | null;
+  lidLiftMm?: number;
+  onUncover?: () => void;
   pocketEditor?: PocketEditor;
   /** Hide source outlines during inspection while keeping pocket selection active. */
   showPocketOutlines?: boolean;
@@ -334,6 +339,7 @@ export function CameraFit({ size, fitRequest, projectVisit }: {
 
 export function BinViewport({
   geometry,
+  lidGeometry, lidBandGeometry, lidLiftMm = 0, onUncover,
   pocketEditor,
   showPocketOutlines = true,
   pocketFloorGeometry = null,
@@ -389,7 +395,8 @@ export function BinViewport({
   useEffect(() => { if (laidOut) setMounted(true); }, [laidOut]);
   const [rulerActive, setRulerActive] = useState(false);
   const togglePan = () => { setPanActive(value => !value); setRulerActive(false); };
-  const editing = !rulerActive && !panActive;
+  const covered = !!lidGeometry;
+  const editing = !covered && !rulerActive && !panActive;
   const openObjectMenu = useBinObjectContextMenu();
   const inspector = useSelectionInspector();
   const toolbar = useObjectToolbar();
@@ -427,7 +434,7 @@ export function BinViewport({
         if (event.key === "Escape") { setPanActive(false); event.preventDefault(); }
         return;
       }
-      if (!pocketEditor) return;
+      if (covered || !pocketEditor) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
         event.preventDefault(); pocketEditor.onSelectionChange?.(objects.map(objectRef)); return;
       }
@@ -454,8 +461,16 @@ export function BinViewport({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [pocketEditor, objects, inspector?.setTool, experimentalEnabled, surfaceTextEditor, selectedObjects, rulerActive, panActive, pivot]);
+  }, [covered, pocketEditor, objects, inspector?.setTool, experimentalEnabled, surfaceTextEditor, selectedObjects, rulerActive, panActive, pivot]);
   const [measurementPoints, setMeasurementPoints] = useState<Point[]>([]);
+  useEffect(() => {
+    if (!covered) return;
+    setRulerActive(false);
+    setMeasurementPoints([]);
+    setObjectControlsOpen(false);
+    setTextPreview(null);
+    setDragPreview(null);
+  }, [covered]);
   const showBusy = useDelayedBusy(building);
   const measuredDistanceMm = useMemo(
     () =>
@@ -508,6 +523,7 @@ export function BinViewport({
           : "Ruler: measure contours or split lines on the top plane"
       }
       onClick={() => {
+        if (covered) onUncover?.();
         const next = !rulerActive;
         setRulerActive(next);
         setMeasurementPoints([]);
@@ -535,6 +551,16 @@ export function BinViewport({
             <meshStandardMaterial color={binColor} roughness={0.55} metalness={0.05} />
           </mesh>
         ) : null}
+        {lidGeometry && lidBandGeometry && (
+          <mesh name="Lid reveal" geometry={lidBandGeometry} position={[0, 0, lidLiftMm]}>
+            <meshStandardMaterial flatShading color={showStackingRimColor ? stackingRimColor : binColor} roughness={0.55} metalness={0.05} />
+          </mesh>
+        )}
+        {lidGeometry && (
+          <mesh name="Inset lid" geometry={lidGeometry} position={[0, 0, lidLiftMm]}>
+            <meshStandardMaterial flatShading color={binColor} roughness={0.55} metalness={0.05} />
+          </mesh>
+        )}
         {pocketFloorGeometry ? (
           <mesh geometry={pocketFloorGeometry}>
             <meshStandardMaterial
@@ -569,7 +595,7 @@ export function BinViewport({
           return <group key={part.label.id} position={[display.position.x, display.position.y, 0]}
             rotation={[0, 0, (display.rotationDeg - part.label.rotationDeg) * Math.PI / 180]}>
           <group position={[-part.label.position.x, -part.label.position.y, 0]}>
-          <SurfaceTextMesh key={part.label.id} {...part} color={part.color ?? textColor} selected={selectedSurfaceTextId === part.label.id}
+          <SurfaceTextMesh key={part.label.id} {...part} color={part.color ?? textColor} selected={!covered && selectedSurfaceTextId === part.label.id}
             onContextMenu={editing && !dragPreview && !textPreview && openObjectMenu ? (id, point) => openObjectMenu({ kind: "text", id }, point) : undefined}
             onSelect={editing && !dragPreview && !textPreview && onSelectSurfaceText ? id => {
               setObjectControlsOpen(false);
@@ -594,7 +620,7 @@ export function BinViewport({
           </mesh>
         ) : null}
         {pocketEditor && <PocketSelectionPlane editor={{ ...pocketEditor, onContextMenu: openObjectMenu ?? undefined }} width={fitSize.widthMm} length={fitSize.lengthMm} disabled={!editing || !!dragPreview || !!textPreview} />}
-        {pocketEditor && !rulerActive && displayedObjects.filter(object => showPocketOutlines || object.kind !== "pocket")
+        {pocketEditor && !covered && !rulerActive && displayedObjects.filter(object => showPocketOutlines || object.kind !== "pocket")
           .map(object => <ObjectTransformWire key={objectKey(objectRef(object))} object={object} spec={pocketEditor.spec} />)}
         {selectedObjects.length > 0 && pocketEditor && (inspector ? (inspector.tool === "translate" || inspector.tool === "rotate") : objectControlsOpen) && editing && <SelectionTransformScene
           key={`${selectionKey}-${transformMode}`} objects={selectedObjects} allObjects={objects} spec={pocketEditor.spec} mode={transformMode} snap={snapTransform} pivot={pivot}
@@ -648,7 +674,7 @@ export function BinViewport({
         {pocketEditor && !inspector && !isMobile && <Button variant="ghost" size="icon"
           className={cn("h-9 w-9 rounded-none border-t [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11", objectControlsOpen && editing && "bg-accent text-accent-foreground")}
           aria-label="Object controls" title="Move, rotate and arrange objects" disabled={panActive} aria-expanded={objectControlsOpen && editing}
-          onClick={() => { setObjectControlsOpen(open => !open || rulerActive); setRulerActive(false); }}><Move3D className="h-4 w-4" /></Button>}
+          onClick={() => { if (covered) onUncover?.(); setObjectControlsOpen(open => !open || rulerActive); setRulerActive(false); }}><Move3D className="h-4 w-4" /></Button>}
         {measurementPoints.length > 0 ? (
           <Button
             variant="ghost"
@@ -663,14 +689,14 @@ export function BinViewport({
           </Button>
         ) : null}
       </div>}
-      {(inspector || toolbar) && <SelectionToolButtons count={selectedObjects.length + (surfaceTextEditor ? 1 : 0)} inactive={rulerActive} panning={panActive} onActivate={() => { setPanActive(false); setRulerActive(false); }} ruler={rulerButton}
+      {(inspector || toolbar) && <SelectionToolButtons count={selectedObjects.length + (surfaceTextEditor ? 1 : 0)} inactive={covered || rulerActive} panning={panActive} onActivate={() => { if (covered) onUncover?.(); setPanActive(false); setRulerActive(false); }} ruler={rulerButton}
         navigation={[
           { label: panActive ? "Stop panning" : "Pan 3D view", onSelect: togglePan },
           { label: fitLabel, onSelect: fitToScreen, testId: "button-fit-3d" },
           ...(measurementPoints.length ? [{ label: "Clear measurement", testId: "button-clear-3d-measurement", onSelect: () => setMeasurementPoints([]) }] : []),
         ]} />}
 
-      {pocketEditor && !surfaceTextEditor && (objectControlsOpen || !!inspector && selectedObjects.length > 0) && !rulerActive && <ObjectTransformPanel disabled={panActive} editor={pocketEditor} objects={objects} selected={selectedObjects} displayed={displayedObjects}
+      {pocketEditor && !covered && !surfaceTextEditor && (objectControlsOpen || !!inspector && selectedObjects.length > 0) && !rulerActive && <ObjectTransformPanel disabled={panActive} editor={pocketEditor} objects={objects} selected={selectedObjects} displayed={displayedObjects}
         mode={transformMode} modeRequest={modeRequest} setMode={mode => { setRulerActive(false); setTransformMode(mode); }} snap={snapTransform} setSnap={setSnapTransform}
         pivot={pivot} setPivot={setPivot} limited={transformLimited} onClose={() => { setObjectControlsOpen(false); toolbar?.setTool("properties"); }} />}
 
@@ -705,7 +731,7 @@ export function BinViewport({
       ) : null}
 
       {(hasPocketFloor && showPocketFloorColor) ||
-      (hasStackingRim && showStackingRimColor) || raisedTopGeometry || recessFloorGeometry || labelBackgroundGeometry || textGeometries.length > 0 ? (
+      ((hasStackingRim || (covered && lidBandGeometry)) && showStackingRimColor) || raisedTopGeometry || recessFloorGeometry || labelBackgroundGeometry || textGeometries.length > 0 ? (
         <div
           className="absolute bottom-3 left-3 flex max-h-24 max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 overflow-auto rounded-xl border bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur"
           data-testid="material-color-legend"
@@ -738,19 +764,19 @@ export function BinViewport({
               {floorColorLabel}
             </button>
           ) : null}
-          {hasStackingRim && showStackingRimColor ? (
+          {(hasStackingRim || (covered && lidBandGeometry)) && showStackingRimColor ? (
             <button
               type="button"
               className="-m-1 flex items-center gap-1.5 rounded-full p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => onEditColor("stacking-rim")}
-              title="Edit rim top color"
+              title={covered && lidBandGeometry ? "Edit lid reveal color" : "Edit rim top color"}
             >
               <span
                 className="h-2.5 w-2.5 rounded-sm border border-black/10"
                 style={{ backgroundColor: stackingRimColor }}
                 aria-hidden="true"
               />
-              Rim top
+              {covered && lidBandGeometry ? "Lid reveal" : "Rim top"}
             </button>
           ) : null}
           {([

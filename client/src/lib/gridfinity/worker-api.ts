@@ -74,6 +74,8 @@ export interface BuildBinRequest {
   previewDraft?: boolean | "rounded";
   /** Return a separate 3D overlay of labels installed in their sockets. */
   previewInstalledSnapLabels?: boolean;
+  /** Return the matching lid seated on the bin, independent of printable parts. */
+  previewInsetLid?: boolean;
   /** Split this depth below pocket floors or the interior floor of a hollow bin. */
   pocketFloorMaterialThicknessMm?: number;
   /** Split a printable layer beneath exposed label-tab faces. */
@@ -106,6 +108,10 @@ export interface BuildBinResult {
   textMeshes?: { label: SurfaceText; z: number; mesh: MeshData }[];
   /** Separately printable snap labels, arranged flat beside one another. */
   snapLabelMeshes?: { text: string; tabKey?: string; mesh: MeshData; textMesh?: MeshData }[];
+  /** Preview only, aligned in bin coordinates and cut with the same section plane. */
+  lidMesh?: MeshData;
+  lidBandMesh?: MeshData;
+  lidPreviewError?: string;
   installedSnapLabelMesh?: MeshData;
   installedSnapLabelTextMesh?: MeshData;
   /** Complete topology; preview normals are omitted when materialMeshes supplies the view. */

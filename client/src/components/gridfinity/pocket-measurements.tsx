@@ -1,3 +1,4 @@
+import { edgeRiseMm } from "@shared/gridfinity/fill";
 import { expandLinkedObjectEdits } from "@/lib/gridfinity/object-arrangement";
 import { hasRigidPocket, rigidPocket, resetPocketPlane } from "@shared/gridfinity/rigid-pocket";
 import { hasPocketTilt, pocketAxis } from "@shared/gridfinity/pocket-orientation";
@@ -203,7 +204,7 @@ export function PocketDepthSummary({ cutout, shape, section, inspect, children }
   const pocket = resolvePlacedPocketDepth(spec, cutout.depth, shape, cutout);
   const rigid = hasRigidPocket(cutout);
   const displayedDepth = rigid ? pocket.axialDepthMm : pocket.depthMm;
-  const total = binTotalHeightMm(spec.heightUnits, spec.lip === "standard");
+  const total = binTotalHeightMm(spec.heightUnits, spec.lip === "standard") + edgeRiseMm(spec);
   const bounded = rigid && cutout.insertionMode === "vertical" ? pocketOccupiedOutline(shape,cutout,spec) : [];
   const bounds = outlineBounds(bounded) ?? outlineBounds(placementFootprint(shape, cutout).outline)!;
   // Use the placed solid's X/Y extents, including rotation and thickness.

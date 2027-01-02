@@ -40,7 +40,7 @@ add the designs alongside your existing projects, then select a design to open i
 | Design | Preview / printed bin | Files | Highlights |
 | --- | :---: | --- | --- |
 | [HORL 3 sharpener organizer · V1](horl-3-v1/) | <img src="horl-3-v1/photos/printed-bin.jpg" width="150" alt="Printed flat-base HORL 3 organizer"> | [JSON](horl-3-v1/horl-3-v1-flat.pocketry.json)<br>[3MF](horl-3-v1/horl-3-v1-flat.3mf) | Black and copper with a stacking lip. Open the [printed flat base](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3-v1-flat) or [unprinted Gridfinity base](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3-v1-gridfinity). |
-| [HORL 3 sharpener organizer · V2](horl-3/) | <img src="horl-3/preview.webp" width="150" height="75" alt="Render of the gold and charcoal HORL 3 organizer"> | [JSON](horl-3/horl-3.pocketry.json)<br>[3MF](horl-3/horl-3.3mf) | Flat base, flush band, recessed channel and editable artwork. V2 is unprinted. [Open in Pocketry](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3) |
+| [HORL 3 sharpener organizer · V2](horl-3/) | <img src="horl-3/preview.webp" width="150" alt="Charcoal and gold HORL 3 organizer and lid render"> | [JSON](horl-3/horl-3.pocketry.json)<br>[Bin 3MF](horl-3/horl-3.3mf)<br>[Lid 3MF](horl-3/horl-3-lid.3mf)<br>[Lid STL](horl-3/horl-3-lid.stl)<br>[Fit strip STL](horl-3/horl-3-lid-fit-strip.stl) | Flat base, raised charcoal rim and optional lid with a gold band. Physical print testing is pending. [Open in Pocketry](https://pocketry.xyz/bin?sample=pocketry-sample-horl-3) |
 | [Plain open bin](plain-bin/) | <img src="plain-bin/preview.webp" width="100" alt="Render of the open bin"> | [JSON](plain-bin/plain-bin.pocketry.json)<br>[3MF](plain-bin/plain-bin.3mf) | 2 × 3 × 4u hollow bin with a stacking lip |
 | [Six-compartment screw bin](six-compartment-bin/) | <img src="six-compartment-bin/preview.webp" width="100" alt="Render of the screw organizer"> | [JSON](six-compartment-bin/six-compartment-bin.pocketry.json)<br>[3MF](six-compartment-bin/six-compartment-bin.3mf) | Same footprint with scoops and six editable screw-size labels |
 | [Wham Bam Systems ULTIM8™ JIG Deluxe accessory bin](ultim8-accessory-bin/)<br>[Deluxe Kit at Wham Bam Systems](https://www.whambamsystems.com/products/ultim8-jig-deluxe-kit-pre-order) | <a href="ultim8-accessory-bin/"><img src="ultim8-accessory-bin/photos/printed-bin-loaded.jpg" width="132" height="99" alt="ULTIM8™ fixtures and accessories in a black and mint Gridfinity bin"></a> | [JSON](ultim8-accessory-bin/ultim8-accessory-bin.pocketry.json)<br>[3MF](ultim8-accessory-bin/ultim8-accessory-bin.3mf) | 7 × 6 Gridfinity bin with 13 labeled pockets and 10 finger scoops. Needs a large print bed. |
@@ -123,11 +123,11 @@ was used in the published sample photographs.
 
 ## Reuse and attribution
 
-These contributor-supplied designs and photographs are distributed
-under the repository's [AGPL-3.0 license](../LICENSE) except for the
-[HORL 3 V1 files and photos](horl-3-v1/), which retain
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), including
-the V1 projects in the library backup. Product names and marks
+The [HORL 3 V1 files and photos](horl-3-v1/) and [V2 bin, lid, fit strip, artwork and renders](horl-3/)
+are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+This includes all three HORL projects in the library backup.
+The other sample designs and photographs use the repository's
+[AGPL-3.0 license](../LICENSE). Product names and marks
 belong to their respective owners. See [NOTICE](../NOTICE) for attribution and
 [source-files.json](source-files.json) for file provenance and hashes.
 

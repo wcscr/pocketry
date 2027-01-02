@@ -1,3 +1,4 @@
+import { artworkSchema } from "./artwork";
 import { SNAP_LABEL_MAX_COUNT, SNAP_LABEL_MAX_TEXT_LENGTH } from "./snap-label";
 import { z } from "zod";
 import { refinedMagnetSchema } from "./construction";
@@ -143,11 +144,25 @@ export const binSpecSchema = z
       widthMm: z.number().min(0.2).max(335),
       depthMm: z.number().min(0.1).max(300),
       fullDepth: z.boolean(),
-      /** Optional flush edge and a separate floor-seated cover. */
+      /** Optional edge band. Missing rise keeps a flush edge. Missing chamfers retain the original square channel. */
+      openingChamferMm: z.number().min(0).max(2).optional(),
+      floorChamferMm: z.number().min(0).max(2).optional(),
       edgeWidthMm: z.number().min(D_WALL).max(20).optional(),
+      edgeRiseMm: z.number().min(0).max(5).optional(),
       lid: z.object({
+        /** Move the top border color from the base to the ribbed lid shoulder. */
+        bandOnLid: z.boolean().optional(),
         headroomMm: z.number().min(2).max(150),
+        /** Plain skirt setting retained while contact ribs are enabled. */
         clearanceMm: z.number().min(0.15).max(1),
+        contactRibs: z.boolean().optional(),
+        ribInterferenceMm: z.number().min(0).max(0.1).optional(),
+        /** Highest seated object measured above the rim. Zero is an empty bin. */
+        loadedHeightMm: z.number().min(0).max(300).optional(),
+        engraving: z.object({
+          artwork: artworkSchema,
+          widthMm: z.number().min(0.2).max(672),
+        }).strict().optional(),
       }).strict().optional(),
     }).strict().optional(),
     /** Interior floor-to-wall radius, retained while solid; zero leaves sharp edges. */

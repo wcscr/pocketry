@@ -240,8 +240,12 @@ the project rebuilds that lettering with the bundled Helvetiker font at the
 measured positions and sizes. Its 3MF is a Pocketry export of the project.
 
 The HORL 3 organizer V2 is an independent, AI-assisted design by Will Cobb
-for Pocketry. The sample includes a model render, Pocketry's own P and
-twin-bevel artwork, and a Pocketry 3MF export. It uses the bundled Helvetiker
+for Pocketry. The V2 bin, lid, fit strip, editable project (including its
+copy in the library backup), original P and twin-bevel artwork and renders
+in samples/horl-3 are available under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). Credit Sugarcreek
+Research, LLC (Pocketry.xyz). See samples/horl-3/README.md.
+No trademark rights are granted. The design uses the bundled Helvetiker
 lettering. HORL identifies the compatible sharpener. No manufacturer logo,
 manufacturer CAD or third-party organizer model is included.
 

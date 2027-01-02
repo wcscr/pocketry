@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.52.0 — 2027-01-01
+
+- Preview inset lids seated or lifted above the bin. Use Section to inspect the fit or turn the lid off to edit the bin.
+- Adjust rim width, rise and channel size, tune rib grip and engrave a lid logo. Put the color band on the base or lid, or turn it off. Export a two-color lid as 3MF. Try the [HORL 3 V2 sample](samples/horl-3/) and print a fit strip before making the full lid.
+
 ## 1.51.6 — 2027-01-01
 
 - Identify the Ryobi FVC51 cutter, link to the US FVC51K kit and add an outline fit check for the unverified RCT4-120G.

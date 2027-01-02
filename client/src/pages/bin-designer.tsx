@@ -45,6 +45,7 @@ import { FolderLibraryContent, FolderLibrarySettings } from "@/components/projec
 import { useProjectLibrary } from "@/state/project-library";
 import type { FolderDraft, FolderDraftMatch, FolderIntent } from "@/lib/project/browser-folder";
 import { BinControlsPanel, ProjectControls, type ProjectControlsProps, type ConstructionDisclosureState, type FitTestRequest } from "@/components/gridfinity/bin-controls-panel";
+import { recessedBorder } from "@shared/gridfinity/recessed-border";
 import { BinViewport, type MaterialColorTarget } from "@/components/gridfinity/bin-viewport";
 import { LayoutCanvas } from "@/components/gridfinity/layout-canvas";
 import { EditHistoryMenu } from "@/components/history/edit-history-menu";
@@ -150,6 +151,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   const projectActivity = useProjectActivityActions();
   const [activityVisit, setActivityVisit] = useState(() => Symbol("Bin visit"));
   const { enabled: experimentalEnabled, inspectorEnabled: inspectorPrototype, setEnabled: setExperimentalEnabled } = useExperimentalFeatures();
+  const [lidView, setLidView] = useState<LidView>("off");
   const [showInstalledSnapLabels, setShowInstalledSnapLabels] = useState(true);
   const { panelOpen, setPanelOpen, requestLibrary, sampleLibraryRequested, newProjectRequested } = usePanelState();
   const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
@@ -698,6 +700,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     stackingRimGeometry,
     raisedTopGeometry, recessFloorGeometry,
     labelBackgroundGeometry,
+    lidGeometry, lidBandGeometry, lidPreviewError,
     installedSnapLabelGeometry,
     installedSnapLabelTextGeometry,
     hasPocketFloor,
@@ -761,6 +764,16 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     return shape ? [{ cutout, shape }] : [];
   }), [cutouts, library.shapes]);
 
+  // Preview state belongs to the visit. Switching positions never rebuilds
+  // the model, mutates the project or adds anything to an export.
+  const hasLid = !!spec.recessedBorder?.lid && !!recessedBorder(spec)?.hasBand;
+  const lidAvailable = hasLid && !!lidGeometry && viewMode === "3d";
+  useEffect(() => { setLidView("off"); }, [activityVisit, hasLid, viewMode]);
+  const shownLid = lidAvailable && lidView !== "off" ? lidGeometry : null;
+  // Lift the entire guide clear of the rim, including deep channels.
+  const lidLift = lidView === "lifted" && shownLid
+    ? (recessedBorder(builtSpec ?? committedSpec)?.channelDepth ?? 0) + 30 : 0;
+
   // Keep the camera matched to the mesh that is actually on screen. If the
   // requested dimensions change, the old mesh and framing stay untouched
   // until the worker delivers their replacement together.
@@ -772,10 +785,11 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     return {
       widthMm: builtDimensions.widthMm,
       lengthMm: builtDimensions.lengthMm,
-      heightMm: builtDimensions.totalHeightMm,
+      heightMm: Math.max(builtDimensions.totalHeightMm,
+        (shownLid?.boundingBox?.max.z ?? 0) + lidLift + pegBottomExtensionMm(builtSpec ?? committedSpec)),
       bottomZMm: -pegBottomExtensionMm(builtSpec ?? committedSpec),
     };
-  }, [builtDimensions, builtSpec, committedSpec]);
+  }, [builtDimensions, builtSpec, committedSpec, shownLid, lidLift]);
 
   const connected = useMemo(() => hasBorderConnection(spec, cutouts,
     new Map(library.shapes.map(shape => [shape.id, shape]))), [spec, cutouts, library.shapes]);
@@ -1347,6 +1361,14 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   useEffect(() => {
     if (browsing) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (shownLid && canHandleCanvasShortcut(event)) {
+        if (event.key === "Escape") setLidView("off");
+        if (event.key === "Delete" || event.key === "Backspace" ||
+          ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d")) {
+          event.preventDefault();
+          return;
+        }
+      }
       if (viewMode === "3d" && canHandleCanvasShortcut(event)
         && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "Delete" || event.key === "Backspace")) {
         if (bin.selectedSurfaceTextId) {
@@ -1375,7 +1397,7 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [browsing, dispatch, inspectorPrototype, viewMode, bin.selection, bin.selectedSurfaceTextId, bin.editorMode, spec.surfaceTexts]);
+  }, [browsing, dispatch, inspectorPrototype, viewMode, shownLid, bin.selection, bin.selectedSurfaceTextId, bin.editorMode, spec.surfaceTexts]);
 
   // Downloads and Prusa transfers use the same print-quality geometry and bytes.
   const buildModel = useCallback(async (model: ReturnType<typeof prepareModelExport>, omitArtworkIds?: readonly string[]) => {
@@ -1762,6 +1784,10 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
           {viewMode === "3d" ? (
             <BinViewport
               geometry={geometry}
+              lidGeometry={shownLid}
+              lidBandGeometry={lidBandGeometry}
+              lidLiftMm={lidLift}
+              onUncover={() => setLidView("off")}
               showPocketOutlines={!section || !hideInspectionPocketOutline}
               pocketEditor={{ spec, transformOrigins: bin.transformOrigins, originShapes: library.shapes, linkControls: <SelectionLinkControls />, groupControls: <ObjectGroupControls />, pockets: editablePockets, pocketGeometry: profileOutlines, selectedId: bin.selectedCutoutId, fingerHoles, selection: bin.selection,
                 onSelectionChange: selection => dispatch({ type: "SET_SELECTION", selection }),
@@ -1825,9 +1851,16 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
               invalidSurfaceTextIds={invalidSurfaceTextIds} />
           )}
           <ViewToggle
+            lidView={lidAvailable ? lidView : undefined}
+            onLidView={setLidView}
             viewMode={viewMode}
             onChange={(mode) => dispatch({ type: "SET_VIEW_MODE", viewMode: mode })}
           />
+          {viewMode === "3d" && hasLid && lidPreviewError && !building && !section && (
+            <div role="status" className="absolute left-3 top-16 z-20 max-w-[min(22rem,75%)] rounded-md border bg-background/95 p-2 text-xs shadow-sm">
+              Lid preview unavailable. {lidPreviewError}
+            </div>
+          )}
           {viewMode === "3d" && section && (
             <div className="absolute left-3 top-16 md:top-12 [@media(pointer:coarse)]:top-16 z-30 flex max-w-[calc(100%_-_4.5rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-background/95 p-2 shadow-sm backdrop-blur">
               <span className="text-xs text-muted-foreground">Section view</span>
@@ -1908,15 +1941,23 @@ function BinDesignerWorkspace({ browsing }: { browsing: boolean }): JSX.Element 
   );
 }
 
+type LidView = "off" | "on" | "lifted";
+
 function ViewToggle({
   viewMode,
   onChange,
+  lidView,
+  onLidView,
 }: {
+  lidView?: LidView;
+  onLidView: (view: LidView) => void;
   viewMode: BinViewMode;
   onChange: (mode: BinViewMode) => void;
 }): JSX.Element {
   return (
-    <div role="group" aria-label="View mode" className="absolute left-3 top-3 z-30 flex md:left-1/2 md:-translate-x-1/2 overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur">
+    <div className={cn("pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-wrap gap-2",
+      lidView ? "md:right-32 md:justify-center" : "md:justify-center")}>
+    <div role="group" aria-label="View mode" className="pointer-events-auto flex overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur">
       {(
         [
           { mode: "3d", label: "3D" },
@@ -1938,6 +1979,20 @@ function ViewToggle({
           {label}
         </Button>
       ))}
+    </div>
+    {lidView && <div role="group" aria-label="Lid preview"
+      className="pointer-events-auto flex items-center overflow-hidden rounded-md border bg-background/90 shadow-sm backdrop-blur">
+      <span className="px-2 text-xs font-medium text-muted-foreground">Lid</span>
+      {(["off", "on", "lifted"] as const).map(view => (
+        <Button key={view} type="button" variant="ghost" size="sm"
+          className={cn("h-11 min-w-11 rounded-none px-2 text-xs md:h-7 md:min-w-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+            lidView === view && "bg-accent text-accent-foreground")}
+          aria-pressed={lidView === view} onClick={() => onLidView(view)}
+          title={{ off: "Hide the lid and edit the open bin", on: "Seat the lid on the rim", lifted: "Lift the lid above the bin" }[view]}>
+          {{ off: "Off", on: "On", lifted: "Lifted" }[view]}
+        </Button>
+      ))}
+    </div>}
     </div>
   );
 }

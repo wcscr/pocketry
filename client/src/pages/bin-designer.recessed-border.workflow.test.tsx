@@ -129,3 +129,112 @@ it("counts only the channel and body colors for a matched floor and its mark", a
   expect(colorSummary()).toContain("2 colors");
   unmount();
 });
+
+it("checks seated height, reuses a project logo on the lid and supports undo", async () => {
+  const doc = recessedExample();
+  doc.spec.lip = "none";
+  doc.spec.recessedBorder = { ...doc.spec.recessedBorder!, edgeWidthMm: 3,
+    lid: { headroomMm: 25, loadedHeightMm: 27, clearanceMm: 0.35 } };
+  const artwork = { name: "Triangle", data: JSON.stringify([
+    { outer: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }], holes: [] },
+  ]) };
+  doc.spec.surfaceTexts = [surfaceTextSchema.parse({
+    id: "mark", text: "", position: { x: 0, y: 0 }, artwork, widthMm: 6,
+  })];
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(doc);
+  const { container, unmount } = renderPage({ experimental: true });
+  try {
+    await flushHydration();
+    openSettingsSection(container, "construction");
+    const button = (text: string) => [...container.querySelectorAll("button")].find(b => b.textContent === text)!;
+    const lid = () => vi.mocked(useBinGeometry).mock.lastCall![0].recessedBorder!.lid!;
+    expect(button("Lid STL").disabled).toBe(true);
+    act(() => button("Allow 3 mm above tools").click());
+    expect(lid().headroomMm).toBe(30);
+    expect(button("Lid STL").disabled).toBe(false);
+    act(() => button("Use Triangle").click());
+    expect(lid().engraving).toEqual({ artwork, widthMm: 18 });
+    clickBinHistory(container, "undo");
+    expect(lid().engraving).toBeUndefined();
+    expect(lid().headroomMm).toBe(30);
+  } finally { unmount(); }
+});
+
+it("adjusts the rim and channel independently and moves the color band between parts", async () => {
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(recessedExample());
+  const { container, unmount } = renderPage({ experimental: true });
+  try {
+    await flushHydration();
+    openSettingsSection(container, "construction");
+    const current = () => vi.mocked(useBinGeometry).mock.lastCall![0].recessedBorder!;
+    const click = (s: string) => act(() => container.querySelector<HTMLButtonElement>(s)!.click());
+    click('[aria-label="Edge band"]');
+    expect(current()).toMatchObject({ edgeWidthMm: 2, edgeRiseMm: 1.5, openingChamferMm: 0.4, floorChamferMm: 0.4 });
+    const edit = (field: string, value: string) => act(() => {
+      const el = container.querySelector<HTMLInputElement>(`[aria-label="${field} in millimeters"]`)!;
+      el.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.blur();
+    });
+    edit("Opening chamfer", "0");
+    expect(current()).toMatchObject({ openingChamferMm: 0, floorChamferMm: 0.4 });
+    edit("Floor chamfer", "0.3");
+    expect(current()).toMatchObject({ openingChamferMm: 0, floorChamferMm: 0.3 });
+    click('[aria-label="Inset lid"]');
+    expect(current().lid).toMatchObject({ contactRibs: true, bandOnLid: true, ribInterferenceMm: 0 });
+    edit("Rim width", "2.25");
+    edit("Channel width", "5.5");
+    expect(current()).toMatchObject({ edgeWidthMm: 2.25, edgeRiseMm: 1.5, widthMm: 5.5 });
+    edit("Rim rise", "0");
+    expect(current().edgeRiseMm).toBe(0);
+    click('[aria-label="Base color band"]');
+    expect(current().lid?.bandOnLid).toBe(false);
+    click('[aria-label="Off color band"]');
+    expect(container.querySelector('[aria-label="Off color band"]')?.getAttribute("aria-checked")).toBe("true");
+    clickBinHistory(container, "undo");
+    expect(container.querySelector('[aria-label="Base color band"]')?.getAttribute("aria-checked")).toBe("true");
+    click('[aria-label="Lid color band"]');
+    expect(current().lid?.bandOnLid).toBe(true);
+    edit("Interference per rib", "0.025");
+    expect(current().lid?.ribInterferenceMm).toBe(0.025);
+    click("#lid-contact-ribs");
+    expect(current().lid?.contactRibs).toBeFalsy();
+    clickBinHistory(container, "undo");
+    expect(current().lid?.contactRibs).toBe(true);
+  } finally { unmount(); }
+});
+
+it.each([false, true])("shows a saved lid on, lifted and off without editing the project (mobile %s)", async mobile => {
+  const doc = recessedExample();
+  doc.spec.lip = "none";
+  doc.spec.recessedBorder = { ...doc.spec.recessedBorder!, edgeWidthMm: 3, depthMm: 5,
+    lid: { headroomMm: 29, clearanceMm: 0.45, contactRibs: true } };
+  vi.mocked(ProjectPersistence.loadProjectDoc).mockResolvedValue(doc);
+  const hook = vi.mocked(useBinGeometry);
+  const original = hook.getMockImplementation()!;
+  const { BoxGeometry } = await import("three");
+  const lidGeometry = new BoxGeometry(83.5, 83.5, 35.8).translate(0, 0, 41.1);
+  lidGeometry.computeBoundingBox();
+  hook.mockImplementation((...args) => ({ ...original(...args), lidGeometry }));
+  const { container, unmount } = renderPage({ mobile, experimental: false });
+  try {
+    await flushHydration();
+    const toggles = () => container.querySelector('[aria-label="Lid preview"]');
+    const button = (name: string) => [...toggles()!.querySelectorAll("button")].find(b => b.textContent === name)!;
+    const height = () => Number(container.querySelector('[data-testid="bin-viewport-stub"]')!.getAttribute("data-fit-height"));
+    const before = JSON.stringify(hook.mock.lastCall![0]);
+    expect(button("Off").getAttribute("aria-pressed")).toBe("true");
+    expect(height()).toBe(28);
+    act(() => button("On").click());
+    expect(height()).toBeCloseTo(59);
+    act(() => button("Lifted").click());
+    expect(height()).toBeCloseTo(94);
+    act(() => button("Off").click());
+    expect(height()).toBe(28);
+    expect(JSON.stringify(hook.mock.lastCall![0])).toEqual(before);
+    expect(experimentalSettings.enabled).toBe(false);
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="view-toggle-2d"]')!.click());
+    expect(toggles()).toBeNull();
+  } finally { unmount(); hook.mockImplementation(original); lidGeometry.dispose(); }
+});

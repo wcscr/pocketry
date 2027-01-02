@@ -20,7 +20,7 @@ function store(entries: Artwork[]) {
 }
 
 /** Only closed, parsed paths enter the DOM, never the original XML. */
-function LogoPreview({ art }: { art: Artwork }) {
+export function LogoPreview({ art }: { art: Artwork }) {
   const shapes = artworkOutline(art.data);
   const b = outlineBounds(shapes)!;
   const path = shapes

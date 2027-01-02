@@ -1086,19 +1086,36 @@
     },
     {
       "directory": "horl-3",
+      "license": "CC-BY-SA-4.0",
+      "lid": {
+        "file": "horl-3-lid.stl",
+        "sha256": "cd99c518a44e50b1c7cb42f0e27cb6aa364ad8a6511db72b91cce09c1b3ca1e6"
+      },
+      "lidFitStrip": {
+        "file": "horl-3-lid-fit-strip.stl",
+        "sha256": "856bf1291ef26690d590382c1bce6a6ebd40ee482b0f344373ed52db87903420"
+      },
       "model": {
         "file": "horl-3.3mf",
-        "sha256": "ffacb454772e014da00c238eaca1b003790c93407678d069905baa64559116aa"
+        "sha256": "40896c50c4203c588bc5b2f177cec78e76388c9323fe76ce7cb310d454e03147"
       },
       "project": {
         "file": "horl-3.pocketry.json",
-        "sha256": "95365526451f1feb8d43ff3604ac3c846948fbe3bfe92b5bd206dee38f243038"
+        "sha256": "e3c8fc6a4f83975010081885342d3133e38d62935a007e466bd4e092a9dc06ff"
       },
       "photos": [],
       "previews": [
         {
           "file": "preview.webp",
-          "sha256": "c8b85867b62c6e4dfcacd7c091acdf8b9b708bdaa3f46f7678edbe4b51f8758a"
+          "sha256": "d57348b46fbf674189d400306bee67681921ae3da7b647f997be6d28f094d7aa"
+        },
+        {
+          "file": "lid-on.webp",
+          "sha256": "21807407330eb169ab524a596d3f8d10cd13247305e128db053516fe6c060710"
+        },
+        {
+          "file": "lid-lifted.webp",
+          "sha256": "15918e97a05b13dc9775dababcb971cdcac2672b76040e01e1853e9775521621"
         }
       ],
       "artwork": [
@@ -1111,7 +1128,11 @@
           "sha256": "5b9986048be776328625f46bc581f2e4418c651749b16a1ed4f0f98e99799645"
         }
       ],
-      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base and flush band. The 3MF is a Pocketry 1.51.0 export of the included project. The preview is a render of the flush-band design. V2 and its optional lid have not been print-tested."
+      "source": "Original Pocketry V2 organizer by Will Cobb, designed with AI assistance from measured parts. Flat base, raised rim and a lid with a gold reveal. The bin and lid 3MFs and the lid and fit strip STLs are Pocketry 1.52.0 exports of the included project. The renders show the bin and lid models. Physical print testing is pending for the full-size V2 bin and lid with zero nominal interference.",
+      "lidThreeMf": {
+        "file": "horl-3-lid.3mf",
+        "sha256": "b23d269fde89c54ead074941cfb79413be29bf022218d8d41dec5acb1e0361dd"
+      }
     },
     {
       "directory": "horl-3-v1",
@@ -1170,6 +1191,6 @@
     "file": "pocketry-sample-library.json",
     "projectCount": 24,
     "description": "All 24 sample project JSONs, included verbatim in Pocketry library-backup format.",
-    "sha256": "86b60644806e241e30720576879f84f0b6f7efcbd24d54809c3f0299cb64548f"
+    "sha256": "54fa220bf7c852967af462caa4fb5c532574b48ccb19161dc79dee1427ebf5c2"
   }
 }

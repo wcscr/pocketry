@@ -2,7 +2,7 @@ import { isExperimentalArtwork } from "@/lib/project/experimental-features";
 import { artworkColor } from "@shared/gridfinity/artwork";
 import { surfaceTextName } from "@shared/gridfinity/surface-text";
 import { InsetLidControls } from "./inset-lid-controls";
-import { DEFAULT_INSET_LID, DEFAULT_RECESSED_BORDER, canMatchBorder, recessedBorder, borderError } from "@shared/gridfinity/recessed-border";
+import { DEFAULT_EDGE_BAND, DEFAULT_CHANNEL_CHAMFER_MM, newInsetLid, DEFAULT_RECESSED_BORDER, canMatchBorder, recessedBorder, borderError } from "@shared/gridfinity/recessed-border";
 import { hasBorderConnection } from "@shared/gridfinity/validate";
 import { simplePocketSize } from "@/lib/gridfinity/basic-shape";
 import { clearanceSummary } from "@/lib/gridfinity/clearance-summary";
@@ -633,7 +633,7 @@ export function BinControlsPanel({
   const hasSelectedRimColor = colorStackingRim;
   const hasSelectedLabelColor = !!spec.labelTab && labelBackgroundColor !== null;
   const edgeBandColor = colorStackingRim ? stackingRimColor : binColor;
-  const rimColorLabel = spec.lip === "standard" ? "Stacking rim top" : "Top border";
+  const rimColorLabel = border?.bandOnLid ? "Lid reveal" : spec.lip === "standard" ? "Stacking rim top" : "Top border";
   const materialColors = [
     { id: "input-bin-color", label: isJig ? "Fixture body" : "Bin body", color: binColor },
     { id: "input-pocket-floor-color", label: floorColorLabel, color: pocketFloorColor },
@@ -2016,9 +2016,11 @@ export function BinControlsPanel({
               {!experimentalEnabled && settings.enabled && <p className="text-xs text-muted-foreground">Saved recessed border: {settings.widthMm} mm wide, {settings.fullDepth ? "full depth" : `${settings.depthMm} mm deep`}. Enable experimental features in App settings to edit it.</p>}
               {experimentalEnabled && border && <div className="space-y-2 rounded-md border bg-background/60 p-2">
                 <div className="flex items-center justify-between gap-2">
-                  <SettingLabel label="Visible width" hint="Measured from the opening seen from above. A stacking lip makes the physical channel wider." />
+                  <SettingLabel label={border.hasBand ? "Channel width" : "Visible width"} hint={border.hasBand
+                    ? "Distance between the straight channel walls. The lid guide follows this width."
+                    : "Measured from the opening seen from above. A stacking lip makes the physical channel wider."} />
                   <div className="flex items-center gap-1 text-xs">
-                    <DraftNumberInput aria-label="Visible border width in millimeters" className="h-8 w-20 text-right"
+                    <DraftNumberInput aria-label={border.hasBand ? "Channel width in millimeters" : "Visible border width in millimeters"} className="h-8 w-20 text-right"
                       min={0.2} max={335} step={0.1} value={settings.widthMm}
                       onValueChange={widthMm => setBorder({ widthMm })} /> mm
                   </div>
@@ -2033,21 +2035,45 @@ export function BinControlsPanel({
                   </div>
                 </div>
                 {spec.footprint.kind === "rectangle" && !spec.wallSlant?.angleDeg && <>
-                  <FeatureSwitch label="Flush edge band" description="Level the rim with the storage surface. Turning on sets fill to 100% and removes the stacking lip. Undo restores those settings."
-                    checked={border.flush} onChange={enabled => enabled
-                      ? patchSpec({ lip: "none", fillHeightPercent: 100, recessedBorder: { ...settings, edgeWidthMm: settings.edgeWidthMm ?? 4 } })
+                  <FeatureSwitch label="Edge band" description="Set the rim width and rise independently. Turning on sets fill to 100% and removes the stacking lip."
+                    checked={border.hasBand} onChange={enabled => enabled
+                      ? patchSpec({ lip: "none", fillHeightPercent: 100, recessedBorder: { ...settings, edgeWidthMm: settings.edgeWidthMm ?? DEFAULT_EDGE_BAND.edgeWidthMm,
+                        edgeRiseMm: settings.edgeRiseMm ?? (settings.edgeWidthMm === undefined ? DEFAULT_EDGE_BAND.edgeRiseMm : 0),
+                        openingChamferMm: settings.openingChamferMm ?? DEFAULT_CHANNEL_CHAMFER_MM,
+                        floorChamferMm: settings.floorChamferMm ?? DEFAULT_CHANNEL_CHAMFER_MM } })
                       : setBorder({ edgeWidthMm: undefined })} />
-                  {border.flush && <>
+                  {border.hasBand && <>
                     <div className="flex items-center justify-between gap-2">
-                      <SettingLabel label="Edge width" hint="Physical width outside the channel. Set the decorative stripe separately with Color width in Materials." />
+                      <SettingLabel label="Rim width" hint="Width from the outside wall to the straight side of the channel, before chamfering." />
                       <div className="flex items-center gap-1 text-xs">
-                        <DraftNumberInput aria-label="Edge width in millimeters" className="h-8 w-20 text-right"
+                        <DraftNumberInput aria-label="Rim width in millimeters" className="h-8 w-20 text-right"
                           min={D_WALL} max={20} step={0.05} value={border.edge}
                           onValueChange={edgeWidthMm => setBorder({ edgeWidthMm })} /> mm
                       </div>
                     </div>
-                    <FeatureSwitch label="Inset lid" description="Export a removable cover with a guide that rests on the channel floor. A 0.6 mm gap above the rim protects its finish."
-                      checked={!!settings.lid} onChange={enabled => setBorder({ lid: enabled ? DEFAULT_INSET_LID : undefined })} />
+                    <div className="flex items-center justify-between gap-2">
+                      <SettingLabel label="Rim rise" hint="Height above the storage surface. Zero keeps the rim flush. Pocket depths stay fixed." />
+                      <div className="flex items-center gap-1 text-xs">
+                        <DraftNumberInput aria-label="Rim rise in millimeters" className="h-8 w-20 text-right"
+                          min={0} max={5} step={0.1} value={border.rise}
+                          onValueChange={edgeRiseMm => setBorder({ edgeRiseMm })} /> mm
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{Number(border.channelDepth.toFixed(2))} mm from rim to channel floor.</p>
+                    {([["openingChamferMm", "Opening chamfer"], ["floorChamferMm", "Floor chamfer"]] as const).map(([key, label]) =>
+                      <label key={key} className="flex items-center justify-between gap-2 text-xs">
+                        {label}
+                        <span className="flex items-center gap-1">
+                          <DraftNumberInput aria-label={label + " in millimeters"} className="h-8 w-20 text-right"
+                            min={0} max={2} step={0.05} value={settings[key] ?? 0}
+                            onValueChange={value => setBorder({ [key]: value })} /> mm
+                        </span>
+                      </label>)}
+                    <p className="text-xs text-muted-foreground">
+                      Each chamfer slopes at 45° on both sides of the channel. Set either to zero for square edges.
+                    </p>
+                    <FeatureSwitch label="Inset lid" description="Export a removable cover and fit strip. The plain lid rests on the channel floor. A ribbed lid rests on the rim and can carry a color band."
+                      checked={!!settings.lid} onChange={enabled => setBorder({ lid: enabled ? newInsetLid(spec) : undefined })} />
                     {settings.lid && <InsetLidControls spec={spec} change={lid => setBorder({ lid })} />}
                   </>}
                 </>}
@@ -2738,7 +2764,9 @@ export function BinControlsPanel({
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <SettingLabel label={rimColorLabel} hint={spec.lip === "standard"
+                <SettingLabel label={rimColorLabel} hint={border?.bandOnLid
+                  ? "Color the lower edge of the lid. Select the placement under Construction → Inset lid."
+                  : spec.lip === "standard"
                   ? "Separate material below the original rim surface. Raised outer-wall label edges share this color and depth. Label faces use their own background setting."
                   : "Color a band around the top perimeter without adding a stacking lip or changing the bin's height. Raised outer-wall label edges share this color and depth. Label faces use their own background setting."} />
               </div>
@@ -2759,7 +2787,7 @@ export function BinControlsPanel({
               </div>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <SettingLabel label={spec.lip === "standard" ? "Color thickness" : "Color depth"} htmlFor="input-stacking-rim-thickness" hint="Accent thickness replaces existing material downward from the original surface; it never adds height to the bin." />
+              <SettingLabel label={spec.lip === "standard" ? "Color thickness" : "Color depth"} htmlFor="input-stacking-rim-thickness" hint={border?.bandOnLid ? "Height of the lid reveal, up to the inside height. Also sets the raised top color depth." : "Accent thickness replaces existing material downward from the original surface. It never adds height to the bin."} />
               <div className="flex items-center gap-1.5">
                 <DraftNumberInput
                   id="input-stacking-rim-thickness"
@@ -2768,7 +2796,7 @@ export function BinControlsPanel({
                   min={MULTICOLOR_MIN_THICKNESS_MM}
                   max={MULTICOLOR_RIM_MAX_THICKNESS_MM}
                   step={0.05}
-                  disabled={!colorStackingRim}
+                  disabled={!colorStackingRim && !raisedTopColor}
                   normalize={(value) =>
                     Number(
                       Math.min(
@@ -2801,7 +2829,7 @@ export function BinControlsPanel({
                 description="Use the rim color and depth on the raised front edges of sub-bin label tabs. Turn on rim or top-border coloring to use this option."
                 checked={colorSubBinLabelFrontEdges} disabled={!colorStackingRim}
                 onChange={onColorSubBinLabelFrontEdgesChange} />}
-            {spec.lip === "none" && <div className="flex items-center justify-between gap-3">
+            {spec.lip === "none" && !border?.bandOnLid && <div className="flex items-center justify-between gap-3">
               <SettingLabel label="Color width" htmlFor="input-border-width" hint="Width inward from the outer edge. Colors existing material only; hollow bins are limited to their walls." />
               <div className="flex items-center gap-1.5">
                 <DraftNumberInput
@@ -3229,7 +3257,7 @@ export function BinControlsPanel({
           border && (raisedTopColor || hasSelectedRimColor) ? "raised tops" : null,
           border && (recessFloorColor || hasSelectedFloorColor) ? "recessed floor" : null,
           hasSelectedFloorColor ? `${floorColorLabel.toLowerCase()} (${pocketFloorThicknessMm} mm thick)` : null,
-          hasSelectedRimColor
+          hasSelectedRimColor && !border?.bandOnLid
             ? `${spec.lip === "standard" ? "rim top" : "top border"} (${spec.lip === "none" ? `${borderWidthMm} mm wide, ` : ""}${stackingRimThicknessMm} mm down)`
             : null,
           hasSelectedLabelColor ? `label backgrounds (${labelBackgroundThicknessMm} mm thick)` : null,

@@ -25,6 +25,7 @@ import {
   buildFingerHoleCutters,
   budgetOutline,
 } from "./cutouts";
+import { channelProfile } from "./channel-profile";
 import { buildWallSection } from "./wall";
 import { recessedBorder } from "@shared/gridfinity/recessed-border";
 import { raisedSection, footprintOuterSection } from "./footprint-section";
@@ -200,13 +201,22 @@ export function buildSurfaceFitCheckSolid(
   const border = recessedBorder(spec);
   if (style === "full" && border) {
     const raised = raisedSection(kernel, spec, segments);
-    const opening = border.flush
-      ? arena.track(section.subtract(buildWallSection(kernel, spec, segments, border.edge)))
-      : section;
-    const band = arena.track(opening.subtract(raised));
-    const channel = arena.track(arena.track(band.extrude(border.depth + 1))
-      .translate([0, 0, surfaceZ - border.depth]));
-    plate = arena.track(plate.subtract(channel));
+    if (border.rise || border.opening || border.floor) {
+      const profile = channelProfile(kernel, border, surfaceZ - border.depth, spec, raised);
+      if (border.rise) {
+        const extra = arena.track(arena.track(section.extrude(border.rise)).translate([0, 0, surfaceZ]));
+        plate = arena.track(plate.add(arena.track(extra.subtract(profile.opening))));
+      }
+      plate = arena.track(plate.subtract(arena.track(profile.opening.subtract(profile.island))));
+    } else {
+      const opening = border.hasBand
+        ? arena.track(section.subtract(buildWallSection(kernel, spec, segments, border.edge)))
+        : section;
+      const band = arena.track(opening.subtract(raised));
+      const channel = arena.track(arena.track(band.extrude(border.depth + 1))
+        .translate([0, 0, surfaceZ - border.depth]));
+      plate = arena.track(plate.subtract(channel));
+    }
   }
 
   if (cutter) {
